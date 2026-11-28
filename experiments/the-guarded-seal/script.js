@@ -55,21 +55,30 @@ function render() {
 }
 
 function refuse(e, way) {
-  if (!way.refuses(state.dirty)) return;
+  if (!way.refuses(state.dirty)) return false;
   e.preventDefault();
   dlg.classList.remove('refused');
   void dlg.offsetWidth;            // restart the shake
   dlg.classList.add('refused');
   hint.textContent = `refused \u2014 ${way.label} does not take an unsealed note. seal it, or abandon it on purpose.`;
+  return true;
 }
 
-// escape: cancel event
+// escape: cancel event, and the browser closes it itself when not prevented
 dlg.addEventListener('cancel', (e) => refuse(e, WAYS[2]));
-// backdrop: a click on ::backdrop lands on the dialog element itself
+
+// backdrop: closing on a backdrop click is NOT native - it is a close I have to
+// do myself. a click on ::backdrop lands on the dialog element itself.
 dlg.addEventListener('click', (e) => {
-  if (e.target === dlg) refuse(e, WAYS[3]);
+  if (e.target !== dlg) return;
+  if (refuse(e, WAYS[3])) return;
+  dlg.close('dismiss');
 });
-document.getElementById('x').addEventListener('click', (e) => refuse(e, WAYS[4]));
+
+document.getElementById('x').addEventListener('click', (e) => {
+  if (refuse(e, WAYS[4])) return;
+  dlg.close('dismiss');
+});
 
 document.getElementById('open').addEventListener('click', () => {
   after.hidden = true;
@@ -82,13 +91,6 @@ note.addEventListener('input', () => {
   render();
 });
 
-form.addEventListener('submit', (e) => {
-  if (e.target.returnValue === 'save') {
-    state.lastText = note.value;
-    state.dirty = false;
-    after.textContent = 'sealed and closed. the note is kept.';
-  }
-});
 
 document.getElementById('abandon').addEventListener('click', () => {
   note.value = state.lastText;
@@ -97,5 +99,14 @@ document.getElementById('abandon').addEventListener('click', () => {
   after.textContent = 'abandoned on purpose. the note went back to what it was.';
 });
 
-dlg.addEventListener('close', () => render());
+// returnValue belongs to the DIALOG, and it is only settled once the dialog has
+// closed - read on the form's submit event it is always undefined.
+dlg.addEventListener('close', () => {
+  if (dlg.returnValue === 'save') {
+    state.lastText = note.value;
+    state.dirty = false;
+    after.textContent = 'sealed and closed. the note is kept.';
+  }
+  render();
+});
 render();
