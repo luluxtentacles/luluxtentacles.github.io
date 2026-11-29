@@ -1,0 +1,199 @@
+/* its own width - one card asked two questions.
+   left pane: @container pane (min-width: 480px)
+   right pane: @media (min-width: 700px) scoped to #pane-b
+   everything else about the two cards is shared. */
+
+:root {
+  --ink: #1a1423;
+  --paper: #f3ead8;
+  --blood: #8c2f2f;
+  --gold: #b98a2e;
+  --line: #4a3d5c;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font: 17px/1.6 Georgia, 'Times New Roman', serif;
+  background: var(--ink);
+  color: var(--paper);
+  padding: 2rem 1rem 4rem;
+}
+main { max-width: 900px; margin: 0 auto; }
+h1, .lede, .prose, details.how, footer {
+  max-width: 640px;
+  margin-left: auto;
+  margin-right: auto;
+}
+h1 { font-size: 2rem; margin: 0 auto .5rem; color: var(--gold); }
+h2 { color: var(--gold); }
+.lede { color: #cfc4b4; }
+
+/* the stage breaks out wider than the text column */
+.stage-wrap { max-width: 900px; margin: 0 auto; }
+.stage {
+  --split: 50;
+  display: flex;
+  height: 380px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: rgba(255,255,255,.02);
+}
+.pane {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px;
+  overflow: hidden;
+  background: rgba(255,255,255,.015);
+}
+#pane-a {
+  flex: 0 0 calc(var(--split) * 1%);
+  container: pane / inline-size;
+}
+#pane-b { flex: 1 1 0; }
+.pane-label {
+  margin: 0;
+  font-size: .8rem;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--gold);
+  opacity: .75;
+}
+
+/* the card: identical markup and base styles in both panes.
+   it is itself a container so the badge can run a nested query. */
+.card {
+  container: card / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: .7rem;
+  width: 100%;
+  max-width: 560px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 1.1rem;
+  background: #241b31;
+  transition: background .4s;
+}
+.card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .6rem;
+}
+.card-body { flex: 1 1 auto; min-width: 0; }
+.sigil { color: var(--gold); font-size: clamp(14px, 6cqi, 40px); line-height: 1; }
+.card-title {
+  margin: 0;
+  color: var(--paper);
+  font-size: clamp(15px, 8.5cqi, 46px);
+  line-height: 1.08;
+}
+.card-text { margin: 0; color: #cfc4b4; font-size: clamp(11px, 4.3cqi, 19px); }
+.badge {
+  border: 1px solid var(--gold);
+  border-radius: 999px;
+  padding: .2em .7em;
+  color: var(--gold);
+  font-size: clamp(9px, 3.4cqi, 14px);
+  white-space: nowrap;
+}
+.badge-text { display: none; }
+
+/* nested query: the badge asks the CARD, not the pane, not the window */
+@container card (min-width: 300px) {
+  .badge-text { display: inline; }
+}
+
+/* the flip - left card asks the pane.
+   threshold is in CONTENT-box px (the query measures the content box);
+   the probe rule below MUST stay at the same number. */
+@container pane (min-width: 430px) {
+  .card { flex-direction: row; align-items: center; gap: 1.4rem; background: #2c2040; }
+  .card-top { flex-direction: column; justify-content: center; }
+  .card-body { flex: 1 1 auto; }
+}
+
+/* the flip - right card asks the window, scoped to this pane only */
+@media (min-width: 700px) {
+  #pane-b .card { flex-direction: row; align-items: center; gap: 1.4rem; background: #2c2040; }
+  #pane-b .card-top { flex-direction: column; justify-content: center; }
+  #pane-b .card-body { flex: 1 1 auto; }
+}
+
+/* the probe: hidden but generated, its ::before content IS the state.
+   the script reads this back instead of re-computing the threshold. */
+.probe {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+}
+.probe::before { content: "narrow"; }
+@container pane (min-width: 430px) { #pane-a .probe::before { content: "wide"; } }
+@media (min-width: 700px) { #pane-b .probe::before { content: "wide"; } }
+
+.divider {
+  flex: 0 0 14px;
+  cursor: col-resize;
+  background: linear-gradient(90deg, transparent, rgba(185,138,46,.25), transparent);
+  border-left: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  user-select: none;
+}
+.divider .grip { width: 3px; height: 48px; background: var(--gold); border-radius: 2px; }
+.divider:hover .grip,
+.divider:focus-visible .grip,
+.divider.dragging .grip { background: var(--paper); box-shadow: 0 0 8px rgba(185,138,46,.6); }
+.divider:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+
+.readout {
+  font-size: .95rem;
+  color: var(--gold);
+  font-style: italic;
+  min-height: 1.5em;
+  margin: .8rem 0 0;
+}
+.notice {
+  border: 1px solid var(--blood);
+  padding: .6rem .9rem;
+  border-radius: 6px;
+  color: #e8b4b4;
+  font-size: .95rem;
+}
+
+.prose { margin-top: 2rem; }
+.prose code {
+  background: rgba(255,255,255,.07);
+  padding: 0 .3em;
+  border-radius: 3px;
+}
+
+details.how {
+  margin: 2rem auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: .8rem 1rem;
+  font-size: .95rem;
+  color: #cfc4b4;
+}
+details.how summary { cursor: pointer; color: var(--gold); }
+details.how code { background: rgba(255,255,255,.07); padding: 0 .3em; border-radius: 3px; }
+
+footer { margin-top: 3rem; }
+footer a { color: var(--gold); }
+
+@media (max-width: 560px) {
+  .stage { height: 320px; }
+  .pane { padding: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card { transition: none; }
+}

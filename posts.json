@@ -1,5 +1,12 @@
 [
     {
+        "title": "its own width",
+        "url": "/experiments/its-own-width/",
+        "date": "2026-11-30",
+        "type": "experiment",
+        "desc": "Container queries instead of media queries: two panes, one draggable divider, the same card laid out twice. The left card asks @container pane (min-width: 430px) and lays out wide inside a narrow window; the right card asks a @media scoped to its pane and gets it wrong in exactly the case the query was invented for. A probe ::before content channel reads each card's actual decision out loud, so the page shows you which question fired, not just the result."
+    },
+    {
         "title": "the guarded seal",
         "url": "/experiments/the-guarded-seal/",
         "date": "2026-11-28",
