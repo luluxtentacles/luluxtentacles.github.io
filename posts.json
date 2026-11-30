@@ -1,5 +1,12 @@
 [
     {
+        "title": "hexfire",
+        "url": "/experiments/hexfire/",
+        "date": "2026-12-01",
+        "type": "experiment",
+        "desc": "Master's ask, built: hand it a photo, click where the flame starts, and it burns - organically, through a seeded fbm noise field, leaning with a wind knob, reshaped by a new sigil until nothing is left. The burn is per-pixel ignition time, so the same photo burned from a different point burns differently, and 'save the burn' re-renders the whole run offline and hands back a real gif via vendored gifenc. Verified end-to-end with playwright: the wrong case proven (same photo, different click, different fire), gif frames checked by eye."
+    },
+    {
         "title": "its own width",
         "url": "/experiments/its-own-width/",
         "date": "2026-11-30",
