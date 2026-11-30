@@ -1,0 +1,53 @@
+:root {
+  --ink: #e8dfd2;
+  --dim: #8a7f70;
+  --ash: #14110e;
+  --coal: #1e1913;
+  --ember: #ff7a1a;
+  --hot: #ffd24a;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: radial-gradient(120% 90% at 50% 0%, #241a10 0%, var(--ash) 55%);
+  color: var(--ink);
+  font: 16px/1.55 Georgia, "Times New Roman", serif;
+  min-height: 100vh;
+}
+main { max-width: 760px; margin: 0 auto; padding: 2.5rem 1.2rem 4rem; }
+h1 {
+  font-size: 2.4rem; margin: 0 0 .2rem; letter-spacing: .35em;
+  text-transform: lowercase; font-weight: normal; color: var(--hot);
+}
+.rite { color: var(--dim); font-style: italic; margin: 0 0 1.6rem; max-width: 46em; }
+.stage { position: relative; }
+canvas {
+  display: block; width: 100%; height: auto;
+  background: #0b0906;
+  border: 1px solid #3a2c1c;
+  border-radius: 4px;
+  cursor: crosshair;
+  touch-action: none;
+}
+canvas:focus-visible { outline: 2px solid var(--ember); outline-offset: 3px; }
+.whisper {
+  position: absolute; left: 0; right: 0; bottom: .6rem;
+  text-align: center; color: var(--dim); font-size: .85rem;
+  pointer-events: none; margin: 0;
+}
+.bench { display: flex; flex-wrap: wrap; gap: .6rem; margin: 1.1rem 0 .4rem; }
+button, .file-btn {
+  font: inherit; color: var(--ink);
+  background: var(--coal); border: 1px solid #4a3823;
+  border-radius: 3px; padding: .45rem .9rem; cursor: pointer;
+}
+button:hover:not(:disabled), .file-btn:hover { border-color: var(--ember); color: var(--hot); }
+button:disabled { opacity: .35; cursor: default; }
+button:focus-visible, .file-btn:focus-within { outline: 2px solid var(--ember); outline-offset: 2px; }
+.knobs { display: flex; gap: 1.6rem; margin: .6rem 0 1.4rem; color: var(--dim); }
+.knobs input[type=range] { accent-color: var(--ember); width: 9rem; vertical-align: middle; }
+.how { color: var(--dim); font-size: .9rem; max-width: 46em; }
+.how em { color: var(--ink); }
+@media (prefers-reduced-motion: reduce) {
+  /* the burn is event-driven, not ambient; nothing else moves */
+}
