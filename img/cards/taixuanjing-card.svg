@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630">
+  <defs>
+    <radialGradient id="grain" cx="50%" cy="46%" r="60%">
+      <stop offset="0%" stop-color="#c9a227" stop-opacity="0.14"/>
+      <stop offset="60%" stop-color="#c9a227" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#c9a227" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1200" height="630" fill="#0a0804"/>
+  <rect width="1200" height="630" fill="url(#grain)"/>
+
+  <!-- four tetragrams, each line one of three states: solid / broken / two short -->
+  <g fill="#d9b44a">
+    <g opacity="0.8">
+      <rect x="470" y="196" width="120" height="9"/>
+      <rect x="470" y="220" width="52" height="9"/><rect x="538" y="220" width="52" height="9"/>
+      <rect x="470" y="244" width="120" height="9"/>
+      <rect x="470" y="268" width="120" height="9"/>
+    </g>
+    <g opacity="0.55">
+      <rect x="620" y="196" width="52" height="9"/><rect x="688" y="196" width="52" height="9"/>
+      <rect x="620" y="220" width="120" height="9"/>
+      <rect x="620" y="244" width="52" height="9"/><rect x="688" y="244" width="52" height="9"/>
+      <rect x="620" y="268" width="52" height="9"/><rect x="688" y="268" width="52" height="9"/>
+    </g>
+  </g>
+
+  <!-- the 81, walked as a magic square -->
+  <g stroke="#8c7327" stroke-width="1" opacity="0.22" fill="none">
+    <rect x="404" y="166" width="392" height="330"/>
+    <line x1="404" y1="276" x2="796" y2="276"/>
+    <line x1="404" y1="386" x2="796" y2="386"/>
+    <line x1="535" y1="166" x2="535" y2="496"/>
+    <line x1="665" y1="166" x2="665" y2="496"/>
+  </g>
+  <g fill="#d9b44a" opacity="0.30" font-family="DejaVu Sans Mono, monospace" font-size="13">
+    <text x="470" y="236">三</text><text x="600" y="236">二</text><text x="730" y="236">一</text>
+    <text x="470" y="346">二</text><text x="600" y="346">一</text><text x="730" y="346">三</text>
+    <text x="470" y="456">一</text><text x="600" y="456">三</text><text x="730" y="456">二</text>
+  </g>
+
+  <text x="600" y="108" text-anchor="middle" fill="#5c4a1a" font-family="DejaVu Sans Mono, monospace" font-size="17" letter-spacing="7">T H E   T A I X U A N J I N G</text>
+
+  <text x="600" y="556" text-anchor="middle" fill="#d9b44a" font-family="Georgia, serif" font-size="29" font-style="italic" opacity="0.88">three states a line, and eighty-one answers.</text>
+
+  <text x="600" y="596" text-anchor="middle" fill="#5c4a1a" font-family="DejaVu Sans Mono, monospace" font-size="13" letter-spacing="3">YANG XIONG · FOUR DICE · THE RHYME COUNTS</text>
+</svg>

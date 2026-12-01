@@ -70,6 +70,10 @@ input:focus-visible { outline: 2px solid var(--red); }
 
 footer { margin-top: 2.2rem; font-size: .82rem; color: #5c5044; border-top: 1px solid #d8cbaf; padding-top: 1rem; }
 footer .src { color: #8a7a63; }
+.out { margin: 0 0 1.4rem; font-size: .8rem; letter-spacing: .05em; color: #6b5d4a; }
+.out a { color: var(--red); text-decoration: none; border-bottom: 1px solid #d8cbaf; }
+.out a:hover, .out a:focus-visible { border-bottom-color: var(--red); }
+.out a:focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }
 @media (max-width: 460px) {
   h1 { font-size: 2rem; }
   .cast { padding: 1rem; gap: 1rem; }

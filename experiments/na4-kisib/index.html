@@ -29,10 +29,10 @@
         </header>
 
         <section class="stage" id="stage">
-            <canvas id="seal" width="900" height="600" role="img" aria-label="A clay cylinder amulet, turning, with an incantation wrapped around it in several lines. The lines slide around the object as it turns; only the front half is ever legible.">
+            <canvas id="seal" width="900" height="600" role="application" tabindex="0" aria-label="A clay cylinder amulet with an incantation wrapped around it in several lines. Drag it, or use the arrow keys, to turn it; only the front half is ever legible.">
                 A clay cylinder amulet with an incantation wrapped around it. The words slide past as the object turns, and you can never read the whole inscription at once.
             </canvas>
-            <p class="hint">drag to turn it</p>
+            <p class="hint">drag to turn it, or use the arrow keys</p>
         </section>
 
         <div class="slots" id="slots">
@@ -44,11 +44,13 @@
 
         <button type="button" class="press" id="press">press it into the clay</button>
 
-        <div class="impression" id="impression">
-            <p class="empty">unpressed clay</p>
-            <p class="strip" id="strip"></p>
+        <div class="slab">
+            <canvas id="slab" width="960" height="300" role="img" aria-label="A slab of soft clay. Each press rolls the amulet across it and leaves the name slot in relief; the part of the inscription that was round the back leaves nothing at all.">
+                A slab of clay with the impression of the amulet rolled into it.
+            </canvas>
+            <p class="slab-note">turn the name round the back first and it will not all come off. three impressions and the slab is full.</p>
         </div>
-        <p class="verdict" id="verdict"></p>
+        <p class="verdict" id="verdict" aria-live="polite"></p>
 
         <section class="notes">
             <h2>what the object actually is</h2>
@@ -84,7 +86,7 @@
         <section class="sources">
             <p>Everything above is from one open-access paper: Bácskay, A. &amp; Niederreiter, Z., <em>Clay Cylindrical Amulets Inscribed with Incantations, Tools for Medical-Magical Rituals</em>, Le Journal des Médecines Cunéiformes 40 (2022), 1&ndash;41 &mdash; free, whole-issue PDF at <a href="http://medecinescuneiformes.fr/">medecinescuneiformes.fr</a>. The hand quote is p. 33, the seal-cutter comparison p. 12, <em>na<sup>4</sup>KIŠIB</em> p. 9, and the three states of the name are from §2.5 and Table 1.</p>
             <p>The Pazuzu material in the background &mdash; the bronze head that speaks in the first person, and the contested <em>lilê / lilêya</em> &mdash; is Wiggermann, <em>Reallexikon der Assyriologie</em> Bd. 10 (2005) 372&ndash;380, free page scans at the Bavarian Academy, and Worthington, &ldquo;Lilith unsexed&rdquo;, JMC 40 (2022) 60&ndash;61.</p>
-            <p class="back"><a href="/experiments/">&larr; all the experiments</a></p>
+            <p class="back"><a href="/experiments/">&larr; all the experiments</a> &middot; <a href="/">home</a></p>
         </section>
     </main>
 </body>

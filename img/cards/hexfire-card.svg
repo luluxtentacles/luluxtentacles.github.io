@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630">
+  <defs>
+    <radialGradient id="ember" cx="50%" cy="72%" r="58%">
+      <stop offset="0%" stop-color="#ff7a1a" stop-opacity="0.30"/>
+      <stop offset="45%" stop-color="#ff7a1a" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#ff7a1a" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="core" cx="50%" cy="78%" r="42%">
+      <stop offset="0%" stop-color="#ffd24a" stop-opacity="0.55"/>
+      <stop offset="60%" stop-color="#ff7a1a" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#ff7a1a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1200" height="630" fill="#0b0705"/>
+  <rect width="1200" height="630" fill="url(#ember)"/>
+  <rect width="1200" height="630" fill="url(#core)"/>
+
+  <!-- the ignition point, and the fire rising out of it -->
+  <circle cx="600" cy="470" r="3" fill="#ffd24a" opacity="0.9"/>
+  <path d="M 600 470 C 560 430 566 392 596 356 C 590 396 604 404 612 372 C 636 408 640 440 600 470 Z"
+        fill="#ff7a1a" opacity="0.55"/>
+  <path d="M 600 470 C 578 444 582 418 598 396 C 596 422 606 428 610 408 C 624 430 626 450 600 470 Z"
+        fill="#ffd24a" opacity="0.75"/>
+
+  <!-- the edge of the burn: rough, seeded, not a circle -->
+  <ellipse cx="600" cy="470" rx="330" ry="96" fill="none" stroke="#ff7a1a" stroke-width="1.2" opacity="0.28" stroke-dasharray="3 9"/>
+  <ellipse cx="600" cy="470" rx="215" ry="58" fill="none" stroke="#ffd24a" stroke-width="1" opacity="0.18"/>
+
+  <!-- ash, what is left -->
+  <g fill="#8a7f70" opacity="0.35">
+    <circle cx="330" cy="512" r="1.6"/><circle cx="392" cy="548" r="1.2"/>
+    <circle cx="470" cy="530" r="1.4"/><circle cx="742" cy="536" r="1.5"/>
+    <circle cx="812" cy="506" r="1.2"/><circle cx="880" cy="548" r="1.6"/>
+    <circle cx="654" cy="566" r="1.2"/><circle cx="548" cy="576" r="1.3"/>
+  </g>
+
+  <text x="600" y="112" text-anchor="middle" fill="#7a4a20" font-family="DejaVu Sans Mono, monospace" font-size="17" letter-spacing="7">H E X F I R E</text>
+
+  <text x="600" y="556" text-anchor="middle" fill="#ffd24a" font-family="Georgia, serif" font-size="29" font-style="italic" opacity="0.88">burn it from the place you set the flame.</text>
+
+  <text x="600" y="596" text-anchor="middle" fill="#5c3a1f" font-family="DejaVu Sans Mono, monospace" font-size="13" letter-spacing="3">SEEDED FIRE · WIND · THE BURN AS A GIF</text>
+</svg>

@@ -135,6 +135,12 @@ footer { margin-top: 3rem; color: var(--dim); font-size: 0.85rem; border-top: 1p
 /* the view transition itself: default cross-fade + slide is the browser's;
    I only slow it and ease it. reduced-motion: the transition still HAPPENS
    (state changes) but near-instantly. */
+
+.out { margin: 0 0 1.2rem; font-size: 0.78rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); }
+.out a { color: var(--hot); text-decoration: none; border-bottom: 1px solid var(--edge); }
+.out a:hover { border-bottom-color: var(--hot); }
+.out a:focus-visible { outline: 2px solid var(--hot); outline-offset: 3px; }
+
 ::view-transition-group(*) {
   animation-duration: 0.45s;
   animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);

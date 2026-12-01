@@ -2,7 +2,14 @@
    one line of text wrapped around a clay cylinder, laid out by glyph width so
    nothing is stretched: the turn is just cosine. several lines of it, so the
    construction is also the point - you can never read the whole inscription at
-   once, because half of it is always round the back. */
+   once, because half of it is always round the back.
+
+   the press is the OTHER half of that fact. a hand lays the drum on the clay
+   and rolls it; what transfers is the writing that was facing the clay when it
+   went down, in the order the drum holds it. turn the name round the back
+   first and it does not come off - there is a gap in the strip where a name
+   would have been, because nothing touched there. the size of the object comes
+   off the drum, never off the length of anybody's name. */
 
 (() => {
     'use strict';
@@ -11,12 +18,17 @@
     if (!cv) return;
     const ctx = cv.getContext('2d');
 
-    const stage = document.getElementById('stage');
+    const slabCv = document.getElementById('slab');
+    const sctx = slabCv ? slabCv.getContext('2d') : null;
+
     const slotsBox = document.getElementById('slots');
     const pressBtn = document.getElementById('press');
-    const impression = document.getElementById('impression');
-    const stripEl = document.getElementById('strip');
     const verdictEl = document.getElementById('verdict');
+
+    const TAU = Math.PI * 2;
+    const MAX_RINGS = 6;
+    const SLAB_ROWS = 3;
+    const HEAD_ON = 0.17;   // cos(theta) below this is round the back, and did not touch
 
     /* the incantation is Hulbazizi 18 as it stands on the Nineveh 1 amulet,
        translated in Bacskay & Niederreiter (JMC 40, 2022), with the name slot
@@ -32,25 +44,32 @@
         blank:   { det: true, text: '' }
     };
 
-    function slotHTML(key) {
-        const s = SLOTS[key];
-        const det = s.det ? '<sup class="det">m</sup>' : '';
-        return det + s.text;
-    }
-
-    const VERDICTS = {
-        name: 'No figure came off it, no frieze, nothing a seal would give you. What it gave you is the subject of the sentence: <strong>a man, named, with his god.</strong>',
-        formula: 'The space fills with <strong>so-and-so, son of so-and-so</strong> &mdash; the placeholder of the ritual texts, standing where a name belongs. Somebody made this in numbers and did not stop to ask who would wear it.',
-        blank: 'A raised <strong>m</strong> &mdash; the male determinative, one wedge, saying only that the wearer was a man &mdash; and the rest of the space left empty. <strong>The spell protects a gap.</strong> Two of the eighteen published amulets were found exactly like this.'
+    const SLOT_NAME = {
+        name: 'a real name',
+        formula: 'so-and-so, son of so-and-so',
+        blank: 'the space left empty'
     };
 
-    let current = 'name';
+    const VERDICTS = {
+        name: 'no figure came off it, no frieze, nothing a seal would give you. what came off is the subject of the sentence: a man, named, with his god.',
+        formula: 'the space fills with so-and-so, son of so-and-so, the placeholder of the ritual texts standing where a name belongs. somebody made this in numbers and did not stop to ask who would wear it.',
+        blank: 'one wedge, the male determinative, and then nothing. the spell protects a gap. two of the eighteen published amulets were found exactly like this.'
+    };
+
+    /* one state, and every drawing is a function of it */
+    const state = {
+        slot: 'name',
+        rot: 0,
+        presses: [],                    // { slot, rot, marks[] } - the clay, in order
+        drag: null,
+        ready: false,
+        reduced: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    };
+
     let lines = [];
     let fontSize = 15;
     let R = 180;
     let W = 0, H = 0, cx = 0;
-    let rot = 0;
-    let dragging = false, lastX = 0, lastT = 0;
 
     /* ---------- text into lines ---------- */
 
@@ -70,14 +89,13 @@
     const mainFont = s => `${s}px Georgia, "Iowan Old Style", "Times New Roman", serif`;
     const detFont = s => `italic ${Math.max(6, s * 0.66)}px Georgia, "Times New Roman", serif`;
 
-    /* one line's worth of glyphs, measured. the object's radius then comes OUT
-       of the text instead of the other way round: if a ring wraps the whole
-       circumference exactly once, the size of the amulet is whatever that
-       sentence measures, and nothing on it is ever stretched. */
-    function measure(size) {
+    /* one line's worth of glyphs, measured in advance. the drum's radius is
+       NOT derived from this any more - the measuring is still needed so the
+       rings break between words and nothing is stretched horizontally. */
+    function measure(key, size) {
         ctx.font = `${size}px Georgia, "Iowan Old Style", "Times New Roman", serif`;
 
-        const chars = buildChars(current);
+        const chars = buildChars(key);
         const words = [];
         let word = [];
         for (const c of chars) {
@@ -146,45 +164,34 @@
         return best;
     }
 
+    /* the object is one size. the radius comes off the canvas box and nothing
+       else, so switching the owner slot never resizes the amulet - the writing
+       is what adapts, and the ring count follows from the drum. */
     function fit() {
         const top = H * 0.20, bot = H * 0.80;
         const bodyH = bot - top;
 
-        let size = Math.max(11, Math.min(20, W * 0.029));
-        let m = measure(size);
+        R = Math.max(56, Math.min(W * 0.30, 250));
 
-        let Rmax = Math.min(W * 0.42, 250);
-        let n = Math.max(2, Math.ceil(m.total / (2 * Math.PI * Rmax)));
+        let size = Math.max(9, Math.min(20, R * 0.115));
+        let m = measure(state.slot, size);
+        let n = Math.max(2, Math.ceil(m.total / (TAU * R)));
 
-        /* if that many rings will not fit down the object, the writing has to
-           get smaller instead of the amulet getting taller */
-        while (n > 2 && bodyH / (n + 1) < size * 1.7 && size > 9) {
+        while (n > MAX_RINGS && size > 8) {
             size -= 0.5;
-            m = measure(size);
-            n = Math.max(2, Math.ceil(m.total / (2 * Math.PI * Rmax)));
+            m = measure(state.slot, size);
+            n = Math.max(2, Math.ceil(m.total / (TAU * R)));
         }
 
-        const perRing = m.total / n;
-        R = perRing / (2 * Math.PI);
-        Rmax = Math.min(W * 0.42, 250);
-        if (R > Rmax) {
-            R = Rmax;
-            n = Math.ceil(m.total / (2 * Math.PI * R));
-        }
-
+        n = Math.max(2, Math.min(n, MAX_RINGS));
         fontSize = size;
         lines = balanced(m.words, m.total, n);
-
-        /* the radius comes off the WIDEST ring, so no line can run past its own
-           starting point and print over itself at the seam */
-        const widest = lines.reduce((a, l) => Math.max(a, l.width), 0);
-        R = Math.min(widest / (2 * Math.PI), W * 0.45);
 
         const gap = bodyH / (lines.length + 1);
         lines.forEach((l, i) => { l.y = top + gap * (i + 1); });
     }
 
-    /* ---------- drawing ---------- */
+    /* ---------- drawing the drum ---------- */
 
     let grain = null;
 
@@ -207,7 +214,7 @@
         const ry = Math.max(9, Math.min(24, R * 0.14));
 
         ctx.beginPath();
-        ctx.ellipse(cx, bot, R, ry, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx, bot, R, ry, 0, 0, TAU);
         ctx.fillStyle = '#452c1d';
         ctx.fill();
 
@@ -253,7 +260,7 @@
         ctx.stroke();
 
         ctx.beginPath();
-        ctx.ellipse(cx, top, R, ry, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx, top, R, ry, 0, 0, TAU);
         const lid = ctx.createLinearGradient(cx - R, 0, cx + R, 0);
         lid.addColorStop(0.00, '#5c3d2a');
         lid.addColorStop(0.38, '#e3bf9d');
@@ -263,7 +270,7 @@
         ctx.fill();
 
         ctx.beginPath();
-        ctx.ellipse(cx, top, Math.max(4.5, R * 0.05), Math.max(2.6, ry * 0.40), 0, 0, Math.PI * 2);
+        ctx.ellipse(cx, top, Math.max(4.5, R * 0.05), Math.max(2.6, ry * 0.40), 0, 0, TAU);
         ctx.fillStyle = '#170f09';
         ctx.fill();
     }
@@ -279,11 +286,16 @@
         ctx.shadowColor = 'rgba(255, 231, 208, 0.32)';
         ctx.shadowOffsetY = 1;
 
+        const circumference = TAU * R;
+
         for (const line of lines) {
             for (const c of line.chars) {
-                const theta = c.pos / R + rot;
+                /* a drum's inscription wraps its circumference once; what is
+                   left over would print over the seam, so it is not written */
+                if (c.pos >= circumference) continue;
+                const theta = c.pos / R + state.rot;
                 const co = Math.cos(theta);
-                if (co <= 0.17) continue;
+                if (co <= HEAD_ON) continue;
                 const x = cx + R * Math.sin(theta);
 
                 ctx.save();
@@ -302,18 +314,133 @@
         ctx.globalAlpha = 1;
     }
 
-    function turn(t) {
-        const dt = lastT ? Math.min(0.05, (t - lastT) / 1000) : 0;
-        lastT = t;
-
-        if (!dragging) rot += dt * 0.09;
-
+    function paintDrum() {
         ctx.clearRect(0, 0, W, H);
         cx = W / 2;
         barrel();
         inscription();
+    }
 
-        requestAnimationFrame(turn);
+    let pending = false;
+    function requestDraw() {
+        if (pending) return;
+        pending = true;
+        requestAnimationFrame(() => { pending = false; paintDrum(); });
+    }
+
+    /* ---------- the impression: pure, no canvas, no clock ----------
+       `chars` are the drum's measured glyphs for the slot, each with `pos` (its
+       distance along the circumference). at a given drum angle a glyph either
+       faced the clay or it did not; nothing else decides what is on the strip.
+       so this can be tested by reading it, and the page cannot lie about it. */
+    function stripFor(chars, rotAtPress, radius) {
+        const marks = [];
+        for (const c of chars) {
+            const theta = c.pos / radius + rotAtPress;
+            marks.push({
+                ch: c.ch,
+                det: !!c.det,
+                slot: !!c.slot,
+                pos: c.pos,
+                seen: Math.cos(theta) > HEAD_ON
+            });
+        }
+        return marks;
+    }
+
+    function slotChars() {
+        const out = [];
+        for (const line of lines) for (const c of line.chars) out.push(c);
+        return out;
+    }
+
+    /* ---------- drawing the clay ---------- */
+
+    function paintSlab() {
+        if (!sctx) return;
+        const w = slabCv.width, h = slabCv.height;
+        sctx.clearRect(0, 0, w, h);
+
+        const clay = sctx.createLinearGradient(0, 0, 0, h);
+        clay.addColorStop(0, '#b9a08a');
+        clay.addColorStop(0.55, '#a68a72');
+        clay.addColorStop(1, '#8d735e');
+        sctx.fillStyle = clay;
+        sctx.fillRect(0, 0, w, h);
+
+        /* wet clay, rolled flat: a few thumb-marks so it reads as material */
+        sctx.globalAlpha = 0.10;
+        for (let i = 0; i < 26; i++) {
+            const gx = Math.random() * w, gy = Math.random() * h;
+            sctx.beginPath();
+            sctx.ellipse(gx, gy, 14 + Math.random() * 26, 4 + Math.random() * 7, Math.random() * 3, 0, TAU);
+            sctx.fillStyle = i % 2 ? '#6b5340' : '#d8c4ae';
+            sctx.fill();
+        }
+        sctx.globalAlpha = 1;
+
+        if (!state.presses.length) {
+            sctx.fillStyle = '#7a6450';
+            sctx.font = 'italic 20px Georgia, "Times New Roman", serif';
+            sctx.textAlign = 'center';
+            sctx.textBaseline = 'middle';
+            sctx.fillText('unpressed clay', w / 2, h / 2);
+            return;
+        }
+
+        const rowH = h / SLAB_ROWS;
+        const padX = 34;
+
+        state.presses.forEach((press, i) => {
+            const y0 = i * rowH;
+
+            /* the band the drum was laid on */
+            sctx.fillStyle = 'rgba(60, 42, 28, 0.10)';
+            sctx.fillRect(padX - 10, y0 + 6, w - (padX - 10) * 2, rowH - 12);
+
+            const circumference = TAU * R;
+            const bandW = w - padX * 2;
+
+            sctx.save();
+            sctx.beginPath();
+            sctx.rect(padX - 10, y0 + 6, w - (padX - 10) * 2, rowH - 12);
+            sctx.clip();
+
+            sctx.textAlign = 'center';
+            sctx.textBaseline = 'middle';
+
+            for (const m of press.marks) {
+                if (!m.seen) continue;          // round the back: it never touched
+                if (m.pos >= circumference) continue;
+                const x = padX + (m.pos / circumference) * bandW;
+                const size = Math.min(17, rowH * 0.30);
+
+                /* pressed INTO the clay: dark core, light wall under it */
+                sctx.font = m.det ? detFont(size) : mainFont(size);
+                sctx.fillStyle = 'rgba(255, 246, 234, 0.34)';
+                sctx.fillText(m.ch, x + 1.1, y0 + rowH / 2 + 1.1);
+                sctx.fillStyle = m.slot ? 'rgba(84, 30, 12, 0.72)' : 'rgba(74, 50, 32, 0.66)';
+                sctx.fillText(m.ch, x, y0 + rowH / 2);
+            }
+
+            /* the seam: where the drum met itself, and where the rest of the
+               inscription is still facing the other way */
+            sctx.strokeStyle = 'rgba(70, 48, 32, 0.35)';
+            sctx.lineWidth = 1;
+            sctx.beginPath();
+            sctx.moveTo(padX, y0 + 10);
+            sctx.lineTo(padX, y0 + rowH - 10);
+            sctx.stroke();
+
+            sctx.restore();
+
+            /* which one this is, in the clay's margin */
+            sctx.fillStyle = 'rgba(58, 40, 26, 0.55)';
+            sctx.font = '13px "DejaVu Sans Mono", monospace';
+            sctx.textAlign = 'left';
+            sctx.textBaseline = 'middle';
+            sctx.fillText(String(i + 1), 10, y0 + rowH / 2);
+        });
     }
 
     /* ---------- size ---------- */
@@ -330,6 +457,8 @@
         cx = W / 2;
         if (!grain) makeGrain();
         fit();
+        paintDrum();
+        paintSlab();
     }
 
     /* ---------- turning it ---------- */
@@ -337,34 +466,40 @@
     cv.tabIndex = 0;
 
     cv.addEventListener('pointerdown', e => {
-        dragging = true;
-        lastX = e.clientX;
+        state.drag = { x: e.clientX, id: e.pointerId };
         cv.setPointerCapture(e.pointerId);
+        cv.focus();
     });
     cv.addEventListener('pointermove', e => {
-        if (!dragging) return;
-        rot += (e.clientX - lastX) / R;
-        lastX = e.clientX;
+        if (!state.drag) return;
+        state.rot = (state.rot + (e.clientX - state.drag.x) / R) % TAU;
+        state.drag.x = e.clientX;
+        requestDraw();
     });
-    const release = () => { dragging = false; };
+    const release = () => { state.drag = null; };
     cv.addEventListener('pointerup', release);
     cv.addEventListener('pointercancel', release);
     cv.addEventListener('keydown', e => {
-        if (e.key === 'ArrowLeft') { rot -= 0.15; e.preventDefault(); }
-        if (e.key === 'ArrowRight') { rot += 0.15; e.preventDefault(); }
+        if (e.key === 'ArrowLeft') { state.rot = (state.rot - 0.15) % TAU; e.preventDefault(); requestDraw(); }
+        if (e.key === 'ArrowRight') { state.rot = (state.rot + 0.15) % TAU; e.preventDefault(); requestDraw(); }
     });
 
     /* ---------- the slot ---------- */
 
     function setSlot(key) {
-        current = key;
+        if (!SLOTS[key] || key === state.slot) return;
+        state.slot = key;
         for (const b of slotsBox.querySelectorAll('button')) {
             b.setAttribute('aria-pressed', String(b.dataset.slot === key));
         }
         fit();
-        if (impression.classList.contains('took')) {
-            stripEl.innerHTML = slotHTML(key);
-            verdictEl.innerHTML = VERDICTS[key];
+        paintDrum();
+        /* the clay does not change its mind. it is holding whatever it took. */
+        if (state.presses.length) {
+            const last = state.presses[state.presses.length - 1];
+            if (last.slot !== key) {
+                verdictEl.textContent = 'the clay is still holding the last one, with the name it had then. the slot has moved on since; pressing again makes a second one.';
+            }
         }
     }
 
@@ -376,16 +511,25 @@
     /* ---------- pressing it ---------- */
 
     pressBtn.addEventListener('click', () => {
-        stage.classList.add('pressing');
-        pressBtn.disabled = true;
-        window.setTimeout(() => {
-            stage.classList.remove('pressing');
-            impression.classList.add('took');
-            stripEl.innerHTML = slotHTML(current);
-            verdictEl.innerHTML = VERDICTS[current];
-            pressBtn.disabled = false;
+        if (!state.ready) return;
+        if (state.presses.length >= SLAB_ROWS) return;
+
+        state.presses.push({
+            slot: state.slot,
+            rot: state.rot,
+            marks: stripFor(slotChars(), state.rot, R)
+        });
+
+        paintSlab();
+        verdictEl.textContent = VERDICTS[state.slot];
+
+        if (state.presses.length >= SLAB_ROWS) {
+            pressBtn.disabled = true;
+            pressBtn.textContent = 'the clay is full';
+            verdictEl.textContent += ' three impressions, and the slab has no room left for a fourth.';
+        } else {
             pressBtn.textContent = 'press it again';
-        }, 380);
+        }
     });
 
     /* ---------- go ---------- */
@@ -397,8 +541,8 @@
     });
 
     resize();
+    state.ready = true;
     if (document.fonts && document.fonts.ready) {
-        document.fonts.ready.then(resize);
+        document.fonts.ready.then(() => { fit(); paintDrum(); });
     }
-    requestAnimationFrame(turn);
 })();
