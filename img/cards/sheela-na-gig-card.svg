@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <!-- card for the sheela na gig post: the squatting figure drawn as a line mark, over a doorway, on a church wall -->
+  <defs>
+    <radialGradient id="glow" cx="50%" cy="45%" r="65%">
+      <stop offset="0%" stop-color="#2a0f22"/>
+      <stop offset="100%" stop-color="#0a0008"/>
+    </radialGradient>
+  </defs>
+  <rect width="1280" height="720" fill="url(#glow)"/>
+
+  <!-- the church wall, as rough stone courses -->
+  <g stroke="#ff6ec7" stroke-opacity="0.18" stroke-width="2" fill="none">
+    <line x1="120" y1="90" x2="1160" y2="90"/>
+    <line x1="120" y1="150" x2="1160" y2="150"/>
+    <line x1="120" y1="210" x2="1160" y2="210"/>
+    <line x1="300" y1="90" x2="300" y2="150"/>
+    <line x1="700" y1="150" x2="700" y2="210"/>
+    <line x1="1000" y1="90" x2="1000" y2="150"/>
+  </g>
+
+  <!-- the doorway she sits over -->
+  <path d="M540 690 L540 380 Q640 300 740 380 L740 690" fill="none" stroke="#ff6ec7" stroke-opacity="0.75" stroke-width="5"/>
+
+  <!-- the sheela herself, as a line mark: bald head, round eyes, squatting, both hands at the gate -->
+  <g stroke="#ffd7ef" stroke-width="7" stroke-linecap="round" fill="none" opacity="0.95">
+    <!-- head -->
+    <circle cx="640" cy="250" r="34"/>
+    <!-- the big round eyes -->
+    <circle cx="627" cy="244" r="7" fill="#ff2ea6" stroke="none"/>
+    <circle cx="653" cy="244" r="7" fill="#ff2ea6" stroke="none"/>
+    <!-- body, squatting wide -->
+    <path d="M640 284 L640 340"/>
+    <path d="M640 340 L540 400 L540 470"/>
+    <path d="M640 340 L740 400 L740 470"/>
+    <!-- arms reaching down and in, both hands at the vulva -->
+    <path d="M636 300 L560 420 L585 445"/>
+    <path d="M644 300 L720 420 L695 445"/>
+    <!-- the exaggerated display, drawn as the gate itself -->
+    <path d="M585 445 Q640 500 695 445"/>
+    <path d="M585 445 L585 470 M695 445 L695 470"/>
+  </g>
+
+  <!-- title and the line under it -->
+  <text x="80" y="640" fill="#ffd7ef" font-family="Cinzel, serif" font-size="56" letter-spacing="2">sheela na rule</text>
+  <text x="80" y="680" fill="#ffd7ef" opacity="0.6" font-family="monospace" font-size="20">the vulva is the primordial gate. she was carved over the door.</text>
+</svg>
