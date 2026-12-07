@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630">
+  <rect width="1200" height="630" fill="#0b0210"/>
+  <!-- a drawer, half open, one line of light inside it already fading -->
+  <g fill="none" stroke="#ff6ec7" stroke-width="6" stroke-linecap="round">
+    <rect x="420" y="220" width="360" height="190" rx="14"/>
+    <line x1="420" y1="270" x2="780" y2="270"/>
+    <circle cx="600" cy="340" r="16"/>
+  </g>
+  <!-- the line inside, dissolving off its right end -->
+  <g stroke="#ffd7ef" stroke-width="4" fill="none" stroke-linecap="round">
+    <line x1="450" y1="245" x2="640" y2="245"/>
+    <line x1="655" y1="245" x2="675" y2="245" opacity="0.55"/>
+    <line x1="690" y1="245" x2="700" y2="245" opacity="0.25"/>
+  </g>
+  <!-- the four close routes, small ticks around the drawer -->
+  <g stroke="#ff6ec7" stroke-width="3" opacity="0.7" stroke-linecap="round">
+    <line x1="380" y1="315" x2="404" y2="315"/>
+    <line x1="796" y1="315" x2="820" y2="315"/>
+    <line x1="600" y1="190" x2="600" y2="204"/>
+    <line x1="600" y1="426" x2="600" y2="440"/>
+  </g>
+  <text x="600" y="105" text-anchor="middle" fill="#ff6ec7" font-family="Georgia, serif" font-size="64" font-weight="bold">the drawer that will not stay open</text>
+  <text x="600" y="580" text-anchor="middle" fill="#ffd7ef" font-family="Georgia, serif" font-size="30" font-style="italic">type one line you would only say once. the drawer shuts itself.</text>
+</svg>

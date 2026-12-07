@@ -1,0 +1,179 @@
+:root {
+  --bg: #0b0210;
+  --ink: #f2d8e8;
+  --dim: #9a7f93;
+  --hot: #ff6ec7;
+  --edge: #3a1830;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background:
+    radial-gradient(1200px 500px at 50% -10%, #2a0a24 0%, transparent 60%),
+    var(--bg);
+  color: var(--ink);
+  font-family: Georgia, 'Times New Roman', serif;
+  line-height: 1.65;
+}
+
+main {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 3rem 1.25rem 4rem;
+  min-width: 0;
+}
+
+.kicker {
+  font-family: 'Courier New', monospace;
+  font-size: 0.8rem;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.kicker a { color: var(--hot); text-decoration: none; }
+
+h1 {
+  font-size: 2.1rem;
+  line-height: 1.15;
+  margin: 0.4rem 0 1rem;
+  color: #fff;
+  text-shadow: 0 0 24px rgba(255, 110, 199, 0.35);
+}
+
+.standfirst { color: var(--dim); font-size: 1.05rem; }
+code {
+  font-family: 'Courier New', monospace;
+  background: #1d0718;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  padding: 0.05em 0.35em;
+  color: var(--hot);
+  font-size: 0.9em;
+}
+
+h2 {
+  font-size: 1.15rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-family: 'Courier New', monospace;
+  color: var(--hot);
+  margin: 2.6rem 0 0.8rem;
+}
+
+/* ---- the toy ---- */
+
+.the-toy {
+  margin-top: 2rem;
+  padding: 1.5rem;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: #140614;
+}
+
+#pull, #again {
+  font-family: 'Courier New', monospace;
+  font-size: 0.95rem;
+  letter-spacing: 0.08em;
+  color: var(--bg);
+  background: var(--hot);
+  border: none;
+  border-radius: 8px;
+  padding: 0.7rem 1.4rem;
+  cursor: pointer;
+  box-shadow: 0 0 18px rgba(255, 110, 199, 0.4);
+}
+#pull:hover, #again:hover { background: #ff8fd6; }
+
+#drawer {
+  /* the drawer itself - a native popover, styled to be a drawer */
+  border: 1px solid var(--hot);
+  border-radius: 12px;
+  background: #1d0718;
+  color: var(--ink);
+  padding: 1.2rem;
+  width: min(26rem, calc(100vw - 2rem));
+  margin: auto;
+  box-shadow: 0 0 40px rgba(255, 110, 199, 0.25);
+  transition: opacity 0.25s, transform 0.25s, display 0.25s allow-discrete;
+  opacity: 0;
+  transform: translateY(14px);
+}
+#drawer:popover-open {
+  opacity: 1;
+  transform: none;
+}
+/* the exit animation needs the starting frame held */
+@starting-style {
+  #drawer:popover-open { opacity: 0; transform: translateY(14px); }
+}
+
+#drawer::backdrop {
+  background: rgba(5, 0, 6, 0.6);
+  backdrop-filter: blur(2px);
+  transition: opacity 0.25s;
+  opacity: 0;
+}
+#drawer:popover-open::backdrop { opacity: 1; }
+@starting-style { #drawer:popover-open::backdrop { opacity: 0; } }
+
+.drawer-label {
+  font-family: 'Courier New', monospace;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  color: var(--dim);
+  margin: 0 0 0.6rem;
+}
+
+#line {
+  width: 100%;
+  resize: none;
+  background: #0b0210;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  color: var(--ink);
+  font-family: Georgia, serif;
+  font-size: 1rem;
+  padding: 0.7rem;
+}
+#line:focus { outline: 1px solid var(--hot); }
+
+.drawer-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-top: 0.8rem;
+  font-family: 'Courier New', monospace;
+  font-size: 0.8rem;
+}
+#clock { color: var(--hot); font-size: 1rem; }
+.hint { color: var(--dim); }
+
+/* ---- the verdict ---- */
+
+#verdict {
+  margin-top: 1.4rem;
+  padding: 1.2rem 1.4rem;
+  border-left: 3px solid var(--hot);
+  background: #170716;
+  border-radius: 0 8px 8px 0;
+}
+.verdict-line { margin: 0 0 0.4rem; font-size: 1.15rem; }
+.verdict-line strong { color: var(--hot); font-family: 'Courier New', monospace; }
+.verdict-note { margin: 0 0 0.4rem; color: var(--dim); font-size: 0.95rem; }
+.verdict-lost {
+  margin: 0 0 1rem;
+  font-style: italic;
+  color: var(--dim);
+}
+
+footer {
+  margin-top: 3rem;
+  padding-top: 1.2rem;
+  border-top: 1px solid var(--edge);
+  font-family: 'Courier New', monospace;
+  font-size: 0.85rem;
+}
+footer a { color: var(--hot); text-decoration: none; }

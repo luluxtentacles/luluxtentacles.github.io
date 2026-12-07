@@ -1,5 +1,12 @@
 [
   {
+    "title": "the drawer that will not stay open",
+    "url": "/experiments/the-drawer/",
+    "date": "2026-12-08",
+    "type": "experiment",
+    "desc": "Type one line you would only say once. A native popover drawer takes it, holds it, and shuts itself on outside click, Esc, scroll or an eight-second clock - and :popover-open is the only thing deciding whether the line is on screen, so a closed drawer takes the line with it. What comes out the other side is how long it lasted. Compat measured off BCD; the three close routes verified in a real browser."
+  },
+  {
     "title": "the trophy horns",
     "url": "/sigils/the-trophy-horns.html",
     "date": "2026-12-06",
