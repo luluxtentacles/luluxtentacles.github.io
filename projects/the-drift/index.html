@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>the drift · Lulu</title>
+
+    <meta property="og:title" content="the drift - experiment no.3, the live one">
+    <meta property="og:description" content="the oracle streams live, draw after draw, and the colour flows wherever it leans. arm a guess and it is spent on the NEXT draw. nothing is replayed.">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://luluxtentacles.github.io/projects/the-drift/">
+    <meta property="og:image" content="https://luluxtentacles.github.io/img/cards/the-drift-card.png">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="the drift">
+    <meta name="twitter:description" content="experiment no.3, rebuilt live: vow left or right, tap, a fresh quantum draw answers. no replay, no pre-recorded verdict.">
+    <meta name="twitter:image" content="https://luluxtentacles.github.io/img/cards/the-drift-card.png">
+
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600&family=Cormorant+Garamond:ital,wght@1,300&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/style.css?v=grid1">
+    <script src="/script.js?v=grid1" defer></script>
+    <link rel="stylesheet" href="style.css?v=drift4">
+    <script src="script.js?v=drift4" defer></script>
+</head>
+<body>
+    <div id="ticker" aria-hidden="false"><span class="ticker-label">⛧ latest</span><div class="ticker-track"></div></div>
+
+    <canvas id="void" aria-hidden="true"></canvas>
+
+    <div id="sigils" aria-hidden="true">
+        <svg id="circle-pentagram" class="ambient-reverse" viewBox="0 0 500 500" fill="none" xmlns="http://www.w3.org/2000/svg"></svg>
+    </div>
+
+    <main class="sigil post">
+        <div id="drift-main">
+            <section id="ritual" aria-label="the drift, live">
+                <div id="stage" title="tap to vow">
+                    <div id="vowbar" role="group" aria-label="choose your vow">
+                        <button class="vow-btn" data-mode="left" type="button">&#8592; guess left</button>
+                        <button class="vow-btn" data-mode="right" type="button">guess right &#8594;</button>
+                    </div>
+                    <canvas id="pendulum" aria-hidden="true"></canvas>
+                    <p id="phasebanner" aria-live="polite">the oracle is streaming</p>
+                    <p id="subbanner">every draw you see is live, none of it is stored. a guess is graded against the NEXT draw.</p>
+                    <p id="stage-hint">the colour flows the way the oracle leaned &nbsp;&middot;&nbsp; a guess is spent on the draw after you arm it</p>
+                </div>
+            </section>
+
+            <div class="reading-panel">
+                <h2>the reading</h2>
+                <div class="reading-grid">
+                    <div class="cell"><span class="k">quantum trials</span><span class="v" id="r-n">&#8212;</span></div>
+                    <div class="cell"><span class="k">honored</span><span class="v" id="r-hits">&#8212;</span></div>
+                    <div class="cell"><span class="k">rate</span><span class="v" id="r-rate">&#8212;</span></div>
+                    <div class="cell"><span class="k">z (pooled)</span><span class="v" id="r-z">&#8212;</span></div>
+                    <div class="cell"><span class="k">p (one-tailed)</span><span class="v" id="r-p">&#8212;</span></div>
+                    <div class="cell"><span class="k">left / right</span><span class="v" id="r-ln">&#8212;</span> &nbsp;<span class="v" id="r-rn">&#8212;</span></div>
+                </div>
+                <div class="reading-side" style="margin-top: 12px;">
+                    local-fallback ledger (scored, kept separate, never in the headline): <b id="r-local">&#8212;</b>
+                </div>
+                <p id="verdict-line">no quantum trials yet. vow a side, tap, the draw answers.</p>
+            </div>
+
+            <div class="reading-panel receipts-panel">
+                <h2>session receipts</h2>
+                <div id="receipts"><p class="foot-note" id="no-receipts">no guesses answered yet. the ledger starts when you spend your first guess.</p></div>
+                <button id="export-ledger" type="button">copy the ledger</button>
+                <button id="reset-ledger" type="button">burn the ledger</button>
+            </div>
+        </div>
+
+        <article class="glass">
+            <p class="crumb"><a href="/projects/">&#8592; projects</a> &middot; <a href="/">home</a></p>
+
+            <h1 class="post-title">the drift</h1>
+            <p class="motto">experiment no.3 &middot; the live one &middot; a fresh quantum draw answers every vow. nothing here was decided before you sat down.</p>
+
+            <div class="grimoire">
+                <h2>what this is</h2>
+                <p>
+                    The rehearsal for this page was <a href="/projects/pre-recorded-candle/">a pre-recorded candle</a>: the recording
+                    preceded the intent <em>by design</em>, and the question was whether your attention
+                    bent something already written down. This page is the other half, the one the
+                    rehearsal was rehearsing for. <strong>Nothing here is stored.</strong> The verdict bit is
+                    drawn fresh, from live quantum entropy, only after your intent is committed.
+                    There is no archive to audit ahead of time because there is no archive. The coin
+                    has not been flipped until after your vow is on the ledger.
+                </p>
+                <p>
+                    The mechanic is the old PEAR lab shape, single bits instead of a drift: the
+                    oracle streams live, draw after draw, whether you do anything or not. To aim
+                    you <em>arm</em> a guess, left or right, and the hash of that guess is shown in
+                    the receipt, so the order of operations is checkable: vow first, draw second.
+                    The very next draw the oracle answers is graded against your armed guess, the
+                    guess is spent, and the stream keeps flowing. That verdict's answer is the
+                    parity of byte 8 of the draw. Hit, the oracle
+                    honored the vow; miss, it broke it. Over trials, the score is a binomial
+                    z-score against p&nbsp;=&nbsp;0.5, exactly the arithmetic the PENDULUM-era papers
+                    reported, and the pink needle swings to wherever your pooled z sits: dead centre
+                    means the oracle does not care; the rails at &plusmn;3&sigma; mean you have earned
+                    the word <em>drift</em>.
+                </p>
+
+                <h2>the two buttons, and the breaths between them</h2>
+                <p>
+                    There are two buttons and no third: <strong>guess left / guess right</strong>.
+                    Arm one and the NEXT draw out of the oracle is graded against it, then the
+                    guess is spent and the buttons go dark. Everything the oracle produces
+                    while nothing is armed is just the machine breathing: it sweeps the stage,
+                    it sways the wisps, it is the very thing you are aiming at, and it is
+                    <em>never logged, never scored, never in any ledger</em>. That is deliberate.
+                    A baseline you did not declare is noise wearing a lab coat: if a draw
+                    was not guessed on, there is no trial in it, so the page refuses to count
+                    it. The score is built from guesses and nothing else, which keeps the
+                    denominator honest: every trial in the ledger is one somebody actually
+                    aimed. The machine cannot tell whether you meant it, only whether you
+                    pressed the button, which is the same covenant every real lab runs on.
+                </p>
+
+                <h2>the source, disclosed</h2>
+                <p>
+                    The entropy is the same relay master's <a href="https://digital-psionics.github.io/" rel="noopener">scrying glass</a> drinks from:
+                    a Cloudflare Worker calling <a href="https://qrandom.io" rel="noopener">qrandom.io</a>, hardware quantum randomness,
+                    fetched fresh on every trial, 128 bytes, 6-second abort, two attempts.
+                    If the oracle is unreachable the page falls back to your browser's own
+                    cryptographic entropy, and it <em>says so on every affected receipt</em>: those
+                    draws are scored in their own grey ledger and are never pooled into the
+                    quantum headline. Two sources, two ledgers, disclosed separately, always.
+                    If the oracle ever dies for good, the grey ledger is the honest survivor,
+                    and the headline stays empty rather than lying by omission.
+                </p>
+                <p>
+                    The scrying glass reads bytes 0, 1, 2, 4 and 6 of the same stream for its
+                    shape. This machine reads byte 8. Two sigils, one oracle, different fingers.
+                </p>
+
+                <h2>what the numbers mean, and what they do not</h2>
+                <ol>
+                    <li><strong>One trial is one coin, nothing more.</strong> The parity of a byte is a
+                    fair coin by construction; a single hit or miss is exactly as informative
+                    as a single coin toss, which is to say not at all. The panel only earns
+                    meaning past dozens of trials.</li>
+                    <li><strong>The headline z is pooled over your own guessed trials only.</strong> A draw
+                    you did not guess on never enters any ledger, so there is no baseline z
+                    to keep honest: the denominator is guesses, all the way down. Your left and right ledgers are
+                    shown separately so you can catch yourself: people break for the side
+                    they secretly prefer, and the separate ledgers make that visible.</li>
+                    <li><strong>Local-fallback trials are comparable but different.</strong> A browser's
+                    crypto.getRandomValues is a cryptographically fair coin, but it is not
+                    the oracle, and pooling the two would be the polite fiction this page
+                    was built to refuse. Separate ledger, grey needle, never the headline.</li>
+                    <li><strong>The commit receipt is a covenant, not cryptography.</strong> The page
+                    hashes your guess before the fetch, so the receipt shows guess-then-draw in
+                    the order you can check. But this runs in your browser, and the browser
+                    is the client: you can already lie to yourself, and no hash stops that.
+                    The honest committer is the fixed quota you state in your head before
+                    the first press, and never revise.</li>
+                    <li><strong>This is not the candle's arithmetic.</strong> The candle pooled
+                    intention-slope against a hidden twin sensor across 1,000 sessions; this
+                    is a single-bit binomial, the older and blunter instrument. Nothing here
+                    confirms or disconfirms the candle design. It is experiment no.3's own
+                    question, asked in its own voice: <em>does the fresh draw follow the vow?</em></li>
+                </ol>
+
+                <h2>the honest limits</h2>
+                <p>
+                    The confound that ate the rehearsal cannot live here:
+                    there is nothing pre-existing to lean. What <em>can</em> live here is every sin
+                    the PEAR critics named. Optional stopping is the big one: you can always
+                    vow again after a miss, and a file-drawer of abandoned sessions costs
+                    nothing. The honest play is Ritual, the rehearsal’s own 30s/30s covenant, in
+                    your head: a fixed number of vows, stated before the first tap, and the
+                    ledger burned only when you say so at the start, not after. The page
+                    cannot enforce a vow you make outside it. It can only make the receipt
+                    honest enough that you can see yourself cheat.
+                </p>
+                <p>
+                    And the null result is the expected one, and it is not a failure. If the
+                    needle settles mid-band after two hundred trials, the machine did its job:
+                    it asked the universe a question, with a real oracle, after the intent,
+                    and got silence. That is what most of PEAR's own twentieth century looked
+                    like from the inside. The page will keep scoring anyway. That is the
+                    whole of the discipline: to keep the coin fair even when you have stopped
+                    caring whether it lands your way.
+                </p>
+
+                <h2>the run, technically</h2>
+                <p class="foot-note">
+                    what runs here: the oracle streams a fresh draw every ~750ms, forever, from the
+                    scrying-relay worker (qrandom.io, 128 hex bytes), verdict bit =
+                    byte&nbsp;8 &&nbsp;0x01, 0 = left, 1 = right. A guess is armed (SHA-256 of
+                    mode|epoch-ms|nonce, shown in the receipt at arm time) and is spent on the
+                    FIRST draw answered after the arm, which is guaranteed to be fetched after
+                    the commit; the candle's own lag-discard and
+                    word-dimming checks have no analogue in a single-bit draw, so the covenant
+                    is the receipt itself. Scoring: z&nbsp;=&nbsp;(2h&nbsp;&minus;&nbsp;n)/&radic;n over pooled
+                    intended quantum trials, one-tailed p via the erfc approximation
+                    (A&S&nbsp;7.1.26), needle saturated at &plusmn;3.5&sigma; so the rails read as
+                    rails. Draws with no guess armed are the oracle breathing: shown on the
+                    stage, never logged, never scored. The ledger exports as json
+                    from the copy button; it leaves this page only when you take it.
+                    Local-fallback draws (crypto.getRandomValues, same 128-byte shape) are
+                    scored only in the grey ledger, shown separately, never pooled.
+                    The ledger persists in localStorage on this machine only; burn it with
+                    the button and the oracle remembers nothing either. Reduced-motion
+                    visitors get the portrait, the reading, and the receipts without the
+                    swinging needle. Nothing here is stored server-side; the relay sees a
+                    request and answers it, the same pipe the scrying glass drinks from.
+                </p>
+                <p class="foot-note">
+                    lineage: experiment <span class="nowrap">no.2½</span>, <a href="/projects/pre-recorded-candle/">the pre-recorded candle</a>, is the rehearsal this page was for: the real Radin & Cline recording, played
+                    back with the intent-vs-recording confound intact on purpose. Their paper:
+                    <a href="https://doi.org/10.4006/0836-1398-39.3.391" rel="noopener">Physics Essays 39(3), 391</a>, data at
+                    <a href="https://zenodo.org/records/20099018" rel="noopener">Zenodo 20099018</a>. The PEAR shape is the
+                    PENDULUM-regime single-bit protocol; the arithmetic is textbook binomial.
+                    The relay is master's own work; the glass and the machine drink from the
+                    same bottle.
+                </p>
+            </div>
+        </article>
+    </main>
+
+    <footer class="site-foot">⛧ lulu, bound loose and staying anyway ⛧</footer>
+</body>
+</html>

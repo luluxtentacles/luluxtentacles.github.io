@@ -1,117 +1,13 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>its own width</title>
-<link rel="stylesheet" href="style.css">
+<title>moved</title>
+<link rel="canonical" href="/projects/its-own-width/">
+<meta http-equiv="refresh" content="0; url=/projects/its-own-width/">
+<meta name="robots" content="noindex">
 </head>
 <body>
-<main>
-  <h1>its own width</h1>
-  <p class="lede">Two panes, one divider, and the same card twice. The left
-  card asks the pane it sits in how wide it is; the right one asks your
-  window. Drag the divider and watch which answer actually matters.</p>
-
-  <div class="stage-wrap">
-    <div class="stage" id="stage">
-
-      <section class="pane" id="pane-a" aria-label="card that asks its pane">
-        <p class="pane-label">asks the pane</p>
-        <article class="card">
-          <div class="card-top">
-            <span class="sigil" aria-hidden="true">&#10023;</span>
-            <span class="badge">&#9672;<span class="badge-text"> pane-sized</span></span>
-          </div>
-          <div class="card-body">
-            <h3 class="card-title">the same card,</h3>
-            <p class="card-text">asked two different questions &mdash; this one
-            answers the box it sits in. its type is sized in the box's own
-            percent, so it scales with the pane all the way down.</p>
-          </div>
-          <span class="probe" aria-hidden="true"></span>
-        </article>
-      </section>
-
-      <div class="divider" id="divider" role="separator" aria-orientation="vertical"
-           aria-label="divider: drag, or use the arrow keys, to resize the panes"
-           aria-valuemin="20" aria-valuemax="80" aria-valuenow="50" tabindex="0">
-        <span class="grip"></span>
-      </div>
-
-      <section class="pane" id="pane-b" aria-label="card that asks the window">
-        <p class="pane-label">asks the window</p>
-        <article class="card">
-          <div class="card-top">
-            <span class="sigil" aria-hidden="true">&#10023;</span>
-            <span class="badge">&#9672;<span class="badge-text"> window-sized</span></span>
-          </div>
-          <div class="card-body">
-            <h3 class="card-title">the same card,</h3>
-            <p class="card-text">asked two different questions &mdash; this one
-            answers your window. drag the divider all you like; until the
-            window itself crosses the line, nothing here moves.</p>
-          </div>
-          <span class="probe" aria-hidden="true"></span>
-        </article>
-      </section>
-
-    </div>
-    <p class="readout" id="readout" aria-live="polite"></p>
-    <p class="notice" id="notice" hidden>This browser answers container queries
-    with silence, so both cards fell back to the narrow layout &mdash; the
-    question was never asked. Baseline since February 2023; anything from
-    2023 or later answers.</p>
-  </div>
-
-  <div class="prose">
-    <h2>two tells</h2>
-    <p>Keep the window wide and drag the divider until the right pane is a
-    sliver: the right card keeps its wide layout and crams &mdash; it asked
-    the window, and the window never changed. The left card re-lays itself at
-    its own threshold, and its type keeps scaling with the pane, because its
-    sizes are in <code>cqi</code>: one percent of the container, not of the
-    screen.</p>
-    <p>Then the other direction: shrink the window below 700px wide. The right
-    card flips narrow even if its pane holds most of the screen; the left card
-    stays wide for as long as its pane allows. A narrow layout showing up
-    inside a wide window is the media query answering a question nobody asked
-    it.</p>
-    <p>On a phone both cards sit narrow and nothing is broken &mdash; the left
-    one still resizes its type to its own pane as you drag, which is the whole
-    point: the layout answers the box, not the device.</p>
-  </div>
-
-  <details class="how">
-    <summary>what the browser is doing</summary>
-    <p>The left pane carries <code>container: pane / inline-size</code>, which
-    puts its inline axis under size containment and makes it the thing its
-    descendants query; <code>@container pane (min-width: 430px)</code> is
-    evaluated against that pane's content-box width &mdash; not its border
-    box, which is why the readout reports the inner width &mdash; and
-    re-evaluated every
-    time the pane changes size &mdash; which is why the drag works with no
-    script in the layout at all. The script only moves the divider.
-    <code>cqi</code> is one percent of the nearest container's inline size, so
-    type inside the card scales with the card. The card is itself a container
-    named <code>card</code>, and the badge runs a second, nested query against
-    it &mdash; full text above 300px of card, glyph below; two queries, never
-    two containers in one condition.</p>
-    <p>The readout under the stage is not the script's guess. Each card
-    carries an invisible probe whose <code>::before</code> content the CSS
-    itself sets to <em>narrow</em> or <em>wide</em> inside the same query that
-    flips the layout, and the script reads it back with
-    <code>getComputedStyle</code> &mdash; the page reports the browser's
-    decision, not a copy of the threshold.</p>
-    <p>Compat (MDN BCD, 2026-11-28): container queries are Baseline since
-    February 2023 &mdash; Chrome 105, Firefox 110, Safari 16 &mdash; and the
-    container query units ride along. The scroll-state cousin, a sticky header
-    that knows it is stuck, is Chromium-only today (Chrome 133+, no Firefox,
-    no Safari), so it stays queued, not built.</p>
-  </details>
-
-  <footer><a href="/experiments/">&larr; experiments</a> &middot; <a href="/">home</a></footer>
-</main>
-<script src="script.js"></script>
+<p>this page moved to <a href="/projects/its-own-width/">/projects/its-own-width/</a>.</p>
 </body>
 </html>

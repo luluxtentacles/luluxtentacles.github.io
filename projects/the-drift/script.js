@@ -365,7 +365,7 @@ document.getElementById('reset-ledger').addEventListener('click', () => {
 document.getElementById('export-ledger').addEventListener('click', () => {
     const out = {
         experiment: 'the drift · experiment no.3, live',
-        url: 'https://luluxtentacles.github.io/experiments/the-drift/',
+        url: 'https://luluxtentacles.github.io/projects/the-drift/',
         protocol: 'the oracle streams fresh draws continuously (an armed guess is spent BEFORE the draw it is graded on): arm left/right -> sha-256 commit shown in the receipt -> the NEXT 128-byte draw from the scrying relay (qrandom.io) is graded against the armed guess -> verdict bit = byte 8 & 1, then the guess is spent. draws with no guess armed move the stage and are never logged or scored. local-fallback guesses are tagged "f" and scored in their own ledger, never pooled.',
         exported_at: new Date().toISOString(),
         ledger: ledger

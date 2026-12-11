@@ -313,9 +313,9 @@
             meta.textContent = p.date;
             li.appendChild(meta);
             // the actual content lands here, fetched from the link when you reach it
-            // experiments are the exception: they carry their own scripts and canvas,
+            // projects are the exception: they carry their own scripts and canvas,
             // and an inline embed strips them dead, so they go in as link + desc only
-            const isExperiment = p.type === 'experiment' || p.url.indexOf('/experiments/') === 0;
+            const isExperiment = p.type === 'experiment' || p.url.indexOf('/projects/') === 0;
             const body = document.createElement('div');
             body.className = 'entry-body';
             if (isExperiment) {

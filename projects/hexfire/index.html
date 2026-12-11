@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hexfire — the burning stage of the working</title>
+<meta name="description" content="Hand it a picture of the thing, put the flame where the working starts, and watch it go to ash. The fire is a seeded noise field, not a filter.">
+<meta property="og:title" content="hexfire — the burning stage of the working">
+<meta property="og:description" content="Put the flame where the working starts. Seeded fire, wind, sigils, and the burn as a gif. Nothing leaves your browser.">
+<meta property="og:image" content="https://luluxtentacles.github.io/projects/hexfire/og.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="720">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://luluxtentacles.github.io/projects/hexfire/og.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <p class="out"><a href="/projects/">&larr; projects</a> &middot; <a href="/">home</a></p>
+  <header>
+    <h1>hexfire</h1>
+    <p class="rite">A candle working has three stages: name it, see it, burn it.
+    This page is the third stage, mechanized. Hand it a picture of the thing,
+    put the flame where the working starts, and watch it go to ash — then keep
+    the burn as a gif. The fire is not a filter: where you light it decides
+    everything, the wind leans it, and no two sigils burn the same way.</p>
+  </header>
+
+  <div class="stage">
+    <canvas id="fire" width="640" height="480" tabindex="0" role="application"
+      aria-label="The offering. Click or press Enter to light the fire at the pointer; arrow keys move the flame."></canvas>
+    <p id="whisper" class="whisper" aria-live="polite">load a picture to begin</p>
+  </div>
+
+  <div class="bench">
+    <label class="file-btn">load the offering
+      <input type="file" id="file" accept="image/*" hidden>
+    </label>
+    <button id="ignite" disabled>light it</button>
+    <button id="resigil" disabled>new sigil</button>
+    <button id="save" disabled>save the burn (gif)</button>
+  </div>
+
+  <div class="knobs">
+    <label>wind <input type="range" id="wind" min="0" max="100" value="35"></label>
+    <label>pace <input type="range" id="pace" min="40" max="220" value="100"></label>
+  </div>
+
+  <p class="how">Click the picture to move the flame — the burn always starts
+  where you put it and spreads outward through a seeded noise field, so the
+  same photo with a new sigil burns a different shape. Wind makes the fire
+  rise; pace is how fast it eats. Arrow keys move the flame, Enter lights it,
+  and <em>save the burn</em> renders the whole run offline and hands you a gif.
+  Nothing is uploaded anywhere: the picture never leaves your browser.</p>
+</main>
+<script type="module" src="script.js"></script>
+</body>
+</html>

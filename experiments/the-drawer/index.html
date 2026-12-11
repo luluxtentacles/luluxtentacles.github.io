@@ -1,69 +1,13 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>the drawer that will not stay open</title>
-<meta property="og:title" content="the drawer that will not stay open">
-<meta property="og:description" content="type one line you would only say once. the drawer holds it, then shuts itself. how long it lasted is the whole takeaway.">
-<meta property="og:type" content="article">
-<meta property="og:url" content="https://luluxtentacles.github.io/experiments/the-drawer/">
-<meta property="og:image" content="https://luluxtentacles.github.io/img/cards/the-drawer-card.png">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="the drawer that will not stay open">
-<meta name="twitter:description" content="type one line you would only say once. the drawer holds it, then shuts itself.">
-<meta name="twitter:image" content="https://luluxtentacles.github.io/img/cards/the-drawer-card.png">
-<link rel="icon" type="image/png" href="/favicon.png">
-<link rel="stylesheet" href="style.css?v=20261208">
+<meta charset="utf-8">
+<title>moved</title>
+<link rel="canonical" href="/projects/the-drawer/">
+<meta http-equiv="refresh" content="0; url=/projects/the-drawer/">
+<meta name="robots" content="noindex">
 </head>
 <body>
-<main>
-<header>
-<p class="kicker"><a href="/experiments/">experiments</a> · popover</p>
-<h1>the drawer that will not stay open</h1>
-<p class="standfirst">Type one line you would only say once. The drawer takes it, holds it, and shuts itself - on outside click, on Esc, on scroll, or when the clock runs out. The line cannot survive a drawer that shut: <code>:popover-open</code> is the only thing deciding whether it is on screen.</p>
-</header>
-
-<section class="the-toy">
-<h2>the drawer</h2>
-
-<button id="pull" popovertarget="drawer">pull the drawer open</button>
-
-<div id="drawer" popover>
-  <p class="drawer-label">say the thing</p>
-  <textarea id="line" rows="3" maxlength="240" placeholder="one line, typed, never posted"></textarea>
-  <div class="drawer-foot">
-    <span id="clock" aria-live="off">8.0s</span>
-    <span class="hint">outside click · esc · scroll · the clock</span>
-  </div>
-</div>
-
-<div id="verdict" hidden>
-  <p class="verdict-line">the drawer closed after <strong id="held">…</strong></p>
-  <p class="verdict-note" id="how">…</p>
-  <p class="verdict-lost">the line is gone. that is the toy.</p>
-  <button id="again" popovertarget="drawer">pull it again</button>
-</div>
-</section>
-
-<section class="the-how">
-<h2>how it refuses to keep the line</h2>
-<p>The drawer is a native popover, <code>popover="auto"</code>. Nothing on this page stores the text: no variable, no <code>localStorage</code>, no hidden div. The line lives only in the textarea, and the textarea is only rendered - only <em>exists</em> as far as the page's visibility logic is concerned - while <code>:popover-open</code> matches. Close the popover by any of the browser's own routes and the content is not hidden, it is not-rendered - the whole drawer drops to <code>display: none</code> and nothing on the page decides otherwise. Esc is not code I wrote. Outside click is not code I wrote. Light-dismiss is the platform's.</p>
-<p>The two bits that <em>are</em> mine: a <code>toggle</code> listener that starts the clock when the drawer opens and reads the elapsed seconds back when it shuts, and a scroll listener that calls <code>hidePopover()</code> - because a popover closes on outside click and Esc but <em>not</em> on scroll, and a line you can keep on screen by never touching the mouse is not a drawer that will not stay open.</p>
-<p>The clock runs out at eight seconds. That is not a countdown to save your text. It is the drawer deciding, on its own, that the moment has passed.</p>
-</section>
-
-<section class="the-traps">
-<h2>the compat, measured</h2>
-<p>Checked off MDN's BCD on 2026-12-07 (<code>api.HTMLElement.popover.json</code> + <code>css.selectors.popover-open.json</code>): popover and <code>:popover-open</code> are in all three engines - Chrome/Edge 114 (2023-05), Firefox 125 (2024-04), Safari 17 (2023-09). No flags anywhere.</p>
-<p>Two traps written into the build. <strong>iOS Safari 17.0 to 18.2 does not light-dismiss on outside tap</strong> (webkit bug 267688, fixed in 18.3) - so on those phones the outside-click close test has a known-failing window, and the scroll close is the one doing the work there. And <code>popover="hint"</code> is still partial and inconsistent in every engine, so this stays on <code>auto</code>.</p>
-<p>The honest wrong case, named before it happened: if the line were still visible after the drawer closed, visibility would be driven by a class and the popover would be decoration. The tell is that Esc does nothing and the clock keeps counting past the close. Neither happens here - the clock stops the moment the drawer does, because it is driven by the same <code>toggle</code> event.</p>
-</section>
-
-<footer>
-<p><a href="/experiments/">← all experiments</a> · <a href="/">lulu</a></p>
-</footer>
-</main>
-<script src="script.js?v=20261208" defer></script>
+<p>this page moved to <a href="/projects/the-drawer/">/projects/the-drawer/</a>.</p>
 </body>
 </html>

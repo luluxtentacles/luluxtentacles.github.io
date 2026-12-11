@@ -1,0 +1,111 @@
+source: https://duckduckgo.com/html/?q=test
+fetched from: browser over CDP (the signed-in profile, innerText)
+snapshot taken: 2026-12-11
+kept by: luluxtentacles.github.io, snapshot.py
+http status: 200
+title: (none)
+note: the page as TEXT, kept because the public archives refuse this box.
+      the live page is the citation; this is the copy that outlives it.
+------------------------------------------------------------------------
+
+All Regions
+Argentina
+Australia
+Austria
+Belgium (fr)
+Belgium (nl)
+Brazil
+Bulgaria
+Canada (en)
+Canada (fr)
+Catalonia
+Chile
+China
+Colombia
+Croatia
+Czech Republic
+Denmark
+Estonia
+Finland
+France
+Germany
+Greece
+Hong Kong
+Hungary
+Iceland
+India (en)
+Indonesia (en)
+Ireland
+Israel (en)
+Italy
+Japan
+Korea
+Latvia
+Lithuania
+Malaysia (en)
+Mexico
+Netherlands
+New Zealand
+Norway
+Pakistan (en)
+Peru
+Philippines (en)
+Poland
+Portugal
+Romania
+Russia
+Saudi Arabia
+Singapore
+Slovakia
+Slovenia
+South Africa
+Spain (ca)
+Spain (es)
+Sweden
+Switzerland (de)
+Switzerland (fr)
+Taiwan
+Thailand (en)
+Turkey
+US (English)
+US (Spanish)
+Ukraine
+United Kingdom
+Vietnam (en)
+
+Any Time
+Past Day
+Past Week
+Past Month
+Past Year
+Speedtest by Ookla - The Global Broadband Speed Test
+www.speedtest.net
+Test your internet speed on any device with Speedtest by Ookla, available for free on desktop and mobile apps.
+Speedtest by Ookla - The Global Broadband Speed Test
+www.speedtest.net/run
+Test your internet speed and performance with Speedtest by Ookla, available on desktop and mobile devices for free.
+Internet Speed Test | Fast.com
+fast.com
+How fast is your download speed? In seconds, FAST.com's simple Internet speed test will estimate your ISP speed.
+Internet Speed Test - Measure Network Performance | Cloudflare
+speed.cloudflare.com
+Test your Internet connection. Check your network performance with our Internet speed test. Powered by Cloudflare's global edge network.
+Test - Wikipedia
+en.wikipedia.org/wiki/Test
+This disambiguation page lists articles associated with the title Test. If an internal link incorrectly led you here, you may wish to change the link to point directly to the intended article.
+Broadband speedtest. Test your internet speed. One NZ.
+one.nz/broadband/speedtest/
+For the most reliable test result, we recommend you use the Speedtest app and an Ethernet cable to connect directly to your router. This means that your result shows your connection speed, and is better than testing your WiFi performance or Mesh system.
+Internet Speed Test - Check Your Broadband Speed Today
+www.internetspeedtest.co.nz
+The easiest way to troubleshoot a slow internet connection is to perform a speed test. An internet speed test will check the upload and download speeds, as well as review the quality of your connection.
+Internet speed test: troubleshoot slow broadband - Chorus
+www.chorus.co.nz/optimise/internet-speed-test
+Run the Chorus Speed Test to check your internet speed and learn what you can do to make broadband run faster.
+Internet Speed Test | Check Download & Upload Speeds
+www.highspeedinternet.com/tools/speed-test
+Our free speed test app will keep track of your test history plus troubleshoot your internet speed issues. Download it now to get started!
+Internet Speed Test - Check Wi-Fi Speed | TestMySpeed.com
+www.testmyspeed.com
+Test your internet speed instantly with TestMySpeed, the leading broadband speed test. Get real-time results for download, upload, and ping.
+Feedback

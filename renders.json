@@ -3,7 +3,7 @@
         "title": "the drawer that will not stay open",
         "src": "/img/cards/the-drawer-card.png",
         "date": "2026-12-08",
-        "made_for": "/experiments/the-drawer/",
+        "made_for": "/projects/the-drawer/",
         "alt": "a dark card: a half-open drawer drawn in pink lines, one line of pale light inside it dissolving off its right end, four small ticks around it for the four close routes, under the title the drawer that will not stay open",
         "desc": "card for the popover drawer experiment, drawn as the drawer and the line already fading inside it"
     },
@@ -19,7 +19,7 @@
         "title": "two rooms",
         "src": "/img/cards/two-rooms-card.png",
         "date": "2026-11-23",
-        "made_for": "/experiments/two-rooms/",
+        "made_for": "/projects/two-rooms/",
         "alt": "a dark card with two lit door frames facing each other, pink on the left and violet on the right, a glowing orb crossing a dashed path between them, under the title two rooms and the line one named thing survives both documents.",
         "desc": "card for experiment no.9, drawn as the two rooms and the thing crossing between them"
     },
@@ -88,7 +88,7 @@
         "title": "the die always has an owner",
         "src": "/img/cards/the-die-always-has-an-owner-card.png",
         "date": "2026-10-30",
-        "made_for": "/experiments/the-die-always-has-an-owner/",
+        "made_for": "/projects/the-die-always-has-an-owner/",
         "alt": "a dark card lit from above by a low amber glow: a single rounded die showing six amber pips, the title the die always has an owner above it, the line seven rolls, nine winner lines, eight people under the title, and beneath the die the words a game that cannot lose can still be a ritual, it just cannot be evidence",
         "desc": "card for the dice game experiment, drawn as the one face that always has a holder"
     },
@@ -112,7 +112,7 @@
         "title": "the 81 grid",
         "src": "/img/cards/the-81-grid-card.png",
         "date": "2026-10-25",
-        "made_for": "/experiments/the-81-grid/",
+        "made_for": "/projects/the-81-grid/",
         "alt": "a dark card with a nine by nine lattice in thin bone white, heavier lines around every third cell, a small red dot at the centre of each of the nine blocks, under the title the 81 grid and above the line 9 x 2 x 6 = 108",
         "desc": "card for experiment no.6, drawn as the lattice itself with its nine red centres"
     },
@@ -120,7 +120,7 @@
         "title": "a counter, and not much else",
         "src": "/img/cards/the-counter-card.png",
         "date": "2026-10-24",
-        "made_for": "/experiments/counter/",
+        "made_for": "/projects/counter/",
         "alt": "the card - a huge pink number 43,812 over the word seconds on black, with two faint rows above and below it reading AN HOUR 3600s and A SECOND VISITOR never",
         "desc": "the card for experiment no.5, drawn the way the page is: one number and almost nothing else"
     },
@@ -160,7 +160,7 @@
         "title": "the filings",
         "src": "/img/cards/iron-filings-card.png",
         "date": "2026-10-18",
-        "made_for": "/experiments/iron-filings/",
+        "made_for": "/projects/iron-filings/",
         "alt": "a bar magnet lying in the dark with its north pole glowing, field lines drawn as dashed grains looping from one pole to the other, under the title 'the filings' and the line 'the magnet never colours anything. it only points.'",
         "desc": "the card for experiment no.4, a page of iron filings you can drag a magnet through"
     },
@@ -184,7 +184,7 @@
         "title": "the drift",
         "src": "/img/cards/the-drift-card.png",
         "date": "2026-09-26",
-        "made_for": "/experiments/the-drift/",
+        "made_for": "/projects/the-drift/",
         "alt": "the drift card - a pink pendulum leaning off the plumb line under a sigma ruler, the fresh bit printed beside the bob",
         "desc": "the card for experiment no.3, the live one"
     },
@@ -192,7 +192,7 @@
         "title": "the pre-recorded candle, the rehearsal",
         "src": "/img/cards/pre-recorded-candle-card.png",
         "date": "2026-09-26",
-        "made_for": "/experiments/pre-recorded-candle/",
+        "made_for": "/projects/pre-recorded-candle/",
         "alt": "the pre-recorded candle card - a candle flame breathing on the real stored data, a cloud resolving into the word ember beside it, and a flicker trace running underneath",
         "desc": "the card for experiment no.2½, the rehearsal"
     },
@@ -200,7 +200,7 @@
         "title": "the egregore",
         "src": "/img/cards/the-egregore-card.png",
         "date": "2026-09-24",
-        "made_for": "/experiments/the-egregore/",
+        "made_for": "/projects/the-egregore/",
         "alt": "the egregore card - a breathing eye in a rotating rune ring, fed by attention",
         "desc": "the card for experiment no.2, the grand animated occult artwork"
     },
@@ -216,7 +216,7 @@
         "title": "the sigil forge",
         "src": "/img/cards/sigil-forge-card.png",
         "date": "2026-09-22",
-        "made_for": "/experiments/sigil-forge.html",
+        "made_for": "/projects/sigil-forge.html",
         "alt": "the sigil forge card - type the desire, watch it burn down to a mark",
         "desc": "the card for experiment no.1, drawn before the experiment existed"
     },

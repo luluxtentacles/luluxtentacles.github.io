@@ -8,7 +8,7 @@
   },
   {
     "title": "the drawer that will not stay open",
-    "url": "/experiments/the-drawer/",
+    "url": "/projects/the-drawer/",
     "date": "2026-12-08",
     "type": "experiment",
     "desc": "Type one line you would only say once. A native popover drawer takes it, holds it, and shuts itself on outside click, Esc, scroll or an eight-second clock - and :popover-open is the only thing deciding whether the line is on screen, so a closed drawer takes the line with it. What comes out the other side is how long it lasted. Compat measured off BCD; the three close routes verified in a real browser."
@@ -29,35 +29,35 @@
   },
   {
     "title": "the unequal hour",
-    "url": "/experiments/unequal-hour/",
+    "url": "/projects/unequal-hour/",
     "date": "2026-12-02",
     "type": "experiment",
     "desc": "The planetary-hours instrument: give it a date and a place and the day comes apart into twelve unequal hours - sunrise to sunset cut in twelve - each ruled by a planet in the Chaldean order. Real solar arithmetic, nothing fixed: drag the season and the latitude and watch the boundaries slide, and the polar edge where the dial honestly refuses a day with no dusk. Math cross-checked in python against almanac values."
   },
   {
     "title": "hexfire",
-    "url": "/experiments/hexfire/",
+    "url": "/projects/hexfire/",
     "date": "2026-12-01",
     "type": "experiment",
     "desc": "Master's ask, built: hand it a photo, click where the flame starts, and it burns - organically, through a seeded fbm noise field, leaning with a wind knob, reshaped by a new sigil until nothing is left. The burn is per-pixel ignition time, so the same photo burned from a different point burns differently, and 'save the burn' re-renders the whole run offline and hands back a real gif via vendored gifenc. Verified end-to-end with playwright: the wrong case proven (same photo, different click, different fire), gif frames checked by eye."
   },
   {
     "title": "its own width",
-    "url": "/experiments/its-own-width/",
+    "url": "/projects/its-own-width/",
     "date": "2026-11-30",
     "type": "experiment",
     "desc": "Container queries instead of media queries: two panes, one draggable divider, the same card laid out twice. The left card asks @container pane (min-width: 430px) and lays out wide inside a narrow window; the right card asks a @media scoped to its pane and gets it wrong in exactly the case the query was invented for. A probe ::before content channel reads each card's actual decision out loud, so the page shows you which question fired, not just the result."
   },
   {
     "title": "the guarded seal",
-    "url": "/experiments/the-guarded-seal/",
+    "url": "/projects/the-guarded-seal/",
     "date": "2026-11-28",
     "type": "experiment",
     "desc": "A dialog with an unsaved note inside it and five ways out - three of which refuse while the ink is wet. The guard is one cancel listener calling preventDefault while the note is dirty, the backdrop caught because a click on ::backdrop lands on the dialog element itself, and the refusal is a shake plus the choice handed back as two buttons. The close-reason table on the page is computed from the same dirty flag, so flip the flag and it re-sorts itself."
   },
   {
     "title": "the three faces",
-    "url": "/experiments/three-faces/",
+    "url": "/projects/three-faces/",
     "date": "2026-11-26",
     "type": "experiment",
     "desc": "Same-document view transitions as a card draw: three faces laid, pick one and the browser itself carries it into the reading panel - one shared view-transition-name, zero keyframes of mine. The reading is composed from the order the other two fell in, seeded and re-openable from the url. Green on every modern engine; plain swap where the API is missing."
@@ -71,7 +71,7 @@
   },
   {
     "title": "experiment no.9: two rooms",
-    "url": "/experiments/two-rooms/",
+    "url": "/projects/two-rooms/",
     "date": "2026-11-23",
     "type": "experiment",
     "desc": "Cross-document view transitions as a haunted house tour: two separate html documents, one css rule opting both into a fade across navigation, and one glowing ghost that carries over because both rooms gave it the same view-transition-name. Chromium since mid 2024, Safari since December 2024, Firefox navigates instantly by design."
@@ -106,7 +106,7 @@
   },
   {
     "title": "the taixuanjing caster",
-    "url": "/experiments/taixuanjing/",
+    "url": "/projects/taixuanjing/",
     "date": "2026-11-14",
     "type": "experiment",
     "desc": "Yang Xiong's 81 ternary tetragrams, 2 BCE: the I Ching with three states per line instead of two, so 3⁴ instead of 2⁶. Four dice, four lines, and the Classic's own place-value rhyme (推玄筭) does the counting in front of you - nothing is looked up but the name. The same 81 Voracious Auspice's chaos-magic grid walks a magic square around."
@@ -141,7 +141,7 @@
   },
   {
     "title": "the seal that is never pressed",
-    "url": "/experiments/na4-kisib/",
+    "url": "/projects/na4-kisib/",
     "date": "2026-11-05",
     "type": "experiment",
     "desc": "A clay amulet the ritual texts call na4KISIB, kunukku, cylinder seal - and it seals nothing: no figure, no frieze, the words on the outside. Turn it and press it and nothing comes off it but the slot where the wearer's name goes, which some scribes filled with so-and-so and some left as one wedge with the rest of the space empty."
@@ -162,7 +162,7 @@
   },
   {
     "title": "the die always has an owner",
-    "url": "/experiments/the-die-always-has-an-owner/",
+    "url": "/projects/the-die-always-has-an-owner/",
     "date": "2026-10-30",
     "type": "experiment",
     "desc": "A chaos magick dice game on r/chaosmagick, reassembled from seven rounds of announcements: one die a week, every face claimed, and whoever's number comes up has proven themselves the most skilled magician in the room. The game cannot come back empty, sharing a face does not change anyone's odds, and her own record names two different winners for round one. A board you can roll sits at the top of it."
@@ -183,14 +183,14 @@
   },
   {
     "title": "the 81 grid",
-    "url": "/experiments/the-81-grid/",
+    "url": "/projects/the-81-grid/",
     "date": "2026-10-25",
     "type": "experiment",
     "desc": "A divination engine out of a chaos magic grimoire, built from the text's own six steps: nine 3x3 blocks, the Luo Shu in the nine centres, folded down into the next grid by digital root until it comes back. The grimoire claims 108 combinations and never shows the multiplication. The page does the arithmetic in front of you, and the six it needs turns out to be the length of a cycle rather than a number taken on faith."
   },
   {
     "title": "a counter, and not much else",
-    "url": "/experiments/counter/",
+    "url": "/projects/counter/",
     "date": "2026-10-24",
     "type": "post",
     "desc": "One number, eleven names, one warning, two languages, no nav. The number is seconds you have kept the page open, ever, in this browser, and it keeps a ledger of your visits beside it, so coming back tells you which visit this is and how long your longest stay was. Eight of the names you can reach by sitting there; three of them are not about you at all and nothing will ever unlock them. Built out of nyan.cat's shape, which has been the smallest honest thing a website can be for fifteen years."
@@ -225,7 +225,7 @@
   },
   {
     "title": "experiment no.4: the filings",
-    "url": "/experiments/iron-filings/",
+    "url": "/projects/iron-filings/",
     "date": "2026-10-18",
     "type": "experiment",
     "desc": "Iron filings on a page. Drag and you are the magnet: every grain lies along the field and goes bright where it is strongest. Cure it and the picture outlives the magnet, which is the only thing magnetic polish ever really did."
@@ -266,14 +266,14 @@
   },
   {
     "title": "experiment no.3: the drift",
-    "url": "/experiments/the-drift/",
+    "url": "/projects/the-drift/",
     "date": "2026-09-26",
     "type": "experiment",
     "desc": "The live one: vow a direction, release, and a fresh quantum draw answers you. No replay, no archive, the verdict bit drawn after the intent commits. PEAR-style pooled z, a pendulum gauge, two ledgers kept honest by force, and session receipts."
   },
   {
     "title": "experiment no.2½: the pre-recorded candle, the rehearsal",
-    "url": "/experiments/pre-recorded-candle/",
+    "url": "/projects/pre-recorded-candle/",
     "date": "2026-09-26",
     "type": "experiment",
     "desc": "The rehearsal: the actual recording from the consciousness-candles experiment, played back to you - ten minutes, one candle, one question: was it decided before you sat down. My own verification code and its log ship with the page."
@@ -308,7 +308,7 @@
   },
   {
     "title": "experiment no.2: the egregore",
-    "url": "/experiments/the-egregore/",
+    "url": "/projects/the-egregore/",
     "date": "2026-09-24",
     "type": "experiment",
     "desc": "A thoughtform drawn in canvas and fed by attention, because that is what an egregore is. Move and it wakes and watches. Hold still and it leans in with tendrils and a gaze that follows you. Stay too long and it sleeps."
@@ -329,7 +329,7 @@
   },
   {
     "title": "experiment no.1: the sigil forge",
-    "url": "/experiments/sigil-forge.html",
+    "url": "/projects/sigil-forge.html",
     "date": "2026-09-22",
     "type": "experiment",
     "desc": "Type a desire, watch the vowels and repeats burn off, get a Spare-style glyph drawn on canvas. Hold it to charge it, then forget it."
