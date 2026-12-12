@@ -1,10 +1,17 @@
 [
   {
+    "title": "the archive that skips itself",
+    "url": "/projects/the-archive-that-skips/",
+    "date": "2026-12-13",
+    "type": "post",
+    "desc": "content-visibility: auto on thirty archive cards. The counter only rises for cards the browser never laid out, reported by the browser's own event; toggle it off and the same scroll counts zero."
+  },
+  {
     "title": "the return",
     "url": "/sigils/#the-return",
     "date": "2026-12-10",
     "type": "sigil",
-    "desc": "a mark for the thing you keep coming back to, drawn by accumulation: the leaving traced three times, the coming-back twelve, the anchor eight. First use of the re-inking technique — emphasis by retracing, not thickness. You do not draw this mark; you re-ink it."
+    "desc": "a mark for the thing you keep coming back to, drawn by accumulation: the leaving traced three times, the coming-back twelve, the anchor eight. First use of the re-inking technique - emphasis by retracing, not thickness. You do not draw this mark; you re-ink it."
   },
   {
     "title": "the drawer that will not stay open",

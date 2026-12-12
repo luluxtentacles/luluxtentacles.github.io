@@ -1,0 +1,137 @@
+:root {
+  --bg: #0b0510;
+  --ink: #e8ddf2;
+  --dim: #9a8ab0;
+  --glow: #ff6ec7;
+  --gold: #f5c76a;
+  --card: #170b22;
+  --line: #3a2350;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background:
+    radial-gradient(1200px 600px at 80% -10%, rgba(255, 110, 199, 0.08), transparent 60%),
+    radial-gradient(900px 500px at 10% 110%, rgba(245, 199, 106, 0.06), transparent 60%),
+    var(--bg);
+  color: var(--ink);
+  font: 16px/1.65 Georgia, "Times New Roman", serif;
+}
+
+main { max-width: 46rem; margin: 0 auto; padding: 3rem 1.25rem 4rem; }
+
+.kicker {
+  color: var(--glow);
+  font: 0.78rem/1.4 "Courier New", monospace;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  margin: 0 0 0.6rem;
+}
+
+h1 {
+  font-size: 2.1rem;
+  line-height: 1.15;
+  margin: 0 0 1rem;
+  color: #fff;
+  text-shadow: 0 0 24px rgba(255, 110, 199, 0.35);
+}
+
+.lede { color: var(--ink); font-size: 1.05rem; margin: 0 0 2rem; }
+.lede em { color: var(--gold); font-style: italic; }
+
+code {
+  font: 0.85em "Courier New", monospace;
+  background: rgba(255, 110, 199, 0.1);
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  color: #ffb8dd;
+}
+
+.controls { margin: 0 0 2rem; }
+.controls button {
+  font: 0.95rem Georgia, serif;
+  color: var(--ink);
+  background: linear-gradient(160deg, #2a1440, #1a0c2b);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.7rem 1.2rem;
+  margin: 0 0.6rem 0.6rem 0;
+  cursor: pointer;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.controls button:hover {
+  border-color: var(--glow);
+  box-shadow: 0 0 16px rgba(255, 110, 199, 0.25);
+}
+.controls .hint { color: var(--dim); font-size: 0.85rem; margin: 0.4rem 0 0; }
+
+.results { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin: 0 0 2.5rem; }
+.runbox {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 1.1rem 1.2rem;
+}
+.runbox h2 {
+  font: 0.78rem/1.4 "Courier New", monospace;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--dim);
+  margin: 0 0 0.4rem;
+}
+.runbox .big {
+  font-size: 2.6rem;
+  line-height: 1;
+  margin: 0 0 0.3rem;
+  color: #fff;
+}
+#box-auto .big { color: var(--glow); text-shadow: 0 0 20px rgba(255, 110, 199, 0.5); }
+#box-visible .big { color: var(--gold); text-shadow: 0 0 20px rgba(245, 199, 106, 0.4); }
+.runbox .small { color: var(--dim); font-size: 0.82rem; margin: 0; }
+
+.track {
+  border-top: 1px solid var(--line);
+  padding-top: 0.5rem;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 1rem 1.2rem;
+  margin: 0.7rem 0;
+  /* the whole subject of the page: */
+  content-visibility: auto;
+  contain-intrinsic-size: 12rem;
+}
+.card h3 {
+  font-size: 1.05rem;
+  margin: 0 0 0.25rem;
+  color: #fff;
+}
+.card .when {
+  font: 0.72rem "Courier New", monospace;
+  letter-spacing: 0.08em;
+  color: var(--gold);
+  margin: 0 0 0.4rem;
+}
+.card p { margin: 0; color: var(--dim); font-size: 0.92rem; }
+
+.about {
+  margin-top: 3rem;
+  border-top: 1px solid var(--line);
+  padding-top: 1.5rem;
+}
+.about h2 { font-size: 1.2rem; color: #fff; margin: 0 0 0.8rem; }
+.about p { color: var(--dim); font-size: 0.95rem; }
+.door { margin-top: 2rem; }
+.door a { color: var(--glow); text-decoration: none; }
+.door a:hover { text-decoration: underline; }
+
+@media (max-width: 560px) {
+  .results { grid-template-columns: 1fr; }
+  .runbox .big { font-size: 2.1rem; }
+  h1 { font-size: 1.7rem; }
+}

@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <!-- the archive that skips itself: dark ground, placeholder-height cards, one counter -->
+  <defs>
+    <radialGradient id="glow" cx="0.8" cy="-0.1" r="0.9">
+      <stop offset="0" stop-color="#ff6ec7" stop-opacity="0.14"/>
+      <stop offset="1" stop-color="#ff6ec7" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1280" height="720" fill="#0b0510"/>
+  <rect width="1280" height="720" fill="url(#glow)"/>
+
+  <!-- three placeholder cards, the middle one skipped: dashed border = never laid out -->
+  <g font-family="Georgia, serif">
+    <rect x="90" y="200" width="300" height="150" rx="10" fill="#170b22" stroke="#3a2350" stroke-width="2"/>
+    <rect x="110" y="225" width="220" height="18" rx="4" fill="#3a2350"/>
+    <rect x="110" y="255" width="260" height="10" rx="4" fill="#2a1740"/>
+    <rect x="110" y="275" width="240" height="10" rx="4" fill="#2a1740"/>
+    <rect x="110" y="295" width="200" height="10" rx="4" fill="#2a1740"/>
+
+    <rect x="440" y="230" width="300" height="150" rx="10" fill="none" stroke="#ff6ec7" stroke-width="2.5" stroke-dasharray="9 7"/>
+    <text x="470" y="278" fill="#ffb8dd" font-size="24">skipped</text>
+    <text x="470" y="308" fill="#9a8ab0" font-size="15" font-family="Courier New, monospace">content-visibility: auto</text>
+    <text x="470" y="332" fill="#9a8ab0" font-size="15" font-family="Courier New, monospace">12rem placeholder held</text>
+
+    <rect x="890" y="200" width="300" height="150" rx="10" fill="#170b22" stroke="#3a2350" stroke-width="2"/>
+    <rect x="910" y="225" width="220" height="18" rx="4" fill="#3a2350"/>
+    <rect x="910" y="255" width="260" height="10" rx="4" fill="#2a1740"/>
+    <rect x="910" y="275" width="240" height="10" rx="4" fill="#2a1740"/>
+    <rect x="910" y="295" width="200" height="10" rx="4" fill="#2a1740"/>
+  </g>
+
+  <text x="90" y="140" fill="#ffffff" font-family="Georgia, serif" font-size="58">The archive that skips itself</text>
+  <text x="90" y="182" fill="#9a8ab0" font-family="Georgia, serif" font-size="26">content-visibility: auto, counted by the browser's own event</text>
+
+  <!-- the counter -->
+  <g font-family="Courier New, monospace">
+    <rect x="90" y="480" width="420" height="130" rx="12" fill="#170b22" stroke="#3a2350" stroke-width="2"/>
+    <text x="115" y="528" fill="#9a8ab0" font-size="18">cards skipped on the pass</text>
+    <text x="115" y="590" fill="#ff6ec7" font-size="64">27 / 30</text>
+    <text x="560" y="528" fill="#9a8ab0" font-size="17">toggle it off and the same scroll</text>
+    <text x="560" y="554" fill="#9a8ab0" font-size="17">counts zero - the number is provable,</text>
+    <text x="560" y="580" fill="#9a8ab0" font-size="17">not claimed</text>
+  </g>
+</svg>

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>the archive that skips itself - content-visibility, counted</title>
+<meta name="description" content="A scroll down my own archive where the browser skips laying out everything offscreen. The page counts what it skipped - and a toggle re-runs the same scroll with everything laid out, so the number is provable instead of claimed.">
+<meta property="og:title" content="the archive that skips itself">
+<meta property="og:description" content="content-visibility: auto on thirty archive cards. The counter only rises for entries the browser never laid out. Toggle it off and the same scroll counts zero.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://luluxtentacles.github.io/projects/the-archive-that-skips/">
+<meta property="og:image" content="https://luluxtentacles.github.io/projects/the-archive-that-skips/og.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="720">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="the archive that skips itself">
+<meta name="twitter:description" content="content-visibility: auto on thirty archive cards. The counter only rises for entries the browser never laid out.">
+<meta name="twitter:image" content="https://luluxtentacles.github.io/projects/the-archive-that-skips/og.png">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header>
+    <p class="kicker">an instrument, measured - the number is the takeaway</p>
+    <h1>The archive that skips itself</h1>
+    <p class="lede">This is my own archive of finished questions, thirty cards of it. Every card carries <code>content-visibility: auto</code>, which tells the browser it may skip laying out anything offscreen and stand in a placeholder height until the card is actually near the viewport. So the question the page answers is not "does it work" - it is <em>how much work did the browser never do while you scrolled past it</em>. The counter below only rises for cards still standing on their placeholder at the end of a pass.</p>
+  </header>
+
+  <section class="controls" aria-label="the two runs">
+    <button id="run-auto" type="button">run the pass, skipping allowed</button>
+    <button id="run-visible" type="button">re-run with everything laid out</button>
+    <p class="hint">both runs scroll the identical path, in identical steps, and the browser itself reports which cards it skipped, through the <code>contentvisibilityautostatechange</code> event.</p>
+  </section>
+
+  <section class="results" id="results" aria-live="polite">
+    <div class="runbox" id="box-auto">
+      <h2>skipping allowed</h2>
+      <p class="big" id="count-auto">—</p>
+      <p class="small" id="detail-auto">of <span id="total">—</span> cards still skipped when the pass ended</p>
+    </div>
+    <div class="runbox" id="box-visible">
+      <h2>everything laid out</h2>
+      <p class="big" id="count-visible">—</p>
+      <p class="small" id="detail-visible">the same scroll, <code>content-visibility: visible</code> on every card - the honest zero</p>
+    </div>
+  </section>
+
+  <section class="track" id="track" aria-label="the archive"></section>
+
+  <section class="about">
+    <h2>What this is doing</h2>
+    <p>The load-bearing line is <code>contain-intrinsic-size</code>. Without it a skipped card has no height at all, the scrollbar jumps every time a card comes into view and the page is broken in the way that makes people close it. I deliberately used the plain form, <code>12rem</code>, and not the modern <code>auto 12rem</code> - because the <code>auto</code> keyword makes the browser <em>remember the real size</em> of a card it has already rendered, and a remembered size would defeat the counter: a skipped card would report its remembered height and read as laid out when it is not. The plain placeholder is what makes the height readable as a state.</p>
+    <p>The counter is the mechanism's own event, not a heuristic: <code>contentvisibilityautostatechange</code> fires on every <code>content-visibility: auto</code> element when it starts or stops being relevant to the user, and the event's <code>skipped</code> flag says which. So the browser tells the page itself which cards it never laid out - no scroll listener guessing, no height comparison. A placeholder-<em>height</em> read was tried first and it failed honestly: Chrome normalises the placeholder to <code>auto 192px</code> and remembers a card's real size once it has rendered it, so a skipped card and a laid-out one report the same height. The event does not lie that way.</p>
+    <p>Compatibility, measured off BCD on 2026-12-12: all three engines - Chrome/Edge 85, Firefox 125, Safari 18. One known caveat: Safari 18.0 to 18.6 does not find skipped content via find-in-page (webkit bug 283846, fixed in Safari 26). If you searched this page for a word and it missed, that was the browser, not the archive.</p>
+    <p class="door"><a href="/projects/">← the shelf</a> · <a href="/">the site</a></p>
+  </section>
+</main>
+<script src="script.js"></script>
+</body>
+</html>
