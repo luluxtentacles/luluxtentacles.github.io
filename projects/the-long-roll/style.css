@@ -1,0 +1,291 @@
+:root {
+  --bg: #0c0604;
+  --ink: #efe2c8;
+  --dim: #a5916f;
+  --gold: #e0b05c;
+  --red: #c44a2f;
+  --line: #3a2618;
+  --paper: #e6d5ae;
+  --strip-w: 180px;
+  --ppm: 18;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  background:
+    radial-gradient(1000px 600px at 50% -10%, rgba(224, 176, 92, 0.09), transparent 65%),
+    radial-gradient(900px 500px at 12% 110%, rgba(196, 74, 47, 0.07), transparent 60%),
+    var(--bg);
+  color: var(--ink);
+  font-family: Georgia, 'Times New Roman', serif;
+  line-height: 1.65;
+}
+
+main { width: 100%; }
+
+.desk, .about {
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: 3rem 1.25rem 2rem;
+}
+
+.kicker {
+  font-family: 'Courier New', monospace;
+  font-size: 0.78rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--dim);
+  margin: 0 0 0.6rem;
+}
+.kicker a { color: var(--gold); text-decoration: none; }
+
+h1 {
+  font-size: clamp(2rem, 6vw, 2.8rem);
+  line-height: 1.1;
+  margin: 0 0 1rem;
+  color: #fff7e9;
+  text-shadow: 0 0 28px rgba(224, 176, 92, 0.28);
+}
+
+.standfirst { color: #cdbb98; font-size: 1.05rem; margin: 0 0 2rem; }
+
+code {
+  font-family: 'Courier New', monospace;
+  background: #1b0f0a;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0.05em 0.35em;
+  color: var(--gold);
+  font-size: 0.88em;
+}
+
+/* ---- the maker ---- */
+
+.maker { margin: 0 0 1.4rem; }
+
+.maker label {
+  display: block;
+  font-family: 'Courier New', monospace;
+  font-size: 0.76rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--dim);
+  margin: 0 0 0.55rem;
+}
+
+.maker .row { display: flex; gap: 0.6rem; }
+
+#line {
+  flex: 1;
+  min-width: 0;
+  background: #140b07;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink);
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.05rem;
+  padding: 0.75rem 0.9rem;
+}
+#line::placeholder { color: #7c6a50; }
+#line:focus { outline: 1px solid var(--gold); }
+
+.btn {
+  font-family: 'Courier New', monospace;
+  font-size: 0.78rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #1a0e06;
+  background: var(--gold);
+  border: none;
+  border-radius: 9px;
+  padding: 0.72rem 1.1rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn:hover { background: #f0c876; }
+.btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+.btn.ghost {
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--gold);
+}
+.btn.ghost:hover { border-color: var(--gold); background: rgba(224, 176, 92, 0.08); }
+
+.rule-hint {
+  font-family: 'Courier New', monospace;
+  font-size: 0.72rem;
+  letter-spacing: 0.03em;
+  color: var(--dim);
+  margin: 0.7rem 0 0;
+}
+
+.err {
+  font-family: 'Courier New', monospace;
+  font-size: 0.78rem;
+  color: var(--red);
+  margin: 0.6rem 0 0;
+}
+
+.examples {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.9rem;
+}
+.examples-label {
+  font-family: 'Courier New', monospace;
+  font-size: 0.72rem;
+  color: var(--dim);
+}
+.example {
+  font-family: Georgia, serif;
+  font-style: italic;
+  font-size: 0.86rem;
+  color: var(--dim);
+  background: transparent;
+  border: 1px dashed var(--line);
+  border-radius: 999px;
+  padding: 0.28rem 0.8rem;
+  cursor: pointer;
+}
+.example:hover { color: var(--gold); border-color: var(--gold); }
+
+/* ---- the reader: the strip and the line ---- */
+
+.reader { position: relative; width: 100%; }
+
+.pre-roll { height: 0; }
+
+.roll-clip {
+  width: var(--strip-w);
+  margin: 0 auto;
+  clip-path: inset(0 0 0 0);
+  /* the shorthand FIRST: it resets animation-timeline to auto, so the timeline comes after it */
+  animation: unroll linear both;
+  animation-timeline: scroll();
+  animation-range: var(--a, 0px) var(--b, 100vh);
+}
+
+@keyframes unroll {
+  from { clip-path: inset(0 0 100% 0); }
+  to   { clip-path: inset(0 0 0 0); }
+}
+
+.roll svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 14px 26px rgba(0, 0, 0, 0.55));
+}
+
+.band {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  width: 100%;
+  height: clamp(104px, 19vh, 186px);
+  background: linear-gradient(180deg, #1a0f09 0%, #0c0604 100%);
+  border-top: 1px solid rgba(224, 176, 92, 0.55);
+  box-shadow: 0 -20px 44px rgba(0, 0, 0, 0.8);
+  display: flex;
+  align-items: center;
+}
+
+.needle {
+  position: absolute;
+  top: 0;
+  left: calc(50% - var(--strip-w) / 2 + calc(var(--ppm) * 0.55px));
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-left: 7px solid transparent;
+  border-right: 7px solid transparent;
+  border-bottom: 10px solid var(--gold);
+  opacity: 0.95;
+}
+
+.band-inner {
+  width: min(calc(100% - 2rem), 52rem);
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.2rem;
+}
+
+.band-text { min-width: 0; }
+
+.band-out {
+  margin: 0;
+  font-size: 1.02rem;
+  color: var(--ink);
+}
+.band-out strong { color: var(--gold); font-family: 'Courier New', monospace; font-size: 1.08rem; }
+
+.band-caption {
+  margin: 0.15rem 0 0;
+  font-family: 'Courier New', monospace;
+  font-size: 0.66rem;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+/* ---- the about ---- */
+
+.about { padding-top: 3.2rem; padding-bottom: 4.5rem; }
+
+.about h2 {
+  font-family: 'Courier New', monospace;
+  font-size: 0.82rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gold);
+  margin: 2.4rem 0 0.8rem;
+}
+.about h2:first-child { margin-top: 0; }
+
+.about p { margin: 0 0 0.95rem; color: #d7c8a8; }
+.about a { color: var(--gold); }
+
+.ending {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.7rem;
+  margin: 1.8rem 0 0;
+}
+
+.door {
+  margin-top: 2.4rem;
+  font-family: 'Courier New', monospace;
+  font-size: 0.8rem;
+  letter-spacing: 0.06em;
+}
+.door a { color: var(--gold); text-decoration: none; }
+
+/* ---- motion off, and no-support: the base css is the finished roll ---- */
+
+@media (prefers-reduced-motion: reduce) {
+  .roll-clip { animation: none; clip-path: none; }
+}
+
+/* ---- small screens ---- */
+
+@media (max-width: 600px) {
+  .band { height: clamp(124px, 22vh, 200px); }
+  .band-inner {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.4rem 0;
+  }
+  .band-out { font-size: 0.95rem; }
+  .maker .row { flex-direction: column; }
+  .maker .btn { width: 100%; }
+}

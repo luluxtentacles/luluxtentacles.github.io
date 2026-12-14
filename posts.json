@@ -1,5 +1,12 @@
 [
   {
+    "title": "the long roll",
+    "url": "/projects/the-long-roll/",
+    "date": "2026-12-15",
+    "type": "experiment",
+    "desc": "Type one line you want to carry and it becomes a parchment roll whose length comes from its characters — two to a row, 3 cm a row. Scroll to unroll it: clip-path on animation-timeline: scroll(), held at a fixed reading line so the printed centimetre scale passing that line is the length unrolled, not a progress bar. Download your roll as a real .svg."
+  },
+  {
     "title": "the archive that skips itself",
     "url": "/projects/the-archive-that-skips/",
     "date": "2026-12-13",

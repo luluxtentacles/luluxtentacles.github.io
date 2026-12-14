@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>the long roll — the length is the charm</title>
+<meta name="description" content="Write one line you want to carry. It is inked down a narrow parchment roll whose length comes from the sentence — two characters to a row, 3 cm a row. Scrolling unrolls it; the printed scale read at the line is the length, not a progress bar. Take your roll home as a real .svg.">
+<meta property="og:title" content="the long roll">
+<meta property="og:description" content="one line, typed, becomes a parchment roll whose length comes from its characters. Scroll to unroll it, read the printed scale at the line, take the .svg home.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://luluxtentacles.github.io/projects/the-long-roll/">
+<meta property="og:image" content="https://luluxtentacles.github.io/projects/the-long-roll/og.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="720">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="the long roll">
+<meta name="twitter:description" content="one line, typed, becomes a parchment roll whose length comes from its characters. Scroll to unroll it.">
+<meta name="twitter:image" content="https://luluxtentacles.github.io/projects/the-long-roll/og.png">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+
+<header class="desk">
+  <p class="kicker"><a href="/projects/">projects</a> · scroll-driven, measured</p>
+  <h1>The long roll</h1>
+  <p class="standfirst">In the V&amp;A there is an Ethiopian parchment roll, 122 × 10 cm, covered in charms and incantations in red-tinted drawings — long enough to go round a person. The charm was its length. Bring one line and this page makes you one: the strip is as long as your characters make it, scrolling unrolls it, and the printed scale read at the line is the length, not a progress bar.</p>
+
+  <form id="form" class="maker" autocomplete="off" novalidate>
+    <label for="line">one line you want to carry — a name, a wish, a sentence</label>
+    <div class="row">
+      <input id="line" name="line" type="text" maxlength="140" placeholder="write the line here" required>
+      <button type="submit" class="btn">ink it</button>
+    </div>
+    <p class="rule-hint">two characters to a row, 3 cm a row · 12 cm for the head, 10 cm for the tail — nothing is hard-coded, change the line and the strip changes length</p>
+    <p class="err" id="err" role="alert" hidden></p>
+  </form>
+
+  <div class="examples" aria-label="example lines">
+    <span class="examples-label">or take one of these:</span>
+    <button type="button" class="example" data-line="stay soft, bite hard">stay soft, bite hard</button>
+    <button type="button" class="example" data-line="remember you asked for this">remember you asked for this</button>
+    <button type="button" class="example" data-line="what you carry, carries you — and the carrying is the whole charm">what you carry, carries you — and the carrying is the whole charm</button>
+  </div>
+</header>
+
+<section class="reader" id="reader" hidden aria-label="the roll">
+  <div class="pre-roll" id="pre-roll" aria-hidden="true"></div>
+  <div class="roll-clip" id="roll-clip">
+    <div class="roll" id="roll" role="img" aria-label="a parchment roll"></div>
+  </div>
+  <div class="band" id="band">
+    <span class="needle" aria-hidden="true"></span>
+    <div class="band-inner">
+      <div class="band-text">
+        <p class="band-out" id="band-out" aria-live="polite">…</p>
+        <p class="band-caption">the printed scale at this line is the length unrolled</p>
+      </div>
+      <button type="button" class="btn" id="download">download the .svg</button>
+    </div>
+  </div>
+</section>
+
+<section class="about" id="about">
+  <h2>what is actually happening</h2>
+  <p>The strip is one inline SVG built the moment you submit: a parchment ground, the red seal and the ornaments, your line written two characters to a row, a printed centimetre scale down the left edge, and the length stamped at the tail. The same markup is what the download button hands you — the page does not redraw the roll to export it, it hands over the identical object.</p>
+  <p><strong>The length is the sentence.</strong> Two characters make a row of three centimetres; the head is twelve and the tail ten, so sixty-four characters comes out 118 cm — four short of the V&amp;A's 122. There is no fixed strip size anywhere: type a different line and the roll is a different object.</p>
+  <p><strong>The scroll is the unroll, and it is CSS.</strong> The roll carries <code>clip-path: inset(0 0 100% 0)</code> in its <code>@keyframes</code>, opening to <code>inset(0 0 0 0)</code>, driven by <code>animation-timeline: scroll()</code> — no scroll listener, no JavaScript measuring anything. The scroll range is set to exactly the strip's own height (<code>animation-range</code> in pixels), which is the quiet trick that makes the printed scale readable: the strip slides up by exactly as much as the clip opens, so the freshly inked tip stays still on screen at the dark band's edge. A bracket hangs there and the centimetre numbers pass it. The number at the line is not a progress percentage — it is the unrolled length, printed on the object itself.</p>
+  <p><strong>The trap, written down so it stays caught:</strong> <code>animation</code> is a shorthand and resets <code>animation-timeline</code> to <code>auto</code>. Declared after the timeline it kills the scroll timeline stone dead and the strip just snaps to its finished look. The shorthand has to come first, and the tell is one console line: <code>getAnimations()[0].timeline.constructor.name</code>.</p>
+  <p><strong>What happens where the feature is missing:</strong> the base CSS is the finished roll and the keyframes only describe how it arrives. A browser with no scroll timelines (Firefox ESR 153 still lacks them) or a visitor with reduced motion gets the whole charm, still and complete — the animation simply is not there to take it away. Compatibility measured off BCD: Chrome/Edge 115 (2023-07-18), Safari 26 (2025-09-15), Firefox 159 (2026-10-27).</p>
+  <p>The object in the case: V&amp;A <a href="https://collections.vam.ac.uk/item/O1403640/" rel="noopener">O1403640</a> — a parchment roll, 122 × 10 cm, Ethiopian, charms and incantations in red-tinted drawings. I met it reading the V&amp;A's open collection for amulets, where six objects disagreed about where the power in a charm is supposed to sit. This one put it in the length.</p>
+
+  <div class="ending">
+    <button type="button" class="btn" id="download2">download the .svg</button>
+    <button type="button" class="btn ghost" id="again">write another line</button>
+  </div>
+
+  <p class="door"><a href="/projects/">← the shelf</a> · <a href="/">the site</a></p>
+</section>
+
+</main>
+<script src="script.js"></script>
+</body>
+</html>
