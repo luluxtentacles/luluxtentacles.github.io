@@ -1,9 +1,13 @@
 /* silent vesper - a 3D vaporwave arcade sniper in three.js (r170, MIT).
-   Structured after Konami's Silent Scope: three story stages, each in its own
-   location; each stage is three waves of armed gunmen, a sub-boss and a boss;
-   unlimited shots from a five-round magazine with auto-reload; lives (strikes),
-   a clock, enemies that shoot back if you are slow, headshots drop armoured
-   bosses in one, and a low/high road choice between stages.
+   Structured after Konami's Silent Scope: five story stages across five city
+   districts (avenue, hotel rooftop, tower atrium, dry docks, bridge); each stage
+   is three waves of armed gunmen, a sub-boss and a boss, and the nest shifts to a
+   new vantage after every wave (fifteen vantages). Unlimited shots from a
+   five-round magazine with auto-reload; lives (strikes), long wave clocks,
+   enemies with their own aim clocks and DANGER indicators before they fire back,
+   headshots drop armoured bosses in one, and a low/high road choice between stages.
+   The docks and bridge skylines are seeded procedural city blocks adapted from
+   Midnight Metropolis (MIT, github.com/omarjazaa/Midnight-metropolis).
    Characters are the Quaternius Ultimate Animated Character Pack (CC0), six
    web GLB models recoloured per person and animated by Three.js mixers. */
 import * as THREE from 'three';
@@ -11,7 +15,6 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 
 // ---------- constants ----------
-export const STAGE_COUNT = 3;
 export const WAVES_PER_STAGE = 3;
 export const MAX_STRIKES = 3;
 export const MAG_SIZE = 5;
@@ -61,6 +64,8 @@ export const BOSS_CASTS = [
   { id: 'broker', name: 'the Broker', hair: 'silver', hairHex: '#d6d9de', jacket: 'crimson', jacketHex: '#b31e3a', pants: '#17141c', skin: '#d8a27a', model: 'Suit_Male.glb', height: 1.91, garment: 'suit', shirtHex: '#201c26', tieHex: '#e6c15a' },
   { id: 'warden', name: 'the Warden', hair: 'ash',    hairHex: '#8e93a0', jacket: 'violet',  jacketHex: '#6b45c9', pants: '#17141c', skin: '#c99770', model: 'Suit_Male.glb', height: 1.93, garment: 'suit', shirtHex: '#1c1a26', tieHex: '#c9c9d6' },
   { id: 'monica', name: 'Monica',     hair: 'black',  hairHex: '#141018', jacket: 'gold',    jacketHex: '#d9a52e', pants: '#17141c', skin: '#e6b58e', model: 'Suit_Male.glb', height: 1.86, garment: 'suit', shirtHex: '#231d2a', tieHex: '#3a0f18' },
+  { id: 'mako',   name: 'Captain Mako', hair: 'red',  hairHex: '#c94a3a', jacket: 'cobalt',  jacketHex: '#2f4f9e', pants: '#17141c', skin: '#c99770', model: 'Suit_Male.glb', height: 1.92, garment: 'suit', shirtHex: '#1c1a26', tieHex: '#e6c15a' },
+  { id: 'baron',  name: 'the Baron',  hair: 'white',  hairHex: '#ece9e1', jacket: 'emerald', jacketHex: '#1f7a55', pants: '#17141c', skin: '#d8a27a', model: 'Suit_Male.glb', height: 1.94, garment: 'suit', shirtHex: '#1c1a26', tieHex: '#b31e3a' },
 ];
 
 export const HOSTAGE_CAST = {
@@ -168,6 +173,69 @@ const TOWER_ROUTES = [
   { id: 'lane-mid', axis: 'x', z: -3.4, min: -8.0, max: 7.0 },
 ];
 
+// ---------- district 4: Vesper Docks ----------
+const DOCK_SPOTS = [
+  { id: 'dock-quay-l', group: 'quay', place: 'street', x: -8.4, y: 0, z: 7.2, faceY: 0.35 },
+  { id: 'dock-quay-c', group: 'quay', place: 'street', x: -1.2, y: 0, z: 7.7, faceY: 0.05 },
+  { id: 'dock-quay-r', group: 'quay', place: 'street', x: 7.4, y: 0, z: 7.2, faceY: -0.35 },
+  { id: 'dock-front-r', group: 'quay', place: 'street', x: 11.4, y: 0, z: 5.4, faceY: -0.5 },
+  { id: 'dock-lane-l', group: 'lane', place: 'street', x: -10.2, y: 0, z: 4.0, faceY: 0.4 },
+  { id: 'dock-lane-lm', group: 'lane', place: 'street', x: -13.0, y: 0, z: 2.0, faceY: 0.7 },
+  { id: 'dock-lane-c', group: 'lane', place: 'street', x: 0.4, y: 0, z: 3.0, faceY: 0.0 },
+  { id: 'dock-lane-r', group: 'lane', place: 'street', x: 4.6, y: 0, z: 3.3, faceY: -0.25 },
+  { id: 'dock-lane-rr', group: 'lane', place: 'street', x: 13.0, y: 0, z: 4.4, faceY: -0.7 },
+  { id: 'dock-rear-l', group: 'rear', place: 'street', x: -3.6, y: 0, z: -11.2, faceY: 0.15 },
+  { id: 'dock-rear-c', group: 'rear', place: 'street', x: 1.4, y: 0, z: -11.6, faceY: 0.0 },
+  { id: 'dock-rear-r', group: 'rear', place: 'street', x: 5.0, y: 0, z: -11.0, faceY: -0.15 },
+  { id: 'dock-ledge', group: 'dock', place: 'elevated', x: -11.0, y: 1.2, z: -12.3, faceY: 0.35 },
+  { id: 'dock-top-lr', group: 'container', place: 'elevated', x: -9.35, y: 5.2, z: -8.3, faceY: 0.3 },
+  { id: 'dock-top-rr', group: 'container', place: 'elevated', x: 9.35, y: 5.2, z: -8.3, faceY: -0.3 },
+  { id: 'dock-top-lm', group: 'container', place: 'elevated', x: -9.6, y: 2.6, z: -1.2, faceY: 0.5 },
+  { id: 'dock-top-rm', group: 'container', place: 'elevated', x: 9.6, y: 2.6, z: 1.0, faceY: -0.5 },
+];
+const DOCK_PAIRS = [
+  { id: 'dock-pair-1', group: 'quay', x: -2.6, y: 0, z: 6.1, faceY: 0.05 },
+  { id: 'dock-pair-2', group: 'lane', x: 2.8, y: 0, z: 1.8, faceY: -0.1 },
+  { id: 'dock-pair-3', group: 'lane', x: 7.0, y: 0, z: 3.3, faceY: -0.3 },
+];
+const DOCK_ROUTES = [
+  { id: 'lane-quay-front', axis: 'x', z: 9.0, min: -7.5, max: 7.5 },
+  { id: 'lane-quay-mid', axis: 'x', z: 4.8, min: -8.0, max: 8.0 },
+  { id: 'lane-yard', axis: 'x', z: -4.8, min: -4.6, max: 4.6 },
+  { id: 'lane-rear', axis: 'x', z: -9.6, min: -4.5, max: 4.8 },
+];
+
+// ---------- district 5: Vesper Bridge ----------
+const BRIDGE_SPOTS = [
+  { id: 'bridge-front-l', group: 'front', place: 'street', x: -3.4, y: 0, z: 7.2, faceY: 0.35 },
+  { id: 'bridge-front-c', group: 'front', place: 'street', x: 0.6, y: 0, z: 7.8, faceY: 0.05 },
+  { id: 'bridge-front-r', group: 'front', place: 'street', x: 3.6, y: 0, z: 7.0, faceY: -0.35 },
+  { id: 'bridge-walk-l', group: 'walkway', place: 'street', x: -4.4, y: 0.14, z: 3.4, faceY: 0.45 },
+  { id: 'bridge-walk-r', group: 'walkway', place: 'street', x: 4.4, y: 0.14, z: 2.8, faceY: -0.45 },
+  { id: 'bridge-lane-l', group: 'lane', place: 'street', x: -2.2, y: 0, z: 1.4, faceY: 0.25 },
+  { id: 'bridge-lane-r', group: 'lane', place: 'street', x: 2.4, y: 0, z: 0.6, faceY: -0.25 },
+  { id: 'bridge-deep-l', group: 'deep', place: 'street', x: -2.6, y: 0, z: -11.2, faceY: 0.2 },
+  { id: 'bridge-deep-c', group: 'deep', place: 'street', x: -0.9, y: 0, z: -12.0, faceY: 0.0 },
+  { id: 'bridge-deep-r', group: 'deep', place: 'street', x: 2.8, y: 0, z: -11.6, faceY: -0.2 },
+  { id: 'bridge-end-l', group: 'far', place: 'street', x: -3.2, y: 0, z: -20.5, faceY: 0.2 },
+  { id: 'bridge-end-r', group: 'far', place: 'street', x: 3.0, y: 0, z: -21.5, faceY: -0.2 },
+  { id: 'bridge-gate', group: 'far', place: 'street', x: 0.4, y: 0, z: -27.8, faceY: 0.0 },
+  { id: 'bridge-van', group: 'elevated', place: 'elevated', x: -4.4, y: 2.8, z: -2.0, faceY: -0.4 },
+  { id: 'bridge-perch-l', group: 'perch', place: 'elevated', x: -6.4, y: 3.2, z: -7.0, faceY: 0.45 },
+  { id: 'bridge-perch-r', group: 'perch', place: 'elevated', x: 6.4, y: 3.2, z: -7.0, faceY: -0.45 },
+];
+const BRIDGE_PAIRS = [
+  { id: 'bridge-pair-1', group: 'lane', x: 1.4, y: 0, z: 3.0, faceY: 0.05 },
+  { id: 'bridge-pair-2', group: 'deep', x: -1.6, y: 0, z: -6.2, faceY: 0.1 },
+  { id: 'bridge-pair-3', group: 'far', x: 2.8, y: 0, z: -19.0, faceY: -0.1 },
+];
+const BRIDGE_ROUTES = [
+  { id: 'laneb-front', axis: 'x', z: 5.4, min: -3.8, max: 3.8 },
+  { id: 'laneb-mid', axis: 'x', z: -5.4, min: -3.6, max: 3.6 },
+  { id: 'laneb-deep', axis: 'z', x: 0.8, min: -27.0, max: -10.0 },
+  { id: 'laneb-far', axis: 'x', z: -16.2, min: -3.4, max: 3.4 },
+];
+
 // Each stage moves the nest across the city after every wave, the way Silent Scope
 // cuts to a fresh vantage after a run of kills. Spot/pair/route ids below were probed
 // for on-screen projection and line of sight from each camera.
@@ -175,6 +243,8 @@ export const GROUP_LABELS = {
   avenue: { corner: 'the corner', arcade: 'the arcade front', cross: 'the crosswalk', hotel: 'the hotel steps', plaza: 'the plaza', market: 'the market row', balcony: 'a balcony', window: 'a lit window', bridge: 'the skybridge', walk: 'on the move' },
   rooftop: { pool: 'the pool', bar: 'the bar', cabana: 'the cabanas', lounge: 'the lounge', rear: 'the rear walk', elevator: 'the glass elevator', vip: 'the VIP terrace', walk: 'on the move' },
   tower: { floor: 'the floor', desk: 'the executive desk', elevator: 'the elevator', console: 'the console bar', stair: 'the stair', mezzanine: 'the mezzanine', gallery: 'the upper gallery', walk: 'on the move' },
+  docks: { quay: 'the quay', lane: 'the loading lane', rear: 'the warehouse wall', dock: 'the loading dock', container: 'a container stack', walk: 'on the move' },
+  bridge: { front: 'the bridge mouth', walkway: 'the sidewalk', lane: 'the roadway', deep: 'mid-bridge', far: 'the far span', elevated: 'the stalled van', perch: 'a truss perch', walk: 'on the move' },
 };
 
 export const LOCATIONS = {
@@ -232,6 +302,42 @@ export const LOCATIONS = {
         routes: ['lane-front', 'lane-mid'] },
     ],
   },
+  docks: {
+    title: 'Vesper Docks', cam: { x: 0, y: 14, z: 26 }, look: { x: 0, y: 1.5, z: -6 },
+    spots: DOCK_SPOTS, pairs: DOCK_PAIRS, routes: DOCK_ROUTES,
+    vantages: [
+      { name: "the harbour master's roof", cam: { x: 0, y: 14, z: 26 }, look: { x: 0, y: 1.5, z: -6 },
+        spots: ['dock-quay-l', 'dock-quay-c', 'dock-quay-r', 'dock-front-r', 'dock-lane-l', 'dock-lane-lm', 'dock-lane-c', 'dock-lane-r', 'dock-lane-rr', 'dock-rear-l', 'dock-rear-c', 'dock-rear-r', 'dock-top-lr', 'dock-top-rr', 'dock-top-lm', 'dock-top-rm'],
+        pairs: ['dock-pair-1', 'dock-pair-2', 'dock-pair-3'],
+        routes: ['lane-quay-front', 'lane-quay-mid', 'lane-yard', 'lane-rear'] },
+      { name: 'the pilot boat', cam: { x: -9, y: 13, z: 16 }, look: { x: 2.5, y: 1.2, z: -7 },
+        spots: ['dock-quay-r', 'dock-front-r', 'dock-lane-c', 'dock-lane-r', 'dock-lane-rr', 'dock-rear-l', 'dock-rear-c', 'dock-rear-r', 'dock-top-lr', 'dock-top-rr', 'dock-top-lm', 'dock-top-rm'],
+        pairs: ['dock-pair-2', 'dock-pair-3'],
+        routes: ['lane-yard', 'lane-rear'] },
+      { name: 'the crane gantry', cam: { x: 9, y: 12.5, z: 17 }, look: { x: -2.5, y: 1.2, z: -7 },
+        spots: ['dock-quay-l', 'dock-quay-c', 'dock-lane-l', 'dock-lane-lm', 'dock-lane-c', 'dock-lane-r', 'dock-rear-l', 'dock-rear-c', 'dock-rear-r', 'dock-top-lr', 'dock-top-rr', 'dock-top-lm', 'dock-top-rm'],
+        pairs: ['dock-pair-1', 'dock-pair-2', 'dock-pair-3'],
+        routes: ['lane-yard', 'lane-rear'] },
+    ],
+  },
+  bridge: {
+    title: 'Vesper Bridge', cam: { x: 0, y: 12.5, z: 26 }, look: { x: 0, y: 1.5, z: -8 },
+    spots: BRIDGE_SPOTS, pairs: BRIDGE_PAIRS, routes: BRIDGE_ROUTES,
+    vantages: [
+      { name: 'the bridge house', cam: { x: 0, y: 12.5, z: 26 }, look: { x: 0, y: 1.5, z: -8 },
+        spots: ['bridge-front-l', 'bridge-front-c', 'bridge-front-r', 'bridge-walk-l', 'bridge-walk-r', 'bridge-lane-l', 'bridge-lane-r', 'bridge-deep-l', 'bridge-deep-c', 'bridge-deep-r', 'bridge-end-l', 'bridge-end-r', 'bridge-gate', 'bridge-van', 'bridge-perch-l', 'bridge-perch-r'],
+        pairs: ['bridge-pair-1', 'bridge-pair-2', 'bridge-pair-3'],
+        routes: ['laneb-front', 'laneb-deep', 'laneb-far'] },
+      { name: 'the west walk', cam: { x: -4.2, y: 11.8, z: 17 }, look: { x: 1.4, y: 1.5, z: -12 },
+        spots: ['bridge-walk-l', 'bridge-walk-r', 'bridge-lane-l', 'bridge-lane-r', 'bridge-deep-l', 'bridge-deep-c', 'bridge-deep-r', 'bridge-end-l', 'bridge-end-r', 'bridge-gate', 'bridge-van', 'bridge-perch-r'],
+        pairs: ['bridge-pair-1', 'bridge-pair-2', 'bridge-pair-3'],
+        routes: ['laneb-deep', 'laneb-far'] },
+      { name: 'the east walk', cam: { x: 4.2, y: 11.8, z: 17 }, look: { x: -1.4, y: 1.5, z: -12 },
+        spots: ['bridge-walk-l', 'bridge-walk-r', 'bridge-lane-l', 'bridge-lane-r', 'bridge-deep-l', 'bridge-deep-c', 'bridge-deep-r', 'bridge-end-l', 'bridge-end-r', 'bridge-gate', 'bridge-van', 'bridge-perch-l'],
+        pairs: ['bridge-pair-1', 'bridge-pair-2', 'bridge-pair-3'],
+        routes: ['laneb-mid', 'laneb-deep', 'laneb-far'] },
+    ],
+  },
 };
 export const SPOTS = AVENUE_SPOTS; // legacy alias
 
@@ -262,7 +368,7 @@ export const STAGES = [
   {
     id: 'tower', location: 'tower', tag: 'STAGE 3', title: 'the last floor', place: 'Vesper Tower atrium',
     storyIn: 'The penthouse atrium of Vesper Tower. Monica\'s guards hold the floor, the mezzanine and the gallery. Work up through the atrium, take her down, and stop the Baron before he slips away.',
-    storyOut: 'Monica is down and the Mayor walks free. The Baron\'s armoured getaway never leaves the tower. The avenue is quiet until morning.',
+    storyOut: 'Monica is down and the Mayor walks free. But the Baron, the money behind the kidnapping, is already running for the harbour with the ransom.',
     waves: [
       { gunmen: 3, boss: 0, subboss: 0, civilians: 4, hostage: false, time: 96 },
       { gunmen: 2, boss: 0, subboss: 1, civilians: 4, hostage: false, time: 104 },
@@ -270,7 +376,30 @@ export const STAGES = [
     ],
     note: 'targets carry rifles. residents are off limits. a flashing DANGER marker means that target is about to fire - drop them first. armoured bosses drop to a headshot.',
   },
+  {
+    id: 'docks', location: 'docks', tag: 'STAGE 4', title: 'the dry docks', place: 'Vesper Docks',
+    storyIn: 'Vesper Docks, Pier 9. The Baron\'s crew is loading the ransom onto a freighter and his captain, Mako, holds the container yard. Clear the quay, wave by wave, and stop the shipment.',
+    storyOut: 'Mako\'s crew is down and the freighter is pinned to the quay. The Baron slips out along the old bridge with the last of the money.',
+    waves: [
+      { gunmen: 3, boss: 0, subboss: 0, civilians: 4, hostage: false, time: 96 },
+      { gunmen: 3, boss: 0, subboss: 1, civilians: 4, hostage: false, time: 104 },
+      { gunmen: 2, boss: 1, subboss: 0, civilians: 3, hostage: false, time: 112 },
+    ],
+    note: 'targets carry rifles. dockhands are off limits. a flashing DANGER marker means that target is about to fire - drop them first. armoured bosses drop to a headshot.',
+  },
+  {
+    id: 'crossing', location: 'bridge', tag: 'STAGE 5', title: 'the crossing', place: 'Vesper Bridge',
+    storyIn: 'The Baron is in a convoy crossing the Vesper Bridge. Every lane is covered. Cut through his outriders, take the Baron down in his armoured suit, and end the night on the bridge.',
+    storyOut: 'The Baron is down on the bridge and the ransom is recovered. From the Neon Mile to the harbour, the whole city is quiet until morning.',
+    waves: [
+      { gunmen: 3, boss: 0, subboss: 0, civilians: 4, hostage: false, time: 96 },
+      { gunmen: 3, boss: 0, subboss: 1, civilians: 4, hostage: false, time: 104 },
+      { gunmen: 2, boss: 1, subboss: 0, civilians: 3, hostage: false, time: 112 },
+    ],
+    note: 'targets carry rifles. commuters are off limits. a flashing DANGER marker means that target is about to fire - drop them first. armoured bosses drop to a headshot.',
+  },
 ];
+export const STAGE_COUNT = STAGES.length;
 
 const REDUCED = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -309,10 +438,10 @@ export function targetLabel(cast) {
 }
 
 export function rankForScore(score) {
-  if (score >= 15000) return { rank: 'S', comment: 'a legend of the avenue' };
-  if (score >= 10500) return { rank: 'A', comment: 'clean work' };
-  if (score >= 7000) return { rank: 'B', comment: 'not bad at all' };
-  if (score >= 3800) return { rank: 'C', comment: 'a little rusty' };
+  if (score >= 25000) return { rank: 'S', comment: 'a legend of the avenue' };
+  if (score >= 17500) return { rank: 'A', comment: 'clean work' };
+  if (score >= 11600) return { rank: 'B', comment: 'not bad at all' };
+  if (score >= 6300) return { rank: 'C', comment: 'a little rusty' };
   return { rank: 'D', comment: 'the avenue won tonight' };
 }
 
@@ -1351,6 +1480,309 @@ export function buildTower(scene) {
   return out;
 }
 
+// Seeded procedural city skyline: blocks with lit facades, stepped-tier towers, rooftop
+// beacons and neon signs. Approach adapted from Midnight Metropolis (MIT,
+// github.com/omarjazaa/Midnight-metropolis) and mrdoob's classic procedural city demo.
+function addCityBackdrop(scene, seed, opts) {
+  const o = Object.assign({ zNear: -40, zFar: -104, xHalf: 60, cell: 12, minH: 9, maxH: 46, signChance: 0.16 }, opts || {});
+  const r = mulberry32((seed >>> 0) || 1);
+  const fMats = [0, 1, 2, 3].map((v) => {
+    const t = makeFacadeMaps(v);
+    return new THREE.MeshStandardMaterial({ map: t.map, emissiveMap: t.emissiveMap, emissive: 0xffffff, emissiveIntensity: 0.62, roughness: 0.8, metalness: 0.05 });
+  });
+  const roof = matStd(0x0a0718, 0.85, 0.1);
+  const spireMat = matStd(0x11141b, 0.7, 0.6);
+  const beacons = [0xff4fd8, 0x3fe8ff, 0xffd166];
+  const words = ['VESPER', 'DOCKS', 'PIER 9', 'HARBOR', 'NITE', 'ORBIT', '24H', 'BRIDGE', 'CITY'];
+  for (let z = o.zNear; z >= o.zFar; z -= o.cell) {
+    for (let x = -o.xHalf; x <= o.xHalf; x += o.cell) {
+      if (r() < 0.24) continue;
+      const w = o.cell * (0.52 + r() * 0.34);
+      const d = o.cell * (0.52 + r() * 0.34);
+      const h = o.minH + Math.pow(r(), 1.45) * (o.maxH - o.minH);
+      const fm = fMats[(r() * fMats.length) | 0];
+      const bx = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [fm, fm, roof, roof, fm, fm]);
+      bx.position.set(x + (r() - 0.5) * 4.5, h / 2, z + (r() - 0.5) * 4);
+      scene.add(bx);
+      let top = h;
+      if (h > o.minH + (o.maxH - o.minH) * 0.55 && r() < 0.55) {
+        const spH = 3 + r() * 6;
+        const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.2, spH, 5), spireMat);
+        sp.position.set(bx.position.x, top + spH / 2, bx.position.z);
+        scene.add(sp);
+        top += spH;
+        sphere(scene, 0.28, bx.position.x, top + 0.3, bx.position.z, matBasic(beacons[(r() * 3) | 0]), 6, 5);
+      }
+      if (r() < o.signChance && h > 14) {
+        const sign = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 1.55), new THREE.MeshBasicMaterial({
+          map: makeSignTexture(words[(r() * words.length) | 0], ['#ff5fd2', '#4fe6ff', '#ffd166', '#b388ff'][(r() * 4) | 0]),
+          transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false,
+        }));
+        sign.position.set(bx.position.x, Math.min(h - 2, 8 + r() * 16), z + d / 2 + 0.06);
+        scene.add(sign);
+      }
+    }
+  }
+}
+
+// ---------- district 4: Vesper Docks ----------
+export function buildDocks(scene) {
+  const out = { decor: [] };
+  scene.background = new THREE.Color(0x05081a);
+  scene.fog = new THREE.Fog(0x101a38, 46, 190);
+  scene.add(new THREE.HemisphereLight(0x8fa8ff, 0x141a2e, 1.15));
+  const key = new THREE.DirectionalLight(0xffd8b8, 2.1);
+  key.position.set(-10, 24, 14);
+  key.target.position.set(0, 0, -5);
+  key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.camera.left = -24; key.shadow.camera.right = 24; key.shadow.camera.top = 24; key.shadow.camera.bottom = -18;
+  key.shadow.camera.near = 2; key.shadow.camera.far = 80; key.shadow.bias = -0.0008;
+  scene.add(key); scene.add(key.target);
+  const l1 = new THREE.PointLight(0x3fe8ff, 80, 34, 2); l1.position.set(-8, 4, -4); scene.add(l1);
+  const l2 = new THREE.PointLight(0xffa64d, 90, 36, 2); l2.position.set(7, 4.5, 2); scene.add(l2);
+  const l3 = new THREE.PointLight(0xff5fd2, 70, 30, 2); l3.position.set(0, 5, -11); scene.add(l3);
+
+  const sky = new THREE.Mesh(new THREE.PlaneGeometry(380, 190), new THREE.MeshBasicMaterial({ map: makeSkyTexture(), fog: false, depthWrite: false, toneMapped: false }));
+  sky.position.set(0, 62, -124); scene.add(sky);
+  addCityBackdrop(scene, 0x51d0c0, { zNear: -38, zFar: -108, xHalf: 62, cell: 12, minH: 8, maxH: 42, signChance: 0.2 });
+
+  // harbour water + neon reflections
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(300, 210), matStd(0x06101f, 0.18, 0.7));
+  water.rotation.x = -Math.PI / 2;
+  water.position.set(0, -0.55, 25);
+  scene.add(water);
+  for (let i = 0; i < 14; i++) {
+    const gl = new THREE.Mesh(new THREE.PlaneGeometry(0.5 + (i % 3) * 0.25, 16 + (i % 4) * 5), matBasic(i % 2 ? 0x2aa8c8 : 0xc845a8, { transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false }));
+    gl.rotation.x = -Math.PI / 2;
+    gl.position.set(-22 + i * 3.3, -0.5, 22 + (i % 3) * 4);
+    scene.add(gl);
+  }
+
+  // quay deck, top at y=0
+  box(scene, 28.4, 0.5, 24.6, 0, -0.25, -2, matStd(0x161a2c, 0.55, 0.25), { recv: true });
+  box(scene, 28.4, 0.08, 0.1, 0, 0.04, 10.24, matBasic(0x3fe8ff));
+  for (let i = 0; i < 7; i++) {
+    const bol = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.6, 10), matStd(0x222838, 0.5, 0.5));
+    bol.position.set(-12 + i * 4, 0.3, 9.9);
+    bol.castShadow = true;
+    scene.add(bol);
+  }
+
+  // warehouse back wall
+  const fac = makeFacadeMaps(2);
+  const facMat = new THREE.MeshStandardMaterial({ map: fac.map, emissiveMap: fac.emissiveMap, emissive: 0xffffff, emissiveIntensity: 0.7, roughness: 0.82, metalness: 0.05 });
+  const roofMat = matStd(0x0a0718, 0.85, 0.1);
+  const wall = new THREE.Mesh(new THREE.BoxGeometry(28.4, 12, 1.0), [facMat, facMat, roofMat, roofMat, facMat, facMat]);
+  wall.position.set(0, 6, -14.8);
+  wall.receiveShadow = true;
+  scene.add(wall);
+  for (const dx of [-8, 0, 8]) {
+    box(scene, 4.2, 3.2, 0.12, dx, 1.6, -14.24, matBasic(0xffd9a0));
+    for (const ox of [-2.15, 2.15]) box(scene, 0.2, 3.4, 0.2, dx + ox, 1.7, -14.2, matStd(0x1a2032, 0.5, 0.4));
+  }
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(8.8, 2.2), new THREE.MeshBasicMaterial({
+    map: makeSignTexture('VESPER DOCKS', '#4fe6ff'), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false,
+  }));
+  sign.position.set(0, 7.6, -14.2);
+  scene.add(sign);
+
+  // loading dock platform, top y=1.2
+  box(scene, 4.4, 1.2, 3.0, -11.0, 0.6, -12.75, matStd(0x222a40, 0.6, 0.2), { recv: true });
+  box(scene, 4.4, 0.06, 0.08, -11.0, 1.22, -11.24, matBasic(0xffb15c));
+
+  // shipping containers (2.5 x 2.6 x 6.0; alongZ switches the footprint)
+  const contCols = [0x2f8fa8, 0xb85a3a, 0x6b45c9, 0x2f7a5a, 0xc89a2e];
+  function container(cx, cy, cz, alongZ, col) {
+    const w = alongZ ? 2.5 : 6.0, d = alongZ ? 6.0 : 2.5;
+    box(scene, w, 2.6, d, cx, cy + 1.3, cz, matStd(col, 0.62, 0.22));
+    box(scene, w * 0.94, 0.08, 0.06, cx, cy + 2.58, cz + d / 2 + 0.03, matStd(0x0d1220, 0.6, 0.3));
+    box(scene, w * 0.9, 0.06, d * 0.06, cx, cy + 1.4, cz + d / 2 + 0.04, matBasic(0x9ff0ff, { transparent: true, opacity: 0.35 }));
+  }
+  // left rear stack (two bases + one on top, top y=5.2)
+  container(-10.8, 0, -8.3, true, contCols[0]);
+  container(-7.9, 0, -8.3, true, contCols[1]);
+  container(-9.35, 2.6, -8.3, true, contCols[2]);
+  // right rear stack
+  container(7.9, 0, -8.3, true, contCols[3]);
+  container(10.8, 0, -8.3, true, contCols[4]);
+  container(9.35, 2.6, -8.3, true, contCols[1]);
+  // mid singles along x (top y=2.6)
+  container(-9.6, 0, -1.2, false, contCols[4]);
+  container(9.6, 0, 1.0, false, contCols[2]);
+
+  // crates in the right front corner
+  box(scene, 1.2, 1.2, 1.2, 12.2, 0.6, 8.4, matStd(0x4a3a2a, 0.8, 0.05));
+  box(scene, 1.0, 0.9, 1.0, 12.1, 1.65, 8.4, matStd(0x2f5a7a, 0.7, 0.1));
+
+  // crane on the right rear
+  const craneMat = matStd(0x2a3450, 0.45, 0.6);
+  for (const [ox, oz] of [[-0.35, -0.35], [0.35, -0.35], [-0.35, 0.35], [0.35, 0.35]]) {
+    box(scene, 0.12, 11.2, 0.12, 12.8 + ox, 5.6, -4.8 + oz, craneMat);
+  }
+  for (const y of [3.0, 6.0, 9.0]) {
+    box(scene, 0.95, 0.1, 0.1, 12.8, y, -5.15, craneMat);
+    box(scene, 0.1, 0.1, 0.95, 12.45, y, -4.8, craneMat);
+  }
+  box(scene, 1.1, 0.9, 1.1, 12.8, 10.4, -4.8, matStd(0x1b2238, 0.5, 0.4));
+  box(scene, 0.8, 0.32, 0.06, 12.8, 10.45, -4.22, matBasic(0xffc46b));
+  box(scene, 8.5, 0.45, 0.5, 8.6, 11.3, -4.8, matStd(0x232a44, 0.45, 0.6));
+  box(scene, 8.4, 0.07, 0.09, 8.6, 11.04, -4.8, matBasic(0xff5fd2));
+  box(scene, 0.05, 4.4, 0.05, 5.0, 8.9, -4.8, matStd(0x11141c, 0.4, 0.7));
+  box(scene, 0.5, 0.5, 0.5, 5.0, 6.6, -4.8, matStd(0x2a3450, 0.4, 0.7));
+
+  // lamp posts
+  const poleMat = matStd(0x232a46, 0.45, 0.55);
+  for (const [lx, lz, col] of [[-13.2, 6.9, 0xffc46b], [13.2, 6.9, 0xff7ab8], [-13.2, 1.0, 0xffc46b], [12.9, 3.0, 0x3fe8ff]]) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 5.0, 6), poleMat);
+    pole.position.set(lx, 2.5, lz);
+    scene.add(pole);
+    sphere(scene, 0.15, lx, 5.05, lz, matBasic(col), 8, 6);
+  }
+
+  // puddles
+  for (const [px, pz, pw, pd] of [[-2.0, 5.9, 3.2, 1.2], [4.2, -6.8, 2.4, 1.0], [-4.0, 1.2, 2.0, 0.8]]) {
+    const pud = new THREE.Mesh(new THREE.PlaneGeometry(pw, pd), matBasic(0x3a86c8, { transparent: true, opacity: 0.18, depthWrite: false }));
+    pud.rotation.x = -Math.PI / 2;
+    pud.position.set(px, 0.02, pz);
+    scene.add(pud);
+  }
+
+  // moored boat on the water to the left
+  box(scene, 2.6, 0.5, 7.5, -19, -0.4, 4, matStd(0x131a2c, 0.5, 0.3));
+  box(scene, 2.0, 1.1, 2.6, -19, 0.5, 3.2, matStd(0x1a2236, 0.5, 0.3));
+  box(scene, 1.8, 0.35, 0.08, -19, 0.75, 4.54, matBasic(0x3fe8ff));
+
+  const w1 = new THREE.Mesh(new THREE.TorusGeometry(2.0, 0.6, 6, 9), new THREE.MeshBasicMaterial({ color: 0x4fe6ff, wireframe: true, transparent: true, opacity: 0.45, toneMapped: false }));
+  w1.position.set(-16, 19, -48);
+  scene.add(w1);
+  out.decor.push(w1);
+  return out;
+}
+
+// ---------- district 5: Vesper Bridge ----------
+export function buildBridge(scene) {
+  const out = { decor: [] };
+  scene.background = new THREE.Color(0x050618);
+  scene.fog = new THREE.Fog(0x151232, 52, 200);
+  scene.add(new THREE.HemisphereLight(0x9d8cff, 0x17122c, 1.15));
+  const key = new THREE.DirectionalLight(0xffd2c2, 2.0);
+  key.position.set(8, 24, 12);
+  key.target.position.set(0, 1.5, -12);
+  key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.camera.left = -16; key.shadow.camera.right = 16; key.shadow.camera.top = 26; key.shadow.camera.bottom = -14;
+  key.shadow.camera.near = 2; key.shadow.camera.far = 90; key.shadow.bias = -0.0008;
+  scene.add(key); scene.add(key.target);
+  const p1 = new THREE.PointLight(0xff4fd8, 80, 34, 2); p1.position.set(-4, 5, 2); scene.add(p1);
+  const p2 = new THREE.PointLight(0x3fe8ff, 80, 34, 2); p2.position.set(4, 5, -8); scene.add(p2);
+  const p3 = new THREE.PointLight(0xffb15c, 80, 36, 2); p3.position.set(0, 5, -20); scene.add(p3);
+
+  const sky = new THREE.Mesh(new THREE.PlaneGeometry(400, 200), new THREE.MeshBasicMaterial({ map: makeSkyTexture(), fog: false, depthWrite: false, toneMapped: false }));
+  sky.position.set(0, 66, -136); scene.add(sky);
+  addCityBackdrop(scene, 0xb21d6e, { zNear: -44, zFar: -112, xHalf: 64, cell: 12, minH: 8, maxH: 44, signChance: 0.2 });
+
+  // river below + neon streaks on both sides
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(320, 240), matStd(0x050f20, 0.16, 0.75));
+  water.rotation.x = -Math.PI / 2;
+  water.position.set(0, -0.75, 0);
+  scene.add(water);
+  for (let i = 0; i < 12; i++) {
+    const side = i % 2 ? 1 : -1;
+    const gl = new THREE.Mesh(new THREE.PlaneGeometry(0.8 + (i % 3) * 0.35, 18 + (i % 4) * 5), matBasic(side > 0 ? 0x2aa8c8 : 0xc845a8, { transparent: true, opacity: 0.15, blending: THREE.AdditiveBlending, depthWrite: false }));
+    gl.rotation.x = -Math.PI / 2;
+    gl.position.set(side * (9 + (i % 4) * 2.2), -0.72, -8 + ((i * 3.2) % 18));
+    scene.add(gl);
+  }
+
+  // bridge deck, top y=0, x -5.4..5.4, z -36..11
+  box(scene, 10.8, 0.6, 47, 0, -0.3, -12.5, matStd(0x121527, 0.42, 0.45), { recv: true });
+  for (const side of [-1, 1]) {
+    box(scene, 1.5, 0.14, 47, side * 4.55, 0.07, -12.5, matStd(0x1c2140, 0.7, 0.15), { recv: true });
+    box(scene, 0.12, 1.0, 47, side * 5.25, 0.55, -12.5, matStd(0x232a4a, 0.45, 0.55));
+    box(scene, 0.08, 0.06, 47, side * 5.25, 1.1, -12.5, matBasic(side < 0 ? 0xff4fd8 : 0x3fe8ff));
+    for (const pz of [-5, -19]) box(scene, 1.0, 6, 1.4, side * 3.5, -3.2, pz, matStd(0x141a30, 0.6, 0.3));
+  }
+
+  // road markings
+  const dashMat = matBasic(0xffc46b, { transparent: true, opacity: 0.55 });
+  for (let z = 8; z > -35; z -= 5.2) {
+    const d = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 2.2), dashMat);
+    d.rotation.x = -Math.PI / 2;
+    d.position.set(0, 0.015, z);
+    scene.add(d);
+  }
+  for (const side of [-1, 1]) {
+    const edge = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 47), matBasic(0x9fa8c8, { transparent: true, opacity: 0.4 }));
+    edge.rotation.x = -Math.PI / 2;
+    edge.position.set(side * 3.55, 0.018, -12.5);
+    scene.add(edge);
+  }
+  for (let i = 0; i < 6; i++) {
+    const s = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 2.0), matBasic(0xb9c8ff, { transparent: true, opacity: 0.35 }));
+    s.rotation.x = -Math.PI / 2;
+    s.position.set(-2.5 + i * 1.0, 0.02, 9.4);
+    scene.add(s);
+  }
+
+  // neon truss portals at z = 2, -8, -18, -28
+  const steel = matStd(0x1d2542, 0.45, 0.6);
+  for (const pz of [2, -8, -18, -28]) {
+    for (const side of [-1, 1]) box(scene, 0.5, 10.4, 0.5, side * 5.6, 5.2, pz, steel);
+    box(scene, 12.2, 0.6, 0.55, 0, 10.2, pz, steel);
+    box(scene, 10.6, 0.08, 0.09, 0, 9.86, pz, matBasic(pz === -8 ? 0x3fe8ff : 0xff4fd8));
+    for (const side of [-1, 1]) box(scene, 1.6, 0.12, 0.12, side * 4.9, 9.1, pz, steel);
+  }
+
+  // maintenance perches on the z=-8 portal, platform top y=3.2
+  for (const side of [-1, 1]) {
+    box(scene, 2.0, 0.2, 2.4, side * 6.4, 3.1, -7.0, matStd(0x1b223c, 0.55, 0.35), { recv: true });
+    box(scene, 0.06, 0.8, 2.4, side * 7.38, 3.6, -7.0, steel);
+    box(scene, 2.0, 0.06, 0.06, side * 6.4, 3.26, -5.82, matBasic(side < 0 ? 0xff4fd8 : 0x3fe8ff));
+  }
+
+  // stalled van on the left roadway edge, roof top y=2.8
+  box(scene, 2.2, 2.2, 4.6, -4.4, 1.4, -2.0, matStd(0x26304a, 0.45, 0.45));
+  box(scene, 2.0, 0.3, 4.2, -4.4, 2.65, -2.0, matStd(0x1c2238, 0.4, 0.5));
+  box(scene, 1.9, 0.55, 0.06, -4.4, 1.85, 0.32, matStd(0x0c1024, 0.15, 0.85));
+  box(scene, 1.8, 0.09, 0.07, -4.4, 1.1, 0.36, matBasic(0xffd9a0));
+  box(scene, 1.8, 0.09, 0.07, -4.4, 1.1, -4.36, matBasic(0xff2e6e));
+  for (const dz of [-3.5, -1.6, 1.6, 3.5]) {
+    for (const dx of [-0.95, 0.95]) {
+      const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.22, 10), matStd(0x0b0912, 0.9, 0.1));
+      wh.rotation.z = Math.PI / 2;
+      wh.position.set(-4.4 + dx, 0.32, -2.0 + dz);
+      scene.add(wh);
+    }
+  }
+
+  // overhead toll gantry + bridge sign at z=-31
+  for (const side of [-1, 1]) box(scene, 0.6, 10.4, 0.6, side * 5.9, 5.2, -31, steel);
+  box(scene, 12.4, 0.7, 0.6, 0, 9.9, -31, steel);
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(8.4, 2.0), new THREE.MeshBasicMaterial({
+    map: makeSignTexture('VESPER BRIDGE', '#ff5fd2'), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false,
+  }));
+  sign.position.set(0, 8.45, -30.64);
+  scene.add(sign);
+
+  // lamp posts along the sidewalks
+  const poleMat = matStd(0x232a46, 0.45, 0.55);
+  for (const z of [5.0, -13.0, -23.5]) {
+    for (const side of [-1, 1]) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 4.6, 6), poleMat);
+      pole.position.set(side * 5.75, 2.3, z);
+      scene.add(pole);
+      sphere(scene, 0.13, side * 5.75, 4.55, z, matBasic(side < 0 ? 0xffc46b : 0xff7ab8), 8, 6);
+    }
+  }
+
+  const w1 = new THREE.Mesh(new THREE.IcosahedronGeometry(2.2, 0), new THREE.MeshBasicMaterial({ color: 0xff5fd2, wireframe: true, transparent: true, opacity: 0.45, toneMapped: false }));
+  w1.position.set(16, 22, -56);
+  scene.add(w1);
+  out.decor.push(w1);
+  return out;
+}
+
 export function buildWorld(scene) {
   return buildAvenue(scene);
 }
@@ -1358,6 +1790,8 @@ export function buildWorld(scene) {
 export function buildLocation(scene, id) {
   if (id === 'rooftop') return buildRooftop(scene);
   if (id === 'tower') return buildTower(scene);
+  if (id === 'docks') return buildDocks(scene);
+  if (id === 'bridge') return buildBridge(scene);
   return buildAvenue(scene);
 }
 
@@ -1579,7 +2013,8 @@ let stageEl, canvasEl, lensEl, fx;
 let rendererW, rendererL, scene = null, wideCam, scopeCam, worldRef;
 let WORLD_SCENES = {};
 let ui = {};
-let music = null, shotSnd = null;
+let music = null, shotSnd = null, dieSnd = null;
+let briefOpen = false;
 let AC = null, master = null;
 let lastTs = 0;
 
@@ -2108,6 +2543,7 @@ function resolveShot() {
   addPopup(sc.x, sc.y - 14, tag, 'good', 1.6);
   S.mark = 1; S.markKind = 'good';
   sfxGood(hit.head);
+  playDieSnd();
 
   if (S.targetsDown >= S.targetsTotal) {
     const lastWave = S.waveIdx + 1 >= S.contract.waves.length;
@@ -2142,10 +2578,48 @@ function setZoom(z) {
   sfxTick();
 }
 
+function playDieSnd() {
+  if (!dieSnd || S.muted) return;
+  try {
+    dieSnd.currentTime = 0;
+    dieSnd.play().catch(() => {});
+  } catch (e) { /* ignore */ }
+}
+
+function setBrief(open) {
+  briefOpen = !!open;
+  if (ui.hudBrief) ui.hudBrief.hidden = !briefOpen;
+  if (ui.briefBtn) {
+    ui.briefBtn.setAttribute('aria-expanded', briefOpen ? 'true' : 'false');
+    ui.briefBtn.textContent = briefOpen ? 'brief \u25be' : 'brief \u25b8';
+  }
+}
+function toggleBrief() { setBrief(!briefOpen); }
+
+function syncFullscreenLabels() {
+  const on = !!(document.fullscreenElement || document.webkitFullscreenElement);
+  if (ui.fsBtn) ui.fsBtn.textContent = on ? 'exit full' : 'full screen';
+  if (ui.fsHudBtn) ui.fsHudBtn.textContent = on ? 'exit full' : 'full screen';
+  setTimeout(resize, 0);
+}
+function toggleFullscreen() {
+  try {
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
+      if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      return;
+    }
+    const el = stageEl;
+    if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+    else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+  } catch (e) { /* ignore */ }
+}
+
 function toggleMute() {
   S.muted = !S.muted;
   if (music) music.muted = S.muted;
   if (shotSnd) shotSnd.muted = S.muted;
+  if (dieSnd) dieSnd.muted = S.muted;
   if (master) master.gain.value = S.muted ? 0 : 0.45;
   if (S.muted) stopMusic();
   else if (S.phase === 'playing' || S.phase === 'resolved') startMusic();
@@ -2186,6 +2660,7 @@ function bindEvents() {
       else if (k === '2' || k === 'b' || k === 'B') { chooseRoute('b'); e.preventDefault(); }
       return;
     }
+    if (k === 't' || k === 'T') { toggleBrief(); e.preventDefault(); return; }
     if (k === 'ArrowLeft' || k === 'ArrowRight' || k === 'ArrowUp' || k === 'ArrowDown') {
       S.keys[k] = true;
       if (S.phase === 'playing') e.preventDefault();
@@ -2219,6 +2694,18 @@ function bindEvents() {
   });
   window.addEventListener('resize', resize);
   if (window.ResizeObserver) new ResizeObserver(resize).observe(stageEl);
+
+  // clicks and moves inside the HUD must not aim or fire the rifle
+  if (ui.hudLeft) {
+    for (const evt of ['pointerdown', 'pointermove', 'click', 'dblclick', 'contextmenu']) {
+      ui.hudLeft.addEventListener(evt, (e) => e.stopPropagation());
+    }
+  }
+  if (ui.briefBtn) ui.briefBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleBrief(); });
+  if (ui.fsBtn) ui.fsBtn.addEventListener('click', () => { ensureAudio(); toggleFullscreen(); });
+  if (ui.fsHudBtn) ui.fsHudBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleFullscreen(); });
+  document.addEventListener('fullscreenchange', syncFullscreenLabels);
+  document.addEventListener('webkitfullscreenchange', syncFullscreenLabels);
 
   ui.startBtn.addEventListener('click', () => { if (S.ready) beginRun(S.seedStr, 0); });
   ui.againBtn.addEventListener('click', () => {
@@ -2278,9 +2765,9 @@ function updateHud() {
   const vantage = w && w.vantage ? w.vantage.name : S.vantageName;
   const rng = w && w.rangeMin != null ? `${w.rangeMin}-${w.rangeMax}` : (c ? `${c.rangeMin}-${c.rangeMax}` : '');
   ui.contractNum.textContent = c
-    ? `stage ${S.contractIdx + 1} / ${STAGE_COUNT} \u00b7 wave ${S.waveIdx + 1} / ${waves} \u00b7 ${vantage} \u00b7 ${rng} m`
+    ? `stage ${S.contractIdx + 1} / ${STAGE_COUNT} \u00b7 wave ${S.waveIdx + 1} / ${waves} \u00b7 ${w ? w.targets.length : 0} targets`
     : `stage 1 / ${STAGE_COUNT}`;
-  if (ui.scenarioLine) ui.scenarioLine.textContent = c ? `${c.tag.toLowerCase()} \u00b7 ${c.title}` : '';
+  if (ui.scenarioLine) ui.scenarioLine.textContent = c ? `${c.tag.toLowerCase()} \u00b7 ${c.title} \u00b7 ${vantage} \u00b7 ${rng} m` : '';
   renderTargets();
   if (ui.scenarioNote) {
     const note = S.wave ? S.wave.note : '';
@@ -2844,6 +3331,11 @@ function init() {
     strikes: document.getElementById('strikes'),
     timebar: document.getElementById('timebar'),
     timeNum: document.getElementById('time-num'),
+    hudLeft: document.getElementById('hud-left'),
+    briefBtn: document.getElementById('brief-btn'),
+    hudBrief: document.getElementById('hud-brief'),
+    fsBtn: document.getElementById('fullscreen-btn'),
+    fsHudBtn: document.getElementById('fs-hud-btn'),
     overlay: document.getElementById('overlay'),
     startScreen: document.getElementById('start-screen'),
     overScreen: document.getElementById('over-screen'),
@@ -2879,6 +3371,11 @@ function init() {
   shotSnd = new Audio('assets/audio/shot.ogg');
   shotSnd.preload = 'auto';
   shotSnd.volume = 0.85;
+  dieSnd = new Audio('assets/audio/oof.mp3');
+  dieSnd.preload = 'auto';
+  dieSnd.volume = 0.72;
+  setBrief(false);
+  syncFullscreenLabels();
 
   let seedStr = '';
   let autoPlay = false;
@@ -2935,8 +3432,8 @@ function init() {
   const first = makeStageContract(S.seed, 0, 'a');
   S.contract = first;
   applyLocation(first.location, first.waves[0]);
-  ui.contractNum.textContent = `stage 1 / ${STAGE_COUNT} \u00b7 wave 1 / ${WAVES_PER_STAGE} \u00b7 ${first.waves[0].vantage.name} \u00b7 ${first.waves[0].rangeMin}-${first.waves[0].rangeMax} m`;
-  ui.scenarioLine.textContent = `${first.tag.toLowerCase()} \u00b7 ${first.title}`;
+  ui.contractNum.textContent = `stage 1 / ${STAGE_COUNT} \u00b7 wave 1 / ${WAVES_PER_STAGE} \u00b7 ${first.waves[0].targets.length} targets`;
+  ui.scenarioLine.textContent = `${first.tag.toLowerCase()} \u00b7 ${first.title} \u00b7 ${first.waves[0].vantage.name} \u00b7 ${first.waves[0].rangeMin}-${first.waves[0].rangeMax} m`;
   ui.startBtn.disabled = true;
   ui.startBtn.textContent = 'loading the cast...';
   updateOverlay();

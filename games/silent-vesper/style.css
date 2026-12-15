@@ -46,9 +46,27 @@ header .rite { color: var(--dim); font-style: italic; margin: 0 0 1.3rem; max-wi
   border: 1px solid var(--line);
   border-radius: 5px;
   overflow: hidden;
-  cursor: none;
+  cursor: default;
   touch-action: none;
   box-shadow: 0 18px 50px rgba(0, 0, 0, .55), 0 0 0 1px rgba(255, 255, 255, .02) inset;
+}
+.stage[data-phase="playing"] { cursor: none; }
+.stage[data-phase="playing"] .hud-left,
+.stage[data-phase="playing"] .hud-left * { cursor: default; }
+.stage[data-phase="playing"] .hud-toggle { cursor: pointer; }
+.stage:fullscreen {
+  width: 100vw;
+  height: 100vh;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
+}
+.stage:-webkit-full-screen {
+  width: 100vw;
+  height: 100vh;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
 }
 .stage:focus-within { box-shadow: 0 0 0 2px var(--amber), 0 18px 50px rgba(0, 0, 0, .55); }
 #world, #lens, #game {
@@ -89,27 +107,63 @@ header .rite { color: var(--dim); font-style: italic; margin: 0 0 1.3rem; max-wi
 }
 .stage[data-phase="intro"] .hud,
 .stage[data-phase="loading"] .hud { opacity: 0; }
+.stage[data-phase="intro"] .hud-left,
+.stage[data-phase="loading"] .hud-left { pointer-events: none; }
 .hud p { margin: 0; }
 .hud-left {
   min-width: 0;
   flex: 0 1 auto;
-  max-width: 600px;
-  background: rgba(5, 8, 16, .82);
+  max-width: 440px;
+  pointer-events: auto;
+  cursor: default;
+  background: rgba(5, 8, 16, .78);
   border-left: 3px solid var(--amber);
   border-radius: 0 4px 4px 0;
-  padding: .36rem .68rem .44rem .6rem;
+  padding: .3rem .55rem .34rem .55rem;
   box-shadow: 0 4px 18px rgba(0, 0, 0, .35);
 }
+.hud-topline {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  flex-wrap: wrap;
+}
+.hud-toggle {
+  font: 600 .6rem/1 var(--mono);
+  letter-spacing: .06em;
+  text-transform: lowercase;
+  color: var(--amber);
+  background: rgba(236, 185, 109, .12);
+  border: 1px solid rgba(236, 185, 109, .45);
+  border-radius: 3px;
+  padding: .2rem .42rem;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.hud-toggle:hover { background: rgba(236, 185, 109, .25); }
+.hud-toggle:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.hud-brief {
+  margin-top: .26rem;
+  padding-top: .26rem;
+  border-top: 1px dashed rgba(236, 185, 109, .28);
+  max-width: 420px;
+  max-height: 44vh;
+  overflow-y: auto;
+}
+.hud-brief[hidden] { display: none !important; }
 .hud-k { color: var(--dim); text-transform: lowercase; white-space: nowrap; }
 .hud-k b { color: var(--ink); font-weight: 700; }
 .hud-scenario {
   color: var(--amber);
   font-size: .7rem;
-  letter-spacing: .14em;
+  letter-spacing: .1em;
   text-transform: uppercase;
   margin-top: .08rem !important;
   font-weight: 700;
   white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .hud-targets {
   list-style: none;
@@ -212,11 +266,14 @@ header .rite { color: var(--dim); font-style: italic; margin: 0 0 1.3rem; max-wi
 .timebar i.low { background: var(--bad); }
 .hud-right {
   display: flex;
-  gap: .8rem;
-  flex: 0 0 auto;
-  align-items: flex-start;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: .3rem .8rem;
+  flex: 0 1 auto;
+  align-items: center;
   margin-left: auto;
 }
+.hud-fs { line-height: 1; }
 .combo { color: var(--amber); font-size: .66rem; margin-left: .2rem; font-weight: 700; }
 .marks { display: inline-flex; gap: .24rem; vertical-align: middle; margin-left: .15rem; transition: opacity .15s; }
 .marks.reloading { opacity: .45; }
@@ -237,6 +294,7 @@ header .rite { color: var(--dim); font-style: italic; margin: 0 0 1.3rem; max-wi
   background: rgba(4, 6, 12, .66);
   backdrop-filter: blur(3px);
   overflow: auto;
+  cursor: default;
 }
 .overlay[hidden] { display: none !important; }
 .card {
@@ -409,7 +467,9 @@ header .rite { color: var(--dim); font-style: italic; margin: 0 0 1.3rem; max-wi
 @media (max-width: 700px) {
   main { padding: 1.4rem .75rem 3rem; }
   .hud { font-size: .56rem; gap: .4rem; padding: .38rem .48rem .7rem; }
-  .hud-left { max-width: 70%; padding: .28rem .48rem .34rem .42rem; }
+  .hud-left { max-width: 64%; padding: .28rem .48rem .34rem .42rem; }
+  .hud-brief { max-width: 100%; max-height: 40vh; }
+  .hud-toggle { font-size: .54rem; padding: .18rem .34rem; }
   .hud-scenario { font-size: .58rem; letter-spacing: .08em; }
   .target-chip { font-size: .72rem; gap: .25rem; white-space: normal; }
   .target-chip .swatch { width: .56rem; height: .56rem; }
