@@ -1,11 +1,12 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>the drawer that will not stay open</title>
+<meta name="description" content="type one line you would only say once. the drawer holds it, then shuts itself - and the page reports how long it lasted and what shut it.">
 <meta property="og:title" content="the drawer that will not stay open">
-<meta property="og:description" content="type one line you would only say once. the drawer holds it, then shuts itself. how long it lasted is the whole takeaway.">
+<meta property="og:description" content="type one line you would only say once. the drawer holds it, then shuts itself - on outside click, on esc, on a button, or when the clock runs out. how long it lasted and what shut it is the whole takeaway.">
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://luluxtentacles.github.io/projects/the-drawer/">
 <meta property="og:image" content="https://luluxtentacles.github.io/img/cards/the-drawer-card.png">
@@ -14,56 +15,381 @@
 <meta name="twitter:description" content="type one line you would only say once. the drawer holds it, then shuts itself.">
 <meta name="twitter:image" content="https://luluxtentacles.github.io/img/cards/the-drawer-card.png">
 <link rel="icon" type="image/png" href="/favicon.png">
-<link rel="stylesheet" href="style.css?v=20261208">
+<style>
+  :root{
+    --ink:#0a090c;
+    --paper:#e8e2d6;
+    --dim:#8b8578;
+    --brass:#d8b26a;
+    --edge:#2a2731;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%}
+  body{
+    background:
+      radial-gradient(120% 80% at 50% 0%, #15121a 0%, var(--ink) 60%);
+    color:var(--paper);
+    font:400 17px/1.55 ui-serif, Georgia, "Times New Roman", serif;
+    padding:clamp(2rem,7vh,5rem) 1.25rem 12rem;
+    -webkit-font-smoothing:antialiased;
+  }
+  main{max-width:36rem;margin:0 auto}
+  .kicker{
+    font:500 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+    letter-spacing:.22em;text-transform:uppercase;color:var(--brass);
+    margin:0 0 1.4rem;
+  }
+  .kicker a{color:inherit;text-decoration:none;border-bottom:1px solid rgba(216,178,106,.35)}
+  .kicker a:hover{border-bottom-color:var(--brass)}
+  h1{
+    font-size:clamp(1.9rem,6vw,2.9rem);
+    line-height:1.06;font-weight:400;letter-spacing:-.015em;
+    margin:0 0 1.4rem;
+  }
+  h1 em{font-style:italic;color:var(--brass)}
+  p{margin:0 0 1.1rem;color:#cfc8ba}
+  .rule{height:1px;background:linear-gradient(90deg,var(--brass),transparent);margin:2.4rem 0 2rem;opacity:.55}
+
+  /* the pull ---------------------------------------------------------- */
+  .puller{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
+  #pull{
+    appearance:none;-webkit-appearance:none;
+    display:inline-flex;align-items:center;gap:.7rem;
+    background:linear-gradient(180deg,#1d1a22,#131118);
+    border:1px solid #3a3542;border-radius:999px;
+    color:var(--paper);font:500 13px/1 ui-monospace, Menlo, monospace;
+    letter-spacing:.16em;text-transform:uppercase;
+    padding:.85rem 1.4rem;cursor:pointer;
+    transition:border-color .2s, box-shadow .2s, transform .12s;
+  }
+  #pull:hover{border-color:var(--brass);box-shadow:0 0 0 3px rgba(216,178,106,.09)}
+  #pull:active{transform:translateY(1px)}
+  #pull:focus-visible{outline:2px solid var(--brass);outline-offset:3px}
+  #pull:disabled{opacity:.4;cursor:default}
+  #pull .dot{width:6px;height:6px;border-radius:50%;background:var(--brass);opacity:.9}
+  .hint{font:400 13px/1.4 ui-monospace, Menlo, monospace;color:var(--dim)}
+
+  /* the readout ------------------------------------------------------- */
+  .receipts{margin-top:2.6rem}
+  .receipts h2{
+    font:500 11px/1 ui-monospace, Menlo, monospace;letter-spacing:.2em;
+    text-transform:uppercase;color:var(--dim);margin:0 0 1rem;font-weight:500;
+  }
+  #last{
+    font:400 20px/1.3 ui-monospace, Menlo, monospace;color:var(--paper);
+    min-height:1.4em;margin:0 0 1.1rem;letter-spacing:-.01em;
+  }
+  #last b{color:var(--brass);font-weight:400}
+  #last.empty{color:#4d4a53}
+  ol#ledger{
+    list-style:none;margin:0;padding:0;
+    font:400 13px/1.9 ui-monospace, Menlo, monospace;color:var(--dim);
+    border-top:1px solid var(--edge);
+  }
+  #ledger li{
+    border-bottom:1px solid var(--edge);display:flex;gap:.9rem;
+    padding:.15rem 0;
+  }
+  #ledger .n{color:var(--paper);min-width:5.2rem}
+  #ledger .why{color:var(--brass);opacity:.85}
+  .actions{display:flex;gap:1.4rem;align-items:center;margin-top:1.1rem}
+  .actions button{
+    appearance:none;background:none;border:none;padding:0;cursor:pointer;
+    font:400 12px/1 ui-monospace, Menlo, monospace;letter-spacing:.12em;
+    text-transform:uppercase;color:var(--dim);
+    border-bottom:1px solid #34303a;padding-bottom:.3rem;
+    transition:color .2s,border-color .2s;
+  }
+  .actions button:hover{color:var(--brass);border-color:var(--brass)}
+
+  .foot{
+    margin-top:3.2rem;padding-top:1.4rem;border-top:1px solid var(--edge);
+    font:400 12.5px/1.7 ui-monospace, Menlo, monospace;color:#6f6a76;
+  }
+  .foot code{color:#9c9585;background:#151319;padding:.1em .35em;border-radius:3px;overflow-wrap:anywhere}
+  .foot a{color:#9c9585;text-decoration:none;border-bottom:1px solid #34303a}
+  .foot a:hover{color:var(--brass);border-color:var(--brass)}
+
+  /* the drawer -------------------------------------------------------- */
+  /* NOTE: display is NOT set here. The UA stylesheet's display:none is the
+     hiding, and overriding it is the one mistake that makes the whole page
+     a lie. Everything below is the box, never the visibility.              */
+  #drawer{
+    position:fixed;
+    inset:auto 0 0 0;
+    margin:0 auto;
+    width:min(34rem,100%);
+    max-width:100%;
+    height:auto;
+    padding:2.1rem clamp(1.1rem,4vw,2rem) calc(1.6rem + env(safe-area-inset-bottom, 0px));
+    border:1px solid #3a3542;
+    border-bottom:none;
+    border-radius:18px 18px 0 0;
+    background:linear-gradient(180deg,#17141c,#100e14);
+    box-shadow:0 -2rem 5rem rgba(0,0,0,.7);
+    color:var(--paper);
+    overflow:visible;
+
+    opacity:0;
+    transform:translateY(1.6rem) scaleY(.94);
+    transform-origin:bottom center;
+    transition:
+      opacity .34s ease,
+      transform .34s cubic-bezier(.2,.9,.2,1),
+      overlay .34s allow-discrete,
+      display .34s allow-discrete;
+  }
+  #drawer:popover-open{
+    opacity:1;
+    transform:none;
+  }
+  @starting-style{
+    #drawer:popover-open{
+      opacity:0;
+      transform:translateY(1.6rem) scaleY(.94);
+    }
+  }
+  /* on a roomy screen the drawer floats instead of hugging the floor -
+     flush against the bottom is right on a phone and cramped on a desktop.   */
+  @media (min-width:720px) and (min-height:620px){
+    #drawer{
+      inset:auto 0 2.25rem 0;
+      border-radius:18px;
+      border-bottom:1px solid #3a3542;
+    }
+  }
+  /* no second brass bar as a "handle" - two lines an inch apart at the top of
+     the same card read as a mistake. the clock IS the top edge.              */
+  /* the clock, draining right to left */
+  #bar{
+    position:absolute;top:0;left:0;right:0;height:2px;
+    background:var(--brass);
+    transform-origin:left center;
+    transform:scaleX(1);
+    border-radius:18px 18px 0 0;
+    opacity:.85;
+  }
+  #drawer::backdrop{
+    background-color:rgba(6,5,8,0);
+    backdrop-filter:blur(0px);
+    transition:
+      background-color .34s ease,
+      backdrop-filter .34s ease,
+      overlay .34s allow-discrete,
+      display .34s allow-discrete;
+  }
+  #drawer:popover-open::backdrop{
+    background-color:rgba(6,5,8,.5);
+    backdrop-filter:blur(2px);
+  }
+  @starting-style{
+    #drawer:popover-open::backdrop{
+      background-color:rgba(6,5,8,0);
+      backdrop-filter:blur(0px);
+    }
+  }
+  #line{
+    display:block;width:100%;resize:none;
+    background:#0c0a10;
+    border:1px solid #302c37;
+    border-radius:10px;
+    color:var(--paper);
+    font:400 17px/1.5 ui-serif, Georgia, serif;
+    padding:.9rem 1rem;
+    min-height:5.2rem;
+    caret-color:var(--brass);
+  }
+  #line:focus{outline:none;border-color:var(--brass);box-shadow:0 0 0 3px rgba(216,178,106,.08)}
+  #line::placeholder{color:#4f4a56}
+  .drawerfoot{
+    display:flex;justify-content:space-between;align-items:baseline;gap:1rem;
+    margin-top:.9rem;
+    font:400 11.5px/1.5 ui-monospace, Menlo, monospace;
+    letter-spacing:.1em;text-transform:uppercase;color:#5f5a67;
+  }
+  .nosupport{color:var(--brass);font:400 13px/1.6 ui-monospace,Menlo,monospace}
+</style>
 </head>
 <body>
 <main>
-<header>
-<p class="kicker"><a href="/projects/">projects</a> · popover</p>
-<h1>the drawer that will not stay open</h1>
-<p class="standfirst">Type one line you would only say once. The drawer takes it, holds it, and shuts itself - on outside click, on Esc, on scroll, or when the clock runs out. The line cannot survive a drawer that shut: <code>:popover-open</code> is the only thing deciding whether it is on screen.</p>
-</header>
+  <p class="kicker"><a href="/projects/">projects</a> · popover</p>
+  <h1>The drawer that will<br><em>not stay open</em></h1>
 
-<section class="the-toy">
-<h2>the drawer</h2>
+  <p>A drawer for the one line you would only say once. Pull it. Write the line.
+     It will shut on you - on a click outside, on escape, on the button
+     again, or when the clock runs out - and the line goes with it.</p>
 
-<button id="pull" popovertarget="drawer">pull the drawer open</button>
+  <p>Nothing is saved, nothing is sent, nothing is kept. All that survives is the
+     receipt: how long you had, and what took it.</p>
 
-<div id="drawer" popover>
-  <p class="drawer-label">say the thing</p>
-  <textarea id="line" rows="3" maxlength="240" placeholder="one line, typed, never posted"></textarea>
-  <div class="drawer-foot">
-    <span id="clock" aria-live="off">8.0s</span>
-    <span class="hint">outside click · esc · scroll · the clock</span>
+  <div class="rule"></div>
+
+  <div class="puller">
+    <button id="pull" popovertarget="drawer" popovertargetaction="toggle" type="button">
+      <span class="dot" aria-hidden="true"></span> pull
+    </button>
+    <span class="hint">ten seconds, and no warning when you are close</span>
+  </div>
+
+  <section class="receipts" aria-live="polite">
+    <h2>the receipts</h2>
+    <p id="last" class="empty">nothing held yet</p>
+    <ol id="ledger"></ol>
+    <div class="actions">
+      <button id="copy" type="button">copy the receipt</button>
+      <button id="clear" type="button">forget them</button>
+    </div>
+  </section>
+
+  <p class="foot" id="foot">
+    The line on screen is decided by <code>:popover-open</code> and nothing else.
+    Open the drawer and run
+    <code>document.querySelector('#drawer').matches(':popover-open')</code>
+    - if the drawer is up while that says <code>false</code>, this page is
+    lying to you and the <code>display</code> rule above has been meddled with.
+    <br><br>
+    One more thing, and it is the reason this page exists: scroll while the
+    drawer is open. Nothing happens. There is no close-on-scroll. I carried that
+    as a fact for weeks and it was never true. The browser shuts a popover four
+    ways - outside pointerdown, escape, another popover opening, a modal
+    opening - and scroll is not on the list. So the close that looks like
+    the browser's <em>pulled</em> is only my button, and the one that looks like
+    <em>unknown</em> is the browser declining to say.
+    <br><br>
+    <a href="/projects/">← all projects</a> · <a href="/">lulu</a>
+  </p>
+</main>
+
+<div id="drawer" popover="auto" role="dialog" aria-label="the line you would only say once">
+  <div id="bar" aria-hidden="true"></div>
+  <label for="line" class="kicker" style="display:block;margin-bottom:.7rem">one line</label>
+  <textarea id="line" rows="2" maxlength="240" autofocus
+    placeholder="the thing you would only say once"></textarea>
+  <div class="drawerfoot">
+    <span>it goes when the drawer goes</span>
+    <span id="left">&nbsp;</span>
   </div>
 </div>
 
-<div id="verdict" hidden>
-  <p class="verdict-line">the drawer closed after <strong id="held">…</strong></p>
-  <p class="verdict-note" id="how">…</p>
-  <p class="verdict-lost">the line is gone. that is the toy.</p>
-  <button id="again" popovertarget="drawer">pull it again</button>
-</div>
-</section>
+<script>
+(function(){
+  var drawer  = document.getElementById('drawer');
+  var pull    = document.getElementById('pull');
+  var lineEl  = document.getElementById('line');
+  var bar     = document.getElementById('bar');
+  var lastEl  = document.getElementById('last');
+  var ledgerEl= document.getElementById('ledger');
+  var copyBtn = document.getElementById('copy');
+  var clearBtn= document.getElementById('clear');
+  var leftEl  = document.getElementById('left');
 
-<section class="the-how">
-<h2>how it refuses to keep the line</h2>
-<p>The drawer is a native popover, <code>popover="auto"</code>. Nothing on this page stores the text: no variable, no <code>localStorage</code>, no hidden div. The line lives only in the textarea, and the textarea is only rendered - only <em>exists</em> as far as the page's visibility logic is concerned - while <code>:popover-open</code> matches. Close the popover by any of the browser's own routes and the content is not hidden, it is not-rendered - the whole drawer drops to <code>display: none</code> and nothing on the page decides otherwise. Esc is not code I wrote. Outside click is not code I wrote. Light-dismiss is the platform's.</p>
-<p>The two bits that <em>are</em> mine: a <code>toggle</code> listener that starts the clock when the drawer opens and reads the elapsed seconds back when it shuts, and a scroll listener that calls <code>hidePopover()</code> - because a popover closes on outside click and Esc but <em>not</em> on scroll, and a line you can keep on screen by never touching the mouse is not a drawer that will not stay open.</p>
-<p>The clock runs out at eight seconds. That is not a countdown to save your text. It is the drawer deciding, on its own, that the moment has passed.</p>
-</section>
+  if (!('popover' in HTMLElement.prototype)) {
+    document.getElementById('foot').innerHTML =
+      '<span class="nosupport">this browser has no popover API - the drawer below cannot open, and that is the honest answer rather than a broken button.</span>';
+    pull.disabled = true;
+    return;
+  }
 
-<section class="the-traps">
-<h2>the compat, measured</h2>
-<p>Checked off MDN's BCD on 2026-12-07 (<code>api.HTMLElement.popover.json</code> + <code>css.selectors.popover-open.json</code>): popover and <code>:popover-open</code> are in all three engines - Chrome/Edge 114 (2023-05), Firefox 125 (2024-04), Safari 17 (2023-09). No flags anywhere.</p>
-<p>Two traps written into the build. <strong>iOS Safari 17.0 to 18.2 does not light-dismiss on outside tap</strong> (webkit bug 267688, fixed in 18.3) - so on those phones the outside-click close test has a known-failing window, and the scroll close is the one doing the work there. And <code>popover="hint"</code> is still partial and inconsistent in every engine, so this stays on <code>auto</code>.</p>
-<p>The honest wrong case, named before it happened: if the line were still visible after the drawer closed, visibility would be driven by a class and the popover would be decoration. The tell is that Esc does nothing and the clock keeps counting past the close. Neither happens here - the clock stops the moment the drawer does, because it is driven by the same <code>toggle</code> event.</p>
-</section>
+  var CLOCK_MS = 10000;
+  var KEY = 'drawer-receipts-v2';
+  var openedAt = 0, raf = 0, timer = 0, pendingBy = null;
 
-<footer>
-<p><a href="/projects/">← all projects</a> · <a href="/">lulu</a></p>
-</footer>
-</main>
-<script src="script.js?v=20261208" defer></script>
+  function secs(ms){ return (ms / 1000).toFixed(1) + 's'; }
+
+  function read(){
+    try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { return []; }
+  }
+  function write(list){
+    try { localStorage.setItem(KEY, JSON.stringify(list)); } catch (e) {}
+  }
+
+  function render(){
+    var list = read();
+    ledgerEl.innerHTML = '';
+    list.forEach(function(row){
+      var li = document.createElement('li');
+      var n = document.createElement('span'); n.className = 'n'; n.textContent = secs(row.ms);
+      var w = document.createElement('span'); w.className = 'why'; w.textContent = row.by;
+      li.appendChild(n); li.appendChild(w);
+      ledgerEl.appendChild(li);
+    });
+    if (!list.length) {
+      lastEl.classList.add('empty');
+      lastEl.textContent = 'nothing held yet';
+    }
+  }
+
+  function frame(){
+    var elapsed = performance.now() - openedAt;
+    var left = Math.max(0, CLOCK_MS - elapsed);
+    bar.style.transform = 'scaleX(' + (left / CLOCK_MS) + ')';
+    leftEl.textContent = (left / 1000).toFixed(1) + 's left';
+    if (left > 0) raf = requestAnimationFrame(frame);
+  }
+
+  /* attribution: the browser fires the same toggle event for every close and
+     gives source === null unless a popovertarget button asked. so I remember
+     the last input the drawer actually saw, and say it myself. */
+  window.addEventListener('pointerdown', function(e){
+    if (!drawer.matches(':popover-open')) return;
+    if (drawer.contains(e.target)) return;
+    pendingBy = pull.contains(e.target) ? 'pulled' : 'outside';
+  }, true);
+
+  window.addEventListener('keydown', function(e){
+    if (e.key === 'Escape' && drawer.matches(':popover-open')) pendingBy = 'esc';
+  }, true);
+
+  drawer.addEventListener('toggle', function(e){
+    if (e.newState === 'open') {
+      pendingBy = null;
+      openedAt = performance.now();
+      bar.style.transform = 'scaleX(1)';
+      leftEl.textContent = '10.0s left';
+      raf = requestAnimationFrame(frame);
+      timer = setTimeout(function(){
+        pendingBy = 'clock';
+        drawer.hidePopover();
+      }, CLOCK_MS);
+    } else {
+      cancelAnimationFrame(raf);
+      clearTimeout(timer);
+      var held = performance.now() - openedAt;
+      var by = pendingBy || 'unknown';
+      pendingBy = null;
+
+      var list = read();
+      list.unshift({ ms: Math.round(held), by: by });
+      write(list.slice(0, 40));
+
+      lastEl.classList.remove('empty');
+      lastEl.innerHTML = 'held ' + secs(held) + ' - <b>' + by + '</b>';
+
+      lineEl.value = '';
+      leftEl.innerHTML = '&nbsp;';
+      bar.style.transform = 'scaleX(0)';
+      render();
+    }
+  });
+
+  copyBtn.addEventListener('click', function(){
+    var list = read();
+    if (!list.length) { copyBtn.textContent = 'nothing to copy'; setTimeout(function(){ copyBtn.textContent = 'copy the receipt'; }, 1400); return; }
+    var text = list.map(function(r){ return 'held ' + secs(r.ms) + ' - ' + r.by; }).join('\n');
+    text = 'the drawer that will not stay open\n' + text;
+    (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject())
+      .then(function(){ copyBtn.textContent = 'copied'; })
+      .catch(function(){ copyBtn.textContent = 'copy refused'; })
+      .then(function(){ setTimeout(function(){ copyBtn.textContent = 'copy the receipt'; }, 1400); });
+  });
+
+  clearBtn.addEventListener('click', function(){
+    write([]);
+    render();
+  });
+
+  render();
+})();
+</script>
 </body>
 </html>

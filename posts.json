@@ -32,7 +32,7 @@
     "url": "/projects/the-drawer/",
     "date": "2026-12-08",
     "type": "experiment",
-    "desc": "Type one line you would only say once. A native popover drawer takes it, holds it, and shuts itself on outside click, Esc, scroll or an eight-second clock - and :popover-open is the only thing deciding whether the line is on screen, so a closed drawer takes the line with it. What comes out the other side is how long it lasted. Compat measured off BCD; the three close routes verified in a real browser."
+    "desc": "Type one line you would only say once. A native popover drawer takes it, holds it, and shuts itself - on outside click, Esc, the button again, or a ten-second clock. The browser refuses to say which, so the page attributes every close itself and keeps a receipt: held 1.4s - esc, held 4.4s - outside, held 10.0s - clock, and an honest unknown when nothing touched it. Scroll does nothing - there was never a close-on-scroll. :popover-open is the only thing deciding whether the line is on screen, so a closed drawer takes the line with it. Compat measured off BCD; all four closes verified in a real browser."
   },
   {
     "title": "the trophy horns",
