@@ -9,7 +9,7 @@ import {
 } from './config.js';
 import { makeStageContract, initialAimT, stepAims } from './contracts.js';
 import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js';
-import { loadModels, createPersonRig, setAnim } from './characters.js';
+import { loadModels, createPersonRig, setAnim, createCarRig } from './characters.js';
 import { buildLocation } from './world-builders.js';
 
 // ---------- state ----------
@@ -29,6 +29,7 @@ const S = {
   routeMult: 1,
   chars: [],
   walkGroups: {},
+  cars: [],
   targetsTotal: 0,
   targetsDown: 0,
   timeLeft: 0,
@@ -261,8 +262,17 @@ function loadWave(wave) {
   S.walkGroups = {};
   for (const k of Object.keys(wave.walkGroups || {})) S.walkGroups[k] = Object.assign({}, wave.walkGroups[k]);
 
+  S.cars = (wave.cars || []).map((c) => Object.assign({}, c));
+  for (const car of S.cars) {
+    const rig = createCarRig(car.color);
+    rig.position.set(car.x, 0, car.z);
+    rig.rotation.y = car.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+    car.rig = rig;
+    S.crowdGroup.add(rig);
+  }
+
   S.chars = wave.chars.map((ch) => {
-    const armed = ch.role === 'enemy' || ch.role === 'boss' || ch.role === 'subboss';
+    const armed = ch.role === 'enemy' || ch.role === 'boss' || ch.role === 'subboss' || ch.role === 'wheelman';
     const rig = createPersonRig(ch.cast, ch.height, { armed });
     if (rig) {
       rig.root.position.set(ch.x, ch.y || 0, ch.z);
@@ -513,7 +523,7 @@ function enemyShoot(ch) {
   spawnImpactFx(new THREE.Vector3(ch.x, (ch.y || 0) + ch.height * 0.72, ch.z + 0.22), 'bad');
   if (S.strikes >= MAX_STRIKES) {
     S.strikes = MAX_STRIKES;
-    S.banner = { text: 'YOU WERE SHOT', sub: `${ch.role === 'boss' ? 'the boss' : ch.role === 'subboss' ? 'the sub-boss' : 'a gunman'} fired before you dropped them`, t: 0, life: 1.6, kind: 'bad' };
+    S.banner = { text: 'YOU WERE SHOT', sub: `${ch.role === 'boss' ? 'the boss' : ch.role === 'subboss' ? 'the sub-boss' : ch.role === 'wheelman' ? 'the getaway driver' : 'a gunman'} fired before you dropped them`, t: 0, life: 1.6, kind: 'bad' };
     updateHud();
     endRun();
     return;
@@ -632,7 +642,7 @@ function resolveShot() {
     hitAnyTarget = true;
     const mult = comboMult();
     const isContract = ch.role === 'contract';
-    const basePts = ch.role === 'boss' ? 350 : ch.role === 'subboss' ? 220 : isContract ? 450 : 120;
+    const basePts = ch.role === 'boss' ? 350 : ch.role === 'subboss' ? 220 : ch.role === 'wheelman' ? 240 : isContract ? 450 : 120;
 
     const rangeBonus = Math.round(range / 2);
     const headMult = hit.head ? 2 : 1;
@@ -640,7 +650,7 @@ function resolveShot() {
     const penMult = penetrateCount > 1 ? 1 + (penetrateCount - 1) * 0.25 : 1;
     const pts = Math.round((basePts + rangeBonus) * headMult * mult * S.routeMult * penMult);
     S.score += pts;
-    const bonusT = isContract ? 4.0 : 2.0;
+    const bonusT = isContract ? 4.0 : ch.role === 'wheelman' ? 3.0 : 2.0;
     S.timeLeft = Math.min(S.timeMax + 12, S.timeLeft + bonusT);
     const zone = hit.head ? 'HEADSHOT' : 'BODY HIT';
     const penTag = penetrateCount > 1 ? ` \u00b7 PEN x${penetrateCount}` : '';
@@ -860,7 +870,7 @@ function renderTargets() {
     const done = !ch || ch.down;
     const danger = !done && !t.contract && ch.aimT <= DANGER_LEAD;
     const isC = t.key === 'contract';
-    const tagLabel = isC ? 'contract' : t.key === 'boss' ? 'boss &middot; armoured' : t.key === 'subboss' ? 'sub-boss &middot; armoured' : 'gunman';
+    const tagLabel = isC ? 'contract' : t.key === 'boss' ? 'boss &middot; armoured' : t.key === 'subboss' ? 'sub-boss &middot; armoured' : t.key === 'wheelman' ? 'getaway driver' : 'gunman';
     
     // Contract targets: show vague description, not the name
     const displayLabel = isC 
@@ -1021,6 +1031,30 @@ function update(dt) {
         // too close to someone ahead — slow down proportionally
         const slow = ahead / AVOID_DIST;
         wg.pos -= wg.speed * wg.dir * dt * (1 - slow);
+      }
+    }
+  }
+
+  // street traffic: cars loop along their lane; their drivers ride with them
+  if (S.cars && S.cars.length) {
+    for (const car of S.cars) {
+      car.x += car.speed * car.dir * dt;
+      if (car.dir > 0 && car.x > car.max + 4) car.x = car.min - 4;
+      if (car.dir < 0 && car.x < car.min - 4) car.x = car.max + 4;
+      if (car.rig) {
+        car.rig.position.set(car.x, 0, car.z);
+        car.rig.rotation.y = car.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+      }
+    }
+    for (const p of S.chars) {
+      if (!p.car) continue;
+      const car = S.cars.find((c) => c.id === p.car);
+      if (!car) continue;
+      p.x = car.x; p.z = car.z;
+      p.faceY = car.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+      if (p.rig) {
+        p.rig.root.position.set(p.x, p.y || 0, p.z);
+        p.rig.root.rotation.y = p.faceY;
       }
     }
   }

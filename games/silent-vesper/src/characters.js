@@ -146,6 +146,39 @@ export function createPersonRig(cast, height, opts) {
   return rig;
 }
 
+export function createCarRig(colorHex) {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.32, metalness: 0.65 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x0c1024, roughness: 0.15, metalness: 0.85 });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x0b0912, roughness: 0.9, metalness: 0.1 });
+  const lightMat = new THREE.MeshBasicMaterial({ color: 0xfff2c8, toneMapped: false });
+  const tailMat = new THREE.MeshBasicMaterial({ color: 0xff2e6e, toneMapped: false });
+  function part(w, h, d, mat, x, y, z) {
+    const m = new THREE.Mesh(geoBox(w, h, d), mat);
+    m.position.set(x, y, z);
+    m.castShadow = true;
+    g.add(m);
+    return m;
+  }
+  // low convertible so the driver reads from across the street (local +z = front)
+  part(1.9, 0.5, 4.3, bodyMat, 0, 0.56, 0);
+  part(1.7, 0.16, 1.1, bodyMat, 0, 0.88, 1.55); // hood
+  part(1.66, 0.34, 0.14, bodyMat, 0, 0.98, -0.78); // rear deck
+  part(1.5, 0.42, 0.05, glassMat, 0, 1.04, 0.8); // windshield
+  part(1.5, 0.1, 0.04, lightMat, 0, 0.62, 2.16); // headlights
+  part(1.5, 0.09, 0.04, tailMat, 0, 0.62, -2.16); // tail lights
+  for (const sx of [-0.95, 0.95]) {
+    for (const sz of [-1.35, 1.35]) {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.26, 12), tireMat);
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(sx, 0.34, sz);
+      wheel.castShadow = true;
+      g.add(wheel);
+    }
+  }
+  return g;
+}
+
 export function setAnim(rig, name, opts) {
   if (!rig || !rig.actions[name] || rig.animName === name) return;
   const prev = rig.animName ? rig.actions[rig.animName] : null;
