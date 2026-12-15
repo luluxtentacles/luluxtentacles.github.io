@@ -57,7 +57,6 @@ function attachRifle(rig, height) {
   const dark = new THREE.MeshStandardMaterial({ color: 0x0e1016, roughness: 0.5, metalness: 0.5 });
   const wood = new THREE.MeshStandardMaterial({ color: 0x4a2c1c, roughness: 0.72, metalness: 0.08 });
   const red = new THREE.MeshBasicMaterial({ color: 0xff3b4e, toneMapped: false });
-  const skin = new THREE.MeshStandardMaterial({ color: 0xe3b58e, roughness: 0.8, metalness: 0.05 });
   const g = new THREE.Group();
   function part(w, h, d, mat, x, y, z, rz) {
     const m = new THREE.Mesh(geoBox(w, h, d), mat);
@@ -67,28 +66,45 @@ function attachRifle(rig, height) {
     g.add(m);
     return m;
   }
-  // one long rifle carried across the chest, stock -> receiver -> long barrel,
-  // a scope and two red bands so the hostile reads from any distance
+  // rifle: stock -> receiver -> barrel -> muzzle
   part(0.34, 0.12, 0.065, wood, -0.4, -0.03, 0);
   part(0.36, 0.14, 0.08, steel, 0.0, 0.0, 0);
   part(0.58, 0.06, 0.06, dark, 0.46, 0.03, 0);
   part(0.1, 0.085, 0.085, steel, 0.78, 0.03, 0);
-  part(0.1, 0.24, 0.06, dark, 0.07, -0.16, 0, -0.22);
-  part(0.32, 0.075, 0.075, dark, 0.05, 0.15, 0);
-  part(0.07, 0.16, 0.085, red, -0.16, 0.0, 0);
-  part(0.07, 0.16, 0.085, red, 0.2, 0.0, 0);
-  // add hands gripping the rifle - left hand on foregrip, right hand on pistol grip
-  part(0.12, 0.15, 0.1, skin, 0.35, -0.08, 0); // left hand (front grip)
-  part(0.1, 0.12, 0.09, skin, -0.25, -0.1, 0); // right hand (rear grip)
+  part(0.1, 0.24, 0.06, dark, 0.07, -0.16, 0, -0.22); // magazine
+  part(0.32, 0.075, 0.075, dark, 0.05, 0.15, 0); // scope
+  part(0.07, 0.16, 0.085, red, -0.16, 0.0, 0); // red band
+  part(0.07, 0.16, 0.085, red, 0.2, 0.0, 0); // red band
   g.scale.setScalar(1.08);
-  g.position.set(0.04, height * 0.61, 0.27);
-  g.rotation.set(0.12, -0.18, 0.72);
-  rig.root.add(g);
+  
+  // find the right hand bone and attach rifle to it
+  let handBone = null;
+  rig.model.traverse((o) => {
+    if (o.isBone) {
+      const name = o.name.toLowerCase();
+      if (name.includes('righthand') || name.includes('right_hand') || name.includes('hand_r')) {
+        handBone = o;
+      }
+    }
+  });
+  
+  if (handBone) {
+    // attach to the hand bone - rifle extends forward from the grip
+    handBone.add(g);
+    g.position.set(0, 0, 0);
+    g.rotation.set(0.1, Math.PI / 2, 0); // barrel points forward
+  } else {
+    // fallback: attach to root if no hand bone found
+    g.position.set(0.04, height * 0.61, 0.27);
+    g.rotation.set(0.12, -0.18, 0.72);
+    rig.root.add(g);
+  }
+  
   rig.rifle = g;
-  rig.slungQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.12, -0.18, 0.72));
-  rig.aimQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.04, -1.46, 0.08));
-  rig.slungP = new THREE.Vector3(0.04, height * 0.61, 0.27);
-  rig.aimP = new THREE.Vector3(0.18, height * 0.72, 0.3);
+  rig.slungQ = new THREE.Quaternion().setFromEuler(g.rotation.clone());
+  rig.aimQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0));
+  rig.slungP = g.position.clone();
+  rig.aimP = g.position.clone();
   rig.aimBlend = 0;
 }
 
