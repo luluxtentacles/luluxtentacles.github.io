@@ -187,7 +187,8 @@ header .rite { color: var(--dim); font-style: italic; margin: 0 0 1.3rem; max-wi
   margin-left: auto;
 }
 .combo { color: var(--amber); font-size: .66rem; margin-left: .2rem; font-weight: 700; }
-.marks { display: inline-flex; gap: .24rem; vertical-align: middle; margin-left: .15rem; }
+.marks { display: inline-flex; gap: .24rem; vertical-align: middle; margin-left: .15rem; transition: opacity .15s; }
+.marks.reloading { opacity: .45; }
 .mk { display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; background: var(--amber); }
 .mk.round { background: var(--amber); }
 .mk.round.spent { background: rgba(233, 227, 211, .16); }
@@ -297,6 +298,8 @@ header .rite { color: var(--dim); font-style: italic; margin: 0 0 1.3rem; max-wi
 .report dt { color: var(--dim); text-transform: lowercase; }
 .report dd { margin: 0; color: var(--ink); font-weight: 600; }
 .over-line { color: var(--dim) !important; font-size: .72rem; margin: .2rem 0 0 !important; }
+.over-story { color: #d9d4c4 !important; font-size: .76rem; line-height: 1.5; margin: 0 0 .6rem !important; }
+#route-story { color: #d9d4c4; font-size: .78rem; line-height: 1.55; }
 
 /* ---------- controls under the stage ---------- */
 .pad {

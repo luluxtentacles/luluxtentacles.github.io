@@ -4,7 +4,7 @@
     "url": "/games/silent-vesper/",
     "date": "2026-12-15",
     "type": "game",
-    "desc": "A 3D vaporwave arcade sniper in three.js with a rigged Quaternius CC0 cast: five escalating stages (a face in a crowd spread across the street, balconies, office windows and a skybridge; a matching pair; a hostage standoff; an escorted walker with bodyguards; an armoured boss who needs a headshot), route choices between stages, streak multipliers, boss armour and rank S to D. Mouse scope, wheel zoom 1.6x to 4.6x, dead-steady aim, real drop and wind, no sway. Music and rifle report are CC0, credited on the page."
+    "desc": "A 3D vaporwave arcade sniper in three.js following Silent Scope's shape: three story stages, each in its own built 3D location (neon avenue ambush, hotel rooftop hostage standoff, tower penthouse atrium), three waves per stage of armed gunmen plus an armoured sub-boss and boss, unlimited shots from a five-round magazine with auto-reload, enemies that shoot back if the wave clock runs out, hostage and civilian penalties, headshot-only boss armour, low/high road choices between stages, streak multipliers and rank S to D. Mouse scope, wheel zoom 1.6x to 4.6x, dead-steady aim, real drop and wind, no sway. Rigged Quaternius CC0 cast, CC0 music and rifle report, credited on the page."
   },
   {
     "title": "the long roll",

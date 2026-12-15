@@ -1,63 +1,67 @@
 /* silent vesper - a 3D vaporwave arcade sniper in three.js (r170, MIT).
-   Stage flow in the spirit of Konami's Silent Scope: five escalating jobs,
-   route choices between stages, an armoured boss who only drops to a headshot,
-   lives (strikes), a clock and a streak multiplier.
+   Structured after Konami's Silent Scope: three story stages, each in its own
+   location; each stage is three waves of armed gunmen, a sub-boss and a boss;
+   unlimited shots from a five-round magazine with auto-reload; lives (strikes),
+   a clock, enemies that shoot back if you are slow, headshots drop armoured
+   bosses in one, and a low/high road choice between stages.
    Characters are the Quaternius Ultimate Animated Character Pack (CC0), six
-   web GLB models recoloured per cast member and animated by Three.js mixers.
-   The avenue, balconies, window alcoves, skybridge and set pieces are built
-   at runtime from primitives and canvas textures. */
+   web GLB models recoloured per person and animated by Three.js mixers. */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 
 // ---------- constants ----------
-export const STAGE_COUNT = 5;
+export const STAGE_COUNT = 3;
+export const WAVES_PER_STAGE = 3;
 export const MAX_STRIKES = 3;
+export const MAG_SIZE = 5;
+const RELOAD_TIME = 0.95;
 export const ZOOM_MIN = 1.6, ZOOM_MAX = 4.6, ZOOM_DEFAULT = 2.4;
 export const SHOT_SPEED = 240;   // metres per second
 export const GRAVITY = 18;       // effective drop, m/s^2
 export const WIND_F = 0.5;       // drift metres per (m/s wind * second in flight)
 const FOV_WIDE = 46;
-const CAM_POS = Object.freeze({ x: 0, y: 15.5, z: 27 });
-const CAM_LOOK = Object.freeze({ x: 0, y: 1.2, z: -9 });
 const TAU = Math.PI * 2;
-const CAM_V = new THREE.Vector3(CAM_POS.x, CAM_POS.y, CAM_POS.z);
-const LOOK_V = new THREE.Vector3(CAM_LOOK.x, CAM_LOOK.y, CAM_LOOK.z);
+const CAM_V = new THREE.Vector3(0, 15.5, 27);
+const LOOK_V = new THREE.Vector3(0, 1.2, -9);
 const UP_V = new THREE.Vector3(0, 1, 0);
 
-export const STAGE_DEFS = [
-  { id: 'crowd',   title: 'one face in the crowd', situation: 'A single target is hidden among the walkers spread across the avenue.' },
-  { id: 'pair',    title: 'two of a kind',         situation: 'Two walkers in the same clothes, in different places. Drop both.' },
-  { id: 'hostage', title: 'the standoff',          situation: 'A captor holds a kneeling hostage. Do not hit the hostage.' },
-  { id: 'convoy',  title: 'the escort',            situation: 'The target walks between two dark-suited bodyguards. Leave the guards.' },
-  { id: 'tower',   title: 'the boss in the tower', situation: 'The armoured boss is up among balconies, office windows and the skybridge. One headshot drops him.' },
-];
-
-// eight walkers, unique hair + jacket pair each. model = trimmed Quaternius CC0 GLB.
+// ---------- cast ----------
 export const CAST = [
-  { id: 'a', hair: 'sandy',  hairHex: '#c9985c', jacket: 'purple',   jacketHex: '#7454d6', pants: '#2a2440', skin: '#e3b58e', model: 'Casual_Male.glb',     height: 1.80 },
-  { id: 'b', hair: 'blonde', hairHex: '#ecd28a', jacket: 'blue',     jacketHex: '#2e6ad8', pants: '#1c2644', skin: '#f0c9a5', model: 'Casual_Female.glb',   height: 1.70 },
-  { id: 'c', hair: 'brown',  hairHex: '#5a3a24', jacket: 'charcoal', jacketHex: '#3a3844', pants: '#191923', skin: '#b98b66', model: 'Suit_Male.glb',       height: 1.82, shirtHex: '#e8e2d2', tieHex: '#241c2a' },
-  { id: 'd', hair: 'blonde', hairHex: '#ecd28a', jacket: 'brown',    jacketHex: '#8a5a30', pants: '#3a2a1e', skin: '#d8a27a', model: 'Casual2_Female.glb',  height: 1.70 },
-  { id: 'e', hair: 'brown',  hairHex: '#5a3a24', jacket: 'rust',     jacketHex: '#c25a28', pants: '#2b2420', skin: '#a87552', model: 'Casual2_Male.glb',    height: 1.78 },
-  { id: 'f', hair: 'pink',   hairHex: '#ff5fa2', jacket: 'yellow',   jacketHex: '#e8c23a', pants: '#332a48', skin: '#f0c6a0', model: 'Casual_Female.glb',   height: 1.67 },
-  { id: 'g', hair: 'black',  hairHex: '#1c1620', jacket: 'lime',     jacketHex: '#9ad65a', pants: '#1d1f2b', skin: '#7a4f36', model: 'Casual3_Male.glb',    height: 1.83 },
-  { id: 'h', hair: 'green',  hairHex: '#4fe08a', jacket: 'amber',    jacketHex: '#e89a3c', pants: '#22303a', skin: '#d8a27a', model: 'Casual2_Male.glb',    height: 1.74 },
+  { id: 'a', hair: 'sandy',  hairHex: '#c9985c', jacket: 'purple',   jacketHex: '#7454d6', pants: '#2a2440', skin: '#e3b58e', model: 'Casual_Male.glb',   height: 1.80, garment: 'shirt' },
+  { id: 'b', hair: 'blonde', hairHex: '#ecd28a', jacket: 'blue',     jacketHex: '#2e6ad8', pants: '#1c2644', skin: '#f0c9a5', model: 'Casual_Female.glb', height: 1.70, garment: 'shirt' },
+  { id: 'c', hair: 'brown',  hairHex: '#5a3a24', jacket: 'charcoal', jacketHex: '#3a3844', pants: '#191923', skin: '#b98b66', model: 'Suit_Male.glb',     height: 1.82, garment: 'suit', shirtHex: '#e8e2d2', tieHex: '#241c2a' },
+  { id: 'd', hair: 'blonde', hairHex: '#ecd28a', jacket: 'brown',    jacketHex: '#8a5a30', pants: '#3a2a1e', skin: '#d8a27a', model: 'Casual2_Female.glb', height: 1.70, garment: 'shirt' },
+  { id: 'e', hair: 'brown',  hairHex: '#5a3a24', jacket: 'rust',     jacketHex: '#c25a28', pants: '#2b2420', skin: '#a87552', model: 'Casual2_Male.glb',  height: 1.78, garment: 'shirt' },
+  { id: 'f', hair: 'pink',   hairHex: '#ff5fa2', jacket: 'yellow',   jacketHex: '#e8c23a', pants: '#332a48', skin: '#f0c6a0', model: 'Casual_Female.glb', height: 1.67, garment: 'shirt' },
+  { id: 'g', hair: 'black',  hairHex: '#1c1620', jacket: 'lime',     jacketHex: '#9ad65a', pants: '#1d1f2b', skin: '#7a4f36', model: 'Casual3_Male.glb',  height: 1.83, garment: 'shirt' },
+  { id: 'h', hair: 'green',  hairHex: '#4fe08a', jacket: 'amber',    jacketHex: '#e89a3c', pants: '#22303a', skin: '#d8a27a', model: 'Casual2_Male.glb',  height: 1.74, garment: 'shirt' },
 ];
 
-export const GUARD_CAST = {
-  id: 'guard', hair: 'black', hairHex: '#15121a', jacket: 'black', jacketHex: '#22212e',
-  pants: '#16151e', skin: '#c99770', model: 'Suit_Male.glb', height: 1.88,
-  shirtHex: '#e6e2d6', tieHex: '#3a0f18',
+export const ENEMY_CASTS = [
+  { id: 'e1', hair: 'black', hairHex: '#18141c', jacket: 'charcoal', jacketHex: '#26222e', pants: '#15131c', skin: '#b98b66', model: 'Casual3_Male.glb', height: 1.82, garment: 'shirt' },
+  { id: 'e2', hair: 'brown', hairHex: '#3e2a1e', jacket: 'crimson',  jacketHex: '#a0283a', pants: '#1a1620', skin: '#a87552', model: 'Casual2_Male.glb', height: 1.79, garment: 'shirt' },
+];
+
+export const SUBBOSS_CAST = {
+  id: 'sub', hair: 'black', hairHex: '#141018', jacket: 'black', jacketHex: '#2c2634',
+  pants: '#16131c', skin: '#c99770', model: 'Suit_Male.glb', height: 1.88, garment: 'suit',
+  shirtHex: '#8f8b9c', tieHex: '#7a1f2c',
 };
+
+export const BOSS_CASTS = [
+  { id: 'broker', name: 'the Broker', hair: 'silver', hairHex: '#d6d9de', jacket: 'crimson', jacketHex: '#b31e3a', pants: '#17141c', skin: '#d8a27a', model: 'Suit_Male.glb', height: 1.91, garment: 'suit', shirtHex: '#201c26', tieHex: '#e6c15a' },
+  { id: 'warden', name: 'the Warden', hair: 'ash',    hairHex: '#8e93a0', jacket: 'violet',  jacketHex: '#6b45c9', pants: '#17141c', skin: '#c99770', model: 'Suit_Male.glb', height: 1.93, garment: 'suit', shirtHex: '#1c1a26', tieHex: '#c9c9d6' },
+  { id: 'monica', name: 'Monica',     hair: 'black',  hairHex: '#141018', jacket: 'gold',    jacketHex: '#d9a52e', pants: '#17141c', skin: '#e6b58e', model: 'Suit_Male.glb', height: 1.86, garment: 'suit', shirtHex: '#231d2a', tieHex: '#3a0f18' },
+];
 
 export const HOSTAGE_CAST = {
   id: 'hostage', hair: 'brown', hairHex: '#4a3222', jacket: 'grey', jacketHex: '#9a9aa6',
-  pants: '#3c3c48', skin: '#e6bd97', model: 'Casual2_Female.glb', height: 1.66,
+  pants: '#3c3c48', skin: '#e6bd97', model: 'Casual2_Female.glb', height: 1.66, garment: 'shirt',
 };
 
-// spawn spots across six street locations and three high ones
-export const SPOTS = [
+// ---------- location layouts ----------
+const AVENUE_SPOTS = [
   { id: 'corner-l', group: 'corner', place: 'street', x: -7.9, y: 0, z: 11.0, faceY: 0.55 },
   { id: 'corner-r', group: 'corner', place: 'street', x: 7.8, y: 0, z: 12.4, faceY: -0.55 },
   { id: 'arcade-l', group: 'arcade', place: 'street', x: -8.1, y: 0, z: -0.8, faceY: 0.5 },
@@ -71,27 +75,25 @@ export const SPOTS = [
   { id: 'plaza-3', group: 'plaza', place: 'street', x: 0.3, y: 0, z: -33.1, faceY: 0.1 },
   { id: 'market-l', group: 'market', place: 'street', x: -7.6, y: 0, z: -50.2, faceY: 0.55 },
   { id: 'market-r', group: 'market', place: 'street', x: 7.6, y: 0, z: -53.4, faceY: -0.5 },
-  { id: 'balc-l1', group: 'balcony', place: 'balcony', x: -10.28, y: 4.6, z: -6.5, faceY: Math.PI / 2 },
-  { id: 'balc-r1', group: 'balcony', place: 'balcony', x: 10.28, y: 4.6, z: -18.5, faceY: -Math.PI / 2 },
-  { id: 'balc-l2', group: 'balcony', place: 'balcony', x: -10.28, y: 8.8, z: -33.2, faceY: Math.PI / 2 },
-  { id: 'balc-r2', group: 'balcony', place: 'balcony', x: 10.28, y: 8.8, z: -45.0, faceY: -Math.PI / 2 },
-  { id: 'win-l1', group: 'window', place: 'window', x: -10.42, y: 5.4, z: -15.5, faceY: Math.PI / 2 },
-  { id: 'win-r1', group: 'window', place: 'window', x: 10.42, y: 5.4, z: -9.4, faceY: -Math.PI / 2 },
-  { id: 'win-r2', group: 'window', place: 'window', x: 10.42, y: 10.6, z: -24.8, faceY: -Math.PI / 2 },
-  { id: 'win-l2', group: 'window', place: 'window', x: -10.42, y: 10.6, z: -44.6, faceY: Math.PI / 2 },
-  { id: 'bridge-1', group: 'bridge', place: 'bridge', x: -3.4, y: 9.43, z: -30.5, faceY: 0 },
-  { id: 'bridge-2', group: 'bridge', place: 'bridge', x: 2.8, y: 9.43, z: -30.5, faceY: 0 },
+  { id: 'balc-l1', group: 'balcony', place: 'elevated', x: -10.28, y: 4.6, z: -6.5, faceY: Math.PI / 2 },
+  { id: 'balc-r1', group: 'balcony', place: 'elevated', x: 10.28, y: 4.6, z: -18.5, faceY: -Math.PI / 2 },
+  { id: 'balc-l2', group: 'balcony', place: 'elevated', x: -10.28, y: 8.8, z: -33.2, faceY: Math.PI / 2 },
+  { id: 'balc-r2', group: 'balcony', place: 'elevated', x: 10.28, y: 8.8, z: -45.0, faceY: -Math.PI / 2 },
+  { id: 'win-l1', group: 'window', place: 'elevated', x: -10.42, y: 5.4, z: -15.5, faceY: Math.PI / 2 },
+  { id: 'win-r1', group: 'window', place: 'elevated', x: 10.42, y: 5.4, z: -9.4, faceY: -Math.PI / 2 },
+  { id: 'win-r2', group: 'window', place: 'elevated', x: 10.42, y: 10.6, z: -24.8, faceY: -Math.PI / 2 },
+  { id: 'win-l2', group: 'window', place: 'elevated', x: -10.42, y: 10.6, z: -44.6, faceY: Math.PI / 2 },
+  { id: 'bridge-1', group: 'bridge', place: 'elevated', x: -3.4, y: 9.43, z: -30.5, faceY: 0 },
+  { id: 'bridge-2', group: 'bridge', place: 'elevated', x: 2.8, y: 9.43, z: -30.5, faceY: 0 },
 ];
-
-export const PAIR_SPOTS = [
-  { id: 'pair-corner', group: 'corner', place: 'street', x: -7.1, y: 0, z: 11.9, faceY: 0.12 },
-  { id: 'pair-arcade', group: 'arcade', place: 'street', x: 5.3, y: 0, z: 0.4, faceY: -0.1 },
-  { id: 'pair-hotel', group: 'hotel', place: 'street', x: -6.9, y: 0, z: -24.0, faceY: 0.1 },
-  { id: 'pair-plaza', group: 'plaza', place: 'street', x: 2.9, y: 0, z: -36.4, faceY: -0.1 },
-  { id: 'pair-market', group: 'market', place: 'street', x: -5.9, y: 0, z: -51.2, faceY: 0.1 },
+const AVENUE_PAIRS = [
+  { id: 'pair-corner', group: 'corner', x: -7.1, y: 0, z: 11.9, faceY: 0.12 },
+  { id: 'pair-arcade', group: 'arcade', x: 5.3, y: 0, z: 0.4, faceY: -0.1 },
+  { id: 'pair-hotel', group: 'hotel', x: -6.9, y: 0, z: -24.0, faceY: 0.1 },
+  { id: 'pair-plaza', group: 'plaza', x: 2.9, y: 0, z: -36.4, faceY: -0.1 },
+  { id: 'pair-market', group: 'market', x: -5.9, y: 0, z: -51.2, faceY: 0.1 },
 ];
-
-export const WALK_ROUTES = [
+const AVENUE_ROUTES = [
   { id: 'cross', axis: 'x', z: -11.6, min: -7.2, max: 7.2 },
   { id: 'left', axis: 'z', x: -9.0, min: -42, max: 8 },
   { id: 'right', axis: 'z', x: 9.0, min: -46, max: 6 },
@@ -99,12 +101,113 @@ export const WALK_ROUTES = [
   { id: 'market', axis: 'x', z: -51.4, min: -6.8, max: 6.8 },
 ];
 
+const ROOFTOP_SPOTS = [
+  { id: 'roof-pool-w', group: 'pool', place: 'floor', x: -6.7, y: 0, z: -3.2, faceY: 1.2 },
+  { id: 'roof-pool-e', group: 'pool', place: 'floor', x: 4.4, y: 0, z: -3.4, faceY: -1.2 },
+  { id: 'roof-pool-s', group: 'pool', place: 'floor', x: -1.2, y: 0, z: 0.5, faceY: 0.1 },
+  { id: 'roof-pool-n', group: 'pool', place: 'floor', x: -1.0, y: 0, z: -7.0, faceY: 0.05 },
+  { id: 'roof-bar-1', group: 'bar', place: 'floor', x: -9.4, y: 0, z: -3.8, faceY: 0.55 },
+  { id: 'roof-bar-2', group: 'bar', place: 'floor', x: -11.3, y: 0, z: -2.6, faceY: 0.75 },
+  { id: 'roof-cab-1', group: 'cabana', place: 'floor', x: 8.5, y: 0, z: -4.1, faceY: -0.55 },
+  { id: 'roof-cab-2', group: 'cabana', place: 'floor', x: 8.6, y: 0, z: -0.3, faceY: -0.6 },
+  { id: 'roof-cab-3', group: 'cabana', place: 'floor', x: 8.5, y: 0, z: 3.5, faceY: -0.45 },
+  { id: 'roof-lounge-1', group: 'lounge', place: 'floor', x: -6.8, y: 0, z: 4.6, faceY: 0.35 },
+  { id: 'roof-lounge-2', group: 'lounge', place: 'floor', x: -2.2, y: 0, z: 6.0, faceY: 0.15 },
+  { id: 'roof-lounge-3', group: 'lounge', place: 'floor', x: 2.8, y: 0, z: 6.6, faceY: -0.15 },
+  { id: 'roof-rear-1', group: 'rear', place: 'floor', x: 0.0, y: 0, z: -8.4, faceY: 0.1 },
+  { id: 'roof-rear-2', group: 'rear', place: 'floor', x: 3.2, y: 0, z: -8.7, faceY: 0.0 },
+  { id: 'roof-rear-3', group: 'rear', place: 'floor', x: 6.1, y: 0, z: -8.5, faceY: -0.2 },
+  { id: 'roof-elev', group: 'elevator', place: 'floor', x: 11.4, y: 0, z: 6.4, faceY: -0.7 },
+  { id: 'roof-vip-1', group: 'vip', place: 'elevated', x: -11.4, y: 1.5, z: -10.7, faceY: 0.5 },
+  { id: 'roof-vip-2', group: 'vip', place: 'elevated', x: -9.0, y: 1.5, z: -10.6, faceY: 0.2 },
+];
+const ROOFTOP_PAIRS = [
+  { id: 'roof-pair-pool', group: 'pool', x: -1.2, y: 0, z: 2.2, faceY: 0.08 },
+  { id: 'roof-pair-bar', group: 'bar', x: -8.2, y: 0, z: 0.4, faceY: 0.3 },
+  { id: 'roof-pair-lounge', group: 'lounge', x: -4.6, y: 0, z: 4.6, faceY: 0.15 },
+];
+const ROOFTOP_ROUTES = [
+  { id: 'front', axis: 'x', z: 7.6, min: -8.5, max: 9.2 },
+  { id: 'pool-east', axis: 'z', x: 5.6, min: -7.2, max: 4.5 },
+  { id: 'rear', axis: 'x', z: -8.4, min: -5.5, max: 9.4 },
+];
+
+const TOWER_SPOTS = [
+  { id: 'tower-floor-l', group: 'floor', place: 'floor', x: -8.4, y: 0, z: 2.6, faceY: 0.45 },
+  { id: 'tower-floor-c', group: 'floor', place: 'floor', x: -1.4, y: 0, z: 1.6, faceY: 0.1 },
+  { id: 'tower-floor-r', group: 'floor', place: 'floor', x: 4.4, y: 0, z: 3.0, faceY: -0.25 },
+  { id: 'tower-front-r', group: 'floor', place: 'floor', x: 8.0, y: 0, z: 5.0, faceY: -0.5 },
+  { id: 'tower-desk-side', group: 'desk', place: 'floor', x: 1.9, y: 0, z: -5.2, faceY: -0.2 },
+  { id: 'tower-desk-back', group: 'desk', place: 'floor', x: -1.4, y: 0, z: -7.6, faceY: 0.15 },
+  { id: 'tower-elev', group: 'elevator', place: 'floor', x: -12.2, y: 0, z: 0.2, faceY: 0.6 },
+  { id: 'tower-console', group: 'console', place: 'floor', x: 9.4, y: 0, z: 3.6, faceY: -0.5 },
+  { id: 'tower-stair', group: 'stair', place: 'floor', x: 10.1, y: 2.0, z: -6.29, faceY: -0.45 },
+  { id: 'tower-mezz-l', group: 'mezzanine', place: 'elevated', x: -7.6, y: 4.0, z: -11.4, faceY: 0.4 },
+  { id: 'tower-mezz-c', group: 'mezzanine', place: 'elevated', x: 0.0, y: 4.0, z: -11.6, faceY: 0.05 },
+  { id: 'tower-mezz-r', group: 'mezzanine', place: 'elevated', x: 6.8, y: 4.0, z: -11.4, faceY: -0.35 },
+  { id: 'tower-gal-l', group: 'gallery', place: 'elevated', x: -6.2, y: 8.0, z: -12.4, faceY: 0.4 },
+  { id: 'tower-gal-c', group: 'gallery', place: 'elevated', x: 0.0, y: 8.0, z: -12.5, faceY: 0.05 },
+  { id: 'tower-gal-r', group: 'gallery', place: 'elevated', x: 6.0, y: 8.0, z: -12.4, faceY: -0.35 },
+];
+const TOWER_PAIRS = [
+  { id: 'tower-pair-1', group: 'floor', x: 0.2, y: 0, z: -2.8, faceY: 0.05 },
+  { id: 'tower-pair-2', group: 'floor', x: -6.4, y: 0, z: -2.0, faceY: 0.35 },
+  { id: 'tower-pair-3', group: 'floor', x: 5.4, y: 0, z: -1.8, faceY: -0.3 },
+];
+const TOWER_ROUTES = [
+  { id: 'tower-aisle', axis: 'x', z: 0.4, min: -9.5, max: 8.5 },
+  { id: 'tower-back', axis: 'x', z: -3.6, min: -9.0, max: 7.0 },
+];
+
+export const LOCATIONS = {
+  avenue: { title: 'Neon Mile', cam: { x: 0, y: 15.5, z: 27 }, look: { x: 0, y: 1.2, z: -9 }, spots: AVENUE_SPOTS, pairs: AVENUE_PAIRS, routes: AVENUE_ROUTES },
+  rooftop: { title: 'Hotel Vesper roof', cam: { x: 0, y: 12.5, z: 24 }, look: { x: 0, y: 1.2, z: -5 }, spots: ROOFTOP_SPOTS, pairs: ROOFTOP_PAIRS, routes: ROOFTOP_ROUTES },
+  tower: { title: 'Vesper Tower atrium', cam: { x: 0, y: 12.5, z: 26 }, look: { x: 0, y: 3.0, z: -7 }, spots: TOWER_SPOTS, pairs: TOWER_PAIRS, routes: TOWER_ROUTES },
+};
+export const SPOTS = AVENUE_SPOTS; // legacy alias
+
+// ---------- story stages ----------
+export const STAGES = [
+  {
+    id: 'ambush', location: 'avenue', tag: 'STAGE 1', title: 'the ambush', place: 'Neon Mile',
+    storyIn: '03:00. The Mayor\'s convoy was hit on the Neon Mile. Armed gunmen are moving through the crowd with the First Family. Clear the street, wave by wave, and leave the civilians alone.',
+    storyOut: 'The Broker is down and the Mayor\'s daughter is safe. The rest of the kidnappers have holed up on the roof of Hotel Vesper with the Mayor\'s wife.',
+    waves: [
+      { gunmen: 3, boss: 0, subboss: 0, civilians: 4, hostage: false, time: 24 },
+      { gunmen: 3, boss: 0, subboss: 1, civilians: 4, hostage: false, time: 26 },
+      { gunmen: 2, boss: 1, subboss: 0, civilians: 3, hostage: false, time: 28 },
+    ],
+    note: 'armed gunmen are the targets. civilians in the crowd are off limits. armoured bosses drop to a headshot.',
+  },
+  {
+    id: 'standoff', location: 'rooftop', tag: 'STAGE 2', title: 'the rooftop standoff', place: 'Hotel Vesper roof',
+    storyIn: 'Hotel Vesper, rooftop garden. The Warden is holding the Mayor\'s wife hostage beside the pool. Take down his men, then the Warden, and keep the kneeling hostage out of your sights.',
+    storyOut: 'The Warden falls and the Mayor\'s wife is freed. The mastermind, Monica, has barricaded herself at the top of Vesper Tower with the Mayor.',
+    waves: [
+      { gunmen: 3, boss: 0, subboss: 0, civilians: 4, hostage: true, time: 24 },
+      { gunmen: 3, boss: 0, subboss: 1, civilians: 3, hostage: true, time: 26 },
+      { gunmen: 2, boss: 1, subboss: 0, civilians: 3, hostage: true, time: 28 },
+    ],
+    note: 'armed gunmen and bosses are the targets. do not hit civilians or the kneeling hostage. armoured bosses drop to a headshot.',
+  },
+  {
+    id: 'tower', location: 'tower', tag: 'STAGE 3', title: 'the last floor', place: 'Vesper Tower atrium',
+    storyIn: 'The penthouse atrium of Vesper Tower. Monica\'s guards hold the floor, the mezzanine and the gallery. Work up through the atrium, take her down, and stop the Baron before he slips away.',
+    storyOut: 'Monica is down and the Mayor walks free. The Baron\'s armoured getaway never leaves the tower. The avenue is quiet until morning.',
+    waves: [
+      { gunmen: 3, boss: 0, subboss: 0, civilians: 4, hostage: false, time: 24 },
+      { gunmen: 2, boss: 0, subboss: 1, civilians: 4, hostage: false, time: 26 },
+      { gunmen: 2, boss: 1, subboss: 0, civilians: 3, hostage: false, time: 28 },
+    ],
+    note: 'armed gunmen and bosses are the targets. residents in the atrium are off limits. armoured bosses drop to a headshot.',
+  },
+];
+
 const REDUCED = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// ---------- small helpers ----------
+// ---------- helpers ----------
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function round1(v) { return Math.round(v * 10) / 10; }
-
 function hashSeed(str) {
   let h = 2166136261 >>> 0;
   for (const ch of String(str)) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619); }
@@ -133,51 +236,35 @@ function randomSeed() {
 }
 
 export function targetLabel(cast) {
-  return `${cast.hair} hair, ${cast.jacket} jacket`;
+  return `${cast.hair} hair, ${cast.jacket} ${cast.garment || 'shirt'}`;
 }
 
 export function rankForScore(score) {
-  if (score >= 4600) return { rank: 'S', comment: 'a legend of the avenue' };
-  if (score >= 3300) return { rank: 'A', comment: 'clean work' };
-  if (score >= 2100) return { rank: 'B', comment: 'not bad at all' };
-  if (score >= 1100) return { rank: 'C', comment: 'a little rusty' };
+  if (score >= 15000) return { rank: 'S', comment: 'a legend of the avenue' };
+  if (score >= 10500) return { rank: 'A', comment: 'clean work' };
+  if (score >= 7000) return { rank: 'B', comment: 'not bad at all' };
+  if (score >= 3800) return { rank: 'C', comment: 'a little rusty' };
   return { rank: 'D', comment: 'the avenue won tonight' };
 }
 
-// ---------- contracts (pure, seeded) ----------
-function pickRoute(r, filter) {
-  const list = WALK_ROUTES.filter(filter || (() => true));
-  return list[Math.floor(r() * list.length)];
-}
-
-export function makeStageContract(seed, index, route) {
-  const def = STAGE_DEFS[clamp(index, 0, STAGE_COUNT - 1)];
-  const routeB = route === 'b';
-  const r = mulberry32(((seed ^ Math.imul(index + 1, 0x9e3779b1)) ^ (routeB ? 0x5bd1e995 : 0)) >>> 0);
-
-  const windMag = 0.5 + r() * (1.6 + index * 0.65 + (routeB ? 0.8 : 0));
-  const wind = round1((r() < 0.5 ? -1 : 1) * windMag);
-
-  const order = shuffle(CAST.map((_, i) => i), r);
-  let oi = 0;
-  function nextCast(filter) {
-    for (let tries = 0; tries < order.length; tries++) {
-      const c = CAST[order[oi % order.length]];
-      oi++;
-      if (!filter || filter(c)) return c;
-    }
-    return CAST[order[0]];
-  }
-
+// ---------- contracts: stages of waves (pure, seeded) ----------
+function makeWave(def, loc, stageIndex, waveIdx, wcfg, r, routeB) {
   const chars = [];
-  const targets = [];
   const walkGroups = {};
-  const usedGroups = new Set();
   const usedSpots = new Set();
+  const usedGroups = new Set();
   let wseq = 0;
+  const gunmanExtra = routeB ? 1 : 0;
 
+  function farFromChars(spot) {
+    for (const ch of chars) {
+      if (Math.abs((ch.y || 0) - (spot.y || 0)) > 1.2) continue;
+      if (Math.hypot(ch.x - spot.x, ch.z - spot.z) < 1.5) return false;
+    }
+    return true;
+  }
   function takeSpots(count, filter, spread) {
-    const cands = SPOTS.filter((s) => !usedSpots.has(s.id) && (!filter || filter(s)));
+    const cands = loc.spots.filter((s) => !usedSpots.has(s.id) && farFromChars(s) && (!filter || filter(s)));
     shuffle(cands, r);
     const out = [];
     if (spread !== false) {
@@ -192,19 +279,19 @@ export function makeStageContract(seed, index, route) {
     }
     return out;
   }
-
-  function baseChar(cast, extra) {
+  function addChar(cast, extra) {
     const h = clamp((cast.height || 1.78) + (r() - 0.5) * 0.06, 1.6, 1.95);
-    return Object.assign({
+    const ch = Object.assign({
       cast, height: h, x: 0, y: 0, z: 0, homeX: 0, homeZ: 0,
       faceY: (r() - 0.5) * 0.7, phase: r() * 10,
-      walk: null, off: 0, place: 'street', role: 'bystander',
+      walk: null, off: 0, place: 'floor', role: 'civilian',
       isTarget: false, pose: 'stand', armor: 0,
     }, extra || {});
+    chars.push(ch);
+    return ch;
   }
-  function add(cast, extra) { const ch = baseChar(cast, extra); chars.push(ch); return ch; }
   function spotChar(cast, spot, extra) {
-    return add(cast, Object.assign({
+    return addChar(cast, Object.assign({
       x: spot.x, y: spot.y, z: spot.z, homeX: spot.x, homeZ: spot.z,
       faceY: spot.faceY + (r() - 0.5) * 0.3, place: spot.place,
     }, extra || {}));
@@ -213,7 +300,7 @@ export function makeStageContract(seed, index, route) {
     const o = opts || {};
     const gid = o.group || ('g' + (wseq++));
     if (!walkGroups[gid]) {
-      const speed = o.speed || (0.72 + r() * 0.62);
+      const speed = o.speed || (0.72 + r() * 0.6);
       const dir = o.dir || (r() < 0.5 ? -1 : 1);
       const reach = o.reach || 0;
       const min = route.min + reach;
@@ -230,122 +317,110 @@ export function makeStageContract(seed, index, route) {
     const x = route.axis === 'x' ? g.pos + off : g.fixedX;
     const z = route.axis === 'z' ? g.pos + off : g.fixedZ;
     const faceY = route.axis === 'x' ? (g.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (g.dir > 0 ? 0 : Math.PI);
-    return add(cast, Object.assign({
+    return addChar(cast, Object.assign({
       x, y: 0, z, homeX: x, homeZ: z, faceY,
-      walk: gid, off, place: 'street',
+      walk: gid, off, place: 'floor',
     }, o.extra || {}));
   }
-  function markTarget(ch, opts) {
-    ch.isTarget = true;
-    ch.role = 'target';
-    if (opts && opts.armor) ch.armor = opts.armor;
-    if (opts && opts.boss) ch.boss = true;
-    targets.push(chars.indexOf(ch));
-    return ch;
+  function randomRoute() {
+    return loc.routes[Math.floor(r() * loc.routes.length)];
   }
 
-  let note = '';
-  let timeFailText = 'THE TARGET GOT AWAY';
-  let boss = false;
+  let gunmen = wcfg.gunmen + gunmanExtra;
+  const hostagePair = wcfg.hostage ? (loc.pairs[Math.floor(r() * loc.pairs.length)] || loc.pairs[0]) : null;
 
-  if (def.id === 'crowd') {
-    const tCast = nextCast();
-    if (r() < 0.3) {
-      markTarget(walkChar(tCast, pickRoute(r, (rt) => rt.id === 'left' || rt.id === 'right' || rt.id === 'cross')));
-    } else {
-      const spots = takeSpots(1, (s) => routeB ? true : s.place === 'street', false);
-      markTarget(spotChar(tCast, spots[0] || SPOTS[0]));
-    }
-    const bs = takeSpots(routeB ? 6 : 5, null, true);
-    for (const s of bs) spotChar(nextCast(), s);
-    walkChar(nextCast(), pickRoute(r, (rt) => rt.id === 'left' || rt.id === 'right'));
-  } else if (def.id === 'pair') {
-    const tCast = nextCast();
-    const spots = takeSpots(2, (s) => routeB ? true : s.place === 'street', true);
-    markTarget(spotChar(tCast, spots[0] || SPOTS[0]));
-    if (r() < 0.55 && spots[1]) {
-      markTarget(spotChar(tCast, spots[1]));
-    } else {
-      markTarget(walkChar(tCast, pickRoute(r, (rt) => rt.id !== 'market'), { speed: 0.86 + r() * 0.25 }));
-    }
-    const bs = takeSpots(routeB ? 5 : 4, null, true);
-    for (const s of bs) spotChar(nextCast(), s);
-    walkChar(nextCast(), pickRoute(r, (rt) => rt.id === 'left' || rt.id === 'right'));
-  } else if (def.id === 'hostage') {
-    const locs = ['pair-corner', 'pair-arcade', 'pair-hotel', 'pair-plaza', 'pair-market'];
-    const locId = locs[Math.floor(r() * locs.length)];
-    const loc = PAIR_SPOTS.find((s) => s.id === locId) || PAIR_SPOTS[0];
-    const tCast = nextCast();
-    const hCast = nextCast();
-    markTarget(add(tCast, {
-      x: loc.x - 0.42, y: 0, z: loc.z, homeX: loc.x - 0.42, homeZ: loc.z,
-      faceY: loc.faceY + 0.15, place: 'street',
-    }));
-    add(hCast, {
-      x: loc.x + 0.42, y: 0, z: loc.z, homeX: loc.x + 0.42, homeZ: loc.z,
-      faceY: loc.faceY, place: 'street', pose: 'sit', role: 'hostage',
+  // hostage + captor first so nothing else lands on them
+  if (hostagePair) {
+    addChar(ENEMY_CASTS[0], {
+      x: hostagePair.x - 0.5, y: hostagePair.y || 0, z: hostagePair.z,
+      homeX: hostagePair.x - 0.5, homeZ: hostagePair.z,
+      faceY: (hostagePair.faceY || 0) + 0.12, role: 'enemy', isTarget: true,
     });
-    add(nextCast(), {
-      x: loc.x - 1.35, y: 0, z: loc.z + 0.95, homeX: loc.x - 1.35, homeZ: loc.z + 0.95,
-      faceY: loc.faceY - 0.4, place: 'street',
+    gunmen = Math.max(0, gunmen - 1);
+    addChar(HOSTAGE_CAST, {
+      x: hostagePair.x + 0.5, y: hostagePair.y || 0, z: hostagePair.z,
+      homeX: hostagePair.x + 0.5, homeZ: hostagePair.z,
+      faceY: hostagePair.faceY || 0, role: 'hostage', pose: 'sit',
     });
-    const bs = takeSpots(3, (s) => s.group !== loc.group, true);
-    for (const s of bs) spotChar(nextCast(), s);
-    walkChar(nextCast(), pickRoute(r, (rt) => rt.id === 'left' || rt.id === 'right'));
-    note = 'hostage kneeling on the ground. do not hit the hostage.';
-    timeFailText = 'THEY TOOK THE HOSTAGE';
-  } else if (def.id === 'convoy') {
-    const route = pickRoute(r, (rt) => rt.id === 'cross' || rt.id === 'left' || rt.id === 'right');
-    const speed = 0.8 + r() * 0.24;
-    const dir = r() < 0.5 ? -1 : 1;
-    const tCast = nextCast((c) => c.jacket !== 'charcoal');
-    const target = walkChar(tCast, route, { speed, dir, off: 0, reach: 0.95 });
-    markTarget(target);
-    const gid = target.walk;
-    walkChar(GUARD_CAST, route, { speed, dir, group: gid, off: -0.95, reach: 0.95, extra: { role: 'guard', faceY: target.faceY } });
-    walkChar(GUARD_CAST, route, { speed, dir, group: gid, off: 0.95, reach: 0.95, extra: { role: 'guard', faceY: target.faceY } });
-    const bs = takeSpots(routeB ? 4 : 3, null, true);
-    for (const s of bs) spotChar(nextCast(), s);
-    walkChar(nextCast(), pickRoute(r, (rt) => rt.id !== route.id && (rt.id === 'right' || rt.id === 'plaza' || rt.id === 'market')));
-    note = 'two bodyguards in dark suits flank the target. do not hit the guards.';
-    timeFailText = 'THE TARGET GOT AWAY';
-  } else if (def.id === 'tower') {
-    boss = true;
-    const bCast = nextCast();
-    const spots = takeSpots(routeB ? 2 : 1, (s) => s.place !== 'street', true);
-    const bossChar = spotChar(bCast, spots[0] || SPOTS[13]);
-    markTarget(bossChar, { armor: 1, boss: true });
-    if (routeB && spots[1]) markTarget(spotChar(nextCast(), spots[1]));
-    const elevMore = takeSpots(3, (s) => s.place !== 'street', true);
-    for (const s of elevMore) spotChar(nextCast(), s);
-    const lowMore = takeSpots(2, (s) => s.place === 'street', true);
-    for (const s of lowMore) spotChar(nextCast(), s);
-    walkChar(nextCast(), pickRoute(r, (rt) => rt.id === 'left' || rt.id === 'right' || rt.id === 'plaza'));
-    note = routeB
-      ? 'two targets up on the high floors. the armoured boss only drops to a clean headshot.'
-      : 'the boss is armoured: a clean headshot drops him in one, body shots only stagger him.';
-    timeFailText = 'THE BOSS GOT AWAY';
   }
 
+  // boss / sub-boss
+  let bossCast = null;
+  if (wcfg.boss) {
+    bossCast = BOSS_CASTS[stageIndex % BOSS_CASTS.length];
+    const sp = takeSpots(1, null, true)[0];
+    if (sp) spotChar(bossCast, sp, { role: 'boss', isTarget: true, armor: 1, boss: true });
+  }
+  if (wcfg.subboss) {
+    const sp = takeSpots(1, null, true)[0];
+    if (sp) spotChar(SUBBOSS_CAST, sp, { role: 'subboss', isTarget: true, armor: 1 });
+  }
+
+  // gunmen: mostly standing, one may walk
+  for (let i = 0; i < gunmen; i++) {
+    const cast = ENEMY_CASTS[i % ENEMY_CASTS.length];
+    const asWalker = i === gunmen - 1 && r() < 0.28 && loc.routes.length > 0 && !(hostagePair && i === 0);
+    if (asWalker) {
+      walkChar(cast, randomRoute(), { extra: { role: 'enemy', isTarget: true } });
+    } else {
+      const sp = takeSpots(1, null, true)[0];
+      if (sp) spotChar(cast, sp, { role: 'enemy', isTarget: true });
+      else walkChar(cast, randomRoute(), { extra: { role: 'enemy', isTarget: true } });
+    }
+  }
+
+  // civilians (never targets)
+  const civCount = wcfg.civilians;
+  const civCasts = shuffle(CAST.slice(), r);
+  for (let i = 0; i < civCount; i++) {
+    const cast = civCasts[i % civCasts.length];
+    if (i === 0 && loc.routes.length > 0) {
+      walkChar(cast, randomRoute(), { extra: { role: 'civilian' } });
+    } else {
+      const sp = takeSpots(1, null, true)[0];
+      if (sp) spotChar(cast, sp, { role: 'civilian' });
+      else walkChar(cast, randomRoute(), { extra: { role: 'civilian' } });
+    }
+  }
+
+  const targets = [];
+  chars.forEach((ch, i) => { if (ch.isTarget) targets.push(i); });
   const targetGroups = [];
-  for (const ti of targets) {
-    const ch = chars[ti];
-    let grp = targetGroups.find((g) => g.cast.id === ch.cast.id);
-    if (!grp) { grp = { cast: ch.cast, total: 0, boss: false }; targetGroups.push(grp); }
-    grp.total++;
-    if (ch.boss) grp.boss = true;
-  }
+  const gunmenCount = chars.filter((c) => c.role === 'enemy').length;
+  if (gunmenCount > 0) targetGroups.push({ key: 'enemy', cast: ENEMY_CASTS[0], total: gunmenCount });
+  if (chars.some((c) => c.role === 'subboss')) targetGroups.push({ key: 'subboss', cast: SUBBOSS_CAST, total: 1, boss: false });
+  if (chars.some((c) => c.role === 'boss')) targetGroups.push({ key: 'boss', cast: bossCast, total: 1, boss: true });
 
-  const ranges = chars.map((ch) => Math.hypot(ch.x - CAM_POS.x, (ch.y + 1.0) - CAM_POS.y, ch.z - CAM_POS.z));
-  const ammo = 3 + Math.max(0, targets.length - 1) + (boss ? 1 : 0);
-  const time = 24 + Math.max(0, targets.length - 1) * 5 + (boss ? 4 : 0);
+  const note = def.note + (wcfg.hostage ? ' the kneeling hostage must not be hit.' : '');
+  return { chars, walkGroups, targets, targetGroups, time: wcfg.time, note };
+}
+
+export function makeStageContract(seed, index, route) {
+  const si = clamp(index, 0, STAGE_COUNT - 1);
+  const def = STAGES[si];
+  const loc = LOCATIONS[def.location];
+  const routeB = route === 'b';
+  const r = mulberry32(((seed ^ Math.imul(si + 1, 0x9e3779b1)) ^ (routeB ? 0x5bd1e995 : 0)) >>> 0);
+
+  const windMag = 0.5 + r() * (1.5 + si * 0.6 + (routeB ? 0.8 : 0));
+  const wind = round1((r() < 0.5 ? -1 : 1) * windMag);
+
+  const waves = def.waves.map((wcfg, wi) => makeWave(def, loc, si, wi, wcfg, r, routeB));
+
+  let rmin = Infinity, rmax = 0;
+  for (const w of waves) {
+    for (const ch of w.chars) {
+      const d = Math.hypot(ch.x - loc.cam.x, (ch.y + 1.0) - loc.cam.y, ch.z - loc.cam.z);
+      if (d < rmin) rmin = d;
+      if (d > rmax) rmax = d;
+    }
+  }
 
   return {
-    stage: index, scenario: def.id, title: def.title, situation: def.situation, note,
-    wind, chars, walkGroups, targets, targetGroups,
-    time, ammo, ammoTotal: ammo, timeFailText,
-    rangeMin: Math.round(Math.min(...ranges)), rangeMax: Math.round(Math.max(...ranges)),
-    route: routeB ? 'b' : 'a',
+    stage: si, id: def.id, title: def.title, tag: def.tag, location: def.location,
+    place: def.place, storyIn: def.storyIn, storyOut: def.storyOut, def,
+    wind, waves, route: routeB ? 'b' : 'a',
+    rangeMin: Math.round(rmin), rangeMax: Math.round(rmax),
   };
 }
 
@@ -355,7 +430,7 @@ export function makeAllContracts(seed) {
   return out;
 }
 
-// ---------- ballistics (pure, testable) ----------
+// ---------- ballistics (pure) ----------
 export function bulletAt(cam, dir, right, s, wind) {
   const t = s / SHOT_SPEED;
   const drop = 0.5 * GRAVITY * t * t;
@@ -396,12 +471,10 @@ export function findNearestHit(cam, dir, right, wind, people) {
   for (const p of people) {
     if (p.down) continue;
     const s = (p.z - cam.z) / dir.z;
-    if (s < 3 || s > 160) continue;
+    if (s < 3 || s > 180) continue;
     const pt = bulletAt(cam, dir, right, s, wind);
     const zone = hitTestPerson(p, pt);
-    if (zone && (!best || s < best.s)) {
-      best = { p, s, zone, head: zone === 'head', point: pt };
-    }
+    if (zone && (!best || s < best.s)) best = { p, s, zone, head: zone === 'head', point: pt };
   }
   return best;
 }
@@ -531,13 +604,34 @@ function makeSignTexture(text, color) {
   });
 }
 
-// ---------- the 3D avenue ----------
-export function buildWorld(scene) {
+// ---------- scene helper mats ----------
+function matStd(hex, rough = 0.75, metal = 0.05, em = 0x000000, ei = 0) {
+  return new THREE.MeshStandardMaterial({ color: hex, roughness: rough, metalness: metal, emissive: em, emissiveIntensity: ei });
+}
+function matBasic(hex, opts) {
+  return new THREE.MeshBasicMaterial(Object.assign({ color: hex, toneMapped: false }, opts || {}));
+}
+function box(scene, w, h, d, x, y, z, mat, opts) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z);
+  if (!opts || opts.cast !== false) m.castShadow = false;
+  if (opts && opts.recv) m.receiveShadow = true;
+  scene.add(m);
+  return m;
+}
+function sphere(scene, r, x, y, z, mat, ws = 10, hs = 8) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r, ws, hs), mat);
+  m.position.set(x, y, z);
+  scene.add(m);
+  return m;
+}
+
+// ---------- avenue location ----------
+export function buildAvenue(scene) {
   const out = { decor: [] };
   scene.background = new THREE.Color(0x080314);
   scene.fog = new THREE.Fog(0x1a0936, 40, 165);
 
-  // lights
   scene.add(new THREE.HemisphereLight(0x9a6bff, 0x1a0a2e, 1.15));
   const sun = new THREE.DirectionalLight(0xffd0b0, 2.3);
   sun.position.set(12, 28, 8);
@@ -554,20 +648,11 @@ export function buildWorld(scene) {
   scene.add(sun);
   scene.add(sun.target);
 
-  const pl1 = new THREE.PointLight(0xff4fd8, 90, 38, 2);
-  pl1.position.set(-7, 5, 6);
-  scene.add(pl1);
-  const pl2 = new THREE.PointLight(0x3fe8ff, 90, 38, 2);
-  pl2.position.set(7, 5, -12);
-  scene.add(pl2);
-  const pl3 = new THREE.PointLight(0xffb15c, 90, 40, 2);
-  pl3.position.set(-6, 5, -30);
-  scene.add(pl3);
-  const pl4 = new THREE.PointLight(0xff6ad5, 90, 40, 2);
-  pl4.position.set(6, 5, -48);
-  scene.add(pl4);
+  const pl1 = new THREE.PointLight(0xff4fd8, 90, 38, 2); pl1.position.set(-7, 5, 6); scene.add(pl1);
+  const pl2 = new THREE.PointLight(0x3fe8ff, 90, 38, 2); pl2.position.set(7, 5, -12); scene.add(pl2);
+  const pl3 = new THREE.PointLight(0xffb15c, 90, 40, 2); pl3.position.set(-6, 5, -30); scene.add(pl3);
+  const pl4 = new THREE.PointLight(0xff6ad5, 90, 40, 2); pl4.position.set(6, 5, -48); scene.add(pl4);
 
-  // sky backdrop + horizon grid
   const sky = new THREE.Mesh(
     new THREE.PlaneGeometry(420, 210),
     new THREE.MeshBasicMaterial({ map: makeSkyTexture(), fog: false, depthWrite: false, toneMapped: false })
@@ -578,7 +663,6 @@ export function buildWorld(scene) {
   grid.position.set(0, -0.1, -120);
   scene.add(grid);
 
-  // ground
   const roadMat = new THREE.MeshStandardMaterial({ color: 0x0d0820, roughness: 0.32, metalness: 0.55 });
   const road = new THREE.Mesh(new THREE.PlaneGeometry(13, 96), roadMat);
   road.rotation.x = -Math.PI / 2;
@@ -592,23 +676,18 @@ export function buildWorld(scene) {
     walk.position.set(side * 8.8, 0.06, -24);
     walk.receiveShadow = true;
     scene.add(walk);
-    const strip = new THREE.Mesh(
-      new THREE.BoxGeometry(0.09, 0.09, 96),
-      new THREE.MeshBasicMaterial({ color: side < 0 ? 0x3fe8ff : 0xff4fd8, toneMapped: false })
-    );
-    strip.position.set(side * 6.5, 0.07, -24);
-    scene.add(strip);
+    const strip = box(scene, 0.09, 0.09, 96, side * 6.5, 0.07, -24, matBasic(side < 0 ? 0x3fe8ff : 0xff4fd8));
+    strip.castShadow = false;
   }
 
-  // lane dashes + crosswalk
-  const laneMat = new THREE.MeshBasicMaterial({ color: 0xff4fb0, transparent: true, opacity: 0.6, toneMapped: false });
+  const laneMat = matBasic(0xff4fb0, { transparent: true, opacity: 0.6 });
   for (let z = 20; z > -68; z -= 6.5) {
     const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 2.4), laneMat);
     dash.rotation.x = -Math.PI / 2;
     dash.position.set(0, 0.015, z);
     scene.add(dash);
   }
-  const zebraMat = new THREE.MeshBasicMaterial({ color: 0xb9a6ff, transparent: true, opacity: 0.5, toneMapped: false });
+  const zebraMat = matBasic(0xb9a6ff, { transparent: true, opacity: 0.5 });
   for (let i = 0; i < 8; i++) {
     const stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 3.0), zebraMat);
     stripe.rotation.x = -Math.PI / 2;
@@ -616,7 +695,6 @@ export function buildWorld(scene) {
     scene.add(stripe);
   }
 
-  // buildings (taller now, with denser window maps)
   const facades = [0, 1, 2, 3].map((v) => {
     const t = makeFacadeMaps(v);
     return new THREE.MeshStandardMaterial({
@@ -624,7 +702,7 @@ export function buildWorld(scene) {
       emissiveIntensity: 0.78, roughness: 0.78, metalness: 0.05,
     });
   });
-  const roofMat = new THREE.MeshStandardMaterial({ color: 0x0b0718, roughness: 0.85, metalness: 0.1 });
+  const roofMat = matStd(0x0b0718, 0.85, 0.1);
   const signs = ['VESPER', 'HOTEL', 'ARCADE', '24H', 'LOVE', 'DREAM', 'NITE', 'PLAZA', 'ORBIT', 'MOTEL'];
   const signCols = ['#ff5fd2', '#4fe6ff', '#ffd166', '#b388ff', '#ff8a7a', '#6bf0d0'];
   const heights = [18, 30, 15, 26, 34, 16, 28, 22];
@@ -634,16 +712,11 @@ export function buildWorld(scene) {
       const zc = 18 - b * 11.6;
       const h = heights[(b + (side > 0 ? 3 : 0)) % heights.length];
       const facMat = facades[(b + (side > 0 ? 2 : 0)) % facades.length];
-      const box = new THREE.Mesh(new THREE.BoxGeometry(10, h, 10.9), [facMat, facMat, roofMat, roofMat, facMat, facMat]);
-      box.position.set(side * 16, h / 2, zc);
-      box.receiveShadow = true;
-      scene.add(box);
-      const cap = new THREE.Mesh(
-        new THREE.BoxGeometry(0.1, 0.1, 10.7),
-        new THREE.MeshBasicMaterial({ color: signCols[(b + signI) % signCols.length], toneMapped: false })
-      );
-      cap.position.set(side * 10.94, h + 0.05, zc);
-      scene.add(cap);
+      const bx = new THREE.Mesh(new THREE.BoxGeometry(10, h, 10.9), [facMat, facMat, roofMat, roofMat, facMat, facMat]);
+      bx.position.set(side * 16, h / 2, zc);
+      bx.receiveShadow = true;
+      scene.add(bx);
+      box(scene, 0.1, 0.1, 10.7, side * 10.94, h + 0.05, zc, matBasic(signCols[(b + signI) % signCols.length]));
       if (b % 2 === 0 || b === 3) {
         const text = signs[signI % signs.length];
         const color = signCols[(signI + 1) % signCols.length];
@@ -663,30 +736,22 @@ export function buildWorld(scene) {
     }
   }
 
-  // distant skyline silhouettes
-  const farMat = new THREE.MeshBasicMaterial({ color: 0x120a2a });
+  const farMat = matBasic(0x120a2a);
   for (let i = 0; i < 20; i++) {
     const fx = (i - 9.5) * 9.5;
     const fh = 10 + ((i * 37) % 26);
-    const b = new THREE.Mesh(new THREE.BoxGeometry(6.5, fh, 6), farMat);
-    b.position.set(fx, fh / 2, -94 - (i % 3) * 7);
-    scene.add(b);
+    box(scene, 6.5, fh, 6, fx, fh / 2, -94 - (i % 3) * 7, farMat);
   }
 
-  // shared small materials
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x1c1230, roughness: 0.8, metalness: 0.1 });
-  const leafMat = new THREE.MeshStandardMaterial({
-    color: 0x0e6b5c, roughness: 0.7, metalness: 0.05,
-    emissive: 0x17d2b0, emissiveIntensity: 0.35,
-  });
-  const poleMat = new THREE.MeshStandardMaterial({ color: 0x241a3e, roughness: 0.5, metalness: 0.6 });
-  const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffe3a8, toneMapped: false });
-  const slabMat = new THREE.MeshStandardMaterial({ color: 0x1a1232, roughness: 0.7, metalness: 0.2 });
-  const railMat = new THREE.MeshStandardMaterial({ color: 0x231a3e, roughness: 0.45, metalness: 0.55 });
-  const frameMat = new THREE.MeshStandardMaterial({ color: 0x1a1030, roughness: 0.6, metalness: 0.3 });
-  const glassMat = new THREE.MeshBasicMaterial({ color: 0x7fd8ff, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+  const trunkMat = matStd(0x1c1230, 0.8, 0.1);
+  const leafMat = matStd(0x0e6b5c, 0.7, 0.05, 0x17d2b0, 0.35);
+  const poleMat = matStd(0x241a3e, 0.5, 0.6);
+  const bulbMat = matBasic(0xffe3a8);
+  const slabMat = matStd(0x1a1232, 0.7, 0.2);
+  const railMat = matStd(0x231a3e, 0.45, 0.55);
+  const frameMat = matStd(0x1a1030, 0.6, 0.3);
+  const glassMat = matBasic(0x7fd8ff, { transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide });
 
-  // palms
   function addPalm(x, z, scale) {
     const g = new THREE.Group();
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.17, 5.4, 6), trunkMat);
@@ -711,7 +776,6 @@ export function buildWorld(scene) {
     addPalm(8.7, z - 5.5, 0.92 + (Math.abs(z) % 4) * 0.05);
   }
 
-  // street lamps
   for (const side of [-1, 1]) {
     for (let z = 14; z > -66; z -= 12) {
       const g = new THREE.Group();
@@ -729,12 +793,11 @@ export function buildWorld(scene) {
     }
   }
 
-  // parked cars
-  const tireMat = new THREE.MeshStandardMaterial({ color: 0x0b0912, roughness: 0.9, metalness: 0.1 });
+  const tireMat = matStd(0x0b0912, 0.9, 0.1);
   function addCar(x, z, colorHex, glowHex) {
     const g = new THREE.Group();
-    const bodyMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.32, metalness: 0.65 });
-    const glassCarMat = new THREE.MeshStandardMaterial({ color: 0x0c1024, roughness: 0.15, metalness: 0.85 });
+    const bodyMat = matStd(colorHex, 0.32, 0.65);
+    const glassCarMat = matStd(0x0c1024, 0.15, 0.85);
     const body = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.5, 4.3), bodyMat);
     body.position.y = 0.56;
     body.castShadow = true;
@@ -754,12 +817,8 @@ export function buildWorld(scene) {
         g.add(wheel);
       }
     }
-    const head = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.1, 0.04), new THREE.MeshBasicMaterial({ color: 0xfff2c8, toneMapped: false }));
-    head.position.set(0, 0.62, -2.16);
-    g.add(head);
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.09, 0.04), new THREE.MeshBasicMaterial({ color: 0xff2e6e, toneMapped: false }));
-    tail.position.set(0, 0.62, 2.16);
-    g.add(tail);
+    box(g, 1.5, 0.1, 0.04, 0, 0.62, -2.16, matBasic(0xfff2c8));
+    box(g, 1.5, 0.09, 0.04, 0, 0.62, 2.16, matBasic(0xff2e6e));
     const glow = new THREE.Mesh(
       new THREE.PlaneGeometry(2.5, 5.2),
       new THREE.MeshBasicMaterial({ color: glowHex, transparent: true, opacity: 0.26, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })
@@ -776,62 +835,36 @@ export function buildWorld(scene) {
   addCar(-6.4, -33.1, 0xe94f9e, 0xff4fd8);
   addCar(6.4, -48.2, 0x36c8e6, 0x3fe8ff);
 
-  // set piece: bus stop (left corner)
-  const bench = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.1, 0.45), slabMat);
-  bench.position.set(-9.0, 0.5, 12.4);
-  scene.add(bench);
-  for (const dz of [-0.7, 0.7]) {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.5, 0.08), railMat);
-    leg.position.set(-9.0, 0.25, 12.4 + dz);
-    scene.add(leg);
-  }
+  // bus stop
+  box(scene, 1.9, 0.1, 0.45, -9.0, 0.5, 12.4, slabMat);
+  for (const dz of [-0.7, 0.7]) box(scene, 0.08, 0.5, 0.08, -9.0, 0.25, 12.4 + dz, railMat);
   const busPole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 3.0, 8), railMat);
   busPole.position.set(-9.7, 1.5, 12.9);
   scene.add(busPole);
-  const busSign = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.7, 0.55), new THREE.MeshBasicMaterial({ color: 0x58d7ff, toneMapped: false }));
-  busSign.position.set(-9.7, 2.6, 12.9);
-  scene.add(busSign);
+  box(scene, 0.06, 0.7, 0.55, -9.7, 2.6, 12.9, matBasic(0x58d7ff));
 
-  // set piece: hotel entrance (left, z -23.6)
-  const carpet = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.2), new THREE.MeshStandardMaterial({ color: 0x7a1a3a, roughness: 0.9, metalness: 0 }));
+  // hotel entrance
+  const carpet = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.2), matStd(0x7a1a3a, 0.9, 0));
   carpet.rotation.x = -Math.PI / 2;
   carpet.position.set(-8.5, 0.02, -23.6);
   scene.add(carpet);
-  const awning = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.12, 3.0), new THREE.MeshStandardMaterial({ color: 0xb0205a, roughness: 0.6, metalness: 0.1 }));
-  awning.position.set(-10.2, 3.3, -23.6);
-  scene.add(awning);
-  const hotelDoor = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.3, 1.7), new THREE.MeshBasicMaterial({ color: 0xffd9a0, toneMapped: false }));
-  hotelDoor.position.set(-10.95, 1.2, -23.6);
-  scene.add(hotelDoor);
-  const goldMat = new THREE.MeshStandardMaterial({ color: 0xc9a04a, roughness: 0.3, metalness: 0.8 });
+  box(scene, 1.7, 0.12, 3.0, -10.2, 3.3, -23.6, matStd(0xb0205a, 0.6, 0.1));
+  box(scene, 0.08, 2.3, 1.7, -10.95, 1.2, -23.6, matBasic(0xffd9a0));
   for (const dz of [-1.4, 1.4]) {
-    const bol = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.75, 8), goldMat);
+    const bol = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.75, 8), matStd(0xc9a04a, 0.3, 0.8));
     bol.position.set(-9.2, 0.4, -23.6 + dz);
     scene.add(bol);
   }
+  // arcade entrance
+  box(scene, 0.08, 2.2, 2.0, 10.95, 1.15, 0.4, matBasic(0xff5fd2));
+  box(scene, 0.09, 0.09, 2.4, 10.93, 2.5, 0.4, matBasic(0x3fe8ff));
+  for (const dz of [-1.15, 1.15]) box(scene, 0.2, 2.6, 0.16, 10.85, 1.3, 0.4 + dz, railMat);
 
-  // set piece: arcade entrance (right, z 0.4)
-  const arcDoor = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.2, 2.0), new THREE.MeshBasicMaterial({ color: 0xff5fd2, toneMapped: false }));
-  arcDoor.position.set(10.95, 1.15, 0.4);
-  scene.add(arcDoor);
-  const arcNeon = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 2.4), new THREE.MeshBasicMaterial({ color: 0x3fe8ff, toneMapped: false }));
-  arcNeon.position.set(10.93, 2.5, 0.4);
-  scene.add(arcNeon);
-  for (const dz of [-1.15, 1.15]) {
-    const pil = new THREE.Mesh(new THREE.BoxGeometry(0.2, 2.6, 0.16), railMat);
-    pil.position.set(10.85, 1.3, 0.4 + dz);
-    scene.add(pil);
-  }
-
-  // set piece: fountain plaza (z -38)
+  // fountain plaza
   const plazaBase = new THREE.Mesh(new THREE.CylinderGeometry(2.45, 2.55, 0.35, 28), slabMat);
   plazaBase.position.set(0, 0.175, -38);
-  plazaBase.receiveShadow = true;
   scene.add(plazaBase);
-  const water = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.15, 2.15, 0.08, 28),
-    new THREE.MeshBasicMaterial({ color: 0x39d8ff, transparent: true, opacity: 0.72, toneMapped: false })
-  );
+  const water = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.15, 0.08, 28), matBasic(0x39d8ff, { transparent: true, opacity: 0.72 }));
   water.position.set(0, 0.39, -38);
   scene.add(water);
   const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.42, 1.25, 14), slabMat);
@@ -840,43 +873,26 @@ export function buildWorld(scene) {
   const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.42, 0.2, 18), slabMat);
   bowl.position.set(0, 1.3, -38);
   scene.add(bowl);
-  const jet = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.05, 0.09, 1.1, 10),
-    new THREE.MeshBasicMaterial({ color: 0x9ff0ff, transparent: true, opacity: 0.65, toneMapped: false })
-  );
+  const jet = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.09, 1.1, 10), matBasic(0x9ff0ff, { transparent: true, opacity: 0.65 }));
   jet.position.set(0, 1.25, -38);
   scene.add(jet);
 
-  // set piece: market stalls (left z -50.2, right z -53.4)
+  // market stalls
   function addStall(sign, z, colorHex) {
     const g = new THREE.Group();
-    const canopyMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.72, metalness: 0.05 });
-    const canopy = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.1, 3.0), canopyMat);
-    canopy.position.set(sign * 9.95, 2.7, 0);
-    g.add(canopy);
-    const valance = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.32, 3.0), canopyMat);
-    valance.position.set(sign * 8.95, 2.52, 0);
-    g.add(valance);
-    for (const dz of [-1.4, 1.4]) {
-      for (const dx of [-0.95, 0.95]) {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 2.7, 6), railMat);
-        post.position.set(sign * 9.95 + dx, 1.35, dz);
-        g.add(post);
-      }
+    const canopyMat = matStd(colorHex, 0.72, 0.05);
+    box(g, 2.0, 0.1, 3.0, sign * 9.95, 2.7, 0, canopyMat);
+    box(g, 0.05, 0.32, 3.0, sign * 8.95, 2.52, 0, canopyMat);
+    for (const dz of [-1.4, 1.4]) for (const dx of [-0.95, 0.95]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 2.7, 6), railMat);
+      post.position.set(sign * 9.95 + dx, 1.35, dz);
+      g.add(post);
     }
-    const counter = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.85, 2.7), slabMat);
-    counter.position.set(sign * 10.15, 0.43, 0);
-    g.add(counter);
+    box(g, 1.1, 0.85, 2.7, sign * 10.15, 0.43, 0, slabMat);
     for (let i = 0; i < 3; i++) {
-      const lant = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshBasicMaterial({ color: i % 2 ? 0xffd166 : 0xff7ab8, toneMapped: false }));
-      lant.position.set(sign * 9.7, 2.4, -0.95 + i * 0.95);
-      g.add(lant);
-      const crate = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.24, 0.42), new THREE.MeshStandardMaterial({ color: 0x3a2a52, roughness: 0.8 }));
-      crate.position.set(sign * 10.12, 0.98, -0.9 + i * 0.9);
-      g.add(crate);
-      const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), new THREE.MeshBasicMaterial({ color: i === 1 ? 0xff5fa2 : 0xffb84d, toneMapped: false }));
-      fruit.position.set(sign * 10.12, 1.18, -0.9 + i * 0.9);
-      g.add(fruit);
+      sphere(g, 0.09, sign * 9.7, 2.4, -0.95 + i * 0.95, matBasic(i % 2 ? 0xffd166 : 0xff7ab8), 8, 6);
+      box(g, 0.42, 0.24, 0.42, sign * 10.12, 0.98, -0.9 + i * 0.9, matStd(0x3a2a52, 0.8));
+      sphere(g, 0.14, sign * 10.12, 1.18, -0.9 + i * 0.9, matBasic(i === 1 ? 0xff5fa2 : 0xffb84d), 8, 6);
     }
     g.position.set(0, 0, z);
     scene.add(g);
@@ -884,106 +900,353 @@ export function buildWorld(scene) {
   addStall(-1, -50.2, 0xc8447a);
   addStall(1, -53.4, 0x2f8fa8);
 
-  // set piece: skybridge (across the avenue at z -30.5)
-  const bridgeFloor = new THREE.Mesh(new THREE.BoxGeometry(22, 0.22, 2.0), slabMat);
-  bridgeFloor.position.set(0, 9.31, -30.5);
-  bridgeFloor.receiveShadow = true;
-  scene.add(bridgeFloor);
-  const bridgeRoof = new THREE.Mesh(new THREE.BoxGeometry(22, 0.16, 2.0), frameMat);
-  bridgeRoof.position.set(0, 11.68, -30.5);
-  scene.add(bridgeRoof);
+  // skybridge
+  box(scene, 22, 0.22, 2.0, 0, 9.31, -30.5, slabMat, { recv: true });
+  box(scene, 22, 0.16, 2.0, 0, 11.68, -30.5, frameMat);
   const bridgeGlass = new THREE.Mesh(new THREE.PlaneGeometry(22, 2.15), glassMat);
   bridgeGlass.position.set(0, 10.5, -29.49);
   scene.add(bridgeGlass);
-  for (let x = -11; x <= 11.01; x += 2.2) {
-    const mull = new THREE.Mesh(new THREE.BoxGeometry(0.09, 2.15, 0.09), railMat);
-    mull.position.set(x, 10.5, -29.47);
-    scene.add(mull);
-  }
-  const bRailTop = new THREE.Mesh(new THREE.BoxGeometry(22, 0.07, 0.07), railMat);
-  bRailTop.position.set(0, 11.45, -29.47);
-  scene.add(bRailTop);
-  const bRailLow = new THREE.Mesh(new THREE.BoxGeometry(22, 0.07, 0.07), railMat);
-  bRailLow.position.set(0, 9.56, -29.47);
-  scene.add(bRailLow);
-  const bLight = new THREE.Mesh(new THREE.BoxGeometry(20, 0.05, 0.3), new THREE.MeshBasicMaterial({ color: 0xffe0b0, toneMapped: false }));
-  bLight.position.set(0, 11.58, -30.5);
-  scene.add(bLight);
-  const bNeon = new THREE.Mesh(new THREE.BoxGeometry(22, 0.05, 0.06), new THREE.MeshBasicMaterial({ color: 0x3fe8ff, toneMapped: false }));
-  bNeon.position.set(0, 9.43, -29.44);
-  scene.add(bNeon);
+  for (let x = -11; x <= 11.01; x += 2.2) box(scene, 0.09, 2.15, 0.09, x, 10.5, -29.47, railMat);
+  box(scene, 22, 0.07, 0.07, 0, 11.45, -29.47, railMat);
+  box(scene, 22, 0.07, 0.07, 0, 9.56, -29.47, railMat);
+  box(scene, 20, 0.05, 0.3, 0, 11.58, -30.5, matBasic(0xffe0b0));
+  box(scene, 22, 0.05, 0.06, 0, 9.43, -29.44, matBasic(0x3fe8ff));
 
-  // balconies and window alcoves, driven by SPOTS
-  for (const sp of SPOTS) {
+  // balconies and window alcoves
+  for (const sp of AVENUE_SPOTS) {
+    if (sp.place !== 'elevated') continue;
     const sign = Math.sign(sp.x);
-    if (sp.place === 'balcony') {
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.12, 2.5), slabMat);
-      slab.position.set(sign * 10.3, sp.y - 0.06, sp.z);
-      slab.receiveShadow = true;
-      scene.add(slab);
-      const barTop = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 2.5), railMat);
-      barTop.position.set(sign * 9.56, sp.y + 0.86, sp.z);
-      scene.add(barTop);
-      const barMid = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 2.5), railMat);
-      barMid.position.set(sign * 9.56, sp.y + 0.45, sp.z);
-      scene.add(barMid);
+    if (sp.group === 'balcony') {
+      box(scene, 1.55, 0.12, 2.5, sign * 10.3, sp.y - 0.06, sp.z, slabMat, { recv: true });
+      box(scene, 0.05, 0.05, 2.5, sign * 9.56, sp.y + 0.86, sp.z, railMat);
+      box(scene, 0.04, 0.04, 2.5, sign * 9.56, sp.y + 0.45, sp.z, railMat);
       for (const dz of [-1.2, 1.2]) {
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.86, 0.05), railMat);
-        post.position.set(sign * 9.56, sp.y + 0.43, sp.z + dz);
-        scene.add(post);
-        const side = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.05, 0.05), railMat);
-        side.position.set(sign * 10.3, sp.y + 0.86, sp.z + dz);
-        scene.add(side);
+        box(scene, 0.05, 0.86, 0.05, sign * 9.56, sp.y + 0.43, sp.z + dz, railMat);
+        box(scene, 1.5, 0.05, 0.05, sign * 10.3, sp.y + 0.86, sp.z + dz, railMat);
       }
-      const panel = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.72, 2.36), glassMat);
-      panel.position.set(sign * 9.57, sp.y + 0.46, sp.z);
-      scene.add(panel);
-      const neon = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 2.4), new THREE.MeshBasicMaterial({ color: sign < 0 ? 0x3fe8ff : 0xff4fd8, toneMapped: false }));
-      neon.position.set(sign * 9.56, sp.y - 0.13, sp.z);
-      scene.add(neon);
-    } else if (sp.place === 'window') {
-      const glow = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.3, 2.3), new THREE.MeshBasicMaterial({ color: 0xffd9a8, toneMapped: false }));
-      glow.position.set(sign * 10.94, sp.y + 1.12, sp.z);
-      scene.add(glow);
-      for (const dz of [-1.2, 1.2]) {
-        const sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.72, 2.3, 0.1), frameMat);
-        sideWall.position.set(sign * 10.6, sp.y + 1.12, sp.z + dz);
-        scene.add(sideWall);
-      }
-      const top = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.12, 2.5), frameMat);
-      top.position.set(sign * 10.6, sp.y + 2.26, sp.z);
-      scene.add(top);
-      const sill = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.12, 2.5), slabMat);
-      sill.position.set(sign * 10.42, sp.y - 0.06, sp.z);
-      sill.receiveShadow = true;
-      scene.add(sill);
-      const pane = new THREE.Mesh(new THREE.BoxGeometry(0.025, 2.08, 2.26), glassMat);
-      pane.position.set(sign * 10.1, sp.y + 1.12, sp.z);
-      scene.add(pane);
+      box(scene, 0.025, 0.72, 2.36, sign * 9.57, sp.y + 0.46, sp.z, glassMat);
+      box(scene, 0.05, 0.05, 2.4, sign * 9.56, sp.y - 0.13, sp.z, matBasic(sign < 0 ? 0x3fe8ff : 0xff4fd8));
+    } else if (sp.group === 'window') {
+      box(scene, 0.06, 2.3, 2.3, sign * 10.94, sp.y + 1.12, sp.z, matBasic(0xffd9a8));
+      for (const dz of [-1.2, 1.2]) box(scene, 0.72, 2.3, 0.1, sign * 10.6, sp.y + 1.12, sp.z + dz, frameMat);
+      box(scene, 0.76, 0.12, 2.5, sign * 10.6, sp.y + 2.26, sp.z, frameMat);
+      box(scene, 1.05, 0.12, 2.5, sign * 10.42, sp.y - 0.06, sp.z, slabMat, { recv: true });
+      box(scene, 0.025, 2.08, 2.26, sign * 10.1, sp.y + 1.12, sp.z, glassMat);
     }
   }
 
-  // floating wireframe decor
-  const wire1 = new THREE.Mesh(
-    new THREE.IcosahedronGeometry(2.6, 0),
-    new THREE.MeshBasicMaterial({ color: 0xff5fd2, wireframe: true, transparent: true, opacity: 0.55, toneMapped: false })
-  );
+  const wire1 = new THREE.Mesh(new THREE.IcosahedronGeometry(2.6, 0), new THREE.MeshBasicMaterial({ color: 0xff5fd2, wireframe: true, transparent: true, opacity: 0.55, toneMapped: false }));
   wire1.position.set(-17, 18, -56);
   scene.add(wire1);
-  const wire2 = new THREE.Mesh(
-    new THREE.TorusGeometry(2.2, 0.8, 6, 10),
-    new THREE.MeshBasicMaterial({ color: 0x4fe6ff, wireframe: true, transparent: true, opacity: 0.5, toneMapped: false })
-  );
+  const wire2 = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.8, 6, 10), new THREE.MeshBasicMaterial({ color: 0x4fe6ff, wireframe: true, transparent: true, opacity: 0.5, toneMapped: false }));
   wire2.position.set(18, 16, -50);
   scene.add(wire2);
   out.decor.push(wire1, wire2);
-
   return out;
+}
+
+// ---------- rooftop pool garden location ----------
+export function buildRooftop(scene) {
+  const out = { decor: [] };
+  scene.background = new THREE.Color(0x0a0620);
+  scene.fog = new THREE.Fog(0x25123f, 45, 190);
+  scene.add(new THREE.HemisphereLight(0xb088ff, 0x241238, 1.2));
+  const sun = new THREE.DirectionalLight(0xffd0b0, 2.2);
+  sun.position.set(10, 24, 12);
+  sun.target.position.set(0, 0, -4);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.camera.left = -22; sun.shadow.camera.right = 22; sun.shadow.camera.top = 24; sun.shadow.camera.bottom = -18; sun.shadow.camera.near = 2; sun.shadow.camera.far = 70; sun.shadow.bias = -0.0008;
+  scene.add(sun); scene.add(sun.target);
+  const p1 = new THREE.PointLight(0x3fe8ff, 90, 32, 2); p1.position.set(-2, 3.8, -3.6); scene.add(p1);
+  const p2 = new THREE.PointLight(0xff4fd8, 90, 32, 2); p2.position.set(9, 3.6, 0); scene.add(p2);
+  const p3 = new THREE.PointLight(0xffb15c, 80, 26, 2); p3.position.set(-9.5, 3.0, -6.5); scene.add(p3);
+
+  const sky = new THREE.Mesh(new THREE.PlaneGeometry(340, 170), new THREE.MeshBasicMaterial({ map: makeSkyTexture(), fog: false, depthWrite: false, toneMapped: false }));
+  sky.position.set(0, 56, -112); scene.add(sky);
+  const farMat = matBasic(0x130b28);
+  for (let i = 0; i < 18; i++) {
+    const fx = (i - 8.5) * 9.5;
+    const fh = 12 + ((i * 43) % 26);
+    box(scene, 6.6, fh, 6, fx, fh / 2 - 12, -74 - (i % 3) * 6, farMat);
+  }
+
+  // deck
+  box(scene, 26.4, 0.3, 21.8, 0, -0.15, -1.3, matStd(0x1a1233, 0.6, 0.15), { recv: true });
+  box(scene, 26.4, 0.06, 0.08, 0, 0.05, 9.48, matBasic(0x3fe8ff));
+  box(scene, 26.4, 0.95, 0.05, 0, 0.5, 9.52, matBasic(0x7fd8ff, { transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide }));
+  box(scene, 26.4, 0.07, 0.09, 0, 1.0, 9.52, matStd(0x2a2046, 0.4, 0.6));
+
+  // back wall with lit facade
+  const fac = makeFacadeMaps(1);
+  const facMat = new THREE.MeshStandardMaterial({ map: fac.map, emissiveMap: fac.emissiveMap, emissive: 0xffffff, emissiveIntensity: 0.75, roughness: 0.78, metalness: 0.05 });
+  const roofMat = matStd(0x0b0718, 0.85, 0.1);
+  const wall = new THREE.Mesh(new THREE.BoxGeometry(26.4, 11, 0.9), [facMat, facMat, roofMat, roofMat, facMat, facMat]);
+  wall.position.set(0, 5.5, -12.75);
+  wall.receiveShadow = true;
+  scene.add(wall);
+  box(scene, 3.6, 3.0, 0.1, 3.2, 1.6, -12.25, matBasic(0xffd9a0));
+  for (const dx of [-1.9, 1.9]) box(scene, 0.22, 3.2, 0.24, 3.2 + dx, 1.65, -12.2, matStd(0x1a1030, 0.5, 0.4));
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 2.15), new THREE.MeshBasicMaterial({
+    map: makeSignTexture('HOTEL VESPER', '#ff5fd2'), transparent: true,
+    blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false,
+  }));
+  sign.position.set(-2.2, 5.5, -12.2);
+  scene.add(sign);
+
+  // pool
+  box(scene, 9.6, 0.14, 6.0, -1.2, 0.02, -3.4, matStd(0x24183e, 0.45, 0.35), { recv: true });
+  box(scene, 8.6, 0.05, 5.0, -1.2, 0.1, -3.4, matBasic(0x35d6ff, { transparent: true, opacity: 0.78 }));
+  box(scene, 8.8, 0.03, 0.06, -1.2, 0.11, -3.4, matBasic(0x9ff2ff, { transparent: true, opacity: 0.4 }));
+  box(scene, 9.3, 0.05, 0.07, -1.2, 0.1, -0.44, matBasic(0x9ff0ff));
+  box(scene, 9.3, 0.05, 0.07, -1.2, 0.1, -6.36, matBasic(0x9ff0ff));
+  for (const [lx, lz] of [[-5.7, -5.9], [-5.7, -5.55]]) box(scene, 0.06, 0.95, 0.06, lx, 0.45, lz, matStd(0x9fb0cc, 0.3, 0.8));
+  box(scene, 0.06, 0.06, 0.6, -5.7, 0.92, -5.72, matStd(0x9fb0cc, 0.3, 0.8));
+
+  // bar
+  const barMat = matStd(0x2b1c4a, 0.5, 0.3);
+  box(scene, 4.2, 1.0, 1.2, -9.5, 0.5, -6.5, barMat);
+  box(scene, 4.6, 0.1, 1.5, -9.5, 1.05, -6.5, matStd(0x3b2860, 0.4, 0.4));
+  box(scene, 4.0, 0.08, 0.06, -9.5, 0.12, -5.88, matBasic(0xff5fd2));
+  box(scene, 4.0, 2.4, 0.5, -9.5, 1.2, -8.0, matStd(0x1b1236, 0.6, 0.2));
+  for (let i = 0; i < 8; i++) {
+    box(scene, 0.12, 0.34 + (i % 3) * 0.08, 0.12, -11.2 + i * 0.48, 1.1, -7.72, matBasic([0xffd166, 0x6bf0d0, 0xff7ab8, 0x8ab4ff][i % 4]));
+  }
+  for (const [sx, sz] of [[-10.4, -5.3], [-9.1, -5.3], [-7.8, -5.3]]) {
+    const st = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.55, 10), matStd(0x2a2044, 0.5, 0.4));
+    st.position.set(sx, 0.28, sz);
+    st.castShadow = true;
+    scene.add(st);
+  }
+
+  // cabanas on the right
+  const cabMats = [0xc8447a, 0x2f8fa8, 0xb8862c];
+  [-4.1, -0.3, 3.5].forEach((cz, i) => {
+    const cm = matStd(cabMats[i], 0.7, 0.05);
+    box(scene, 3.0, 0.1, 2.4, 11.2, 2.35, cz, cm);
+    box(scene, 0.08, 2.3, 2.4, 9.72, 1.2, cz, matStd(0x231a3e, 0.5, 0.4));
+    box(scene, 0.08, 2.3, 2.4, 12.68, 1.2, cz, matStd(0x231a3e, 0.5, 0.4));
+    box(scene, 1.1, 0.28, 2.0, 11.4, 0.24, cz, matStd(0x2a2044, 0.6, 0.2));
+    box(scene, 1.0, 0.16, 0.7, 11.4, 0.52, cz - 0.6, matStd(0x35285a, 0.7, 0.1));
+    box(scene, 2.9, 0.05, 0.06, 11.2, 2.25, cz + 1.2, matBasic(i === 1 ? 0x3fe8ff : 0xff5fd2));
+  });
+
+  // VIP deck (elevated, left rear)
+  box(scene, 5.8, 0.75, 3.0, -10.2, 1.125, -10.75, matStd(0x1b1234, 0.6, 0.2), { recv: true });
+  box(scene, 5.8, 0.06, 0.08, -10.2, 1.53, -9.22, matBasic(0xff5fd2));
+  for (const dx of [-13.0, -10.2, -7.4]) box(scene, 0.06, 0.95, 0.06, dx, 1.98, -9.24, matStd(0x231a3e, 0.5, 0.4));
+  box(scene, 5.7, 0.06, 0.07, -10.2, 2.45, -9.24, matStd(0x2a2046, 0.4, 0.6));
+  box(scene, 5.6, 0.85, 0.03, -10.2, 1.98, -9.24, matBasic(0x7fd8ff, { transparent: true, opacity: 0.1, depthWrite: false }));
+
+  // skylights
+  for (const sx of [1.4, 4.0, 6.6]) {
+    box(scene, 2.0, 0.2, 1.35, sx, 0.1, -10.1, matStd(0x1a1030, 0.5, 0.4));
+    box(scene, 1.8, 0.08, 1.15, sx, 0.22, -10.1, matBasic(0xffd9a0));
+  }
+
+  // glass elevator
+  const elevTube = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 3.4, 16, 1, true), matBasic(0x7fd8ff, { transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide }));
+  elevTube.position.set(11.9, 1.7, 7.2);
+  scene.add(elevTube);
+  const elevCore = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 3.2, 10), matBasic(0x9ff0ff));
+  elevCore.position.set(11.9, 1.7, 7.2);
+  scene.add(elevCore);
+
+  // potted palms
+  const potMat = matStd(0x2a1f48, 0.6, 0.2);
+  const trunkMat = matStd(0x1c1230, 0.8, 0.1);
+  const leafMat = matStd(0x0e6b5c, 0.7, 0.05, 0x17d2b0, 0.35);
+  function potPalm(px, pz, sc) {
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.34, 0.5, 10), potMat);
+    pot.position.set(px, 0.25, pz);
+    pot.castShadow = true;
+    scene.add(pot);
+    const g = new THREE.Group();
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.11, 3.6, 6), trunkMat);
+    trunk.position.y = 1.8;
+    g.add(trunk);
+    for (let i = 0; i < 6; i++) {
+      const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.34, 1.8, 4), leafMat);
+      leaf.scale.set(1, 1, 0.22);
+      leaf.position.set(Math.cos(i * TAU / 6) * 0.58, 3.55, Math.sin(i * TAU / 6) * 0.58);
+      leaf.rotation.z = Math.cos(i * TAU / 6) * 0.95;
+      leaf.rotation.x = -Math.sin(i * TAU / 6) * 0.95;
+      g.add(leaf);
+    }
+    g.position.set(px, 0.45, pz);
+    g.scale.setScalar(sc);
+    scene.add(g);
+  }
+  potPalm(-12.3, 6.4, 0.68);
+  potPalm(12.3, 8.7, 0.66);
+  potPalm(-6.8, -8.9, 0.6);
+
+  // string lights
+  for (let i = 0; i < 15; i++) {
+    sphere(scene, 0.08, -11.5 + i * 1.65, 3.4 + Math.sin(i * 0.7) * 0.25, 8.95, matBasic(i % 2 ? 0xffd166 : 0xff7ab8), 8, 6);
+  }
+  // neon tiles by the lounge
+  for (let i = 0; i < 6; i++) {
+    box(scene, 0.9, 0.03, 0.9, -6.8 + (i % 3) * 1.5, 0.03, 2.6 + Math.floor(i / 3) * 1.5, matBasic(i % 2 ? 0xff4fd8 : 0x3fe8ff, { transparent: true, opacity: 0.35 }));
+  }
+  const w1 = new THREE.Mesh(new THREE.IcosahedronGeometry(2.2, 0), new THREE.MeshBasicMaterial({ color: 0xff5fd2, wireframe: true, transparent: true, opacity: 0.5, toneMapped: false }));
+  w1.position.set(-18, 20, -54);
+  scene.add(w1);
+  out.decor.push(w1);
+  return out;
+}
+
+// ---------- tower penthouse atrium location ----------
+export function buildTower(scene) {
+  const out = { decor: [] };
+  scene.background = new THREE.Color(0x07041a);
+  scene.fog = new THREE.Fog(0x1b0e36, 60, 230);
+  scene.add(new THREE.HemisphereLight(0xa88cff, 0x1c1236, 1.15));
+  const key = new THREE.DirectionalLight(0xffd6c2, 2.2);
+  key.position.set(8, 22, 16);
+  key.target.position.set(0, 2.5, -6);
+  key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.camera.left = -22; key.shadow.camera.right = 22; key.shadow.camera.top = 26; key.shadow.camera.bottom = -16; key.shadow.camera.near = 2; key.shadow.camera.far = 80; key.shadow.bias = -0.0008;
+  scene.add(key); scene.add(key.target);
+  const lp1 = new THREE.PointLight(0xff4fd8, 110, 42, 2); lp1.position.set(0, 9, -2); scene.add(lp1);
+  const lp2 = new THREE.PointLight(0x3fe8ff, 90, 38, 2); lp2.position.set(-10, 4, -6); scene.add(lp2);
+  const lp3 = new THREE.PointLight(0xffb15c, 80, 30, 2); lp3.position.set(9, 4, 1); scene.add(lp3);
+
+  const sky = new THREE.Mesh(new THREE.PlaneGeometry(120, 70), new THREE.MeshBasicMaterial({ map: makeSkyTexture(), fog: false, depthWrite: false, toneMapped: false }));
+  sky.position.set(0, 12, -26);
+  scene.add(sky);
+  const farMat = matBasic(0x120a28);
+  for (let i = 0; i < 14; i++) {
+    const fx = (i - 6.5) * 8.5;
+    const fh = 8 + ((i * 31) % 22);
+    box(scene, 6, fh, 4, fx, fh / 2 - 4, -22 - (i % 2) * 3, farMat);
+  }
+
+  // floor + ceiling
+  box(scene, 28, 0.4, 24.5, 0, -0.2, -2, matStd(0x0f0a20, 0.35, 0.5), { recv: true });
+  box(scene, 20, 0.02, 0.08, 0, 0.02, -3.4, matBasic(0xff4fd8, { transparent: true, opacity: 0.5 }));
+  box(scene, 0.08, 0.02, 14, 0, 0.02, 2.5, matBasic(0x3fe8ff, { transparent: true, opacity: 0.45 }));
+  box(scene, 28.6, 0.3, 25.2, 0, 12.15, -2, matStd(0x100a22, 0.8, 0.1));
+
+  // glass wall mullions (back wall at z -14)
+  const frameMat = matStd(0x211740, 0.4, 0.6);
+  for (let x = -14; x <= 14.01; x += 3.5) box(scene, 0.14, 11.6, 0.16, x, 5.8, -14.0, frameMat);
+  box(scene, 28, 0.16, 0.2, 0, 0.3, -14.0, frameMat);
+  box(scene, 28, 0.1, 0.2, 0, 11.5, -14.0, frameMat);
+
+  // mezzanine (y=4)
+  box(scene, 28, 0.3, 4.6, 0, 3.85, -11.7, matStd(0x171030, 0.5, 0.35), { recv: true });
+  box(scene, 28, 0.06, 0.08, 0, 4.02, -9.42, matBasic(0xff5fd2));
+  for (let x = -13; x <= 13.01; x += 2.6) box(scene, 0.06, 0.95, 0.06, x, 4.48, -9.42, matStd(0x2a2046, 0.4, 0.6));
+  box(scene, 28, 0.07, 0.08, 0, 4.96, -9.42, matStd(0x2a2046, 0.4, 0.6));
+
+  // upper gallery (y=8)
+  box(scene, 28, 0.3, 3.2, 0, 7.85, -12.6, matStd(0x171030, 0.5, 0.35), { recv: true });
+  box(scene, 28, 0.06, 0.08, 0, 8.02, -10.98, matBasic(0x3fe8ff));
+  for (let x = -13; x <= 13.01; x += 2.6) box(scene, 0.06, 0.9, 0.06, x, 8.46, -10.98, matStd(0x2a2046, 0.4, 0.6));
+  box(scene, 28, 0.07, 0.08, 0, 8.92, -10.98, matStd(0x2a2046, 0.4, 0.6));
+
+  // columns
+  const colMat = matStd(0x231a44, 0.45, 0.55);
+  for (const cx of [-12.4, -4.2, 4.2, 12.4]) {
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 12, 10), colMat);
+    col.position.set(cx, 6, -8.2);
+    col.castShadow = true;
+    scene.add(col);
+  }
+
+  // stair (right): from z -9.4 (y 4) down to z -3.8 (y 0)
+  for (let i = 0; i < 10; i++) {
+    const topY = 4 - i * 0.4;
+    box(scene, 2.4, 0.4, 0.58, 10.1, topY - 0.2, -9.4 + i * 0.56 + 0.29, matStd(0x1b1336, 0.55, 0.3));
+    box(scene, 2.4, 0.04, 0.06, 10.1, topY + 0.02, -9.4 + i * 0.56 + 0.56, matBasic(0xff5fd2, { transparent: true, opacity: 0.4 }));
+  }
+  box(scene, 0.06, 0.06, 5.2, 8.88, 2.95, -6.7, matStd(0x2a2046, 0.4, 0.6));
+  for (const dz of [-8.9, -6.7, -4.5]) box(scene, 0.06, 0.95, 0.06, 8.88, 2.5, dz, matStd(0x2a2046, 0.4, 0.6));
+
+  // executive desk
+  box(scene, 3.2, 1.0, 1.3, -1.6, 0.5, -5.8, matStd(0x281b4a, 0.4, 0.4));
+  box(scene, 3.4, 0.08, 1.5, -1.6, 1.02, -5.8, matStd(0x3b2860, 0.35, 0.5));
+  box(scene, 1.2, 0.6, 0.06, -1.6, 1.42, -5.8, matBasic(0x6bf0d0, { transparent: true, opacity: 0.75 }));
+  box(scene, 0.06, 0.42, 0.06, -1.6, 1.2, -5.8, matStd(0x1a1030, 0.4, 0.5));
+
+  // elevator door (left wall)
+  box(scene, 0.1, 2.6, 2.0, -13.95, 1.35, 0.2, matBasic(0xffd9a0));
+  box(scene, 0.14, 2.9, 0.22, -13.9, 1.5, -0.9, matStd(0x241a44, 0.4, 0.5));
+  box(scene, 0.14, 2.9, 0.22, -13.9, 1.5, 1.3, matStd(0x241a44, 0.4, 0.5));
+  box(scene, 0.14, 0.22, 2.5, -13.9, 2.95, 0.2, matStd(0x241a44, 0.4, 0.5));
+
+  // console bar (right)
+  box(scene, 3.0, 1.0, 1.2, 11.6, 0.5, 1.6, matStd(0x281b4a, 0.45, 0.35));
+  box(scene, 3.2, 0.08, 1.4, 11.6, 1.02, 1.6, matStd(0x3b2860, 0.35, 0.5));
+  for (let i = 0; i < 5; i++) box(scene, 0.4, 0.28, 0.05, 10.5 + i * 0.52, 1.24, 1.0, matBasic([0x6bf0d0, 0xff7ab8, 0xffd166][i % 3], { transparent: true, opacity: 0.7 }));
+
+  // chandelier rings
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.1, 8, 40), matBasic(0xff5fd2));
+  ring.rotation.x = Math.PI / 2;
+  ring.position.set(0, 9.2, -2.2);
+  scene.add(ring);
+  const ring2 = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.06, 8, 30), matBasic(0x6bf0d0));
+  ring2.rotation.x = Math.PI / 2;
+  ring2.position.set(0, 9.9, -2.2);
+  scene.add(ring2);
+  for (const ang of [0, 1.05, 2.1, 3.15, 4.2, 5.25]) box(scene, 0.03, 1.2, 0.03, Math.cos(ang) * 2.6, 9.8, -2.2 + Math.sin(ang) * 2.6, matStd(0x2a2046, 0.4, 0.6));
+
+  // back sign
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(7.8, 1.95), new THREE.MeshBasicMaterial({
+    map: makeSignTexture('VESPER TOWER', '#4fe6ff'), transparent: true,
+    blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false,
+  }));
+  sign.position.set(0, 6.25, -13.85);
+  scene.add(sign);
+
+  // planters
+  const potMat = matStd(0x281c4a, 0.6, 0.2);
+  for (const [px, pz] of [[-12.3, 7.2], [12.4, 7.4], [-12.6, -8.6], [12.6, -8.4]]) {
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.38, 0.62, 10), potMat);
+    pot.position.set(px, 0.31, pz);
+    pot.castShadow = true;
+    scene.add(pot);
+    const fronds = new THREE.Mesh(new THREE.ConeGeometry(1.0, 1.5, 7), matStd(0x0f6a5c, 0.7, 0.05, 0x17d2b0, 0.3));
+    fronds.position.set(px, 1.55, pz);
+    fronds.castShadow = true;
+    scene.add(fronds);
+  }
+
+  // sofas (front)
+  for (const [sx, sz] of [[-7.6, 4.6], [-2.0, 5.4], [2.6, 6.2]]) {
+    box(scene, 2.0, 0.5, 0.85, sx, 0.28, sz, matStd(0x2c1f52, 0.7, 0.1));
+    box(scene, 2.0, 0.4, 0.18, sx, 0.62, sz - 0.34, matStd(0x372866, 0.7, 0.1));
+  }
+
+  const w1 = new THREE.Mesh(new THREE.IcosahedronGeometry(2.0, 0), new THREE.MeshBasicMaterial({ color: 0x4fe6ff, wireframe: true, transparent: true, opacity: 0.4, toneMapped: false }));
+  w1.position.set(12, 20, -50);
+  scene.add(w1);
+  out.decor.push(w1);
+  return out;
+}
+
+export function buildWorld(scene) {
+  return buildAvenue(scene);
+}
+
+export function buildLocation(scene, id) {
+  if (id === 'rooftop') return buildRooftop(scene);
+  if (id === 'tower') return buildTower(scene);
+  return buildAvenue(scene);
 }
 
 // ---------- 3D character models (Quaternius CC0 GLBs) ----------
 const MODEL_TEMPLATES = {};
 const MAT_SHARED = new Map();
+const GEO_BOX = new Map();
+
+function geoBox(w, h, d) {
+  const k = `${w}|${h}|${d}`;
+  if (!GEO_BOX.has(k)) GEO_BOX.set(k, new THREE.BoxGeometry(w, h, d));
+  return GEO_BOX.get(k);
+}
 
 function modelPalette(cast) {
   const suit = cast.model === 'Suit_Male.glb';
@@ -1006,10 +1269,11 @@ function modelPalette(cast) {
 
 function loadModels() {
   const loader = new GLTFLoader();
-  const files = Array.from(new Set([...CAST, GUARD_CAST, HOSTAGE_CAST].map((c) => c.model)));
+  const all = [...CAST, ...ENEMY_CASTS, SUBBOSS_CAST, ...BOSS_CASTS, HOSTAGE_CAST];
+  const files = Array.from(new Set(all.map((c) => c.model)));
   return Promise.all(files.map((f) => loader.loadAsync('assets/people/' + f).then((gltf) => {
-    const box = new THREE.Box3().setFromObject(gltf.scene);
-    const h = Math.max(1, box.max.y - box.min.y);
+    const box3 = new THREE.Box3().setFromObject(gltf.scene);
+    const h = Math.max(1, box3.max.y - box3.min.y);
     const clips = {};
     for (const clip of gltf.animations) clips[clip.name] = clip;
     gltf.scene.traverse((o) => {
@@ -1022,7 +1286,36 @@ function loadModels() {
   })));
 }
 
-function createPersonRig(cast, height) {
+function attachGun(rig) {
+  const model = rig.model;
+  let bone = null;
+  model.traverse((o) => {
+    if (!bone && o.isBone && /Fist[._]?R$/i.test(o.name)) bone = o;
+  });
+  if (!bone) {
+    model.traverse((o) => {
+      if (!bone && o.name === 'Fist.R') bone = o;
+    });
+  }
+  if (!bone) return;
+  const steel = new THREE.MeshStandardMaterial({ color: 0x15151c, roughness: 0.35, metalness: 0.8 });
+  const grip = new THREE.MeshStandardMaterial({ color: 0x2a1c18, roughness: 0.8, metalness: 0.05 });
+  const g = new THREE.Group();
+  const receiver = new THREE.Mesh(geoBox(0.1, 0.13, 0.34), steel);
+  receiver.position.set(0, 0.06, 0.1);
+  g.add(receiver);
+  const barrel = new THREE.Mesh(geoBox(0.055, 0.06, 0.3), steel);
+  barrel.position.set(0, 0.08, 0.36);
+  g.add(barrel);
+  const handle = new THREE.Mesh(geoBox(0.07, 0.18, 0.08), grip);
+  handle.position.set(0, -0.07, 0.02);
+  handle.rotation.x = 0.25;
+  g.add(handle);
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  bone.add(g);
+}
+
+function createPersonRig(cast, height, opts) {
   const tpl = MODEL_TEMPLATES[cast.model];
   if (!tpl) return null;
   const root = new THREE.Group();
@@ -1055,7 +1348,9 @@ function createPersonRig(cast, height) {
   for (const nm of ['Idle', 'Walk', 'Death', 'SitDown']) {
     if (tpl.clips[nm]) actions[nm] = mixer.clipAction(tpl.clips[nm]);
   }
-  return { root, model, mixer, actions, animName: null };
+  const rig = { root, model, mixer, actions, animName: null };
+  if (opts && opts.armed) attachGun(rig);
+  return rig;
 }
 
 function setAnim(rig, name, opts) {
@@ -1100,6 +1395,9 @@ const S = {
   contract: null,
   contractIdx: 0,
   stage: 0,
+  waveIdx: 0,
+  wave: null,
+  location: 'avenue',
   pendingStage: 0,
   route: 'a',
   routeMult: 1,
@@ -1108,13 +1406,15 @@ const S = {
   targetsTotal: 0,
   targetsDown: 0,
   timeLeft: 0,
-  ammo: 0,
-  ammoTotal: 3,
+  timeMax: 24,
+  mag: MAG_SIZE,
+  reloadT: 0,
   score: 0,
   strikes: 0,
   cleared: 0,
   shots: 0,
   hits: 0,
+  heads: 0,
   bestShot: 0,
   streak: 0,
   wind: 0,
@@ -1147,7 +1447,8 @@ const S = {
 
 // ---------- runtime objects ----------
 let stageEl, canvasEl, lensEl, fx;
-let rendererW, rendererL, scene, wideCam, scopeCam, worldRef;
+let rendererW, rendererL, scene = null, wideCam, scopeCam, worldRef;
+let WORLD_SCENES = {};
 let ui = {};
 let music = null, shotSnd = null;
 let AC = null, master = null;
@@ -1212,7 +1513,7 @@ function stopMusic() {
 export function pointerDir(px, py, cssW, cssH, camera) {
   const nx = (px / cssW) * 2 - 1;
   const ny = 1 - (py / cssH) * 2;
-  return new THREE.Vector3(nx, ny, 0.5).unproject(camera).sub(CAM_V).normalize();
+  return new THREE.Vector3(nx, ny, 0.5).unproject(camera).sub(camera.position).normalize();
 }
 
 function aimDir() {
@@ -1254,7 +1555,7 @@ function computeRange() {
   if (best) return best.range;
   if (S.dir.y < -0.02) {
     const sg = groundImpactDistance(CAM_V, S.dir);
-    if (sg && sg < 170) return sg;
+    if (sg && sg < 180) return sg;
   }
   return null;
 }
@@ -1272,51 +1573,64 @@ function aimDepth() {
   if (best) return best.s;
   if (S.dir.y < -0.02) {
     const sg = groundImpactDistance(CAM_V, S.dir);
-    if (sg && sg < 120) return sg;
+    if (sg && sg < 130) return sg;
   }
   return 40;
 }
 
-// ---------- game flow ----------
-function loadContract(c) {
-  S.contract = c;
-  S.contractIdx = c.stage;
-  S.stage = c.stage;
+function applyLocation(locId) {
+  const L = LOCATIONS[locId] || LOCATIONS.avenue;
+  CAM_V.set(L.cam.x, L.cam.y, L.cam.z);
+  LOOK_V.set(L.look.x, L.look.y, L.look.z);
+  wideCam.position.copy(CAM_V);
+  wideCam.lookAt(LOOK_V);
+  wideCam.updateMatrixWorld(true);
+  scopeCam.position.copy(CAM_V);
+  scopeCam.lookAt(LOOK_V);
+  scopeCam.updateMatrixWorld(true);
+  const entry = WORLD_SCENES[locId] || WORLD_SCENES.avenue;
+  scene = entry.scene;
+  worldRef = { decor: entry.decor };
+  S.location = locId;
+}
 
+// ---------- game flow ----------
+function loadWave(wave) {
+  if (!scene) return;
   if (S.crowdGroup) scene.remove(S.crowdGroup);
   S.crowdGroup = new THREE.Group();
   scene.add(S.crowdGroup);
 
   S.walkGroups = {};
-  for (const k of Object.keys(c.walkGroups || {})) S.walkGroups[k] = Object.assign({}, c.walkGroups[k]);
+  for (const k of Object.keys(wave.walkGroups || {})) S.walkGroups[k] = Object.assign({}, wave.walkGroups[k]);
 
-  S.chars = c.chars.map((ch) => {
-    const rig = createPersonRig(ch.cast, ch.height);
+  S.chars = wave.chars.map((ch) => {
+    const armed = ch.role === 'enemy' || ch.role === 'boss' || ch.role === 'subboss';
+    const rig = createPersonRig(ch.cast, ch.height, { armed });
     if (rig) {
       rig.root.position.set(ch.x, ch.y || 0, ch.z);
       rig.root.rotation.y = ch.faceY;
       S.crowdGroup.add(rig.root);
-      if (ch.walk) setAnim(rig, 'Walk', { speed: (c.walkGroups[ch.walk] || {}).speed || 0.9 });
+      if (ch.walk) setAnim(rig, 'Walk', { speed: (wave.walkGroups[ch.walk] || {}).speed || 0.9 });
       else if (ch.pose === 'sit') setAnim(rig, 'SitDown', { freeze: true });
       else setAnim(rig, 'Idle');
     }
-    return Object.assign({}, ch, { rig, down: false, dirX: ch.dirX, dirZ: ch.dirZ });
+    return Object.assign({}, ch, { rig, down: false });
   });
-  S.targetsTotal = c.targets.length;
+  S.wave = wave;
+  S.targetsTotal = wave.targets.length;
   S.targetsDown = 0;
-  S.wind = c.wind;
-  S.timeLeft = c.time;
-  S.ammo = c.ammo;
-  S.ammoTotal = c.ammo;
+  S.timeLeft = wave.time;
+  S.timeMax = wave.time;
+  S.mag = MAG_SIZE;
+  S.reloadT = 0;
   S.shot = null;
   for (const e of S.effects) scene.remove(e.mesh);
   S.effects = [];
   S.popups = [];
   S.banner = null;
-
-  const sp = worldToScreen(_v.set(0, 1.4, -14));
-  S.pointer.x = clamp(S.cssW > 40 ? sp.x : 400, 40, Math.max(40, S.cssW - 40));
-  S.pointer.y = clamp(S.cssH > 40 ? sp.y : 220, 40, Math.max(40, S.cssH - 40));
+  S.pointer.x = S.cssW * 0.5;
+  S.pointer.y = S.cssH * 0.52;
   updateHud();
 }
 
@@ -1339,18 +1653,24 @@ function updateOverlay() {
 
 function startStage(i) {
   const c = makeStageContract(S.seed, i, S.route);
-  loadContract(c);
+  S.contract = c;
+  S.contractIdx = i;
+  S.stage = i;
+  S.waveIdx = 0;
+  S.wind = c.wind;
+  applyLocation(c.location);
+  loadWave(c.waves[0]);
   setPhase('playing');
   startMusic();
   sfxBolt();
-  if (canvasEl) canvasEl.focus({ preventScroll: true });
+  if (canvasEl && canvasEl.focus) canvasEl.focus({ preventScroll: true });
 }
 
 function beginRun(seedStr, startAt) {
   ensureAudio();
   S.seedStr = String(seedStr).toUpperCase();
   S.seed = hashSeed(S.seedStr);
-  S.score = 0; S.strikes = 0; S.cleared = 0; S.shots = 0; S.hits = 0; S.bestShot = 0;
+  S.score = 0; S.strikes = 0; S.cleared = 0; S.shots = 0; S.hits = 0; S.heads = 0; S.bestShot = 0;
   S.streak = 0;
   S.route = 'a';
   S.routeMult = 1;
@@ -1368,12 +1688,15 @@ function comboMult() {
 }
 
 function openRouteChoice() {
-  const nextDef = STAGE_DEFS[S.pendingStage];
-  ui.routeEyebrow.textContent = `stage ${S.contractIdx + 1} clear`;
-  ui.routeTitle.textContent = 'the night deepens';
-  ui.routeLine.textContent = `${S.score} pts so far. choose the road for stage ${S.pendingStage + 1}: ${nextDef.title}.`;
-  if (ui.routeABtn) ui.routeABtn.innerHTML = '<span>low road</span><small>street level &middot; x1.00</small>';
-  if (ui.routeBBtn) ui.routeBBtn.innerHTML = '<span>high road</span><small>upper floors &middot; x1.35 &middot; tougher</small>';
+  const cur = S.contract;
+  const nextDef = STAGES[S.pendingStage];
+  ui.routeEyebrow.textContent = `stage ${S.contractIdx + 1} clear \u00b7 ${S.score} pts`;
+  ui.routeTitle.textContent = `next: ${nextDef.tag.toLowerCase()} \u00b7 ${nextDef.place}`;
+  if (ui.routeStory) ui.routeStory.textContent = `${cur.storyOut} ${nextDef.storyIn}`;
+  ui.routeLine.textContent = `choose the road for ${nextDef.title}:`;
+  if (ui.routeABtn) ui.routeABtn.innerHTML = '<span>low road</span><small>standard route &middot; x1.00</small>';
+  if (ui.routeBBtn) ui.routeBBtn.innerHTML = '<span>high road</span><small>extra gunman each wave &middot; x1.35</small>';
+  updateHud();
   setPhase('route');
 }
 
@@ -1382,24 +1705,13 @@ function chooseRoute(route) {
   ensureAudio();
   S.route = route === 'b' ? 'b' : 'a';
   S.routeMult = route === 'b' ? 1.35 : 1;
-  if (S.streak > 0) sfxTick();
   startStage(S.pendingStage);
 }
 
-function failContract(reason, skipPopup) {
-  if (S.phase !== 'playing') return;
-  S.strikes++;
-  S.streak = 0;
-  S.transition = 1.8;
-  S.transitionAction = 'fail';
-  sfxBad();
-  let label;
-  if (reason === 'time expired') label = S.contract ? S.contract.timeFailText : 'OUT OF TIME';
-  else if (reason === 'out of rounds') label = 'OUT OF ROUNDS';
-  else if (reason === 'hostage') label = 'YOU HIT THE HOSTAGE';
-  else if (reason === 'guard') label = 'YOU HIT A GUARD';
-  else label = 'CIVILIAN DOWN';
-  S.banner = { text: 'STAGE FAILED', sub: label, t: 0, life: 1.8, kind: 'bad' };
+function resetWave(title, sub) {
+  S.banner = { text: title, sub, t: 0, life: 1.7, kind: 'bad' };
+  S.transition = 1.6;
+  S.transitionAction = 'retry';
   setPhase('resolved');
   updateHud();
 }
@@ -1407,14 +1719,26 @@ function failContract(reason, skipPopup) {
 function advanceAfterResolve() {
   const act = S.transitionAction;
   S.transitionAction = null;
-  if (S.strikes >= MAX_STRIKES) { endRun(); return; }
-  const next = S.contractIdx + 1;
-  if (next >= STAGE_COUNT) { endRun(); return; }
-  if (act === 'next') {
+  if (act === 'retry') {
+    if (S.strikes >= MAX_STRIKES) { endRun(); return; }
+    loadWave(S.contract.waves[S.waveIdx]);
+    setPhase('playing');
+    sfxBolt();
+    return;
+  }
+  if (act === 'wave') {
+    S.waveIdx++;
+    if (S.waveIdx >= S.contract.waves.length) { endRun(); return; }
+    loadWave(S.contract.waves[S.waveIdx]);
+    setPhase('playing');
+    sfxBolt();
+    return;
+  }
+  if (act === 'stage') {
+    const next = S.contractIdx + 1;
+    if (next >= STAGE_COUNT) { endRun(); return; }
     S.pendingStage = next;
     openRouteChoice();
-  } else {
-    startStage(next);
   }
 }
 
@@ -1428,15 +1752,21 @@ function endRun() {
   const rank = rankForScore(S.score);
   let eyebrow, title;
   if (S.strikes >= MAX_STRIKES) { eyebrow = 'three strikes'; title = 'the watch is broken'; }
-  else if (S.cleared >= STAGE_COUNT) { eyebrow = 'watch complete'; title = 'five stages closed'; }
+  else if (S.cleared >= STAGE_COUNT) { eyebrow = 'watch complete'; title = 'the avenue is quiet until morning'; }
   else { eyebrow = 'the night got away'; title = 'dawn came early'; }
   ui.overEyebrow.textContent = eyebrow;
   ui.overTitle.textContent = title;
+  if (ui.overStory) {
+    ui.overStory.textContent = S.strikes >= MAX_STRIKES
+      ? 'The gunmen got the upper hand tonight. The family is still out there, and the avenue is still waiting.'
+      : (STAGES[STAGES.length - 1].storyOut || '');
+  }
   const rows = [
     ['rank', `${rank.rank} \u00b7 ${rank.comment}`],
     ['score', String(S.score)],
     ['stages cleared', `${S.cleared} / ${STAGE_COUNT}`],
     ['accuracy', `${acc}%  (${S.hits} / ${S.shots})`],
+    ['headshots', String(S.heads)],
     ['longest shot', S.bestShot ? `${Math.round(S.bestShot)} m` : 'none'],
     ['best watch', String(S.best)],
   ];
@@ -1446,7 +1776,7 @@ function endRun() {
     const dd = document.createElement('dd'); dd.textContent = v;
     ui.report.append(dt, dd);
   }
-  S.copyText = `silent vesper - seed ${S.seedStr} - rank ${rank.rank} - score ${S.score} - ${S.cleared}/${STAGE_COUNT} stages - ${acc}% accuracy - longest ${Math.round(S.bestShot || 0)} m - best ${S.best}`;
+  S.copyText = `silent vesper - seed ${S.seedStr} - rank ${rank.rank} - score ${S.score} - ${S.cleared}/${STAGE_COUNT} stages - ${acc}% accuracy - ${S.heads} headshots - longest ${Math.round(S.bestShot || 0)} m - best ${S.best}`;
   ui.overLine.textContent = `seed ${S.seedStr} \u00b7 ${S.cleared === STAGE_COUNT && S.strikes < MAX_STRIKES ? 'the avenue is quiet until morning' : 'the avenue keeps its secrets'}`;
   ui.copyBtn.textContent = 'copy report';
   setPhase('over');
@@ -1460,7 +1790,7 @@ function togglePause(force) {
   } else if (S.phase === 'paused' && force !== true) {
     setPhase(S.pausedFrom || 'playing');
     startMusic();
-    if (canvasEl) canvasEl.focus({ preventScroll: true });
+    if (canvasEl && canvasEl.focus) canvasEl.focus({ preventScroll: true });
   }
 }
 
@@ -1496,12 +1826,13 @@ function spawnImpactFx(point, kind) {
   S.effects.push({ mesh: flash, mat: fMat, t: 0, life: 0.3, grow: 1.8 });
 }
 
-// ---------- firing ----------
+// ---------- firing (unlimited shots, 5-round mag + auto reload) ----------
 function fire() {
-  if (S.phase !== 'playing' || S.shot || S.ammo <= 0) return;
+  if (S.phase !== 'playing' || S.shot || S.reloadT > 0 || S.mag <= 0) return;
   ensureAudio();
-  S.ammo--;
+  S.mag--;
   S.shots++;
+  if (S.mag <= 0) S.reloadT = RELOAD_TIME;
   const dir = aimDir().clone();
   const right = new THREE.Vector3().crossVectors(dir, UP_V).normalize();
   const depth = aimDepth();
@@ -1536,68 +1867,98 @@ function resolveShot() {
       addPopup(S.pointer.x, S.pointer.y - 18, 'miss', 'miss', 0.95);
     }
     sfxMiss();
-    if (S.ammo <= 0) failContract('out of rounds');
-    else updateHud();
+    updateHud();
     return;
   }
   const ch = hit.p;
   const baseY = ch.y || 0;
   const sc = worldToScreen(_v.set(ch.x, baseY + ch.height + 0.25, ch.z));
 
-  if (ch.isTarget) {
-    if (ch.armor > 0 && !hit.head) {
-      ch.armor--;
-      spawnImpactFx(hit.point, 'armor');
-      addPopup(sc.x, sc.y - 14, 'ARMOURED - GO FOR THE HEAD', 'bad', 1.5);
-      S.mark = 1; S.markKind = 'bad';
-      sfxMiss();
+  // ---- civilians / hostage ----
+  if (ch.role === 'civilian' || ch.role === 'hostage') {
+    ch.down = true;
+    S.streak = 0;
+    S.strikes++;
+    spawnImpactFx(hit.point, 'bad');
+    const label = ch.role === 'hostage' ? 'HOSTAGE HIT' : 'CIVILIAN HIT';
+    addPopup(sc.x, sc.y - 14, label + '  - STRIKE', 'bad', 1.5);
+    S.mark = 1; S.markKind = 'bad';
+    S.flash = Math.max(S.flash, 0.4);
+    sfxBad();
+    if (S.strikes >= MAX_STRIKES) {
+      S.strikes = MAX_STRIKES;
+      S.banner = { text: label, sub: 'that is the third strike', t: 0, life: 1.5, kind: 'bad' };
       updateHud();
-      if (S.ammo <= 0) failContract('out of rounds');
+      endRun();
       return;
     }
-    ch.down = true;
-    spawnImpactFx(hit.point, 'good');
-    S.hits++;
-    S.targetsDown++;
-    const range = Math.hypot(ch.x - CAM_V.x, baseY + 1.0 - CAM_V.y, ch.z - CAM_V.z);
-    S.bestShot = Math.max(S.bestShot, range);
-    S.streak++;
-    const mult = comboMult();
-    const timeBonus = Math.round(S.timeLeft * 8);
-    const rangeBonus = Math.round(range / 2);
-    const basePts = 150 + timeBonus + rangeBonus + (hit.head ? 75 : 0);
-    const pts = Math.round(basePts * mult * S.routeMult);
-    S.score += pts;
-    const tag = (hit.head ? 'HEADSHOT' : 'TARGET DOWN')
-      + (S.targetsTotal > 1 ? `  ${S.targetsDown}/${S.targetsTotal}` : '')
-      + `  +${pts}`
-      + (mult > 1 ? `  x${mult.toFixed(2)}` : '');
-    addPopup(sc.x, sc.y - 14, tag, 'good', 1.6);
-    S.mark = 1; S.markKind = 'good';
-    sfxGood(hit.head);
-    if (S.targetsDown >= S.targetsTotal) {
-      S.cleared++;
-      S.transition = 1.6;
-      S.transitionAction = 'next';
-      S.banner = {
-        text: `STAGE ${S.contractIdx + 1} CLEAR`,
-        sub: `${S.score} pts \u00b7 ${Math.max(0, Math.ceil(S.timeLeft))}s left`,
-        t: 0, life: 1.6, kind: 'good',
-      };
-      setPhase('resolved');
+    if (ch.role === 'hostage') {
+      resetWave('HOSTAGE HIT', 'the kneeling hostage is down - strike');
+      return;
     }
+    S.banner = { text: 'CIVILIAN HIT', sub: 'strike - watch your backdrop', t: 0, life: 1.3, kind: 'bad' };
     updateHud();
     return;
   }
 
+  // ---- armed targets ----
+  if (ch.armor > 0 && !hit.head) {
+    ch.armor--;
+    spawnImpactFx(hit.point, 'armor');
+    addPopup(sc.x, sc.y - 14, 'ARMOURED - GO FOR THE HEAD', 'bad', 1.5);
+    S.mark = 1; S.markKind = 'bad';
+    sfxMiss();
+    S.streak = 0;
+    updateHud();
+    return;
+  }
   ch.down = true;
-  S.streak = 0;
-  const why = ch.role === 'hostage' ? 'hostage' : ch.role === 'guard' ? 'guard' : 'civilian';
-  const label = why === 'hostage' ? 'HOSTAGE HIT' : why === 'guard' ? 'GUARD HIT' : 'CIVILIAN DOWN';
-  spawnImpactFx(hit.point, 'bad');
-  addPopup(sc.x, sc.y - 14, label, 'bad', 1.6);
-  S.mark = 1; S.markKind = 'bad';
-  failContract(why, true);
+  spawnImpactFx(hit.point, 'good');
+  S.hits++;
+  S.targetsDown++;
+  const range = Math.hypot(ch.x - CAM_V.x, baseY + 1.0 - CAM_V.y, ch.z - CAM_V.z);
+  S.bestShot = Math.max(S.bestShot, range);
+  S.streak++;
+  if (hit.head) S.heads++;
+  const mult = comboMult();
+  const basePts = ch.role === 'boss' ? 350 : ch.role === 'subboss' ? 220 : 120;
+  const rangeBonus = Math.round(range / 2);
+  const headMult = hit.head ? 2 : 1;
+  const pts = Math.round((basePts + rangeBonus) * headMult * mult * S.routeMult);
+  S.score += pts;
+  // clean kills buy a little clock, like Silent Scope's bonus time
+  S.timeLeft = Math.min(S.timeMax + 6, S.timeLeft + 1.2);
+  const zone = hit.head ? 'HEADSHOT' : 'BODY HIT';
+  const tag = `${zone}  +${pts}  +1.2s`
+    + (mult > 1 ? `  x${mult.toFixed(2)}` : '')
+    + (S.targetsTotal > 1 ? `  (${S.targetsDown}/${S.targetsTotal})` : '');
+  addPopup(sc.x, sc.y - 14, tag, 'good', 1.6);
+  S.mark = 1; S.markKind = 'good';
+  sfxGood(hit.head);
+
+  if (S.targetsDown >= S.targetsTotal) {
+    const lastWave = S.waveIdx + 1 >= S.contract.waves.length;
+    if (!lastWave) {
+      S.transition = 1.4;
+      S.transitionAction = 'wave';
+      S.banner = {
+        text: `WAVE ${S.waveIdx + 1} CLEAR`,
+        sub: `${S.score} pts \u00b7 next wave incoming`,
+        t: 0, life: 1.4, kind: 'good',
+      };
+    } else {
+      S.cleared++;
+      S.transition = 1.7;
+      S.transitionAction = 'stage';
+      S.banner = {
+        text: `${S.contract.tag} CLEAR`,
+        sub: `${S.score} pts \u00b7 ${Math.max(0, Math.ceil(S.timeLeft))}s left`,
+        t: 0, life: 1.7, kind: 'good',
+      };
+    }
+    setPhase('resolved');
+  }
+  updateHud();
 }
 
 // ---------- input ----------
@@ -1661,6 +2022,13 @@ function bindEvents() {
       if (S.phase === 'playing') { fire(); e.preventDefault(); }
       return;
     }
+    if (k === 'r' || k === 'R') {
+      if (S.phase === 'playing' && S.reloadT <= 0 && S.mag < MAG_SIZE) {
+        S.reloadT = RELOAD_TIME;
+        updateHud();
+      }
+      return;
+    }
     if (k === '+' || k === '=') { setZoom(S.zoom * 1.12); return; }
     if (k === '-' || k === '_') { setZoom(S.zoom / 1.12); return; }
     if (k === 'p' || k === 'P' || k === 'Escape') {
@@ -1710,21 +2078,27 @@ function bindEvents() {
 
 // ---------- HUD ----------
 function renderTargets() {
-  if (!ui.targetList || !S.contract) return;
+  if (!ui.targetList || !S.wave) return;
   let html = '';
-  for (const grp of S.contract.targetGroups) {
+  for (const grp of S.wave.targetGroups) {
     let remaining = 0;
     for (const ch of S.chars) {
-      if (ch.isTarget && ch.cast.id === grp.cast.id && !ch.down) remaining++;
+      if (ch.role === grp.key && !ch.down) remaining++;
     }
     const done = remaining === 0;
     const count = grp.total > 1 ? `<span class="tcount">${grp.total}\u00d7</span>` : '';
-    const bossTag = grp.boss ? '<span class="ttag">armoured \u00b7 headshot</span>' : '';
     const left = grp.total > 1 && !done ? `<span class="tleft">${remaining} left</span>` : '';
-    html += `<li class="target-chip${done ? ' done' : ''}">${count}`
-      + `<i class="swatch" style="background:${grp.cast.hairHex}"></i>`
-      + `<i class="swatch" style="background:${grp.cast.jacketHex}"></i>`
-      + `<span class="ttext">${grp.cast.hair} hair, ${grp.cast.jacket} jacket</span>${bossTag}${left}</li>`;
+    if (grp.key === 'enemy') {
+      html += `<li class="target-chip${done ? ' done' : ''}">${count}`
+        + '<i class="swatch" style="background:#7c2434"></i><i class="swatch" style="background:#1c1a22"></i>'
+        + `<span class="ttext">armed gunmen</span>${left}</li>`;
+    } else {
+      const tag = `<span class="ttag">${grp.boss ? 'boss' : 'sub-boss'} &middot; headshot</span>`;
+      html += `<li class="target-chip${done ? ' done' : ''}">${count}`
+        + `<i class="swatch" style="background:${grp.cast.hairHex}"></i>`
+        + `<i class="swatch" style="background:${grp.cast.jacketHex}"></i>`
+        + `<span class="ttext">${targetLabel(grp.cast)}</span>${tag}${left}</li>`;
+    }
   }
   ui.targetList.innerHTML = html;
 }
@@ -1732,21 +2106,23 @@ function renderTargets() {
 function updateHud() {
   if (!ui.score) return;
   const c = S.contract;
+  const waves = c ? c.waves.length : WAVES_PER_STAGE;
   ui.contractNum.textContent = c
-    ? `stage ${S.contractIdx + 1} / ${STAGE_COUNT} \u00b7 ${c.rangeMin}-${c.rangeMax} m`
+    ? `stage ${S.contractIdx + 1} / ${STAGE_COUNT} \u00b7 wave ${S.waveIdx + 1} / ${waves} \u00b7 ${c.rangeMin}-${c.rangeMax} m`
     : `stage 1 / ${STAGE_COUNT}`;
-  if (ui.scenarioLine) ui.scenarioLine.textContent = c ? c.title : '';
+  if (ui.scenarioLine) ui.scenarioLine.textContent = c ? `${c.tag.toLowerCase()} \u00b7 ${c.title}` : '';
   renderTargets();
   if (ui.scenarioNote) {
-    ui.scenarioNote.hidden = !(c && c.note);
-    if (c && c.note) ui.scenarioNote.textContent = c.note;
+    const note = S.wave ? S.wave.note : '';
+    ui.scenarioNote.hidden = !note;
+    if (note) ui.scenarioNote.textContent = note;
   }
   ui.score.textContent = String(S.score);
   if (ui.combo) ui.combo.textContent = S.streak > 1 ? `x${comboMult().toFixed(2)}` : '';
   let ammoHtml = '';
-  const total = S.ammoTotal || 3;
-  for (let i = 0; i < total; i++) ammoHtml += `<i class="mk round${i < S.ammo ? '' : ' spent'}"></i>`;
+  for (let i = 0; i < MAG_SIZE; i++) ammoHtml += `<i class="mk round${i < S.mag ? '' : ' spent'}"></i>`;
   ui.ammo.innerHTML = ammoHtml;
+  if (ui.ammo.classList) ui.ammo.classList.toggle('reloading', S.reloadT > 0);
   let strikeHtml = '';
   for (let i = 0; i < MAX_STRIKES; i++) strikeHtml += `<i class="mk strike${i < S.strikes ? ' spent' : ''}"></i>`;
   ui.strikes.innerHTML = strikeHtml;
@@ -1755,7 +2131,7 @@ function updateHud() {
 
 function updateTimeBar() {
   if (!ui.timebar) return;
-  const total = S.contract ? S.contract.time : 24;
+  const total = S.timeMax || 24;
   const pct = clamp((S.timeLeft / total) * 100, 0, 100);
   ui.timebar.style.width = pct.toFixed(1) + '%';
   ui.timebar.classList.toggle('low', S.timeLeft < 6 && S.phase === 'playing');
@@ -1807,7 +2183,6 @@ function update(dt) {
     S.pointer.y = clamp(S.pointer.y, 2, S.cssH - 2);
   }
 
-  // dead-steady aim: exactly under the pointer
   S.dir.copy(aimDir()).normalize();
   S.right.crossVectors(S.dir, UP_V).normalize();
   syncScopeCamera();
@@ -1817,6 +2192,16 @@ function update(dt) {
   S.mark = Math.max(0, S.mark - dt * 3.4);
   if (S.banner) S.banner.t += dt;
 
+  if (S.reloadT > 0) {
+    S.reloadT -= dt;
+    if (S.reloadT <= 0) {
+      S.reloadT = 0;
+      S.mag = MAG_SIZE;
+      sfxBolt();
+      updateHud();
+    }
+  }
+
   if (worldRef && !REDUCED) {
     for (const m of worldRef.decor) {
       m.rotation.y += dt * 0.28;
@@ -1824,7 +2209,6 @@ function update(dt) {
     }
   }
 
-  // walkers: advance each group once, then place every member
   for (const g of Object.values(S.walkGroups)) {
     g.pos += g.speed * g.dir * dt;
     if (g.pos < g.min) { g.pos = g.min; g.dir = 1; }
@@ -1864,7 +2248,6 @@ function update(dt) {
     }
   }
 
-  // effects fade
   for (const e of S.effects) e.t += dt;
   S.effects = S.effects.filter((e) => {
     if (e.t >= e.life) {
@@ -1894,7 +2277,17 @@ function update(dt) {
     updateTimeBar();
     if (S.timeLeft <= 0) {
       S.timeLeft = 0;
-      failContract('time expired');
+      S.strikes++;
+      S.streak = 0;
+      sfxBad();
+      if (S.strikes >= MAX_STRIKES) {
+        S.strikes = MAX_STRIKES;
+        S.banner = { text: 'YOU WERE SHOT', sub: 'the gunmen found you first', t: 0, life: 1.5, kind: 'bad' };
+        updateHud();
+        endRun();
+      } else {
+        resetWave('YOU WERE SHOT', 'too slow - a gunman fired first - strike');
+      }
     }
   } else if (S.phase === 'resolved') {
     S.transition -= dt;
@@ -2069,10 +2462,12 @@ function drawFx() {
   }
 
   const arrow = S.wind >= 0 ? '\u2192' : '\u2190';
+  const magLine = S.reloadT > 0 ? 'MAG -- RELOADING' : `MAG ${S.mag}/${MAG_SIZE}`;
   const lines = [
     `RNG ${S.rangeNow ? Math.round(S.rangeNow) + ' m' : '---'}`,
     `WIND ${Math.abs(S.wind).toFixed(1)} m/s ${arrow}`,
     `ZOOM ${S.zoom.toFixed(1)}x`,
+    magLine,
   ];
   g.save();
   g.font = '600 12px ui-monospace, "Courier New", monospace';
@@ -2082,7 +2477,7 @@ function drawFx() {
   g.shadowBlur = 5;
   let ty = h - 14 - (lines.length - 1) * 16;
   for (const line of lines) {
-    g.fillStyle = 'rgba(236,229,205,0.86)';
+    g.fillStyle = line.indexOf('RELOADING') >= 0 ? 'rgba(255,190,120,0.92)' : 'rgba(236,229,205,0.86)';
     g.fillText(line, 16, ty);
     ty += 16;
   }
@@ -2091,8 +2486,8 @@ function drawFx() {
 
 // ---------- render loop ----------
 function render() {
-  if (rendererW) rendererW.render(scene, wideCam);
-  if (rendererL) rendererL.render(scene, scopeCam);
+  if (rendererW && scene) rendererW.render(scene, wideCam);
+  if (rendererL && scene) rendererL.render(scene, scopeCam);
   if (lensEl) {
     const R = S.lensR;
     lensEl.style.transform = `translate3d(${(S.pointer.x - R).toFixed(1)}px, ${(S.pointer.y - R).toFixed(1)}px, 0)`;
@@ -2138,6 +2533,7 @@ function init() {
     routeBBtn: document.getElementById('route-b-btn'),
     routeEyebrow: document.getElementById('route-eyebrow'),
     routeTitle: document.getElementById('route-title'),
+    routeStory: document.getElementById('route-story'),
     routeLine: document.getElementById('route-line'),
     fireBtn: document.getElementById('fire-btn'),
     zoomInBtn: document.getElementById('zoom-in-btn'),
@@ -2146,6 +2542,7 @@ function init() {
     bestLine: document.getElementById('best-line'),
     overEyebrow: document.getElementById('over-eyebrow'),
     overTitle: document.getElementById('over-title'),
+    overStory: document.getElementById('over-story'),
     report: document.getElementById('report'),
     overLine: document.getElementById('over-line'),
     seedShows: document.querySelectorAll('.seed-show'),
@@ -2198,32 +2595,32 @@ function init() {
     return;
   }
 
-  scene = new THREE.Scene();
-  wideCam = new THREE.PerspectiveCamera(FOV_WIDE, 16 / 9, 0.5, 440);
-  wideCam.position.copy(CAM_V);
-  wideCam.lookAt(LOOK_V);
-  wideCam.updateMatrixWorld(true);
-  scopeCam = new THREE.PerspectiveCamera(15, 1, 0.5, 440);
-  scopeCam.position.copy(CAM_V);
-  scopeCam.lookAt(LOOK_V);
-  scopeCam.updateMatrixWorld(true);
+  wideCam = new THREE.PerspectiveCamera(FOV_WIDE, 16 / 9, 0.5, 460);
+  scopeCam = new THREE.PerspectiveCamera(15, 1, 0.5, 460);
 
-  worldRef = buildWorld(scene);
+  WORLD_SCENES = {};
+  for (const id of Object.keys(LOCATIONS)) {
+    const sc = new THREE.Scene();
+    const ref = buildLocation(sc, id);
+    WORLD_SCENES[id] = { scene: sc, decor: ref.decor };
+  }
+
   bindEvents();
   resize();
 
   const first = makeStageContract(S.seed, 0, 'a');
   S.contract = first;
-  // HUD preview while the cast downloads
-  ui.contractNum.textContent = `stage 1 / ${STAGE_COUNT} \u00b7 ${first.rangeMin}-${first.rangeMax} m`;
-  ui.scenarioLine.textContent = first.title;
+  applyLocation(first.location);
+  ui.contractNum.textContent = `stage 1 / ${STAGE_COUNT} \u00b7 wave 1 / ${WAVES_PER_STAGE} \u00b7 ${first.rangeMin}-${first.rangeMax} m`;
+  ui.scenarioLine.textContent = `${first.tag.toLowerCase()} \u00b7 ${first.title}`;
   ui.startBtn.disabled = true;
   ui.startBtn.textContent = 'loading the cast...';
   updateOverlay();
 
   loadModels().then(() => {
     S.ready = true;
-    loadContract(first);
+    S.waveIdx = 0;
+    loadWave(first.waves[0]);
     setPhase('intro');
     updateHud();
     ui.startBtn.disabled = false;
