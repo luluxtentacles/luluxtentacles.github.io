@@ -46,19 +46,28 @@ header .rite { color: var(--dim); font-style: italic; margin: 0 0 1.3rem; max-wi
   border: 1px solid var(--line);
   border-radius: 5px;
   overflow: hidden;
+  cursor: none;
+  touch-action: none;
   box-shadow: 0 18px 50px rgba(0, 0, 0, .55), 0 0 0 1px rgba(255, 255, 255, .02) inset;
 }
 .stage:focus-within { box-shadow: 0 0 0 2px var(--amber), 0 18px 50px rgba(0, 0, 0, .55); }
-#game {
+#world, #lens, #game {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  left: 0;
+  top: 0;
   display: block;
-  cursor: none;
-  touch-action: none;
-  outline: none;
+  pointer-events: none;
 }
+#world { width: 100%; height: 100%; z-index: 1; }
+#lens {
+  z-index: 2;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  will-change: transform;
+  box-shadow: 0 0 0 1px rgba(3, 5, 11, .85);
+}
+#game { width: 100%; height: 100%; z-index: 3; outline: none; }
 
 /* ---------- HUD ---------- */
 .hud {
