@@ -20,6 +20,7 @@ export const MAX_STRIKES = 3;
 export const MAG_SIZE = 5;
 const RELOAD_TIME = 0.95;
 export const ZOOM_MIN = 1.6, ZOOM_MAX = 4.6, ZOOM_DEFAULT = 2.4;
+export const WORLD_SCALE = 5;      // scale factor for the world — makes all distances 5x so targets are 100m+
 export const SHOT_SPEED = 240;   // metres per second
 export const GRAVITY = 0;        // flat arcade trajectory: no bullet drop
 export const WIND_F = 0.5;       // drift metres per (m/s wind * second in flight)
@@ -342,6 +343,26 @@ export const LOCATIONS = {
 };
 export const SPOTS = AVENUE_SPOTS; // legacy alias
 
+// ---------- world scaling (all locations 4.5x so targets are 100m+) ----------
+export function scaleAllLocations(factor) {
+  for (const locId of Object.keys(LOCATIONS)) {
+    const loc = LOCATIONS[locId];
+    for (const s of loc.spots) { s.x *= factor; s.z *= factor; if (s.y) s.y *= factor; }
+    for (const p of loc.pairs) { p.x *= factor; p.z *= factor; if (p.y) p.y *= factor; }
+    for (const rt of loc.routes) {
+      if (rt.x != null) rt.x *= factor;
+      if (rt.z != null) rt.z *= factor;
+      rt.min *= factor; rt.max *= factor;
+    }
+    if (loc.cam) { loc.cam.x *= factor; loc.cam.y *= factor; loc.cam.z *= factor; }
+    if (loc.look) { loc.look.x *= factor; loc.look.y *= factor; loc.look.z *= factor; }
+    for (const v of loc.vantages) {
+      v.cam.x *= factor; v.cam.y *= factor; v.cam.z *= factor;
+      v.look.x *= factor; v.look.y *= factor; v.look.z *= factor;
+    }
+  }
+}
+
 // ---------- story stages ----------
 export const STAGES = [
   {
@@ -349,9 +370,9 @@ export const STAGES = [
     storyIn: '03:00. The Mayor\'s convoy was hit on the Neon Mile. Armed gunmen are moving through the crowd with the First Family. Clear the street, wave by wave, and leave the civilians alone.',
     storyOut: 'The Broker is down and the Mayor\'s daughter is safe. The rest of the kidnappers have holed up on the roof of Hotel Vesper with the Mayor\'s wife.',
     waves: [
-      { gunmen: 3, boss: 0, subboss: 0, civilians: 4, hostage: false, time: 96 },
-      { gunmen: 3, boss: 0, subboss: 1, civilians: 4, hostage: false, time: 104 },
-      { gunmen: 2, boss: 1, subboss: 0, civilians: 3, hostage: false, time: 112 },
+      { gunmen: 3, boss: 0, subboss: 0, civilians: 8, hostage: false, time: 96, contract: true },
+      { gunmen: 4, boss: 0, subboss: 1, civilians: 6, hostage: false, time: 104, contract: false },
+      { gunmen: 3, boss: 1, subboss: 0, civilians: 7, hostage: false, time: 112, contract: true },
     ],
     note: 'targets carry rifles. bystanders are off limits. a flashing DANGER marker means that target is about to fire - drop them first. armoured bosses drop to a headshot.',
   },
@@ -360,9 +381,9 @@ export const STAGES = [
     storyIn: 'Hotel Vesper, rooftop garden. The Warden is holding the Mayor\'s wife hostage beside the pool. Take down his men, then the Warden, and keep the kneeling hostage out of your sights.',
     storyOut: 'The Warden falls and the Mayor\'s wife is freed. The mastermind, Monica, has barricaded herself at the top of Vesper Tower with the Mayor.',
     waves: [
-      { gunmen: 3, boss: 0, subboss: 0, civilians: 4, hostage: true, time: 96 },
-      { gunmen: 3, boss: 0, subboss: 1, civilians: 3, hostage: true, time: 104 },
-      { gunmen: 2, boss: 1, subboss: 0, civilians: 3, hostage: true, time: 112 },
+      { gunmen: 4, boss: 0, subboss: 0, civilians: 7, hostage: true, time: 96, contract: true },
+      { gunmen: 4, boss: 0, subboss: 1, civilians: 5, hostage: true, time: 104, contract: false },
+      { gunmen: 3, boss: 1, subboss: 0, civilians: 6, hostage: true, time: 112, contract: true },
     ],
     note: 'targets carry rifles. do not hit bystanders or the kneeling hostage. a flashing DANGER marker means that target is about to fire - drop them first. armoured bosses drop to a headshot.',
   },
@@ -371,9 +392,9 @@ export const STAGES = [
     storyIn: 'The penthouse atrium of Vesper Tower. Monica\'s guards hold the floor, the mezzanine and the gallery. Work up through the atrium, take her down, and stop the Baron before he slips away.',
     storyOut: 'Monica is down and the Mayor walks free. But the Baron, the money behind the kidnapping, is already running for the harbour with the ransom.',
     waves: [
-      { gunmen: 3, boss: 0, subboss: 0, civilians: 4, hostage: false, time: 96 },
-      { gunmen: 2, boss: 0, subboss: 1, civilians: 4, hostage: false, time: 104 },
-      { gunmen: 2, boss: 1, subboss: 0, civilians: 3, hostage: false, time: 112 },
+      { gunmen: 4, boss: 0, subboss: 0, civilians: 8, hostage: false, time: 96, contract: false },
+      { gunmen: 3, boss: 0, subboss: 1, civilians: 7, hostage: false, time: 104, contract: true },
+      { gunmen: 3, boss: 1, subboss: 0, civilians: 6, hostage: false, time: 112, contract: true },
     ],
     note: 'targets carry rifles. residents are off limits. a flashing DANGER marker means that target is about to fire - drop them first. armoured bosses drop to a headshot.',
   },
@@ -382,9 +403,9 @@ export const STAGES = [
     storyIn: 'Vesper Docks, Pier 9. The Baron\'s crew is loading the ransom onto a freighter and his captain, Mako, holds the container yard. Clear the quay, wave by wave, and stop the shipment.',
     storyOut: 'Mako\'s crew is down and the freighter is pinned to the quay. The Baron slips out along the old bridge with the last of the money.',
     waves: [
-      { gunmen: 3, boss: 0, subboss: 0, civilians: 4, hostage: false, time: 96 },
-      { gunmen: 3, boss: 0, subboss: 1, civilians: 4, hostage: false, time: 104 },
-      { gunmen: 2, boss: 1, subboss: 0, civilians: 3, hostage: false, time: 112 },
+      { gunmen: 4, boss: 0, subboss: 0, civilians: 9, hostage: false, time: 96, contract: true },
+      { gunmen: 4, boss: 0, subboss: 1, civilians: 7, hostage: false, time: 104, contract: false },
+      { gunmen: 3, boss: 1, subboss: 0, civilians: 8, hostage: false, time: 112, contract: true },
     ],
     note: 'targets carry rifles. dockhands are off limits. a flashing DANGER marker means that target is about to fire - drop them first. armoured bosses drop to a headshot.',
   },
@@ -393,9 +414,9 @@ export const STAGES = [
     storyIn: 'The Baron is in a convoy crossing the Vesper Bridge. Every lane is covered. Cut through his outriders, take the Baron down in his armoured suit, and end the night on the bridge.',
     storyOut: 'The Baron is down on the bridge and the ransom is recovered. From the Neon Mile to the harbour, the whole city is quiet until morning.',
     waves: [
-      { gunmen: 3, boss: 0, subboss: 0, civilians: 4, hostage: false, time: 96 },
-      { gunmen: 3, boss: 0, subboss: 1, civilians: 4, hostage: false, time: 104 },
-      { gunmen: 2, boss: 1, subboss: 0, civilians: 3, hostage: false, time: 112 },
+      { gunmen: 4, boss: 0, subboss: 0, civilians: 8, hostage: false, time: 96, contract: false },
+      { gunmen: 4, boss: 0, subboss: 1, civilians: 7, hostage: false, time: 104, contract: true },
+      { gunmen: 3, boss: 1, subboss: 0, civilians: 6, hostage: false, time: 112, contract: true },
     ],
     note: 'targets carry rifles. commuters are off limits. a flashing DANGER marker means that target is about to fire - drop them first. armoured bosses drop to a headshot.',
   },
@@ -570,7 +591,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp) {
   }
 
   // the contract target stands/wanders among the civilians (unarmed, no guard marker)
-  {
+  if (wcfg.contract) {
     const cs = takeSpots(1, null, true)[0];
     if (cs) spotChar(contractCast, cs, { role: 'contract', isTarget: true, contract: true, name: contractName });
     else walkChar(contractCast, randomRoute(), { extra: { role: 'contract', isTarget: true, contract: true, name: contractName } });
@@ -625,7 +646,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp) {
   });
 
   const note = def.note + (wcfg.hostage ? ' the kneeling hostage must not be hit.' : '')
-    + ' a contract is hiding among the civilians - match hair, shirt or suit and place before firing; guards patrol the lanes.';
+    + (wcfg.contract ? ' a high-value target is hiding among the civilians - find them by description.' : '');
   return {
     chars, walkGroups, targets, targetsInfo, time: wcfg.time, note,
     vantage: { name: vp.name, cam: vp.cam, look: vp.look },
@@ -737,18 +758,19 @@ export function hitTestPerson(person, point) {
   return null;
 }
 
-export function findNearestHit(cam, dir, right, wind, people) {
-  if (Math.abs(dir.z) < 0.05) return null;
-  let best = null;
+export function findAllHits(cam, dir, right, wind, people) {
+  if (Math.abs(dir.z) < 0.05) return [];
+  const hits = [];
   for (const p of people) {
     if (p.down) continue;
     const s = (p.z - cam.z) / dir.z;
-    if (s < 3 || s > 180) continue;
+    if (s < 3 || s > 800) continue; // 4.5x world: targets up to ~400m away
     const pt = bulletAt(cam, dir, right, s, wind);
     const zone = hitTestPerson(p, pt);
-    if (zone && (!best || s < best.s)) best = { p, s, zone, head: zone === 'head', point: pt };
+    if (zone) hits.push({ p, s, zone, head: zone === 'head', point: pt });
   }
-  return best;
+  hits.sort((a, b) => a.s - b.s);
+  return hits;
 }
 
 // ---------- textures ----------
@@ -1857,11 +1879,24 @@ export function buildWorld(scene) {
 }
 
 export function buildLocation(scene, id) {
-  if (id === 'rooftop') return buildRooftop(scene);
-  if (id === 'tower') return buildTower(scene);
-  if (id === 'docks') return buildDocks(scene);
-  if (id === 'bridge') return buildBridge(scene);
-  return buildAvenue(scene);
+  let ref;
+  if (id === 'rooftop') ref = buildRooftop(scene);
+  else if (id === 'tower') ref = buildTower(scene);
+  else if (id === 'docks') ref = buildDocks(scene);
+  else if (id === 'bridge') ref = buildBridge(scene);
+  else ref = buildAvenue(scene);
+
+  // Scale all geometry 4.5x so spots/cameras (already scaled by scaleAllLocations)
+  // line up with a world that matches 100m+ engagement distances.
+  const S = 4.5;
+  for (const child of scene.children) {
+    if (child.isLight || child.isFog) continue; // lights work at any distance
+    child.position.multiplyScalar(S);
+    child.scale.multiplyScalar(S);
+  }
+  // Expand fog to match the bigger world
+  if (scene.fog) { scene.fog.near *= S; scene.fog.far *= S; }
+  return ref;
 }
 
 // ---------- 3D character models (Quaternius CC0 GLBs) ----------
@@ -1918,6 +1953,7 @@ function attachRifle(rig, height) {
   const dark = new THREE.MeshStandardMaterial({ color: 0x0e1016, roughness: 0.5, metalness: 0.5 });
   const wood = new THREE.MeshStandardMaterial({ color: 0x4a2c1c, roughness: 0.72, metalness: 0.08 });
   const red = new THREE.MeshBasicMaterial({ color: 0xff3b4e, toneMapped: false });
+  const skin = new THREE.MeshStandardMaterial({ color: 0xe3b58e, roughness: 0.8, metalness: 0.05 });
   const g = new THREE.Group();
   function part(w, h, d, mat, x, y, z, rz) {
     const m = new THREE.Mesh(geoBox(w, h, d), mat);
@@ -1937,6 +1973,9 @@ function attachRifle(rig, height) {
   part(0.32, 0.075, 0.075, dark, 0.05, 0.15, 0);
   part(0.07, 0.16, 0.085, red, -0.16, 0.0, 0);
   part(0.07, 0.16, 0.085, red, 0.2, 0.0, 0);
+  // add hands gripping the rifle - left hand on foregrip, right hand on pistol grip
+  part(0.12, 0.15, 0.1, skin, 0.35, -0.08, 0); // left hand (front grip)
+  part(0.1, 0.12, 0.09, skin, -0.25, -0.1, 0); // right hand (rear grip)
   g.scale.setScalar(1.08);
   g.position.set(0.04, height * 0.61, 0.27);
   g.rotation.set(0.12, -0.18, 0.72);
@@ -2103,7 +2142,7 @@ function ensureAudio() {
   try {
     AC = new Ctor();
     master = AC.createGain();
-    master.gain.value = S.muted ? 0 : 0.45;
+    master.gain.value = S.muted ? 0 : 0.225;
     master.connect(AC.destination);
     // +100% death sound: route oof.mp3 through a 2.0x gain node
     if (dieSnd && !dieSnd._boosted && AC.createMediaElementSource) {
@@ -2546,8 +2585,8 @@ function fire() {
 function resolveShot() {
   const shot = S.shot;
   if (!shot) return;
-  const hit = findNearestHit(CAM_V, shot.dir, shot.right, S.wind, S.chars);
-  if (!hit) {
+  const hits = findAllHits(CAM_V, shot.dir, shot.right, S.wind, S.chars);
+  if (!hits.length) {
     S.streak = 0;
     if (shot.dir.y < -0.01) {
       const sg = groundImpactDistance(CAM_V, shot.dir);
@@ -2567,75 +2606,95 @@ function resolveShot() {
     updateHud();
     return;
   }
-  const ch = hit.p;
-  const baseY = ch.y || 0;
-  const sc = worldToScreen(_v.set(ch.x, baseY + ch.height + 0.25, ch.z));
 
-  // ---- civilians / hostage ----
-  if (ch.role === 'civilian' || ch.role === 'hostage') {
-    ch.down = true;
-    S.streak = 0;
-    S.strikes++;
-    spawnImpactFx(hit.point, 'bad');
-    const label = ch.role === 'hostage' ? 'HOSTAGE HIT' : 'CIVILIAN HIT';
-    addPopup(sc.x, sc.y - 14, label + '  - STRIKE', 'bad', 1.5);
-    S.mark = 1; S.markKind = 'bad';
-    S.flash = Math.max(S.flash, 0.4);
-    sfxBad();
-    if (S.strikes >= MAX_STRIKES) {
-      S.strikes = MAX_STRIKES;
-      S.banner = { text: label, sub: 'that is the third strike', t: 0, life: 1.5, kind: 'bad' };
+  // ---- bullet penetration: round passes through every target in line ----
+  // Process all hits front to back. Civilians/hostages still cost a strike and
+  // end the shot (you cannot shoot through a person without consequence), but
+  // armed targets in line all take the round — just like Silent Scope's
+  // signature penetration mechanic.
+  let hitAnyTarget = false;
+  let hitCivilian = false;
+  let penetrateCount = 0;
+
+  for (const hit of hits) {
+    const ch = hit.p;
+    const baseY = ch.y || 0;
+    const sc = worldToScreen(_v.set(ch.x, baseY + ch.height + 0.25, ch.z));
+
+    // ---- civilians / hostage: one strike, shot stops here ----
+    if (ch.role === 'civilian' || ch.role === 'hostage') {
+      if (hitCivilian) continue; // already penalised this shot
+      ch.down = true;
+      S.streak = 0;
+      S.strikes++;
+      spawnImpactFx(hit.point, 'bad');
+      const label = ch.role === 'hostage' ? 'HOSTAGE HIT' : 'CIVILIAN HIT';
+      addPopup(sc.x, sc.y - 14, label + '  - STRIKE', 'bad', 1.5);
+      S.mark = 1; S.markKind = 'bad';
+      S.flash = Math.max(S.flash, 0.4);
+      sfxBad();
+      hitCivilian = true;
+      if (S.strikes >= MAX_STRIKES) {
+        S.strikes = MAX_STRIKES;
+        S.banner = { text: label, sub: 'that is the third strike', t: 0, life: 1.5, kind: 'bad' };
+        updateHud();
+        endRun();
+        return;
+      }
+      if (ch.role === 'hostage') {
+        resetWave('HOSTAGE HIT', 'the kneeling hostage is down - strike');
+        return;
+      }
+      S.banner = { text: 'CIVILIAN HIT', sub: 'strike - watch your backdrop', t: 0, life: 1.3, kind: 'bad' };
       updateHud();
-      endRun();
-      return;
+      continue;
     }
-    if (ch.role === 'hostage') {
-      resetWave('HOSTAGE HIT', 'the kneeling hostage is down - strike');
-      return;
+
+    // ---- armed targets: bullet passes through all of them ----
+    if (ch.armor > 0 && !hit.head) {
+      ch.armor--;
+      spawnImpactFx(hit.point, 'armor');
+      addPopup(sc.x, sc.y - 14, 'ARMOURED - GO FOR THE HEAD', 'bad', 1.5);
+      S.mark = 1; S.markKind = 'bad';
+      sfxMiss();
+      S.streak = 0;
+      continue;
     }
-    S.banner = { text: 'CIVILIAN HIT', sub: 'strike - watch your backdrop', t: 0, life: 1.3, kind: 'bad' };
-    updateHud();
-    return;
+    ch.down = true;
+    spawnImpactFx(hit.point, 'good');
+    S.hits++;
+    S.targetsDown++;
+    const range = Math.hypot(ch.x - CAM_V.x, baseY + 1.0 - CAM_V.y, ch.z - CAM_V.z);
+    S.bestShot = Math.max(S.bestShot, range);
+    S.streak++;
+    if (hit.head) S.heads++;
+    penetrateCount++;
+    hitAnyTarget = true;
+    const mult = comboMult();
+    const isContract = ch.role === 'contract';
+    const basePts = ch.role === 'boss' ? 350 : ch.role === 'subboss' ? 220 : isContract ? 450 : 120;
+    const rangeBonus = Math.round(range / 2);
+    const headMult = hit.head ? 2 : 1;
+    // penetration bonus: each extra target through adds +25% to that hit's payout
+    const penMult = penetrateCount > 1 ? 1 + (penetrateCount - 1) * 0.25 : 1;
+    const pts = Math.round((basePts + rangeBonus) * headMult * mult * S.routeMult * penMult);
+    S.score += pts;
+    const bonusT = isContract ? 4.0 : 2.0;
+    S.timeLeft = Math.min(S.timeMax + 12, S.timeLeft + bonusT);
+    const zone = hit.head ? 'HEADSHOT' : 'BODY HIT';
+    const penTag = penetrateCount > 1 ? ` \u00b7 PEN x${penetrateCount}` : '';
+    const tag = `${zone}  +${pts}  +${bonusT.toFixed(1)}s`
+      + (mult > 1 ? `  x${mult.toFixed(2)}` : '')
+      + penTag
+      + (S.targetsTotal > 1 ? `  (${S.targetsDown}/${S.targetsTotal})` : '');
+    addPopup(sc.x, sc.y - 14 - (penetrateCount - 1) * 22, tag, 'good', 1.6);
+    if (isContract) addPopup(sc.x, Math.max(26, sc.y - 40 - (penetrateCount - 1) * 22), `CONTRACT ELIMINATED \u00b7 ${ch.name || 'target'}`, 'good', 2.1);
+    S.mark = 1; S.markKind = 'good';
+    sfxGood(hit.head);
+    playDieSnd();
   }
 
-  // ---- armed targets ----
-  if (ch.armor > 0 && !hit.head) {
-    ch.armor--;
-    spawnImpactFx(hit.point, 'armor');
-    addPopup(sc.x, sc.y - 14, 'ARMOURED - GO FOR THE HEAD', 'bad', 1.5);
-    S.mark = 1; S.markKind = 'bad';
-    sfxMiss();
-    S.streak = 0;
-    updateHud();
-    return;
-  }
-  ch.down = true;
-  spawnImpactFx(hit.point, 'good');
-  S.hits++;
-  S.targetsDown++;
-  const range = Math.hypot(ch.x - CAM_V.x, baseY + 1.0 - CAM_V.y, ch.z - CAM_V.z);
-  S.bestShot = Math.max(S.bestShot, range);
-  S.streak++;
-  if (hit.head) S.heads++;
-  const mult = comboMult();
-  const isContract = ch.role === 'contract';
-  const basePts = ch.role === 'boss' ? 350 : ch.role === 'subboss' ? 220 : isContract ? 450 : 120;
-  const rangeBonus = Math.round(range / 2);
-  const headMult = hit.head ? 2 : 1;
-  const pts = Math.round((basePts + rangeBonus) * headMult * mult * S.routeMult);
-  S.score += pts;
-  // clean kills buy bonus time, like Silent Scope's bonus time; contracts pay double
-  const bonusT = isContract ? 4.0 : 2.0;
-  S.timeLeft = Math.min(S.timeMax + 12, S.timeLeft + bonusT);
-  const zone = hit.head ? 'HEADSHOT' : 'BODY HIT';
-  const tag = `${zone}  +${pts}  +${bonusT.toFixed(1)}s`
-    + (mult > 1 ? `  x${mult.toFixed(2)}` : '')
-    + (S.targetsTotal > 1 ? `  (${S.targetsDown}/${S.targetsTotal})` : '');
-  addPopup(sc.x, sc.y - 14, tag, 'good', 1.6);
-  if (isContract) addPopup(sc.x, Math.max(26, sc.y - 40), `CONTRACT ELIMINATED \u00b7 ${ch.name || 'target'}`, 'good', 2.1);
-  S.mark = 1; S.markKind = 'good';
-  sfxGood(hit.head);
-  playDieSnd();
+  if (hitCivilian) { updateHud(); return; }
 
   if (S.targetsDown >= S.targetsTotal) {
     const lastWave = S.waveIdx + 1 >= S.contract.waves.length;
@@ -2713,7 +2772,7 @@ function toggleMute() {
   if (music) music.muted = S.muted;
   if (shotSnd) shotSnd.muted = S.muted;
   if (dieSnd) dieSnd.muted = S.muted;
-  if (master) master.gain.value = S.muted ? 0 : 0.45;
+  if (master) master.gain.value = S.muted ? 0 : 0.225;
   if (S.muted) stopMusic();
   else if (S.phase === 'playing' || S.phase === 'resolved') startMusic();
   if (ui.muteBtn) {
@@ -2840,10 +2899,16 @@ function renderTargets() {
     const danger = !done && !t.contract && ch.aimT <= DANGER_LEAD;
     const isC = t.key === 'contract';
     const tagLabel = isC ? 'contract' : t.key === 'boss' ? 'boss &middot; armoured' : t.key === 'subboss' ? 'sub-boss &middot; armoured' : 'gunman';
+    
+    // Contract targets: show vague description, not the name
+    const displayLabel = isC 
+      ? `unknown target &middot; ${t.label}`  // just appearance, no name
+      : (t.name ? t.name + ' &middot; ' : '') + t.label;
+    
     html += `<li class="target-chip${done ? ' done' : ''}${danger ? ' danger' : ''}${isC ? ' contract' : ''}">`
       + `<span class="tnum${isC ? ' contract' : ''}">${isC ? '\u25c6' : t.tag}</span>`
       + `<i class="swatch" style="background:${t.cast.hairHex}"></i><i class="swatch" style="background:${t.cast.jacketHex}"></i>`
-      + `<span class="ttext">${isC && t.name ? t.name + ' \u00b7 ' : ''}${t.label}</span>`
+      + `<span class="ttext">${displayLabel}</span>`
       + `<span class="ttag">${tagLabel}</span>`
       + `<span class="tplace">${t.place}</span>`
       + (danger ? '<span class="tdanger">DANGER</span>' : '')
@@ -2967,6 +3032,34 @@ function update(dt) {
     g.pos += g.speed * g.dir * dt;
     if (g.pos < g.min) { g.pos = g.min; g.dir = 1; }
     if (g.pos > g.max) { g.pos = g.max; g.dir = -1; }
+  }
+
+  // NPC collision avoidance: walkers on the same lane slow down when too close
+  // to another character ahead of them, so they don't ghost through bodies.
+  const AVOID_DIST = 1.8; // minimum separation in world units
+  const walkers = S.chars.filter((c) => c.walk && !c.down);
+  for (const w of walkers) {
+    const wg = S.walkGroups[w.walk];
+    if (!wg) continue;
+    const wPos = wg.pos + (w.off || 0);
+    for (const other of walkers) {
+      if (other === w) continue;
+      const og = S.walkGroups[other.walk];
+      if (!og) continue;
+      // only avoid characters on the same lane (same axis, same fixed coord, close z/x)
+      if (wg.axis !== og.axis) continue;
+      const fixedDiff = wg.axis === 'x'
+        ? Math.abs(wg.fixedZ - og.fixedZ)
+        : Math.abs(wg.fixedX - og.fixedX);
+      if (fixedDiff > 2.0) continue;
+      const oPos = og.pos + (other.off || 0);
+      const ahead = (oPos - wPos) * wg.dir;
+      if (ahead > 0 && ahead < AVOID_DIST) {
+        // too close to someone ahead — slow down proportionally
+        const slow = ahead / AVOID_DIST;
+        wg.pos -= wg.speed * wg.dir * dt * (1 - slow);
+      }
+    }
   }
 
   for (const p of S.chars) {
@@ -3517,7 +3610,7 @@ function init() {
   music = new Audio('assets/audio/city.ogg');
   music.loop = true;
   music.preload = 'auto';
-  music.volume = 0.34;
+  music.volume = 0.17;
   shotSnd = new Audio('assets/audio/shot.ogg');
   shotSnd.preload = 'auto';
   shotSnd.volume = 0.85;
@@ -3566,10 +3659,11 @@ function init() {
     return;
   }
 
-  wideCam = new THREE.PerspectiveCamera(FOV_WIDE, 16 / 9, 0.5, 460);
-  scopeCam = new THREE.PerspectiveCamera(15, 1, 0.5, 460);
+  wideCam = new THREE.PerspectiveCamera(FOV_WIDE, 16 / 9, 0.5, 1200);
+  scopeCam = new THREE.PerspectiveCamera(15, 1, 0.5, 1200);
 
   WORLD_SCENES = {};
+  scaleAllLocations(4.5); // scale all positions/routes/cameras so targets are 100m+
   for (const id of Object.keys(LOCATIONS)) {
     const sc = new THREE.Scene();
     const ref = buildLocation(sc, id);

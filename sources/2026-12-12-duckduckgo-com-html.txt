@@ -1,0 +1,108 @@
+source: https://duckduckgo.com/html/?q=why+is+the+sky+blue
+fetched from: browser over CDP (the signed-in profile, innerText)
+snapshot taken: 2026-12-12
+kept by: luluxtentacles.github.io, snapshot.py
+http status: 200
+title: (none)
+note: the page as TEXT, kept because the public archives refuse this box.
+      the live page is the citation; this is the copy that outlives it.
+------------------------------------------------------------------------
+
+All Regions
+Argentina
+Australia
+Austria
+Belgium (fr)
+Belgium (nl)
+Brazil
+Bulgaria
+Canada (en)
+Canada (fr)
+Catalonia
+Chile
+China
+Colombia
+Croatia
+Czech Republic
+Denmark
+Estonia
+Finland
+France
+Germany
+Greece
+Hong Kong
+Hungary
+Iceland
+India (en)
+Indonesia (en)
+Ireland
+Israel (en)
+Italy
+Japan
+Korea
+Latvia
+Lithuania
+Malaysia (en)
+Mexico
+Netherlands
+New Zealand
+Norway
+Pakistan (en)
+Peru
+Philippines (en)
+Poland
+Portugal
+Romania
+Russia
+Saudi Arabia
+Singapore
+Slovakia
+Slovenia
+South Africa
+Spain (ca)
+Spain (es)
+Sweden
+Switzerland (de)
+Switzerland (fr)
+Taiwan
+Thailand (en)
+Turkey
+US (English)
+US (Spanish)
+Ukraine
+United Kingdom
+Vietnam (en)
+
+Any Time
+Past Day
+Past Week
+Past Month
+Past Year
+Why Is the Sky Blue? | NASA Space Place - NASA Science for Kids
+spaceplace.nasa.gov/blue-sky/en/
+Sunlight scatters in Earth's atmosphere, with blue light scattered more than other colors due to its shorter waves. This scattering makes the sky appear blue most of the time.
+Why Is the Sky Blue? | Britannica
+www.britannica.com/story/why-is-the-sky-blue
+Blue light is scattered more strongly by air molecules than red light, making the sky appear blue. Rayleigh scattering explains this phenomenon.
+Why is the sky blue? And why it changes colour at sunset - BBC
+www.bbc.co.uk/bitesize/articles/zbwwcxs
+This BBC Bitesize article takes a look at why the sky is blue on Earth, what the sky looks like on other planets and explains what the Northern Lights are.
+Why Is the Sky Blue? - Mental Floss
+www.mentalfloss.com/science/physics/why-is-the-sky-blue
+Blue and violet light scatter more frequently than other wavelengths when hitting atmospheric molecules, making the sky appear blue. Our eyes are more sensitive to blue than violet, and this effect is called Rayleigh scattering.
+Why is the sky blue? - Scientific American
+www.scientificamerican.com/article/why-is-the-sky-blue/
+To understand why the sky is blue, we need to consider the nature of sunlight and how it interacts with the gas molecules that make up our atmosphere.
+Why Is the Sky Blue? - National Environmental Satellite, Data and ...
+www.nesdis.noaa.gov/about/k-12-education/atmosphere/why-the-sky-blue
+Gases and particles in Earth's atmosphere scatter sunlight in all directions. Blue light is scattered more than other colors because it travels as shorter, smaller waves, making the sky appear blue.
+Why is the sky blue? - National Geographic Kids
+kids.nationalgeographic.com/books/article/sky
+Blue light is scattered more by air molecules than other colors, making it the most visible. At sunrise and sunset, less blue reaches our eyes, leaving red and orange.
+Diffuse sky radiation - Wikipedia
+en.wikipedia.org/wiki/Diffuse_sky_radiation
+The sky is blue during broad daylight due to Rayleigh scattering, which scatters short-wavelength blue light more than longer wavelengths. At sunrise or sunset, ozone absorption helps maintain blue color in the evening sky.
+Why is the sky blue? - Live Science
+www.livescience.com/planet-earth/why-is-the-sky-blue
+Why is the sky blue? The sky's blueness isn't from reflecting the water. Instead, its color has to do with scattered light.
+Feedback
