@@ -148,6 +148,8 @@ function sfxDanger() {
   tone(1320, 0.07, 'square', 0.05, null, 0.12);
 }
 function sfxEnemyShot() {
+  // Use actual gunshot sound for enemy shots, just like player's rifle
+  try { if (shotSnd && !S.muted) { shotSnd.currentTime = 0; shotSnd.play().catch(() => {}); } } catch (e) { /* ignore */ }
   tone(150, 0.22, 'sawtooth', 0.15, 70);
   tone(900, 0.05, 'square', 0.05, 300);
 }
@@ -287,6 +289,9 @@ function loadWave(wave) {
   S.hurt = 0;
   S.dangerKey = '';
   S.danger = false;
+  // Auto-show brief when there's a contract target to find
+  const hasContract = wave.targetsInfo && wave.targetsInfo.some(t => t.contract);
+  if (hasContract) setBrief(true);
   for (const e of S.effects) for (const sc of Object.values(WORLD_SCENES)) sc.scene.remove(e.mesh);
   S.effects = [];
   S.popups = [];
@@ -1405,8 +1410,9 @@ function drawFx() {
   }
 
   if (S.shot && S.shot.endScreen) {
+    // bullet trail from scope center (player's position) to target
     const p = clamp(S.shot.t / S.shot.travel, 0, 1);
-    const x0 = w * 0.87, y0 = h * 1.03;
+    const x0 = w * 0.5, y0 = h * 0.5;
     const x1 = S.shot.endScreen.x, y1 = S.shot.endScreen.y;
     const cx = x0 + (x1 - x0) * p;
     const cy = y0 + (y1 - y0) * p;
@@ -1572,7 +1578,7 @@ function init() {
   music = new Audio('assets/audio/city.ogg');
   music.loop = true;
   music.preload = 'auto';
-  music.volume = 0.17;
+  music.volume = 0.04;
   shotSnd = new Audio('assets/audio/shot.ogg');
   shotSnd.preload = 'auto';
   shotSnd.volume = 0.85;
