@@ -31,9 +31,9 @@ export function hitTestPerson(person, point) {
   const baseY = person.y || 0;
   const h = person.height || 1.8;
   const headY = baseY + h * 0.935;
-  // 4.5x world: scale hitboxes up
-  if (Math.abs(point.y - headY) <= 0.95 && rr <= 1.0) return 'head';
-  if (point.y > baseY + 0.15 && point.y < baseY + h * 0.87 && rr <= 1.6) return 'body';
+  // tighter hitboxes to prevent collateral damage at long range
+  if (Math.abs(point.y - headY) <= 0.3 && rr <= 0.3) return 'head';
+  if (point.y > baseY + 0.3 && point.y < baseY + h * 0.85 && rr <= 0.6) return 'body';
   return null;
 }
 
