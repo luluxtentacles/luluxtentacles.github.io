@@ -1253,21 +1253,21 @@ function drawTargetMarker(g, x, y, tag, danger, frac, scale) {
 function drawContractReveal(g, x, y, s, ch) {
   g.save();
 
-  g.translate(x, y - 20 * s); // move marker up so it doesn't cover the character
+  g.translate(x, y - 32 * s); // move marker up so it doesn't cover the character
   g.strokeStyle = 'rgba(255,214,110,0.95)';
   g.fillStyle = 'rgba(22,15,4,0.82)';
   g.lineWidth = 2;
   // bigger diamond marker
   g.beginPath();
-  g.moveTo(0, -20 * s); g.lineTo(14 * s, 0); g.lineTo(0, 20 * s); g.lineTo(-14 * s, 0); g.closePath();
+  g.moveTo(0, -8 * s); g.lineTo(6 * s, 0); g.lineTo(0, 8 * s); g.lineTo(-6 * s, 0); g.closePath();
   g.fill(); g.stroke();
   g.fillStyle = 'rgba(255,220,120,1)';
-  g.font = 'bold ' + (12 * s) + 'px ui-monospace, "Courier New", monospace';
+  g.font = 'bold ' + (8 * s) + 'px ui-monospace, "Courier New", monospace';
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText('◆', 0, 0); // diamond symbol
-  g.font = '600 ' + (10 * s) + 'px ui-monospace, "Courier New", monospace';
+  g.font = '600 ' + (7 * s) + 'px ui-monospace, "Courier New", monospace';
   g.shadowColor = 'rgba(0,0,0,0.95)'; g.shadowBlur = 6;
-  g.fillText('CONTRACT', 0, -28 * s);
+  g.fillText('CONTRACT', 0, -16 * s);
   g.restore();
 }
 
