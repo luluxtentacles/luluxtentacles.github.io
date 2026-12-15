@@ -20,6 +20,10 @@ export const ZOOM_MIN = 1.6, ZOOM_MAX = 4.6, ZOOM_DEFAULT = 2.4;
 export const SHOT_SPEED = 240;   // metres per second
 export const GRAVITY = 18;       // effective drop, m/s^2
 export const WIND_F = 0.5;       // drift metres per (m/s wind * second in flight)
+export const AIM_FIRST = { enemy: 10, subboss: 12, boss: 14 }; // seconds before a target's first shot
+export const AIM_AGAIN = 5.5;   // re-aim after a target fires
+export const DANGER_LEAD = 4.0;  // seconds of flashing DANGER warning before a shot
+export const TIME_SCALE = 4;    // wave clocks run 4x the original budget
 const FOV_WIDE = 46;
 const TAU = Math.PI * 2;
 const CAM_V = new THREE.Vector3(0, 15.5, 27);
@@ -39,8 +43,12 @@ export const CAST = [
 ];
 
 export const ENEMY_CASTS = [
-  { id: 'e1', hair: 'black', hairHex: '#18141c', jacket: 'charcoal', jacketHex: '#26222e', pants: '#15131c', skin: '#b98b66', model: 'Casual3_Male.glb', height: 1.82, garment: 'shirt' },
-  { id: 'e2', hair: 'brown', hairHex: '#3e2a1e', jacket: 'crimson',  jacketHex: '#a0283a', pants: '#1a1620', skin: '#a87552', model: 'Casual2_Male.glb', height: 1.79, garment: 'shirt' },
+  { id: 'e1', hair: 'black',  hairHex: '#18141c', jacket: 'crimson',  jacketHex: '#a0283a', pants: '#15131c', skin: '#b98b66', model: 'Casual3_Male.glb', height: 1.82, garment: 'shirt' },
+  { id: 'e2', hair: 'brown',  hairHex: '#3e2a1e', jacket: 'charcoal', jacketHex: '#2f2d3b', pants: '#1a1620', skin: '#a87552', model: 'Casual2_Male.glb', height: 1.79, garment: 'shirt' },
+  { id: 'e3', hair: 'black',  hairHex: '#16141a', jacket: 'navy',     jacketHex: '#2b3f7c', pants: '#161a26', skin: '#d8a27a', model: 'Casual_Male.glb',   height: 1.84, garment: 'shirt' },
+  { id: 'e4', hair: 'blonde', hairHex: '#e2c57a', jacket: 'burgundy', jacketHex: '#7a2238', pants: '#20141c', skin: '#e6bd97', model: 'Casual3_Male.glb', height: 1.78, garment: 'shirt' },
+  { id: 'e5', hair: 'grey',   hairHex: '#b9bcc6', jacket: 'black',    jacketHex: '#22202a', pants: '#141218', skin: '#c99770', model: 'Casual2_Male.glb', height: 1.86, garment: 'shirt' },
+  { id: 'e6', hair: 'brown',  hairHex: '#4a3222', jacket: 'olive',    jacketHex: '#55622f', pants: '#1c2018', skin: '#8a5a3c', model: 'Casual_Male.glb',   height: 1.80, garment: 'shirt' },
 ];
 
 export const SUBBOSS_CAST = {
@@ -94,11 +102,11 @@ const AVENUE_PAIRS = [
   { id: 'pair-market', group: 'market', x: -5.9, y: 0, z: -51.2, faceY: 0.1 },
 ];
 const AVENUE_ROUTES = [
-  { id: 'cross', axis: 'x', z: -11.6, min: -7.2, max: 7.2 },
-  { id: 'left', axis: 'z', x: -9.0, min: -42, max: 8 },
-  { id: 'right', axis: 'z', x: 9.0, min: -46, max: 6 },
-  { id: 'plaza', axis: 'x', z: -32.0, min: -7.0, max: 7.0 },
-  { id: 'market', axis: 'x', z: -51.4, min: -6.8, max: 6.8 },
+  { id: 'lane-cross', axis: 'x', z: -11.6, min: -5.5, max: 5.5 },
+  { id: 'lane-front', axis: 'x', z: 2.0, min: -5.5, max: 5.5 },
+  { id: 'lane-centre', axis: 'z', x: 0.0, min: -24, max: -10 },
+  { id: 'lane-plaza', axis: 'x', z: -33.0, min: -5.5, max: 5.5 },
+  { id: 'lane-market', axis: 'x', z: -49.5, min: -5.5, max: 5.5 },
 ];
 
 const ROOFTOP_SPOTS = [
@@ -127,9 +135,10 @@ const ROOFTOP_PAIRS = [
   { id: 'roof-pair-lounge', group: 'lounge', x: -4.6, y: 0, z: 4.6, faceY: 0.15 },
 ];
 const ROOFTOP_ROUTES = [
-  { id: 'front', axis: 'x', z: 7.6, min: -8.5, max: 9.2 },
-  { id: 'pool-east', axis: 'z', x: 5.6, min: -7.2, max: 4.5 },
-  { id: 'rear', axis: 'x', z: -8.4, min: -5.5, max: 9.4 },
+  { id: 'lane-front', axis: 'x', z: 7.4, min: -6.5, max: 7.0 },
+  { id: 'lane-pool-east', axis: 'z', x: 5.6, min: -6.8, max: 4.0 },
+  { id: 'lane-rear', axis: 'x', z: -8.0, min: -4.5, max: 8.0 },
+  { id: 'lane-pool-south', axis: 'x', z: 1.3, min: -6.5, max: 4.2 },
 ];
 
 const TOWER_SPOTS = [
@@ -155,14 +164,74 @@ const TOWER_PAIRS = [
   { id: 'tower-pair-3', group: 'floor', x: 5.4, y: 0, z: -1.8, faceY: -0.3 },
 ];
 const TOWER_ROUTES = [
-  { id: 'tower-aisle', axis: 'x', z: 0.4, min: -9.5, max: 8.5 },
-  { id: 'tower-back', axis: 'x', z: -3.6, min: -9.0, max: 7.0 },
+  { id: 'lane-front', axis: 'x', z: 0.8, min: -8.0, max: 8.0 },
+  { id: 'lane-mid', axis: 'x', z: -3.4, min: -8.0, max: 7.0 },
 ];
 
+// Each stage moves the nest across the city after every wave, the way Silent Scope
+// cuts to a fresh vantage after a run of kills. Spot/pair/route ids below were probed
+// for on-screen projection and line of sight from each camera.
+export const GROUP_LABELS = {
+  avenue: { corner: 'the corner', arcade: 'the arcade front', cross: 'the crosswalk', hotel: 'the hotel steps', plaza: 'the plaza', market: 'the market row', balcony: 'a balcony', window: 'a lit window', bridge: 'the skybridge', walk: 'on the move' },
+  rooftop: { pool: 'the pool', bar: 'the bar', cabana: 'the cabanas', lounge: 'the lounge', rear: 'the rear walk', elevator: 'the glass elevator', vip: 'the VIP terrace', walk: 'on the move' },
+  tower: { floor: 'the floor', desk: 'the executive desk', elevator: 'the elevator', console: 'the console bar', stair: 'the stair', mezzanine: 'the mezzanine', gallery: 'the upper gallery', walk: 'on the move' },
+};
+
 export const LOCATIONS = {
-  avenue: { title: 'Neon Mile', cam: { x: 0, y: 15.5, z: 27 }, look: { x: 0, y: 1.2, z: -9 }, spots: AVENUE_SPOTS, pairs: AVENUE_PAIRS, routes: AVENUE_ROUTES },
-  rooftop: { title: 'Hotel Vesper roof', cam: { x: 0, y: 12.5, z: 24 }, look: { x: 0, y: 1.2, z: -5 }, spots: ROOFTOP_SPOTS, pairs: ROOFTOP_PAIRS, routes: ROOFTOP_ROUTES },
-  tower: { title: 'Vesper Tower atrium', cam: { x: 0, y: 12.5, z: 26 }, look: { x: 0, y: 3.0, z: -7 }, spots: TOWER_SPOTS, pairs: TOWER_PAIRS, routes: TOWER_ROUTES },
+  avenue: {
+    title: 'Neon Mile', cam: { x: 0, y: 15.5, z: 27 }, look: { x: 0, y: 1.2, z: -9 },
+    spots: AVENUE_SPOTS, pairs: AVENUE_PAIRS, routes: AVENUE_ROUTES,
+    vantages: [
+      { name: 'the corner roof', cam: { x: 0, y: 15.5, z: 27 }, look: { x: 0, y: 1.2, z: -9 },
+        spots: ['arcade-l', 'arcade-r', 'cross-1', 'cross-2', 'hotel-l', 'hotel-r', 'plaza-1', 'plaza-2', 'plaza-3', 'market-l', 'market-r', 'balc-l1', 'balc-r1', 'balc-l2', 'balc-r2', 'win-l1', 'win-r1', 'win-r2', 'bridge-1', 'bridge-2'],
+        pairs: ['pair-arcade', 'pair-hotel', 'pair-plaza', 'pair-market'],
+        routes: ['lane-cross', 'lane-front', 'lane-centre', 'lane-plaza', 'lane-market'] },
+      { name: 'the arcade roof', cam: { x: -7.5, y: 13.8, z: 12.5 }, look: { x: 2.0, y: 1.2, z: -17 },
+        spots: ['arcade-r', 'cross-1', 'cross-2', 'hotel-r', 'plaza-1', 'plaza-2', 'plaza-3', 'market-l', 'market-r', 'balc-l1', 'balc-r1', 'balc-l2', 'balc-r2', 'win-r1', 'win-r2', 'bridge-1', 'bridge-2'],
+        pairs: ['pair-arcade', 'pair-plaza', 'pair-market'],
+        routes: ['lane-cross', 'lane-centre', 'lane-plaza', 'lane-market'] },
+      { name: 'the hotel ledge', cam: { x: 8.0, y: 13.8, z: 2.5 }, look: { x: -2.0, y: 1.2, z: -30 },
+        spots: ['cross-1', 'cross-2', 'hotel-l', 'plaza-1', 'plaza-2', 'plaza-3', 'market-l', 'market-r', 'balc-r1', 'balc-l2', 'balc-r2', 'win-l1', 'win-r1', 'win-l2', 'bridge-1', 'bridge-2'],
+        pairs: ['pair-hotel', 'pair-plaza', 'pair-market'],
+        routes: ['lane-plaza', 'lane-market'] },
+    ],
+  },
+  rooftop: {
+    title: 'Hotel Vesper roof', cam: { x: 0, y: 12.5, z: 24 }, look: { x: 0, y: 1.2, z: -5 },
+    spots: ROOFTOP_SPOTS, pairs: ROOFTOP_PAIRS, routes: ROOFTOP_ROUTES,
+    vantages: [
+      { name: 'the north tower', cam: { x: 0, y: 12.5, z: 24 }, look: { x: 0, y: 1.2, z: -5 },
+        spots: ['roof-pool-w', 'roof-pool-e', 'roof-pool-s', 'roof-pool-n', 'roof-bar-1', 'roof-bar-2', 'roof-cab-1', 'roof-cab-2', 'roof-cab-3', 'roof-lounge-1', 'roof-lounge-2', 'roof-lounge-3', 'roof-rear-1', 'roof-rear-2', 'roof-rear-3', 'roof-elev', 'roof-vip-1', 'roof-vip-2'],
+        pairs: ['roof-pair-pool', 'roof-pair-bar', 'roof-pair-lounge'],
+        routes: ['lane-front', 'lane-pool-east', 'lane-rear', 'lane-pool-south'] },
+      { name: 'the west stack', cam: { x: -6.5, y: 11.5, z: 17.5 }, look: { x: 1.5, y: 1.2, z: -5.5 },
+        spots: ['roof-pool-w', 'roof-pool-e', 'roof-pool-s', 'roof-pool-n', 'roof-bar-1', 'roof-bar-2', 'roof-cab-1', 'roof-cab-2', 'roof-cab-3', 'roof-lounge-1', 'roof-lounge-2', 'roof-lounge-3', 'roof-rear-1', 'roof-rear-2', 'roof-rear-3', 'roof-vip-1', 'roof-vip-2'],
+        pairs: ['roof-pair-pool', 'roof-pair-bar', 'roof-pair-lounge'],
+        routes: ['lane-pool-east', 'lane-rear', 'lane-pool-south'] },
+      { name: 'the east stack', cam: { x: 6.5, y: 11.5, z: 17.5 }, look: { x: -1.5, y: 1.2, z: -5.5 },
+        spots: ['roof-pool-w', 'roof-pool-e', 'roof-pool-s', 'roof-pool-n', 'roof-bar-1', 'roof-bar-2', 'roof-cab-1', 'roof-cab-2', 'roof-cab-3', 'roof-lounge-1', 'roof-lounge-2', 'roof-lounge-3', 'roof-rear-1', 'roof-rear-2', 'roof-rear-3', 'roof-vip-1', 'roof-vip-2'],
+        pairs: ['roof-pair-pool', 'roof-pair-bar', 'roof-pair-lounge'],
+        routes: ['lane-pool-east', 'lane-rear', 'lane-pool-south'] },
+    ],
+  },
+  tower: {
+    title: 'Vesper Tower atrium', cam: { x: 0, y: 12.5, z: 26 }, look: { x: 0, y: 3.0, z: -7 },
+    spots: TOWER_SPOTS, pairs: TOWER_PAIRS, routes: TOWER_ROUTES,
+    vantages: [
+      { name: 'the front gallery', cam: { x: 0, y: 12.5, z: 26 }, look: { x: 0, y: 3.0, z: -7 },
+        spots: ['tower-floor-l', 'tower-floor-c', 'tower-floor-r', 'tower-front-r', 'tower-desk-side', 'tower-desk-back', 'tower-elev', 'tower-console', 'tower-stair', 'tower-mezz-l', 'tower-mezz-c', 'tower-mezz-r', 'tower-gal-l', 'tower-gal-r'],
+        pairs: ['tower-pair-1', 'tower-pair-2', 'tower-pair-3'],
+        routes: ['lane-front', 'lane-mid'] },
+      { name: 'the west gallery', cam: { x: -7.0, y: 11.2, z: 23.5 }, look: { x: 2.0, y: 3.0, z: -8.0 },
+        spots: ['tower-floor-l', 'tower-floor-c', 'tower-floor-r', 'tower-front-r', 'tower-desk-side', 'tower-desk-back', 'tower-elev', 'tower-console', 'tower-stair', 'tower-mezz-l', 'tower-mezz-c', 'tower-mezz-r', 'tower-gal-l', 'tower-gal-c', 'tower-gal-r'],
+        pairs: ['tower-pair-1', 'tower-pair-2', 'tower-pair-3'],
+        routes: ['lane-front', 'lane-mid'] },
+      { name: 'the east gallery', cam: { x: 7.0, y: 11.2, z: 23.5 }, look: { x: -2.0, y: 3.0, z: -8.0 },
+        spots: ['tower-floor-l', 'tower-floor-c', 'tower-floor-r', 'tower-front-r', 'tower-desk-side', 'tower-desk-back', 'tower-elev', 'tower-console', 'tower-stair', 'tower-mezz-l', 'tower-mezz-c', 'tower-mezz-r', 'tower-gal-l', 'tower-gal-c', 'tower-gal-r'],
+        pairs: ['tower-pair-1', 'tower-pair-2', 'tower-pair-3'],
+        routes: ['lane-front', 'lane-mid'] },
+    ],
+  },
 };
 export const SPOTS = AVENUE_SPOTS; // legacy alias
 
@@ -173,33 +242,33 @@ export const STAGES = [
     storyIn: '03:00. The Mayor\'s convoy was hit on the Neon Mile. Armed gunmen are moving through the crowd with the First Family. Clear the street, wave by wave, and leave the civilians alone.',
     storyOut: 'The Broker is down and the Mayor\'s daughter is safe. The rest of the kidnappers have holed up on the roof of Hotel Vesper with the Mayor\'s wife.',
     waves: [
-      { gunmen: 3, boss: 0, subboss: 0, civilians: 4, hostage: false, time: 24 },
-      { gunmen: 3, boss: 0, subboss: 1, civilians: 4, hostage: false, time: 26 },
-      { gunmen: 2, boss: 1, subboss: 0, civilians: 3, hostage: false, time: 28 },
+      { gunmen: 3, boss: 0, subboss: 0, civilians: 4, hostage: false, time: 96 },
+      { gunmen: 3, boss: 0, subboss: 1, civilians: 4, hostage: false, time: 104 },
+      { gunmen: 2, boss: 1, subboss: 0, civilians: 3, hostage: false, time: 112 },
     ],
-    note: 'armed gunmen are the targets. civilians in the crowd are off limits. armoured bosses drop to a headshot.',
+    note: 'targets carry rifles. bystanders are off limits. a flashing DANGER marker means that target is about to fire - drop them first. armoured bosses drop to a headshot.',
   },
   {
     id: 'standoff', location: 'rooftop', tag: 'STAGE 2', title: 'the rooftop standoff', place: 'Hotel Vesper roof',
     storyIn: 'Hotel Vesper, rooftop garden. The Warden is holding the Mayor\'s wife hostage beside the pool. Take down his men, then the Warden, and keep the kneeling hostage out of your sights.',
     storyOut: 'The Warden falls and the Mayor\'s wife is freed. The mastermind, Monica, has barricaded herself at the top of Vesper Tower with the Mayor.',
     waves: [
-      { gunmen: 3, boss: 0, subboss: 0, civilians: 4, hostage: true, time: 24 },
-      { gunmen: 3, boss: 0, subboss: 1, civilians: 3, hostage: true, time: 26 },
-      { gunmen: 2, boss: 1, subboss: 0, civilians: 3, hostage: true, time: 28 },
+      { gunmen: 3, boss: 0, subboss: 0, civilians: 4, hostage: true, time: 96 },
+      { gunmen: 3, boss: 0, subboss: 1, civilians: 3, hostage: true, time: 104 },
+      { gunmen: 2, boss: 1, subboss: 0, civilians: 3, hostage: true, time: 112 },
     ],
-    note: 'armed gunmen and bosses are the targets. do not hit civilians or the kneeling hostage. armoured bosses drop to a headshot.',
+    note: 'targets carry rifles. do not hit bystanders or the kneeling hostage. a flashing DANGER marker means that target is about to fire - drop them first. armoured bosses drop to a headshot.',
   },
   {
     id: 'tower', location: 'tower', tag: 'STAGE 3', title: 'the last floor', place: 'Vesper Tower atrium',
     storyIn: 'The penthouse atrium of Vesper Tower. Monica\'s guards hold the floor, the mezzanine and the gallery. Work up through the atrium, take her down, and stop the Baron before he slips away.',
     storyOut: 'Monica is down and the Mayor walks free. The Baron\'s armoured getaway never leaves the tower. The avenue is quiet until morning.',
     waves: [
-      { gunmen: 3, boss: 0, subboss: 0, civilians: 4, hostage: false, time: 24 },
-      { gunmen: 2, boss: 0, subboss: 1, civilians: 4, hostage: false, time: 26 },
-      { gunmen: 2, boss: 1, subboss: 0, civilians: 3, hostage: false, time: 28 },
+      { gunmen: 3, boss: 0, subboss: 0, civilians: 4, hostage: false, time: 96 },
+      { gunmen: 2, boss: 0, subboss: 1, civilians: 4, hostage: false, time: 104 },
+      { gunmen: 2, boss: 1, subboss: 0, civilians: 3, hostage: false, time: 112 },
     ],
-    note: 'armed gunmen and bosses are the targets. residents in the atrium are off limits. armoured bosses drop to a headshot.',
+    note: 'targets carry rifles. residents are off limits. a flashing DANGER marker means that target is about to fire - drop them first. armoured bosses drop to a headshot.',
   },
 ];
 
@@ -248,13 +317,17 @@ export function rankForScore(score) {
 }
 
 // ---------- contracts: stages of waves (pure, seeded) ----------
-function makeWave(def, loc, stageIndex, waveIdx, wcfg, r, routeB) {
+function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp) {
   const chars = [];
   const walkGroups = {};
   const usedSpots = new Set();
   const usedGroups = new Set();
   let wseq = 0;
   const gunmanExtra = routeB ? 1 : 0;
+  const vSpots = loc.spots.filter((s) => vp.spots.indexOf(s.id) >= 0);
+  const vPairs = loc.pairs.filter((p) => vp.pairs.indexOf(p.id) >= 0);
+  const vRoutes = loc.routes.filter((rt) => vp.routes.indexOf(rt.id) >= 0);
+  const labels = GROUP_LABELS[locId] || {};
 
   function farFromChars(spot) {
     for (const ch of chars) {
@@ -264,7 +337,7 @@ function makeWave(def, loc, stageIndex, waveIdx, wcfg, r, routeB) {
     return true;
   }
   function takeSpots(count, filter, spread) {
-    const cands = loc.spots.filter((s) => !usedSpots.has(s.id) && farFromChars(s) && (!filter || filter(s)));
+    const cands = vSpots.filter((s) => !usedSpots.has(s.id) && farFromChars(s) && (!filter || filter(s)));
     shuffle(cands, r);
     const out = [];
     if (spread !== false) {
@@ -284,7 +357,7 @@ function makeWave(def, loc, stageIndex, waveIdx, wcfg, r, routeB) {
     const ch = Object.assign({
       cast, height: h, x: 0, y: 0, z: 0, homeX: 0, homeZ: 0,
       faceY: (r() - 0.5) * 0.7, phase: r() * 10,
-      walk: null, off: 0, place: 'floor', role: 'civilian',
+      walk: null, off: 0, place: 'floor', role: 'civilian', spotGroup: 'floor',
       isTarget: false, pose: 'stand', armor: 0,
     }, extra || {});
     chars.push(ch);
@@ -293,7 +366,7 @@ function makeWave(def, loc, stageIndex, waveIdx, wcfg, r, routeB) {
   function spotChar(cast, spot, extra) {
     return addChar(cast, Object.assign({
       x: spot.x, y: spot.y, z: spot.z, homeX: spot.x, homeZ: spot.z,
-      faceY: spot.faceY + (r() - 0.5) * 0.3, place: spot.place,
+      faceY: spot.faceY + (r() - 0.5) * 0.3, place: spot.place, spotGroup: spot.group,
     }, extra || {}));
   }
   function walkChar(cast, route, opts) {
@@ -319,28 +392,30 @@ function makeWave(def, loc, stageIndex, waveIdx, wcfg, r, routeB) {
     const faceY = route.axis === 'x' ? (g.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (g.dir > 0 ? 0 : Math.PI);
     return addChar(cast, Object.assign({
       x, y: 0, z, homeX: x, homeZ: z, faceY,
-      walk: gid, off, place: 'floor',
+      walk: gid, off, place: 'floor', spotGroup: 'walk',
     }, o.extra || {}));
   }
   function randomRoute() {
-    return loc.routes[Math.floor(r() * loc.routes.length)];
+    return vRoutes[Math.floor(r() * vRoutes.length)];
   }
 
   let gunmen = wcfg.gunmen + gunmanExtra;
-  const hostagePair = wcfg.hostage ? (loc.pairs[Math.floor(r() * loc.pairs.length)] || loc.pairs[0]) : null;
+  const hostagePair = wcfg.hostage ? (vPairs[Math.floor(r() * vPairs.length)] || vPairs[0]) : null;
+  let castCursor = hostagePair ? 1 : 0;
+  const nextEnemyCast = () => ENEMY_CASTS[(castCursor++) % ENEMY_CASTS.length];
 
   // hostage + captor first so nothing else lands on them
   if (hostagePair) {
     addChar(ENEMY_CASTS[0], {
       x: hostagePair.x - 0.5, y: hostagePair.y || 0, z: hostagePair.z,
       homeX: hostagePair.x - 0.5, homeZ: hostagePair.z,
-      faceY: (hostagePair.faceY || 0) + 0.12, role: 'enemy', isTarget: true,
+      faceY: (hostagePair.faceY || 0) + 0.12, role: 'enemy', isTarget: true, spotGroup: hostagePair.group,
     });
     gunmen = Math.max(0, gunmen - 1);
     addChar(HOSTAGE_CAST, {
       x: hostagePair.x + 0.5, y: hostagePair.y || 0, z: hostagePair.z,
       homeX: hostagePair.x + 0.5, homeZ: hostagePair.z,
-      faceY: hostagePair.faceY || 0, role: 'hostage', pose: 'sit',
+      faceY: hostagePair.faceY || 0, role: 'hostage', pose: 'sit', spotGroup: hostagePair.group,
     });
   }
 
@@ -356,10 +431,10 @@ function makeWave(def, loc, stageIndex, waveIdx, wcfg, r, routeB) {
     if (sp) spotChar(SUBBOSS_CAST, sp, { role: 'subboss', isTarget: true, armor: 1 });
   }
 
-  // gunmen: mostly standing, one may walk
+  // gunmen: mostly standing, one may walk; every gunman gets a distinct cast
   for (let i = 0; i < gunmen; i++) {
-    const cast = ENEMY_CASTS[i % ENEMY_CASTS.length];
-    const asWalker = i === gunmen - 1 && r() < 0.28 && loc.routes.length > 0 && !(hostagePair && i === 0);
+    const cast = nextEnemyCast();
+    const asWalker = i === gunmen - 1 && r() < 0.28 && vRoutes.length > 0;
     if (asWalker) {
       walkChar(cast, randomRoute(), { extra: { role: 'enemy', isTarget: true } });
     } else {
@@ -374,7 +449,7 @@ function makeWave(def, loc, stageIndex, waveIdx, wcfg, r, routeB) {
   const civCasts = shuffle(CAST.slice(), r);
   for (let i = 0; i < civCount; i++) {
     const cast = civCasts[i % civCasts.length];
-    if (i === 0 && loc.routes.length > 0) {
+    if (i === 0 && vRoutes.length > 0) {
       walkChar(cast, randomRoute(), { extra: { role: 'civilian' } });
     } else {
       const sp = takeSpots(1, null, true)[0];
@@ -385,14 +460,30 @@ function makeWave(def, loc, stageIndex, waveIdx, wcfg, r, routeB) {
 
   const targets = [];
   chars.forEach((ch, i) => { if (ch.isTarget) targets.push(i); });
-  const targetGroups = [];
-  const gunmenCount = chars.filter((c) => c.role === 'enemy').length;
-  if (gunmenCount > 0) targetGroups.push({ key: 'enemy', cast: ENEMY_CASTS[0], total: gunmenCount });
-  if (chars.some((c) => c.role === 'subboss')) targetGroups.push({ key: 'subboss', cast: SUBBOSS_CAST, total: 1, boss: false });
-  if (chars.some((c) => c.role === 'boss')) targetGroups.push({ key: 'boss', cast: bossCast, total: 1, boss: true });
+  // numbered target list: gunmen first, then sub-boss, then the boss
+  const roleOrder = { enemy: 0, subboss: 1, boss: 2 };
+  const ordered = targets
+    .map((ti) => ({ ch: chars[ti], i: ti }))
+    .sort((a, b) => (roleOrder[a.ch.role] - roleOrder[b.ch.role]) || (a.i - b.i));
+  const targetsInfo = ordered.map((x, k) => {
+    const tagNo = k + 1;
+    x.ch.tag = tagNo;
+    return {
+      tag: tagNo,
+      key: x.ch.role,
+      cast: x.ch.cast,
+      boss: x.ch.role === 'boss',
+      label: targetLabel(x.ch.cast),
+      place: labels[x.ch.spotGroup] || 'on the move',
+      short: x.ch.role === 'boss' ? 'boss' : x.ch.role === 'subboss' ? 'sub-boss' : 'gunman',
+    };
+  });
 
   const note = def.note + (wcfg.hostage ? ' the kneeling hostage must not be hit.' : '');
-  return { chars, walkGroups, targets, targetGroups, time: wcfg.time, note };
+  return {
+    chars, walkGroups, targets, targetsInfo, time: wcfg.time, note,
+    vantage: { name: vp.name, cam: vp.cam, look: vp.look },
+  };
 }
 
 export function makeStageContract(seed, index, route) {
@@ -405,15 +496,26 @@ export function makeStageContract(seed, index, route) {
   const windMag = 0.5 + r() * (1.5 + si * 0.6 + (routeB ? 0.8 : 0));
   const wind = round1((r() < 0.5 ? -1 : 1) * windMag);
 
-  const waves = def.waves.map((wcfg, wi) => makeWave(def, loc, si, wi, wcfg, r, routeB));
+  // a new vantage across the city for every wave, in order
+  const waves = def.waves.map((wcfg, wi) => {
+    const vp = loc.vantages[wi % loc.vantages.length];
+    const w = makeWave(def, loc, def.location, si, wi, wcfg, r, routeB, vp);
+    const cam = vp.cam;
+    let wmin = Infinity, wmax = 0;
+    for (const ch of w.chars) {
+      const d = Math.hypot(ch.x - cam.x, (ch.y + 1.0) - cam.y, ch.z - cam.z);
+      if (d < wmin) wmin = d;
+      if (d > wmax) wmax = d;
+    }
+    w.rangeMin = Math.round(wmin);
+    w.rangeMax = Math.round(wmax);
+    return w;
+  });
 
   let rmin = Infinity, rmax = 0;
   for (const w of waves) {
-    for (const ch of w.chars) {
-      const d = Math.hypot(ch.x - loc.cam.x, (ch.y + 1.0) - loc.cam.y, ch.z - loc.cam.z);
-      if (d < rmin) rmin = d;
-      if (d > rmax) rmax = d;
-    }
+    rmin = Math.min(rmin, w.rangeMin);
+    rmax = Math.max(rmax, w.rangeMax);
   }
 
   return {
@@ -428,6 +530,28 @@ export function makeAllContracts(seed) {
   const out = [];
   for (let i = 0; i < STAGE_COUNT; i++) out.push(makeStageContract(seed, i, 'a'));
   return out;
+}
+
+// ---------- enemy aim / shoot-back (pure, testable) ----------
+export function initialAimT(role, tag) {
+  const base = AIM_FIRST[role] || AIM_FIRST.enemy;
+  return base + 1.2 + Math.max(0, (tag || 1) - 1) * 0.9;
+}
+
+// Steps every living target's aim clock; returns the targets that just fired.
+// A target becomes a DANGER telegraph once aimT drops to DANGER_LEAD or below.
+export function stepAims(chars, dt) {
+  const fired = [];
+  for (const c of chars) {
+    if (!c.isTarget || c.down) continue;
+    if (!Number.isFinite(c.aimT)) c.aimT = AIM_AGAIN;
+    c.aimT -= dt;
+    if (c.aimT <= 0) {
+      fired.push(c);
+      c.aimT = AIM_AGAIN;
+    }
+  }
+  return fired;
 }
 
 // ---------- ballistics (pure) ----------
@@ -1286,33 +1410,35 @@ function loadModels() {
   })));
 }
 
-function attachGun(rig) {
-  const model = rig.model;
-  let bone = null;
-  model.traverse((o) => {
-    if (!bone && o.isBone && /Fist[._]?R$/i.test(o.name)) bone = o;
-  });
-  if (!bone) {
-    model.traverse((o) => {
-      if (!bone && o.name === 'Fist.R') bone = o;
-    });
-  }
-  if (!bone) return;
-  const steel = new THREE.MeshStandardMaterial({ color: 0x15151c, roughness: 0.35, metalness: 0.8 });
-  const grip = new THREE.MeshStandardMaterial({ color: 0x2a1c18, roughness: 0.8, metalness: 0.05 });
+function attachRifle(rig, height) {
+  const steel = new THREE.MeshStandardMaterial({ color: 0x1a1c26, roughness: 0.32, metalness: 0.72 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x0e1016, roughness: 0.5, metalness: 0.5 });
+  const wood = new THREE.MeshStandardMaterial({ color: 0x4a2c1c, roughness: 0.72, metalness: 0.08 });
+  const red = new THREE.MeshBasicMaterial({ color: 0xff3b4e, toneMapped: false });
   const g = new THREE.Group();
-  const receiver = new THREE.Mesh(geoBox(0.1, 0.13, 0.34), steel);
-  receiver.position.set(0, 0.06, 0.1);
-  g.add(receiver);
-  const barrel = new THREE.Mesh(geoBox(0.055, 0.06, 0.3), steel);
-  barrel.position.set(0, 0.08, 0.36);
-  g.add(barrel);
-  const handle = new THREE.Mesh(geoBox(0.07, 0.18, 0.08), grip);
-  handle.position.set(0, -0.07, 0.02);
-  handle.rotation.x = 0.25;
-  g.add(handle);
-  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-  bone.add(g);
+  function part(w, h, d, mat, x, y, z, rz) {
+    const m = new THREE.Mesh(geoBox(w, h, d), mat);
+    m.position.set(x, y, z);
+    if (rz) m.rotation.z = rz;
+    m.castShadow = true;
+    g.add(m);
+    return m;
+  }
+  // one long rifle carried across the chest, stock -> receiver -> long barrel,
+  // a scope and two red bands so the hostile reads from any distance
+  part(0.34, 0.12, 0.065, wood, -0.4, -0.03, 0);
+  part(0.36, 0.14, 0.08, steel, 0.0, 0.0, 0);
+  part(0.58, 0.06, 0.06, dark, 0.46, 0.03, 0);
+  part(0.1, 0.085, 0.085, steel, 0.78, 0.03, 0);
+  part(0.1, 0.24, 0.06, dark, 0.07, -0.16, 0, -0.22);
+  part(0.32, 0.075, 0.075, dark, 0.05, 0.15, 0);
+  part(0.07, 0.16, 0.085, red, -0.16, 0.0, 0);
+  part(0.07, 0.16, 0.085, red, 0.2, 0.0, 0);
+  g.scale.setScalar(1.08);
+  g.position.set(0.04, height * 0.61, 0.27);
+  g.rotation.set(0.12, -0.18, 0.72);
+  rig.root.add(g);
+  rig.rifle = g;
 }
 
 function createPersonRig(cast, height, opts) {
@@ -1349,7 +1475,7 @@ function createPersonRig(cast, height, opts) {
     if (tpl.clips[nm]) actions[nm] = mixer.clipAction(tpl.clips[nm]);
   }
   const rig = { root, model, mixer, actions, animName: null };
-  if (opts && opts.armed) attachGun(rig);
+  if (opts && opts.armed) attachRifle(rig, height);
   return rig;
 }
 
@@ -1406,7 +1532,7 @@ const S = {
   targetsTotal: 0,
   targetsDown: 0,
   timeLeft: 0,
-  timeMax: 24,
+  timeMax: 96,
   mag: MAG_SIZE,
   reloadT: 0,
   score: 0,
@@ -1429,6 +1555,7 @@ const S = {
   popups: [],
   banner: null,
   flash: 0,
+  hurt: 0,
   mark: 0,
   markKind: 'good',
   transition: 0,
@@ -1443,6 +1570,8 @@ const S = {
   copyText: '',
   rangeNow: null,
   crowdGroup: null,
+  vantageName: '',
+  dangerKey: '',
 };
 
 // ---------- runtime objects ----------
@@ -1499,6 +1628,14 @@ function sfxBolt() {
   tone(320, 0.045, 'square', 0.045);
   tone(220, 0.05, 'square', 0.04, null, 0.06);
   tone(420, 0.04, 'square', 0.035, null, 0.12);
+}
+function sfxDanger() {
+  tone(1320, 0.07, 'square', 0.05);
+  tone(1320, 0.07, 'square', 0.05, null, 0.12);
+}
+function sfxEnemyShot() {
+  tone(150, 0.22, 'sawtooth', 0.15, 70);
+  tone(900, 0.05, 'square', 0.05, 300);
 }
 function startMusic() {
   if (S.muted || !music) return;
@@ -1578,10 +1715,12 @@ function aimDepth() {
   return 40;
 }
 
-function applyLocation(locId) {
+function applyLocation(locId, wave) {
   const L = LOCATIONS[locId] || LOCATIONS.avenue;
-  CAM_V.set(L.cam.x, L.cam.y, L.cam.z);
-  LOOK_V.set(L.look.x, L.look.y, L.look.z);
+  const cam = wave && wave.vantage ? wave.vantage.cam : L.cam;
+  const look = wave && wave.vantage ? wave.vantage.look : L.look;
+  CAM_V.set(cam.x, cam.y, cam.z);
+  LOOK_V.set(look.x, look.y, look.z);
   wideCam.position.copy(CAM_V);
   wideCam.lookAt(LOOK_V);
   wideCam.updateMatrixWorld(true);
@@ -1592,12 +1731,14 @@ function applyLocation(locId) {
   scene = entry.scene;
   worldRef = { decor: entry.decor };
   S.location = locId;
+  S.vantageName = wave && wave.vantage ? wave.vantage.name : (L.vantages && L.vantages[0] ? L.vantages[0].name : '');
 }
 
 // ---------- game flow ----------
 function loadWave(wave) {
   if (!scene) return;
   if (S.crowdGroup) scene.remove(S.crowdGroup);
+  applyLocation(S.contract.location, wave);
   S.crowdGroup = new THREE.Group();
   scene.add(S.crowdGroup);
 
@@ -1615,8 +1756,11 @@ function loadWave(wave) {
       else if (ch.pose === 'sit') setAnim(rig, 'SitDown', { freeze: true });
       else setAnim(rig, 'Idle');
     }
-    return Object.assign({}, ch, { rig, down: false });
+    return Object.assign({}, ch, { rig, down: false, aimT: 0, inDanger: false });
   });
+  for (const ch of S.chars) {
+    if (ch.isTarget) ch.aimT = initialAimT(ch.role, ch.tag);
+  }
   S.wave = wave;
   S.targetsTotal = wave.targets.length;
   S.targetsDown = 0;
@@ -1625,7 +1769,10 @@ function loadWave(wave) {
   S.mag = MAG_SIZE;
   S.reloadT = 0;
   S.shot = null;
-  for (const e of S.effects) scene.remove(e.mesh);
+  S.hurt = 0;
+  S.dangerKey = '';
+  S.danger = false;
+  for (const e of S.effects) for (const sc of Object.values(WORLD_SCENES)) sc.scene.remove(e.mesh);
   S.effects = [];
   S.popups = [];
   S.banner = null;
@@ -1658,7 +1805,6 @@ function startStage(i) {
   S.stage = i;
   S.waveIdx = 0;
   S.wind = c.wind;
-  applyLocation(c.location);
   loadWave(c.waves[0]);
   setPhase('playing');
   startMusic();
@@ -1729,7 +1875,13 @@ function advanceAfterResolve() {
   if (act === 'wave') {
     S.waveIdx++;
     if (S.waveIdx >= S.contract.waves.length) { endRun(); return; }
-    loadWave(S.contract.waves[S.waveIdx]);
+    const nextWave = S.contract.waves[S.waveIdx];
+    loadWave(nextWave);
+    S.banner = {
+      text: 'VANTAGE SHIFT',
+      sub: `${nextWave.vantage.name} \u00b7 wave ${S.waveIdx + 1} of ${S.contract.waves.length}`,
+      t: 0, life: 2.2, kind: 'good',
+    };
     setPhase('playing');
     sfxBolt();
     return;
@@ -1824,6 +1976,27 @@ function spawnImpactFx(point, kind) {
   flash.position.copy(point);
   scene.add(flash);
   S.effects.push({ mesh: flash, mat: fMat, t: 0, life: 0.3, grow: 1.8 });
+}
+
+function enemyShoot(ch) {
+  if (S.phase !== 'playing' || ch.down) return;
+  S.strikes++;
+  S.streak = 0;
+  S.hurt = 1;
+  sfxEnemyShot();
+  sfxBad();
+  const sc = worldToScreen(_v.set(ch.x, (ch.y || 0) + ch.height + 0.25, ch.z));
+  addPopup(sc.x, sc.y - 14, 'DANGER! YOU WERE SHOT  - STRIKE', 'bad', 1.7);
+  spawnImpactFx(new THREE.Vector3(ch.x, (ch.y || 0) + ch.height * 0.72, ch.z + 0.22), 'bad');
+  if (S.strikes >= MAX_STRIKES) {
+    S.strikes = MAX_STRIKES;
+    S.banner = { text: 'YOU WERE SHOT', sub: `${ch.role === 'boss' ? 'the boss' : ch.role === 'subboss' ? 'the sub-boss' : 'a gunman'} fired before you dropped them`, t: 0, life: 1.6, kind: 'bad' };
+    updateHud();
+    endRun();
+    return;
+  }
+  S.banner = { text: 'YOU WERE SHOT', sub: 'a target fired first - strike - drop the blinking one next time', t: 0, life: 1.5, kind: 'bad' };
+  updateHud();
 }
 
 // ---------- firing (unlimited shots, 5-round mag + auto reload) ----------
@@ -1926,10 +2099,10 @@ function resolveShot() {
   const headMult = hit.head ? 2 : 1;
   const pts = Math.round((basePts + rangeBonus) * headMult * mult * S.routeMult);
   S.score += pts;
-  // clean kills buy a little clock, like Silent Scope's bonus time
-  S.timeLeft = Math.min(S.timeMax + 6, S.timeLeft + 1.2);
+  // clean kills buy bonus time, like Silent Scope's bonus time
+  S.timeLeft = Math.min(S.timeMax + 10, S.timeLeft + 2.0);
   const zone = hit.head ? 'HEADSHOT' : 'BODY HIT';
-  const tag = `${zone}  +${pts}  +1.2s`
+  const tag = `${zone}  +${pts}  +2.0s`
     + (mult > 1 ? `  x${mult.toFixed(2)}` : '')
     + (S.targetsTotal > 1 ? `  (${S.targetsDown}/${S.targetsTotal})` : '');
   addPopup(sc.x, sc.y - 14, tag, 'good', 1.6);
@@ -2080,25 +2253,19 @@ function bindEvents() {
 function renderTargets() {
   if (!ui.targetList || !S.wave) return;
   let html = '';
-  for (const grp of S.wave.targetGroups) {
-    let remaining = 0;
-    for (const ch of S.chars) {
-      if (ch.role === grp.key && !ch.down) remaining++;
-    }
-    const done = remaining === 0;
-    const count = grp.total > 1 ? `<span class="tcount">${grp.total}\u00d7</span>` : '';
-    const left = grp.total > 1 && !done ? `<span class="tleft">${remaining} left</span>` : '';
-    if (grp.key === 'enemy') {
-      html += `<li class="target-chip${done ? ' done' : ''}">${count}`
-        + '<i class="swatch" style="background:#7c2434"></i><i class="swatch" style="background:#1c1a22"></i>'
-        + `<span class="ttext">armed gunmen</span>${left}</li>`;
-    } else {
-      const tag = `<span class="ttag">${grp.boss ? 'boss' : 'sub-boss'} &middot; headshot</span>`;
-      html += `<li class="target-chip${done ? ' done' : ''}">${count}`
-        + `<i class="swatch" style="background:${grp.cast.hairHex}"></i>`
-        + `<i class="swatch" style="background:${grp.cast.jacketHex}"></i>`
-        + `<span class="ttext">${targetLabel(grp.cast)}</span>${tag}${left}</li>`;
-    }
+  for (const t of S.wave.targetsInfo) {
+    const ch = S.chars.find((c) => c.tag === t.tag);
+    const done = !ch || ch.down;
+    const danger = !done && ch.aimT <= DANGER_LEAD;
+    const tagLabel = t.key === 'boss' ? 'boss &middot; armoured' : t.key === 'subboss' ? 'sub-boss &middot; armoured' : 'gunman';
+    html += `<li class="target-chip${done ? ' done' : ''}${danger ? ' danger' : ''}">`
+      + `<span class="tnum">${t.tag}</span>`
+      + `<i class="swatch" style="background:${t.cast.hairHex}"></i><i class="swatch" style="background:${t.cast.jacketHex}"></i>`
+      + `<span class="ttext">${t.label}</span>`
+      + `<span class="ttag">${tagLabel}</span>`
+      + `<span class="tplace">${t.place}</span>`
+      + (danger ? '<span class="tdanger">DANGER</span>' : '')
+      + '</li>';
   }
   ui.targetList.innerHTML = html;
 }
@@ -2107,8 +2274,11 @@ function updateHud() {
   if (!ui.score) return;
   const c = S.contract;
   const waves = c ? c.waves.length : WAVES_PER_STAGE;
+  const w = S.wave;
+  const vantage = w && w.vantage ? w.vantage.name : S.vantageName;
+  const rng = w && w.rangeMin != null ? `${w.rangeMin}-${w.rangeMax}` : (c ? `${c.rangeMin}-${c.rangeMax}` : '');
   ui.contractNum.textContent = c
-    ? `stage ${S.contractIdx + 1} / ${STAGE_COUNT} \u00b7 wave ${S.waveIdx + 1} / ${waves} \u00b7 ${c.rangeMin}-${c.rangeMax} m`
+    ? `stage ${S.contractIdx + 1} / ${STAGE_COUNT} \u00b7 wave ${S.waveIdx + 1} / ${waves} \u00b7 ${vantage} \u00b7 ${rng} m`
     : `stage 1 / ${STAGE_COUNT}`;
   if (ui.scenarioLine) ui.scenarioLine.textContent = c ? `${c.tag.toLowerCase()} \u00b7 ${c.title}` : '';
   renderTargets();
@@ -2131,10 +2301,11 @@ function updateHud() {
 
 function updateTimeBar() {
   if (!ui.timebar) return;
-  const total = S.timeMax || 24;
+  const total = S.timeMax || 96;
   const pct = clamp((S.timeLeft / total) * 100, 0, 100);
   ui.timebar.style.width = pct.toFixed(1) + '%';
-  ui.timebar.classList.toggle('low', S.timeLeft < 6 && S.phase === 'playing');
+  ui.timebar.classList.toggle('low', S.timeLeft < 15 && S.phase === 'playing');
+  if (ui.timeNum) ui.timeNum.textContent = String(Math.max(0, Math.ceil(S.timeLeft)));
 }
 
 // ---------- resize ----------
@@ -2189,6 +2360,7 @@ function update(dt) {
   S.rangeNow = computeRange();
 
   S.flash = Math.max(0, S.flash - dt * 7);
+  S.hurt = Math.max(0, S.hurt - dt * 1.9);
   S.mark = Math.max(0, S.mark - dt * 3.4);
   if (S.banner) S.banner.t += dt;
 
@@ -2219,6 +2391,7 @@ function update(dt) {
     if (p.rig) p.rig.mixer.update(dt);
     if (p.down) {
       if (p.rig && p.rig.animName !== 'Death') setAnim(p.rig, 'Death');
+      if (p.rig && p.rig.rifle) p.rig.rifle.visible = false;
       continue;
     }
     if (p.walk) {
@@ -2273,20 +2446,39 @@ function update(dt) {
   }
 
   if (S.phase === 'playing') {
-    S.timeLeft -= dt;
-    updateTimeBar();
-    if (S.timeLeft <= 0) {
-      S.timeLeft = 0;
-      S.strikes++;
-      S.streak = 0;
-      sfxBad();
-      if (S.strikes >= MAX_STRIKES) {
-        S.strikes = MAX_STRIKES;
-        S.banner = { text: 'YOU WERE SHOT', sub: 'the gunmen found you first', t: 0, life: 1.5, kind: 'bad' };
-        updateHud();
-        endRun();
-      } else {
-        resetWave('YOU WERE SHOT', 'too slow - a gunman fired first - strike');
+    // enemies take aim on their own clocks; when one fires it costs a strike
+    const fired = stepAims(S.chars, dt);
+    for (const ch of fired) {
+      if (S.phase !== 'playing') break;
+      enemyShoot(ch);
+    }
+    if (S.phase === 'playing') {
+      let dangerKey = '';
+      let anyDanger = false;
+      for (const c of S.chars) {
+        if (!c.isTarget || c.down) { c.inDanger = false; continue; }
+        const d = c.aimT <= DANGER_LEAD;
+        if (d && !c.inDanger) sfxDanger();
+        c.inDanger = d;
+        if (d) { anyDanger = true; dangerKey += c.tag + ','; }
+      }
+      S.danger = anyDanger;
+      if (dangerKey !== S.dangerKey) { S.dangerKey = dangerKey; renderTargets(); }
+      S.timeLeft -= dt;
+      updateTimeBar();
+      if (S.timeLeft <= 0) {
+        S.timeLeft = 0;
+        S.strikes++;
+        S.streak = 0;
+        sfxBad();
+        if (S.strikes >= MAX_STRIKES) {
+          S.strikes = MAX_STRIKES;
+          S.banner = { text: 'TIME UP', sub: 'the wave clock ran out', t: 0, life: 1.5, kind: 'bad' };
+          updateHud();
+          endRun();
+        } else {
+          resetWave('TIME UP', 'the wave clock ran out - strike');
+        }
       }
     }
   } else if (S.phase === 'resolved') {
@@ -2335,6 +2527,75 @@ function drawReticle(g, lx, ly, R) {
   g.beginPath();
   g.arc(0, 0, 2, 0, TAU);
   g.fill();
+  g.restore();
+}
+
+function drawTargetMarker(g, x, y, tag, danger, frac, scale) {
+  const s = scale || 1;
+  const pulse = 0.7 + 0.3 * Math.sin(S.clock * 14 + tag);
+  const col = danger ? `rgba(255,72,84,${0.65 + 0.35 * pulse})` : 'rgba(255,104,104,0.92)';
+  g.save();
+  g.translate(x, y);
+  // numbered badge above the head, matching the top-left target list
+  const bw = 20 * s, bh = 16 * s;
+  const top = -bh - 12 * s;
+  g.fillStyle = danger ? `rgba(255,52,64,${0.72 + 0.28 * pulse})` : 'rgba(14,10,22,0.88)';
+  g.strokeStyle = danger ? 'rgba(255,235,235,0.95)' : 'rgba(255,120,120,0.95)';
+  g.lineWidth = 1.4;
+  const rr = 4 * s;
+  g.beginPath();
+  g.moveTo(-bw / 2 + rr, top);
+  g.lineTo(bw / 2 - rr, top);
+  g.quadraticCurveTo(bw / 2, top, bw / 2, top + rr);
+  g.lineTo(bw / 2, -12 * s - rr);
+  g.quadraticCurveTo(bw / 2, -12 * s, bw / 2 - rr, -12 * s);
+  g.lineTo(-bw / 2 + rr, -12 * s);
+  g.quadraticCurveTo(-bw / 2, -12 * s, -bw / 2, -12 * s - rr);
+  g.lineTo(-bw / 2, top + rr);
+  g.quadraticCurveTo(-bw / 2, top, -bw / 2 + rr, top);
+  g.closePath();
+  g.fill();
+  g.stroke();
+  g.fillStyle = '#fff6e8';
+  g.font = `700 ${11 * s}px ui-monospace, "Courier New", monospace`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(String(tag), 0, -12 * s - bh / 2);
+  // pointer chevron
+  g.fillStyle = col;
+  g.beginPath();
+  g.moveTo(0, -3 * s);
+  g.lineTo(-6 * s, -10 * s);
+  g.lineTo(6 * s, -10 * s);
+  g.closePath();
+  g.fill();
+  if (danger) {
+    // countdown ring that closes as the enemy is about to fire
+    const rr2 = 23 * s;
+    g.strokeStyle = 'rgba(255,235,235,0.28)';
+    g.lineWidth = 2.4;
+    g.beginPath();
+    g.arc(0, -16 * s, rr2, 0, TAU);
+    g.stroke();
+    g.strokeStyle = `rgba(255,72,84,${0.7 + 0.3 * pulse})`;
+    g.lineWidth = 3.4;
+    g.beginPath();
+    g.arc(0, -16 * s, rr2, -Math.PI / 2, -Math.PI / 2 + TAU * clamp(frac, 0, 1));
+    g.stroke();
+    // corner brackets
+    const b = 27 * s;
+    g.strokeStyle = `rgba(255,80,92,${0.6 + 0.4 * pulse})`;
+    g.lineWidth = 2.2;
+    g.beginPath();
+    g.moveTo(-b, -16 * s - b); g.lineTo(-b, -16 * s - b + 7 * s); g.moveTo(-b, -16 * s - b); g.lineTo(-b + 7 * s, -16 * s - b);
+    g.moveTo(b, -16 * s - b); g.lineTo(b, -16 * s - b + 7 * s); g.moveTo(b, -16 * s - b); g.lineTo(b - 7 * s, -16 * s - b);
+    g.moveTo(-b, 14 * s); g.lineTo(-b, 14 * s - 7 * s); g.moveTo(-b, 14 * s); g.lineTo(-b + 7 * s, 14 * s);
+    g.moveTo(b, 14 * s); g.lineTo(b, 14 * s - 7 * s); g.moveTo(b, 14 * s); g.lineTo(b - 7 * s, 14 * s);
+    g.stroke();
+    g.fillStyle = `rgba(255,72,84,${0.72 + 0.28 * pulse})`;
+    g.font = `800 ${11 * s}px ui-monospace, "Courier New", monospace`;
+    g.fillText('DANGER', 0, -16 * s - 27 * s - 5 * s);
+  }
   g.restore();
 }
 
@@ -2398,6 +2659,60 @@ function drawFx() {
   g.strokeStyle = 'rgba(255,255,255,0.10)';
   g.beginPath(); g.arc(lx, ly, R - 3, Math.PI * 1.05, Math.PI * 1.55); g.stroke();
 
+  // numbered target indicators in the wide view and inside the scope
+  if (S.wave && (S.phase === 'playing' || S.phase === 'paused' || S.phase === 'resolved')) {
+    for (const ch of S.chars) {
+      if (!ch.isTarget || ch.down) continue;
+      const hy = (ch.y || 0) + ch.height + 0.16;
+      const danger = ch.aimT <= DANGER_LEAD;
+      const frac = clamp(ch.aimT / DANGER_LEAD, 0, 1);
+      _v2.set(ch.x, hy, ch.z).project(wideCam);
+      if (_v2.z > -1 && _v2.z < 1) {
+        const sx = (_v2.x * 0.5 + 0.5) * w;
+        const sy = (-_v2.y * 0.5 + 0.5) * h;
+        const insideLens = Math.hypot(sx - lx, sy - ly) < R + 10;
+        if (!insideLens && sx > 8 && sx < w - 8 && sy > 12 && sy < h - 8) {
+          drawTargetMarker(g, sx, sy, ch.tag, danger, frac, 1);
+        }
+      }
+      _v2.set(ch.x, hy, ch.z).project(scopeCam);
+      if (_v2.z > -1 && _v2.z < 1) {
+        const dx = _v2.x * R;
+        const dy = -_v2.y * R;
+        if (Math.hypot(dx, dy) < R - 20) {
+          drawTargetMarker(g, lx + dx, ly + dy, ch.tag, danger, frac, 1.25);
+        }
+      }
+    }
+  }
+
+  // time-crisis style danger warning when a target is about to fire back
+  if (S.phase === 'playing') {
+    const aiming = S.chars.filter((c) => c.isTarget && !c.down && c.aimT <= DANGER_LEAD);
+    if (aiming.length > 0) {
+      const pulse = 0.55 + 0.45 * Math.abs(Math.sin(S.clock * 7));
+      const bossAiming = aiming.some((c) => c.role === 'boss');
+      g.save();
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      const ty2 = h * 0.135;
+      g.fillStyle = `rgba(16,4,8,${0.55 + 0.2 * pulse})`;
+      g.fillRect(w / 2 - 182, ty2 - 22, 364, 46);
+      g.strokeStyle = `rgba(255,72,84,${0.6 + 0.35 * pulse})`;
+      g.lineWidth = 2;
+      g.strokeRect(w / 2 - 182, ty2 - 22, 364, 46);
+      g.font = '800 28px ui-monospace, "Courier New", monospace';
+      g.fillStyle = `rgba(255,82,94,${pulse})`;
+      g.shadowColor = 'rgba(0,0,0,0.9)';
+      g.shadowBlur = 8;
+      g.fillText('DANGER', w / 2, ty2 - 5);
+      g.font = '600 11px ui-monospace, "Courier New", monospace';
+      g.fillStyle = 'rgba(255,225,215,0.92)';
+      g.fillText(bossAiming ? 'boss is taking aim - drop them before the ring closes' : 'a target is taking aim - drop the blinking number first', w / 2, ty2 + 13);
+      g.restore();
+    }
+  }
+
   if (S.shot && S.shot.endScreen) {
     const p = clamp(S.shot.t / S.shot.travel, 0, 1);
     const x0 = w * 0.87, y0 = h * 1.03;
@@ -2460,6 +2775,14 @@ function drawFx() {
     g.fillStyle = `rgba(255,220,170,${S.flash * 0.15})`;
     g.fillRect(0, 0, w, h);
   }
+  if (S.hurt > 0) {
+    const a = S.hurt;
+    const hv = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.25, w / 2, h / 2, Math.max(w, h) * 0.7);
+    hv.addColorStop(0, 'rgba(255,30,50,0)');
+    hv.addColorStop(1, `rgba(255,30,50,${0.5 * a})`);
+    g.fillStyle = hv;
+    g.fillRect(0, 0, w, h);
+  }
 
   const arrow = S.wind >= 0 ? '\u2192' : '\u2190';
   const magLine = S.reloadT > 0 ? 'MAG -- RELOADING' : `MAG ${S.mag}/${MAG_SIZE}`;
@@ -2520,6 +2843,7 @@ function init() {
     ammo: document.getElementById('ammo'),
     strikes: document.getElementById('strikes'),
     timebar: document.getElementById('timebar'),
+    timeNum: document.getElementById('time-num'),
     overlay: document.getElementById('overlay'),
     startScreen: document.getElementById('start-screen'),
     overScreen: document.getElementById('over-screen'),
@@ -2610,8 +2934,8 @@ function init() {
 
   const first = makeStageContract(S.seed, 0, 'a');
   S.contract = first;
-  applyLocation(first.location);
-  ui.contractNum.textContent = `stage 1 / ${STAGE_COUNT} \u00b7 wave 1 / ${WAVES_PER_STAGE} \u00b7 ${first.rangeMin}-${first.rangeMax} m`;
+  applyLocation(first.location, first.waves[0]);
+  ui.contractNum.textContent = `stage 1 / ${STAGE_COUNT} \u00b7 wave 1 / ${WAVES_PER_STAGE} \u00b7 ${first.waves[0].vantage.name} \u00b7 ${first.waves[0].rangeMin}-${first.waves[0].rangeMax} m`;
   ui.scenarioLine.textContent = `${first.tag.toLowerCase()} \u00b7 ${first.title}`;
   ui.startBtn.disabled = true;
   ui.startBtn.textContent = 'loading the cast...';

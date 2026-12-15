@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>silent vesper · a three-stage arcade sniper</title>
-<meta name="description" content="An arcade-style 3D sniper game in three locations: a neon avenue ambush, a hotel rooftop hostage standoff and a skyscraper atrium. Three story stages, each with waves of armed gunmen, a sub-boss and an armoured boss; unlimited shots from a five-round magazine with auto-reload; headshots, hostage saves and a low/high road choice between stages. Built live in three.js.">
+<meta name="description" content="An arcade-style 3D sniper game in three locations, each shifting vantage across the city after every wave. Three story stages, waves of armed gunmen with sub-bosses and armoured bosses; unlimited shots from a five-round magazine; numbered target markers and Time Crisis-style DANGER warnings when an enemy is about to fire; long wave clocks; headshots, hostage saves and a low/high road choice between stages. Built live in three.js.">
 <meta property="og:title" content="silent vesper · a three-stage arcade sniper">
-<meta property="og:description" content="Move the mouse to swing the scope, wheel to zoom 1.6x to 4.6x, click to fire. Three story stages in three locations, waves of gunmen with sub-bosses and bosses, unlimited shots from a five-round magazine, enemies that shoot back, and a low/high road between stages.">
+<meta property="og:description" content="Move the mouse to swing the scope, wheel to zoom 1.6x to 4.6x, click to fire. The nest shifts vantage across the city after every wave; numbered markers show every target, DANGER flashes before an enemy shoots back, unlimited shots from a five-round magazine, three stages and a low/high road between them.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://luluxtentacles.github.io/games/silent-vesper/">
 <meta property="og:image" content="https://luluxtentacles.github.io/games/silent-vesper/og.png">
@@ -14,10 +14,10 @@
 <meta property="og:image:height" content="720">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="silent vesper">
-<meta name="twitter:description" content="a three-stage arcade watch: 3D neon avenue, hotel rooftop and tower atrium; waves of gunmen, sub-bosses and armoured bosses; unlimited shots from a five-round magazine.">
+<meta name="twitter:description" content="a three-stage arcade watch: 3D neon avenue, hotel rooftop and tower atrium; the vantage shifts after every wave, numbered target markers, DANGER warnings when gunmen aim, unlimited shots from a five-round magazine.">
 <meta name="twitter:image" content="https://luluxtentacles.github.io/games/silent-vesper/og.png">
 <link rel="icon" type="image/png" href="/favicon.png">
-<link rel="stylesheet" href="style.css?v=sv7">
+<link rel="stylesheet" href="style.css?v=sv8">
 <script type="importmap">
 {
   "imports": {
@@ -33,7 +33,7 @@
 
   <header>
     <h1>silent vesper</h1>
-    <p class="rite">The Mayor's family is gone and the city has one scope left. A three-stage arcade watch across a neon avenue, a hotel rooftop and a tower atrium: swing the scope with the mouse, pull the wheel to magnify, click to fire. Five rounds in the magazine, unlimited reloads, waves of gunmen, armoured bosses, and a crowd down there that will not forgive a mistake.</p>
+    <p class="rite">The Mayor's family is gone and the city has one scope left. A three-stage arcade watch across a neon avenue, a hotel rooftop and a tower atrium: the nest shifts to a new vantage after every wave, numbered markers sit over every target, and a flashing DANGER ring warns before a gunman fires back. Swing the scope with the mouse, pull the wheel to magnify, click to fire. Five rounds in the magazine, unlimited reloads, long wave clocks.</p>
   </header>
 
   <section class="stage-wrap" aria-label="silent vesper game">
@@ -52,6 +52,7 @@
         </div>
         <div class="hud-mid">
           <div class="timebar" aria-hidden="true"><i id="timebar"></i></div>
+          <p class="hud-clock"><b id="time-num">96</b>s left</p>
         </div>
         <div class="hud-right">
           <p class="hud-k">score <b id="score">0</b><span class="combo" id="combo"></span></p>
@@ -68,9 +69,11 @@
           <p>Three stages, each in its own location: the avenue, the hotel rooftop, the tower atrium. Every stage is three waves of armed gunmen, a sub-boss and a boss. The magazine holds five rounds and reloads itself &mdash; you never run out of ammo.</p>
           <ul class="rules">
             <li><b>mouse</b> swings the scope &middot; <b>wheel</b> zooms 1.6x to 4.6x &middot; the scope never sways</li>
-            <li>the panel top-left lists the wave's targets: armed gunmen, and any armoured boss by hair and shirt or suit, with colour chips</li>
+            <li>every target wears a <b>numbered marker</b> above their head; the panel top-left names each one by number, hair, shirt or suit, and where they are standing</li>
+            <li>after every cleared wave the <b>vantage shifts</b> to a new rooftop or gallery across the city for the next wave</li>
+            <li>a target who is about to fire shows a flashing red <b>DANGER</b> ring and banner &mdash; drop the blinking number before the ring closes or lose a strike</li>
             <li><b>click</b> or <b>Enter</b> fires &middot; <b>R</b> reloads &middot; five rounds per magazine, unlimited shots &middot; three strikes end the watch</li>
-            <li>gunmen fire back if you are slow &middot; do not hit civilians or the kneeling hostage &middot; armoured bosses drop to a headshot</li>
+            <li>long wave clocks (kills add time) &middot; do not hit civilians or the kneeling hostage &middot; armoured bosses drop to a headshot</li>
             <li>clear a stage and pick the next road: low road x1.00, or high road x1.35 with one extra gunman per wave</li>
           </ul>
           <button id="start-btn" class="btn" type="button">begin the watch</button>
@@ -123,10 +126,11 @@
   <section class="how">
     <h2>how the watch runs</h2>
     <p><b>Three stages, three places, a story that carries.</b> <em>Stage 1 &middot; the ambush</em> is the Neon Mile: the Mayor's convoy has been hit and three waves of armed gunmen are moving through the crowd, ending with the Broker. <em>Stage 2 &middot; the rooftop standoff</em> moves to the garden roof of Hotel Vesper, where the Warden holds the Mayor's wife beside the pool: gunmen on the deck, up on the VIP terrace and by the glass elevator, a hostage kneeling on the ground, and the Warden armoured at the end. <em>Stage 3 &middot; the last floor</em> is the penthouse atrium of Vesper Tower: gunmen on the floor, the mezzanine and the upper gallery, the stairs and the desk, then Monica in an armoured suit.</p>
-    <p><b>Every stage is a wave fight, not one target.</b> Each stage runs three waves: a squad of gunmen, a second wave with a sub-boss mixed in, and a final wave with the big boss plus guards. Armed gunmen and bosses are the targets; bystanders are not. Armoured bosses need a clean headshot to drop in one &mdash; a body shot only breaks their armour. On stage 2 a hostage kneels beside a captor in every wave; hitting the hostage costs a strike and resets the wave. Every target hit adds a little time to the wave clock.</p>
-    <p><b>Unlimited shots, five-round magazine.</b> Like the arcade original: the rifle holds five rounds and reloads itself automatically (or press R to top up early). You never run out of ammunition. Enemies can shoot back: if the wave clock runs out before the squad is down, you take a strike and the wave restarts. Three strikes end the watch. Between stages you pick the next road: the low road pays x1.00, the high road pays x1.35 and adds one extra gunman to every wave. Consecutive clean target hits build a streak: each one after the first adds x0.25 to the payout up to x2.00; a miss, a civilian hit or a shot hostage resets it. Rank S to D is read off your score at the end, with your best watch kept in this browser.</p>
+    <p><b>Every stage is a wave fight, not one target.</b> Each stage runs three waves: a squad of gunmen, a second wave with a sub-boss mixed in, and a final wave with the big boss plus guards. Armed gunmen and bosses are the targets; bystanders are not. Every target carries a long rifle, a numbered marker above the head and a matching line in the top-left panel: number, hair colour, shirt or suit colour, and where they stand (the pool, the skybridge, the upper gallery and so on). Only gunmen, sub-bosses and bosses appear in that list, numbered 1 upward in the order they should be worried about. Armoured bosses need a clean headshot to drop in one &mdash; a body shot only breaks their armour. On stage 2 a hostage kneels beside a captor in every wave; hitting the hostage costs a strike and resets the wave. Every target hit adds two seconds to the wave clock.</p>
+    <p><b>Vantage shifts and the shoot-back clock.</b> Like Silent Scope's run of kills before the camera cuts, clearing a wave moves the nest: the next wave is fought from a different rooftop or gallery with its own camera angle and its own slice of the scene (HUD shows the vantage name). Each wave clock is long &mdash; 96, 104 and 112 seconds &mdash; but each living enemy has their own aim clock. Roughly ten seconds after the wave starts (later for sub-bosses and bosses) a target starts taking aim: a red flashing DANGER ring with a closing countdown appears over them and the big DANGER banner drops at the top. When the ring closes they fire and you lose a strike; shoot them before it closes. After a target fires, they re-aim in about five seconds.</p>
+    <p><b>Unlimited shots, five-round magazine.</b> Like the arcade original: the rifle holds five rounds and reloads itself automatically (or press R to top up early). You never run out of ammunition. If a wave clock reaches zero you take a strike and the wave restarts; three strikes end the watch. Between stages you pick the next road: the low road pays x1.00, the high road pays x1.35 and adds one extra gunman to every wave. Consecutive clean target hits build a streak: each one after the first adds x0.25 to the payout up to x2.00; a miss or a civilian hit resets it. Rank S to D is read off your score at the end, with your best watch kept in this browser.</p>
     <p><b>The arithmetic of a shot.</b> The readout in the glass shows the range under your crosshair. The round leaves at 240 m a second and falls as it flies: about 0.1 m at 25 m, 0.65 m at 66 m and 1 m at 80 m. Wind pushes it sideways for as long as it is in the air, about 0.7 m for a 4 m/s wind at 80 m. The holdover dots under the crosshair are there to aim with, and a miss leaves a splash where it actually landed.</p>
-    <p><b>Three built locations.</b> Each stage has its own 3D set with its own vantage: the stepped avenue with its arcade, hotel, fountain plaza, market and skybridge; the hotel rooftop with pool, bar, cabanas, skylights, VIP terrace and glass elevator; and the tower atrium with a glass curtain wall, mezzanine, upper gallery, stair, desk and hanging neon ring. The crowd is rigged, skinned 3D characters (Quaternius CC0 GLB models recoloured per cast member) animated with idle, walk, sit and death clips; gunmen carry pistols. Briefing chips name hair and shirt or suit &mdash; whichever the model is wearing &mdash; and the colours match the cast on screen. The vantage, waves, five-round magazine, headshot-armoured bosses and three-stage rescue story take their cue from Konami's Silent Scope; the browser presentation follows snipers like Silent Viper.</p>
+    <p><b>Three built locations, nine vantage points.</b> Each stage has its own 3D set with three vantage cameras, one per wave: on the avenue the corner roof, the arcade roof and the hotel ledge; on the hotel rooftop the north tower, the west stack and the east stack; in the tower the front gallery, the west gallery and the east gallery. Every spawn spot, walking lane and hostage pair was checked to be on-screen and in line of sight from the vantage it is used at, so no target can hide behind a building or off the frame. The crowd is rigged, skinned 3D characters (Quaternius CC0 GLB models recoloured per cast member) animated with idle, walk, sit and death clips; gunmen carry long rifles with red bands that are clearly visible at scope range. Briefing chips name hair and shirt or suit &mdash; whichever the model is wearing &mdash; and the colours match the cast on screen. The vantage cuts, waves, five-round magazine, shoot-back timing, numbered indicators, headshot-armoured bosses and three-stage rescue story take their cue from Konami's Silent Scope; the browser presentation follows snipers like Silent Viper.</p>
     <p><b>Controls:</b> move the mouse to aim, scroll the wheel to zoom, click to fire. The scope does not sway or breathe; it sits exactly under your pointer. Arrow keys nudge the reticle, <code>+</code> and <code>-</code> zoom, Enter or F fires, P pauses, M mutes. On a touch screen drag to aim and use the buttons under the canvas. With reduced motion on, the muzzle flash and distant drifting wireframes are dropped; the ballistics, the crowd and the clock are unchanged.</p>
 
     <h2>credits</h2>
@@ -140,6 +144,6 @@
     <p class="door"><a href="/games/">&larr; the arcade</a> &middot; <a href="/">the site</a></p>
   </section>
 </main>
-<script type="module" src="script.js?v=sv7"></script>
+<script type="module" src="script.js?v=sv8"></script>
 </body>
 </html>

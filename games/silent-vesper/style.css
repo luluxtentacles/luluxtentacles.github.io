@@ -93,7 +93,7 @@ header .rite { color: var(--dim); font-style: italic; margin: 0 0 1.3rem; max-wi
 .hud-left {
   min-width: 0;
   flex: 0 1 auto;
-  max-width: 520px;
+  max-width: 600px;
   background: rgba(5, 8, 16, .82);
   border-left: 3px solid var(--amber);
   border-radius: 0 4px 4px 0;
@@ -122,9 +122,10 @@ header .rite { color: var(--dim); font-style: italic; margin: 0 0 1.3rem; max-wi
 .target-chip {
   display: flex;
   align-items: center;
-  gap: .34rem;
+  flex-wrap: wrap;
+  gap: .26rem .34rem;
   font-family: var(--mono);
-  font-size: .92rem;
+  font-size: .8rem;
   font-weight: 700;
   color: #fff8e6;
   letter-spacing: .01em;
@@ -133,6 +134,34 @@ header .rite { color: var(--dim); font-style: italic; margin: 0 0 1.3rem; max-wi
 }
 .target-chip.done { opacity: .5; }
 .target-chip.done .ttext { text-decoration: line-through; }
+.target-chip.danger .ttext { color: #ffe1dc; }
+.target-chip .tnum {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.08rem;
+  height: 1.08rem;
+  padding: 0 .16rem;
+  border-radius: 3px;
+  background: rgba(255, 72, 84, .92);
+  border: 1px solid rgba(255, 235, 235, .75);
+  color: #fff;
+  font-size: .68rem;
+  font-weight: 800;
+  line-height: 1;
+}
+.target-chip .tplace { color: #b9c4d8; font-size: .62rem; font-weight: 600; }
+.target-chip .tdanger {
+  background: #ff3b4e;
+  color: #fff;
+  font-size: .56rem;
+  padding: .02rem .3rem;
+  border-radius: 2px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  animation: dangerPulse .45s infinite alternate;
+}
+@keyframes dangerPulse { from { opacity: .5; } to { opacity: 1; } }
 .target-chip .swatch {
   width: .7rem;
   height: .7rem;
@@ -164,6 +193,8 @@ header .rite { color: var(--dim); font-style: italic; margin: 0 0 1.3rem; max-wi
 }
 .hud-note[hidden] { display: none; }
 .hud-mid { flex: 0 1 22%; min-width: 64px; padding-top: .35rem; }
+.hud-clock { margin: .22rem 0 0 !important; font-size: .66rem; color: var(--dim); white-space: nowrap; }
+.hud-clock b { color: var(--ink); font-weight: 700; }
 .timebar {
   height: 4px;
   background: rgba(233, 227, 211, .14);
@@ -406,4 +437,5 @@ header .rite { color: var(--dim); font-style: italic; margin: 0 0 1.3rem; max-wi
 }
 @media (prefers-reduced-motion: reduce) {
   .hud, .timebar i, .btn { transition: none; }
+  .target-chip .tdanger { animation: none; }
 }
