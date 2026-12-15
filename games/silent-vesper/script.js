@@ -1399,7 +1399,6 @@ function failContract(reason, skipPopup) {
   else if (reason === 'hostage') label = 'YOU HIT THE HOSTAGE';
   else if (reason === 'guard') label = 'YOU HIT A GUARD';
   else label = 'CIVILIAN DOWN';
-  if (!skipPopup) addPopup(S.pointer.x, S.pointer.y - 24, label, 'bad', 1.7);
   S.banner = { text: 'STAGE FAILED', sub: label, t: 0, life: 1.8, kind: 'bad' };
   setPhase('resolved');
   updateHud();
