@@ -291,8 +291,15 @@ header .rite { color: var(--dim); font-style: italic; margin: 0 0 1.3rem; max-wi
   .hud-target { font-size: .66rem; }
   .hud-right { gap: .5rem; }
   .hud-mid { flex-basis: 18%; min-width: 44px; }
-  .overlay { padding: .45rem; place-items: start center; }
-  .card { padding: .85rem .9rem; font-size: .72rem; }
+  .overlay {
+    position: fixed;
+    inset: 0;
+    padding: 1rem;
+    place-items: center;
+    overflow-y: auto;
+    background: rgba(4, 6, 12, .86);
+  }
+  .card { width: min(520px, 100%); padding: 1rem 1.05rem; font-size: .74rem; }
   .card h2 { font-size: 1.15rem; margin-bottom: .35rem; }
   .card .rules { padding: .45rem .55rem; font-size: .67rem; line-height: 1.5; }
   .card p { margin-bottom: .5rem; }
