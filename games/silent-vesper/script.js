@@ -21,8 +21,9 @@ export const MAG_SIZE = 5;
 const RELOAD_TIME = 0.95;
 export const ZOOM_MIN = 1.6, ZOOM_MAX = 4.6, ZOOM_DEFAULT = 2.4;
 export const SHOT_SPEED = 240;   // metres per second
-export const GRAVITY = 18;       // effective drop, m/s^2
+export const GRAVITY = 0;        // flat arcade trajectory: no bullet drop
 export const WIND_F = 0.5;       // drift metres per (m/s wind * second in flight)
+export const CONTRACT_NAMES = ['the Courier', 'the Fixer', 'the Accountant', 'the Lookout', 'the Boatswain', 'the Page', 'the Bagger', 'the Driver', 'the Clerk', 'the Night Porter'];
 export const AIM_FIRST = { enemy: 10, subboss: 12, boss: 14 }; // seconds before a target's first shot
 export const AIM_AGAIN = 5.5;   // re-aim after a target fires
 export const DANGER_LEAD = 4.0;  // seconds of flashing DANGER warning before a shot
@@ -533,6 +534,14 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp) {
   let castCursor = hostagePair ? 1 : 0;
   const nextEnemyCast = () => ENEMY_CASTS[(castCursor++) % ENEMY_CASTS.length];
 
+  // Hitman-style contract: a named, unarmed target disguised among the civilians,
+  // with a lookalike decoy (same hair, different outfit) in the crowd.
+  const lookPairs = [['b', 'd'], ['d', 'b'], ['c', 'e'], ['e', 'c']];
+  const lp = lookPairs[Math.floor(r() * lookPairs.length)];
+  const contractCast = CAST.find((c) => c.id === lp[0]);
+  const decoyCast = CAST.find((c) => c.id === lp[1]);
+  const contractName = CONTRACT_NAMES[(stageIndex * 3 + waveIdx) % CONTRACT_NAMES.length];
+
   // hostage + captor first so nothing else lands on them
   if (hostagePair) {
     addChar(ENEMY_CASTS[0], {
@@ -548,36 +557,41 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp) {
     });
   }
 
-  // boss / sub-boss
+  // boss / sub-boss stalk the lanes too (slower, armoured, headshot to drop)
   let bossCast = null;
   if (wcfg.boss) {
     bossCast = BOSS_CASTS[stageIndex % BOSS_CASTS.length];
-    const sp = takeSpots(1, null, true)[0];
-    if (sp) spotChar(bossCast, sp, { role: 'boss', isTarget: true, armor: 1, boss: true });
+    if (vRoutes.length > 0) walkChar(bossCast, vRoutes[0], { speed: 0.56, extra: { role: 'boss', isTarget: true, armor: 1, boss: true } });
+    else { const sp = takeSpots(1, null, true)[0]; if (sp) spotChar(bossCast, sp, { role: 'boss', isTarget: true, armor: 1, boss: true }); }
   }
   if (wcfg.subboss) {
-    const sp = takeSpots(1, null, true)[0];
-    if (sp) spotChar(SUBBOSS_CAST, sp, { role: 'subboss', isTarget: true, armor: 1 });
+    if (vRoutes.length > 0) walkChar(SUBBOSS_CAST, vRoutes[Math.min(1, vRoutes.length - 1)], { speed: 0.64, extra: { role: 'subboss', isTarget: true, armor: 1 } });
+    else { const sp = takeSpots(1, null, true)[0]; if (sp) spotChar(SUBBOSS_CAST, sp, { role: 'subboss', isTarget: true, armor: 1 }); }
   }
 
-  // gunmen: mostly standing, one may walk; every gunman gets a distinct cast
+  // the contract target stands/wanders among the civilians (unarmed, no guard marker)
+  {
+    const cs = takeSpots(1, null, true)[0];
+    if (cs) spotChar(contractCast, cs, { role: 'contract', isTarget: true, contract: true, name: contractName });
+    else walkChar(contractCast, randomRoute(), { extra: { role: 'contract', isTarget: true, contract: true, name: contractName } });
+  }
+
+  // gunmen: all of them move, stalking the validated lanes; every gunman gets a distinct cast
   for (let i = 0; i < gunmen; i++) {
     const cast = nextEnemyCast();
-    const asWalker = i === gunmen - 1 && r() < 0.28 && vRoutes.length > 0;
-    if (asWalker) {
-      walkChar(cast, randomRoute(), { extra: { role: 'enemy', isTarget: true } });
+    if (vRoutes.length > 0) {
+      walkChar(cast, vRoutes[i % vRoutes.length], { speed: 0.7 + r() * 0.55, extra: { role: 'enemy', isTarget: true } });
     } else {
       const sp = takeSpots(1, null, true)[0];
       if (sp) spotChar(cast, sp, { role: 'enemy', isTarget: true });
-      else walkChar(cast, randomRoute(), { extra: { role: 'enemy', isTarget: true } });
     }
   }
 
-  // civilians (never targets)
+  // civilians (never targets): the first walker is the lookalike decoy
   const civCount = wcfg.civilians;
-  const civCasts = shuffle(CAST.slice(), r);
+  const restCasts = shuffle(CAST.filter((c) => c.id !== contractCast.id && c.id !== decoyCast.id), r);
   for (let i = 0; i < civCount; i++) {
-    const cast = civCasts[i % civCasts.length];
+    const cast = i === 0 ? decoyCast : restCasts[(i - 1) % restCasts.length];
     if (i === 0 && vRoutes.length > 0) {
       walkChar(cast, randomRoute(), { extra: { role: 'civilian' } });
     } else {
@@ -589,8 +603,8 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp) {
 
   const targets = [];
   chars.forEach((ch, i) => { if (ch.isTarget) targets.push(i); });
-  // numbered target list: gunmen first, then sub-boss, then the boss
-  const roleOrder = { enemy: 0, subboss: 1, boss: 2 };
+  // dossier order: gunmen, sub-boss, boss, then the hidden contract
+  const roleOrder = { enemy: 0, subboss: 1, boss: 2, contract: 3 };
   const ordered = targets
     .map((ti) => ({ ch: chars[ti], i: ti }))
     .sort((a, b) => (roleOrder[a.ch.role] - roleOrder[b.ch.role]) || (a.i - b.i));
@@ -601,14 +615,17 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp) {
       tag: tagNo,
       key: x.ch.role,
       cast: x.ch.cast,
+      name: x.ch.name || '',
       boss: x.ch.role === 'boss',
+      contract: x.ch.role === 'contract',
       label: targetLabel(x.ch.cast),
       place: labels[x.ch.spotGroup] || 'on the move',
-      short: x.ch.role === 'boss' ? 'boss' : x.ch.role === 'subboss' ? 'sub-boss' : 'gunman',
+      short: x.ch.role === 'boss' ? 'boss' : x.ch.role === 'subboss' ? 'sub-boss' : x.ch.role === 'contract' ? 'contract' : 'gunman',
     };
   });
 
-  const note = def.note + (wcfg.hostage ? ' the kneeling hostage must not be hit.' : '');
+  const note = def.note + (wcfg.hostage ? ' the kneeling hostage must not be hit.' : '')
+    + ' a contract is hiding among the civilians - match hair, shirt or suit and place before firing; guards patrol the lanes.';
   return {
     chars, walkGroups, targets, targetsInfo, time: wcfg.time, note,
     vantage: { name: vp.name, cam: vp.cam, look: vp.look },
@@ -625,9 +642,11 @@ export function makeStageContract(seed, index, route) {
   const windMag = 0.5 + r() * (1.5 + si * 0.6 + (routeB ? 0.8 : 0));
   const wind = round1((r() < 0.5 ? -1 : 1) * windMag);
 
-  // a new vantage across the city for every wave, in order
+  // a new vantage across the city for every wave; which nest opens the stage
+  // is drawn from the run seed, so the route through the city is randomised per seed
+  const order = Math.floor(r() * loc.vantages.length);
   const waves = def.waves.map((wcfg, wi) => {
-    const vp = loc.vantages[wi % loc.vantages.length];
+    const vp = loc.vantages[(wi + order) % loc.vantages.length];
     const w = makeWave(def, loc, def.location, si, wi, wcfg, r, routeB, vp);
     const cam = vp.cam;
     let wmin = Infinity, wmax = 0;
@@ -672,7 +691,7 @@ export function initialAimT(role, tag) {
 export function stepAims(chars, dt) {
   const fired = [];
   for (const c of chars) {
-    if (!c.isTarget || c.down) continue;
+    if (!c.isTarget || c.down || c.role === 'contract') continue;
     if (!Number.isFinite(c.aimT)) c.aimT = AIM_AGAIN;
     c.aimT -= dt;
     if (c.aimT <= 0) {
@@ -1480,15 +1499,65 @@ export function buildTower(scene) {
   return out;
 }
 
+// Seeded procedural skyscraper-window texture: a grid of warm rooms, dark glass and
+// neon accent windows; some towers get a glass curtain-wall treatment (tall panes).
+// Approach adapted from Midnight Metropolis textures.js (MIT).
+function makeSkylineFacade(seed) {
+  const rr = mulberry32((seed >>> 0) || 7);
+  const cols = 6 + ((rr() * 10) | 0), rows = 16 + ((rr() * 16) | 0), cs = 8;
+  const W = cols * cs, H = rows * cs;
+  const cm = document.createElement('canvas'); cm.width = W; cm.height = H;
+  const ce = document.createElement('canvas'); ce.width = W; ce.height = H;
+  const gm = cm.getContext('2d'), ge = ce.getContext('2d');
+  const facade = ['#171a21', '#131722', '#191b1e', '#10141c', '#1b1d23', '#0f1219'][(rr() * 6) | 0];
+  const warm = ['#ffd9a0', '#ffe8c2', '#ffc987', '#fff4dd', '#f5ede0'];
+  const accent = ['#4bd8ff', '#ff4bd8', '#ff5c4b', '#8a5cff', '#4bffb0'];
+  gm.fillStyle = facade; gm.fillRect(0, 0, W, H);
+  ge.fillStyle = '#000000'; ge.fillRect(0, 0, W, H);
+  const litP = 0.24 + rr() * 0.34;
+  const accentP = rr() * 0.3;
+  const curtain = rr() < 0.35;
+  const cellH = curtain ? Math.round(cs * 2.6) : cs;
+  for (let y = 0; y < rows; y++) {
+    const rowLit = rr() < litP;
+    for (let x = 0; x < cols; x++) {
+      const lit = rr() < (rowLit ? 0.86 : 0.2);
+      if (!lit) continue;
+      const px = x * cs + (curtain ? 1 : 1.5);
+      const py = y * cellH + (curtain ? 1 : 2);
+      const pw = curtain ? cs - 2 : cs - 3;
+      const ph = curtain ? cs * 2.6 - 2 : cs - 3.5;
+      if (py + ph > H) continue;
+      const hex = rr() < accentP ? accent[(rr() * accent.length) | 0] : warm[(rr() * warm.length) | 0];
+      const dim = 0.45 + rr() * 0.55;
+      gm.save(); gm.globalAlpha = dim; gm.fillStyle = hex; gm.fillRect(px, py, pw, ph); gm.restore();
+      ge.save(); ge.globalAlpha = dim; ge.fillStyle = hex; ge.fillRect(px, py, pw, ph); ge.restore();
+    }
+  }
+  for (let y = 0; y <= rows; y++) {
+    const yy = y * cellH;
+    if (yy >= H) break;
+    gm.fillStyle = 'rgba(0,0,0,0.4)'; gm.fillRect(0, yy, W, 1);
+    ge.fillStyle = 'rgba(0,0,0,0.5)'; ge.fillRect(0, yy, W, 1);
+  }
+  const map = new THREE.CanvasTexture(cm);
+  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+  const emissiveMap = new THREE.CanvasTexture(ce);
+  emissiveMap.colorSpace = THREE.SRGBColorSpace; emissiveMap.anisotropy = 4;
+  return { map, emissiveMap };
+}
+
 // Seeded procedural city skyline: blocks with lit facades, stepped-tier towers, rooftop
 // beacons and neon signs. Approach adapted from Midnight Metropolis (MIT,
 // github.com/omarjazaa/Midnight-metropolis) and mrdoob's classic procedural city demo.
 function addCityBackdrop(scene, seed, opts) {
   const o = Object.assign({ zNear: -40, zFar: -104, xHalf: 60, cell: 12, minH: 9, maxH: 46, signChance: 0.16 }, opts || {});
   const r = mulberry32((seed >>> 0) || 1);
-  const fMats = [0, 1, 2, 3].map((v) => {
-    const t = makeFacadeMaps(v);
-    return new THREE.MeshStandardMaterial({ map: t.map, emissiveMap: t.emissiveMap, emissive: 0xffffff, emissiveIntensity: 0.62, roughness: 0.8, metalness: 0.05 });
+  // skyscraper windows: seeded per-building window grids (warm rooms + neon accent
+  // panes, occasional glass curtain-wall towers) - approach from Midnight Metropolis
+  const fMats = Array.from({ length: 10 }, (_, i) => {
+    const t = makeSkylineFacade((seed >>> 0) ^ Math.imul(i + 1, 0x9e3779b1));
+    return new THREE.MeshStandardMaterial({ map: t.map, emissiveMap: t.emissiveMap, emissive: 0xffffff, emissiveIntensity: 1.05, roughness: 0.78, metalness: 0.08 });
   });
   const roof = matStd(0x0a0718, 0.85, 0.1);
   const spireMat = matStd(0x11141b, 0.7, 0.6);
@@ -1873,6 +1942,11 @@ function attachRifle(rig, height) {
   g.rotation.set(0.12, -0.18, 0.72);
   rig.root.add(g);
   rig.rifle = g;
+  rig.slungQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.12, -0.18, 0.72));
+  rig.aimQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.04, -1.46, 0.08));
+  rig.slungP = new THREE.Vector3(0.04, height * 0.61, 0.27);
+  rig.aimP = new THREE.Vector3(0.18, height * 0.72, 0.3);
+  rig.aimBlend = 0;
 }
 
 function createPersonRig(cast, height, opts) {
@@ -2031,6 +2105,19 @@ function ensureAudio() {
     master = AC.createGain();
     master.gain.value = S.muted ? 0 : 0.45;
     master.connect(AC.destination);
+    // +100% death sound: route oof.mp3 through a 2.0x gain node
+    if (dieSnd && !dieSnd._boosted && AC.createMediaElementSource) {
+      try {
+        const src = AC.createMediaElementSource(dieSnd);
+        const boost = AC.createGain();
+        boost.gain.value = 2.0;
+        src.connect(boost);
+        // straight to the speakers: the 0.45 master bus is for synth tones, and
+        // running oof.mp3 through it would halve the lift. 0.72 x 2.0 = 1.44 (+100%).
+        boost.connect(AC.destination);
+        dieSnd._boosted = true;
+      } catch (e) { /* ignore */ }
+    }
   } catch (e) { AC = null; }
   return AC;
 }
@@ -2191,10 +2278,11 @@ function loadWave(wave) {
       else if (ch.pose === 'sit') setAnim(rig, 'SitDown', { freeze: true });
       else setAnim(rig, 'Idle');
     }
-    return Object.assign({}, ch, { rig, down: false, aimT: 0, inDanger: false });
+    return Object.assign({}, ch, { rig, down: false, aimT: 0, inDanger: false, kick: 0 });
   });
   for (const ch of S.chars) {
-    if (ch.isTarget) ch.aimT = initialAimT(ch.role, ch.tag);
+    if (ch.role === 'contract') ch.aimT = 1e9;
+    else if (ch.isTarget) ch.aimT = initialAimT(ch.role, ch.tag);
   }
   S.wave = wave;
   S.targetsTotal = wave.targets.length;
@@ -2418,6 +2506,7 @@ function enemyShoot(ch) {
   S.strikes++;
   S.streak = 0;
   S.hurt = 1;
+  ch.kick = 1;
   sfxEnemyShot();
   sfxBad();
   const sc = worldToScreen(_v.set(ch.x, (ch.y || 0) + ch.height + 0.25, ch.z));
@@ -2529,18 +2618,21 @@ function resolveShot() {
   S.streak++;
   if (hit.head) S.heads++;
   const mult = comboMult();
-  const basePts = ch.role === 'boss' ? 350 : ch.role === 'subboss' ? 220 : 120;
+  const isContract = ch.role === 'contract';
+  const basePts = ch.role === 'boss' ? 350 : ch.role === 'subboss' ? 220 : isContract ? 450 : 120;
   const rangeBonus = Math.round(range / 2);
   const headMult = hit.head ? 2 : 1;
   const pts = Math.round((basePts + rangeBonus) * headMult * mult * S.routeMult);
   S.score += pts;
-  // clean kills buy bonus time, like Silent Scope's bonus time
-  S.timeLeft = Math.min(S.timeMax + 10, S.timeLeft + 2.0);
+  // clean kills buy bonus time, like Silent Scope's bonus time; contracts pay double
+  const bonusT = isContract ? 4.0 : 2.0;
+  S.timeLeft = Math.min(S.timeMax + 12, S.timeLeft + bonusT);
   const zone = hit.head ? 'HEADSHOT' : 'BODY HIT';
-  const tag = `${zone}  +${pts}  +2.0s`
+  const tag = `${zone}  +${pts}  +${bonusT.toFixed(1)}s`
     + (mult > 1 ? `  x${mult.toFixed(2)}` : '')
     + (S.targetsTotal > 1 ? `  (${S.targetsDown}/${S.targetsTotal})` : '');
   addPopup(sc.x, sc.y - 14, tag, 'good', 1.6);
+  if (isContract) addPopup(sc.x, Math.max(26, sc.y - 40), `CONTRACT ELIMINATED \u00b7 ${ch.name || 'target'}`, 'good', 2.1);
   S.mark = 1; S.markKind = 'good';
   sfxGood(hit.head);
   playDieSnd();
@@ -2581,6 +2673,7 @@ function setZoom(z) {
 function playDieSnd() {
   if (!dieSnd || S.muted) return;
   try {
+    if (!dieSnd._boosted) dieSnd.volume = 1.0;
     dieSnd.currentTime = 0;
     dieSnd.play().catch(() => {});
   } catch (e) { /* ignore */ }
@@ -2740,15 +2833,17 @@ function bindEvents() {
 function renderTargets() {
   if (!ui.targetList || !S.wave) return;
   let html = '';
-  for (const t of S.wave.targetsInfo) {
+  const list = S.wave.targetsInfo.slice().sort((a, b2) => (a.contract ? 0 : 1) - (b2.contract ? 0 : 1));
+  for (const t of list) {
     const ch = S.chars.find((c) => c.tag === t.tag);
     const done = !ch || ch.down;
-    const danger = !done && ch.aimT <= DANGER_LEAD;
-    const tagLabel = t.key === 'boss' ? 'boss &middot; armoured' : t.key === 'subboss' ? 'sub-boss &middot; armoured' : 'gunman';
-    html += `<li class="target-chip${done ? ' done' : ''}${danger ? ' danger' : ''}">`
-      + `<span class="tnum">${t.tag}</span>`
+    const danger = !done && !t.contract && ch.aimT <= DANGER_LEAD;
+    const isC = t.key === 'contract';
+    const tagLabel = isC ? 'contract' : t.key === 'boss' ? 'boss &middot; armoured' : t.key === 'subboss' ? 'sub-boss &middot; armoured' : 'gunman';
+    html += `<li class="target-chip${done ? ' done' : ''}${danger ? ' danger' : ''}${isC ? ' contract' : ''}">`
+      + `<span class="tnum${isC ? ' contract' : ''}">${isC ? '\u25c6' : t.tag}</span>`
       + `<i class="swatch" style="background:${t.cast.hairHex}"></i><i class="swatch" style="background:${t.cast.jacketHex}"></i>`
-      + `<span class="ttext">${t.label}</span>`
+      + `<span class="ttext">${isC && t.name ? t.name + ' \u00b7 ' : ''}${t.label}</span>`
       + `<span class="ttag">${tagLabel}</span>`
       + `<span class="tplace">${t.place}</span>`
       + (danger ? '<span class="tdanger">DANGER</span>' : '')
@@ -2902,6 +2997,18 @@ function update(dt) {
       if (p.pose === 'sit') setAnim(p.rig, 'SitDown', { freeze: true });
       else setAnim(p.rig, 'Idle');
     }
+    // armoured gunmen shoulder the rifle at the scope when taking aim, then fire
+    if (p.rig && p.rig.rifle) {
+      const aiming = p.role !== 'contract' && p.isTarget && p.aimT <= DANGER_LEAD;
+      if (aiming) p.faceY = 0;
+      if (p.rig.aimQ) {
+        p.rig.aimBlend = clamp(p.rig.aimBlend + (aiming ? 1 : -1) * dt * 5.5, 0, 1);
+        p.rig.rifle.quaternion.copy(p.rig.slungQ).slerp(p.rig.aimQ, p.rig.aimBlend);
+        p.rig.rifle.position.copy(p.rig.slungP).lerp(p.rig.aimP, p.rig.aimBlend);
+      }
+      p.kick = Math.max(0, (p.kick || 0) - dt * 5.5);
+      if (p.kick > 0) p.rig.rifle.position.x -= p.kick * 0.1;
+    }
     if (p.rig) {
       p.rig.root.position.set(p.x, p.y || 0, p.z);
       p.rig.root.rotation.y = p.faceY;
@@ -2943,7 +3050,7 @@ function update(dt) {
       let dangerKey = '';
       let anyDanger = false;
       for (const c of S.chars) {
-        if (!c.isTarget || c.down) { c.inDanger = false; continue; }
+        if (!c.isTarget || c.down || c.role === 'contract') { c.inDanger = false; continue; }
         const d = c.aimT <= DANGER_LEAD;
         if (d && !c.inDanger) sfxDanger();
         c.inDanger = d;
@@ -3086,6 +3193,25 @@ function drawTargetMarker(g, x, y, tag, danger, frac, scale) {
   g.restore();
 }
 
+function drawContractReveal(g, x, y, s, ch) {
+  g.save();
+  g.translate(x, y);
+  g.strokeStyle = 'rgba(255,214,110,0.95)';
+  g.fillStyle = 'rgba(22,15,4,0.82)';
+  g.lineWidth = 1.6;
+  g.beginPath();
+  g.moveTo(0, -14 * s); g.lineTo(10 * s, 0); g.lineTo(0, 14 * s); g.lineTo(-10 * s, 0); g.closePath();
+  g.fill(); g.stroke();
+  g.fillStyle = 'rgba(255,220,120,1)';
+  g.font = '800 ' + (9 * s) + 'px ui-monospace, "Courier New", monospace';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('C', 0, 0.5);
+  g.font = '700 ' + (10 * s) + 'px ui-monospace, "Courier New", monospace';
+  g.shadowColor = 'rgba(0,0,0,0.95)'; g.shadowBlur = 6;
+  g.fillText('CONTRACT \u00b7 ' + (ch.name || 'target'), 0, -22 * s);
+  g.restore();
+}
+
 function drawFx() {
   if (!fx) return;
   const w = S.cssW, h = S.cssH;
@@ -3146,10 +3272,11 @@ function drawFx() {
   g.strokeStyle = 'rgba(255,255,255,0.10)';
   g.beginPath(); g.arc(lx, ly, R - 3, Math.PI * 1.05, Math.PI * 1.55); g.stroke();
 
-  // numbered target indicators in the wide view and inside the scope
+  // numbered guard indicators in the wide view and inside the scope;
+  // the contract target stays hidden in the crowd until your reticle is on them
   if (S.wave && (S.phase === 'playing' || S.phase === 'paused' || S.phase === 'resolved')) {
     for (const ch of S.chars) {
-      if (!ch.isTarget || ch.down) continue;
+      if (!ch.isTarget || ch.down || ch.role === 'contract') continue;
       const hy = (ch.y || 0) + ch.height + 0.16;
       const danger = ch.aimT <= DANGER_LEAD;
       const frac = clamp(ch.aimT / DANGER_LEAD, 0, 1);
@@ -3168,6 +3295,29 @@ function drawFx() {
         const dy = -_v2.y * R;
         if (Math.hypot(dx, dy) < R - 20) {
           drawTargetMarker(g, lx + dx, ly + dy, ch.tag, danger, frac, 1.25);
+        }
+      }
+    }
+    for (const ch of S.chars) {
+      if (ch.role !== 'contract' || ch.down) continue;
+      const hy = (ch.y || 0) + ch.height + 0.16;
+      _v2.set(ch.x, hy, ch.z).project(wideCam);
+      let shown = false;
+      if (_v2.z > -1 && _v2.z < 1) {
+        const sx = (_v2.x * 0.5 + 0.5) * w;
+        const sy = (-_v2.y * 0.5 + 0.5) * h;
+        const inLens = Math.hypot(sx - lx, sy - ly) < R + 10;
+        if (!inLens && sx > 16 && sx < w - 16 && sy > 40 && sy < h - 10 && Math.hypot(sx - S.pointer.x, sy - S.pointer.y) < 86) {
+          drawContractReveal(g, sx, sy, 1, ch);
+          shown = true;
+        }
+      }
+      if (!shown) {
+        _v2.set(ch.x, hy, ch.z).project(scopeCam);
+        if (_v2.z > -1 && _v2.z < 1) {
+          const dx = _v2.x * R;
+          const dy = -_v2.y * R;
+          if (Math.hypot(dx, dy) < 56) drawContractReveal(g, lx + dx, ly + dy, 1.25, ch);
         }
       }
     }

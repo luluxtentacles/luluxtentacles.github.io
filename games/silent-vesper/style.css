@@ -189,6 +189,13 @@ header .rite { color: var(--dim); font-style: italic; margin: 0 0 1.3rem; max-wi
 .target-chip.done { opacity: .5; }
 .target-chip.done .ttext { text-decoration: line-through; }
 .target-chip.danger .ttext { color: #ffe1dc; }
+.target-chip.contract .ttext { color: #ffe6a8; }
+.target-chip.contract .ttag { color: #ffd78a; border-color: rgba(255, 215, 138, .55); }
+.target-chip .tnum.contract {
+  background: rgba(224, 166, 58, .95);
+  color: #1a1204;
+  border-color: rgba(255, 244, 214, .9);
+}
 .target-chip .tnum {
   display: inline-flex;
   align-items: center;
