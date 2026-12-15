@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>silent vesper · a one-shot sniper's vigil</title>
-<meta name="description" content="A mouse-driven sniper scope over a 3D vaporwave avenue. Read the range and the wind, hold high into the wind, pick the one walker in the crowd that matches the contract, and take the shot. Five contracts, three rounds each. Built in three.js; the city and the people are modelled live in the browser.">
+<meta name="description" content="An arcade-style 3D sniper game over a vaporwave avenue: five escalating stages, crowds spread from street level to balconies, office windows and a skybridge, multi-target rounds, a hostage standoff, an escort with bodyguards, and an armoured boss who needs a headshot. Built live in three.js.">
 <meta property="og:title" content="silent vesper · a one-shot sniper's vigil">
-<meta property="og:description" content="Move the mouse to swing the scope, wheel to zoom 1.6x to 4.6x, click to fire. The wind leans your round, distance drags it down, and the crowd will not forgive a mistake.">
+<meta property="og:description" content="Move the mouse to swing the scope, wheel to zoom 1.6x to 4.6x, click to fire. Five stages, route choices, streak bonus, hostage and escort scenarios, and an armoured boss in the tower.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://luluxtentacles.github.io/games/silent-vesper/">
 <meta property="og:image" content="https://luluxtentacles.github.io/games/silent-vesper/og.png">
@@ -14,14 +14,15 @@
 <meta property="og:image:height" content="720">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="silent vesper">
-<meta name="twitter:description" content="a one-shot sniper's vigil: 3D vaporwave city, mouse scope, wheel zoom, real drop and wind, five contracts over a sleeping avenue.">
+<meta name="twitter:description" content="a one-shot sniper's vigil: 3D vaporwave avenue, five stages, hostages, escorts, skyscraper windows and an armoured boss in the tower.">
 <meta name="twitter:image" content="https://luluxtentacles.github.io/games/silent-vesper/og.png">
 <link rel="icon" type="image/png" href="/favicon.png">
-<link rel="stylesheet" href="style.css?v=sv4">
+<link rel="stylesheet" href="style.css?v=sv6">
 <script type="importmap">
 {
   "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
   }
 }
 </script>
@@ -32,7 +33,7 @@
 
   <header>
     <h1>silent vesper</h1>
-    <p class="rite">One breath, one round, one avenue at a time. Swing the scope with the mouse, pull the wheel to magnify, click to fire. The city is three-dimensional now: the wind leans your round, distance drags it down, and the crowd on the street below will not forgive a mistake.</p>
+    <p class="rite">One breath, one round, one avenue at a time. A five-stage arcade watch down a neon street: swing the scope with the mouse, pull the wheel to magnify, click to fire. The city is three-dimensional, the scope is dead steady, and the crowd down there will not forgive a mistake.</p>
   </header>
 
   <section class="stage-wrap" aria-label="silent vesper game">
@@ -44,14 +45,16 @@
 
       <div class="hud" id="hud" aria-hidden="true">
         <div class="hud-left">
-          <p class="hud-k" id="contract-num">contract 1 / 5</p>
-          <p class="hud-target" id="target-line">stand by</p>
+          <p class="hud-k" id="contract-num">stage 1 / 5</p>
+          <p class="hud-scenario" id="scenario-line">one face in the crowd</p>
+          <ul class="hud-targets" id="target-list"></ul>
+          <p class="hud-note" id="scenario-note" hidden></p>
         </div>
         <div class="hud-mid">
           <div class="timebar" aria-hidden="true"><i id="timebar"></i></div>
         </div>
         <div class="hud-right">
-          <p class="hud-k">score <b id="score">0</b></p>
+          <p class="hud-k">score <b id="score">0</b><span class="combo" id="combo"></span></p>
           <p class="hud-k">rounds <span id="ammo" class="marks"></span></p>
           <p class="hud-k">strikes <span id="strikes" class="marks"></span></p>
         </div>
@@ -59,21 +62,32 @@
 
       <div class="overlay" id="overlay">
         <div class="card" id="start-screen">
-          <p class="eyebrow">a sniper's vigil &middot; five contracts</p>
+          <p class="eyebrow">an arcade watch &middot; five stages</p>
           <h2>the avenue at 3 a.m.</h2>
-          <p>You are the scope on the rooftop above a neon street. Every contract names one walker by their hair and their jacket. Find them among the others, read the range and the wind in the glass, hold high and into the wind, and fire. Touch nobody else.</p>
+          <p>You are the scope on the rooftop above a neon street. Every stage hands you a different job: one face in the crowd, a matching pair, a hostage standoff, an escorted walker, and the armoured boss up in the tower.</p>
           <ul class="rules">
-            <li><b>mouse</b> swings the scope &middot; <b>wheel</b> zooms 1.6x to 4.6x</li>
-            <li><b>click</b> or <b>Enter</b> fires &middot; the scope is dead steady</li>
-            <li>three rounds a contract &middot; three strikes ends the watch</li>
+            <li><b>mouse</b> swings the scope &middot; <b>wheel</b> zooms 1.6x to 4.6x &middot; the scope never sways</li>
+            <li>the bright panel top-left lists the target: hair and jacket, with colour chips</li>
+            <li><b>click</b> or <b>Enter</b> fires &middot; three strikes ends the watch</li>
+            <li>clear a stage and pick the next road: street level x1.00, or upper floors x1.35</li>
           </ul>
           <button id="start-btn" class="btn" type="button">begin the watch</button>
           <p class="seedline">seed <code class="seed-show">----</code> &middot; best watch <b id="best-line">0</b></p>
         </div>
 
+        <div class="card" id="route-screen" hidden>
+          <p class="eyebrow" id="route-eyebrow">stage 1 clear</p>
+          <h2 id="route-title">the night deepens</h2>
+          <p id="route-line">choose the road for the next stage</p>
+          <div class="route-row">
+            <button id="route-a-btn" class="btn route-btn" type="button"><span>low road</span><small>street level &middot; x1.00</small></button>
+            <button id="route-b-btn" class="btn route-btn" type="button"><span>high road</span><small>upper floors &middot; x1.35 &middot; tougher</small></button>
+          </div>
+        </div>
+
         <div class="card" id="over-screen" hidden>
           <p class="eyebrow" id="over-eyebrow">watch complete</p>
-          <h2 id="over-title">five contracts closed</h2>
+          <h2 id="over-title">five stages closed</h2>
           <dl class="report" id="report"></dl>
           <p class="over-line" id="over-line"></p>
           <div class="row">
@@ -103,15 +117,17 @@
   </section>
 
   <section class="how">
-    <h2>the arithmetic of a shot</h2>
-    <p><b>Range</b> is printed in the glass wherever you point it: the street runs from 22 m at the corner to 66 m at the far plaza, and the readout follows your crosshair. The round leaves at 240 m a second and falls as it flies, about 0.1 m at 25 m and 0.65 m at 66 m. The wind pushes it sideways for as long as it is in the air: 4 m/s over a third of a second is half a metre. Both numbers are on the scope readout, and the holdover dots under the crosshair are there to aim with. The splash of a miss shows you exactly what you got wrong.</p>
-    <p><b>Each contract</b> picks one stretch of the avenue, one target and a handful of passers-by. The eight walkers each have a unique hair and jacket pair, so the briefing always names exactly one of them, though a crowd can hold decoys who share one trait. The target sometimes walks, and a walking target needs a little lead because the round takes real time to arrive. Hitting anyone else blows the contract and costs a strike; running out of time or rounds costs one too. Three strikes and the watch is over. Five contracts and the avenue is yours until morning.</p>
-    <p><b>The avenue is modelled live.</b> Every building, neon sign, palm, car, streetlamp and person is built from three.js primitives and canvas textures on your machine, no model files and no pixel art. The vantage-and-crowd setup takes its cue from browser snipers like Silent Viper. The seed in the address bar decides the contracts, the crowd and the wind, so the same seed gives the same night. Best watch is kept in this browser only, and <em>copy report</em> hands you a line of text with the seed in it.</p>
-    <p><b>Controls:</b> move the mouse to aim, scroll the wheel to zoom, click to fire. The scope does not sway or breathe; it sits exactly under your pointer. Arrow keys nudge the reticle, <code>+</code> and <code>-</code> zoom, Enter or F fires, P pauses, M mutes. On a touch screen drag to aim and use the buttons under the canvas. With reduced motion on, the camera flash and distant drifting wireframes are dropped; the ballistics, the crowd and the clock are unchanged.</p>
+    <h2>how the watch runs</h2>
+    <p><b>Five stages, each one worse than the last.</b> Stage 1 is <em>one face in the crowd</em>: a single target hidden among passers-by spread over the whole avenue. Stage 2 is <em>two of a kind</em>: two walkers in the same clothes, standing in different places, both yours to drop. Stage 3 is <em>the standoff</em>: a captor standing over a kneeling hostage; hit the hostage and the stage is blown. Stage 4 is <em>the escort</em>: the target walks with two black-suited bodyguards, so lead the walker and leave the guards alone. Stage 5 is <em>the boss in the tower</em>, up among the balconies, office windows and the glass skybridge: body shots bounce off his vest, one clean headshot drops him.</p>
+    <p><b>Arcade rules.</b> Between cleared stages you pick the next road: the low road stays at street level and pays x1.00, the high road crowds the upper floors, pays x1.35 and puts a second target on the tower stage. Consecutive clean target hits build a streak: each one after the first adds x0.25 to the payout up to x2.00, and any miss, civilian hit or blown stage resets it. Three strikes end the watch. Rank S to D is read off your score at the end, with your best watch kept in this browser. The seed in the address bar fixes the jobs, the crowd and the wind.</p>
+    <p><b>The arithmetic of a shot.</b> The readout in the glass shows the range under your crosshair, from 22 m at the corner to about 80 m at the market. The round leaves at 240 m a second and falls as it flies: about 0.1 m at 25 m, 0.65 m at 66 m and 1 m at 80 m. Wind pushes it sideways for as long as it is in the air, about 0.7 m for a 4 m/s wind at 80 m. The holdover dots under the crosshair are there to aim with, and a miss leaves a splash where it actually landed.</p>
+    <p><b>Six street locations and three high ones.</b> The crowd is never bunched in one spot: the corner bus stop, the arcade front, the crosswalk, the hotel steps, the fountain plaza and the market row all get people, and so do the balconies, the lit office windows of the towers and the skybridge crossing the avenue. The walkers are rigged, skinned 3D characters (Quaternius CC0 GLB models recoloured per cast member) animated with real idle, walk, kneel and death clips, so hair and jacket colours on screen always match the briefing chips. The avenue, balconies, window alcoves, skybridge and set pieces are built on the spot from three.js primitives and canvas textures. The vantage-and-crowd setup and the arcade progression take their cue from Konami's Silent Scope and browser snipers like Silent Viper.</p>
+    <p><b>Controls:</b> move the mouse to aim, scroll the wheel to zoom, click to fire. The scope does not sway or breathe; it sits exactly under your pointer. Arrow keys nudge the reticle, <code>+</code> and <code>-</code> zoom, Enter or F fires, P pauses, M mutes. On a touch screen drag to aim and use the buttons under the canvas. With reduced motion on, the muzzle flash and distant drifting wireframes are dropped; the ballistics, the crowd and the clock are unchanged.</p>
 
     <h2>credits</h2>
     <ul class="credits">
       <li><a href="https://threejs.org/" rel="noopener">three.js</a> r170, MIT: the WebGL renderer and geometry helpers behind the 3D city.</li>
+      <li><a href="https://quaternius.com/" rel="noopener">Ultimate Animated Character Pack</a> by Quaternius, CC0: the rigged 3D walkers (web GLB conversions from <a href="https://github.com/Yametech12/ghostname-3d-assets" rel="noopener">ghostname-3d-assets</a>), recoloured per cast member.</li>
       <li><a href="https://opengameart.org/content/warped-city-2" rel="noopener">Warped City 2</a> by ansimuz, CC0: the music loop (cyberpunk city 2).</li>
       <li><a href="https://opengameart.org/content/gunshot-sounds" rel="noopener">Gunshot Sounds</a> by Tabasco, CC0: the Mosin rifle report, first shot trimmed.</li>
     </ul>
@@ -119,6 +135,6 @@
     <p class="door"><a href="/games/">&larr; the arcade</a> &middot; <a href="/">the site</a></p>
   </section>
 </main>
-<script type="module" src="script.js?v=sv4"></script>
+<script type="module" src="script.js?v=sv6"></script>
 </body>
 </html>

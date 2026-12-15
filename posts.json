@@ -4,7 +4,7 @@
     "url": "/games/silent-vesper/",
     "date": "2026-12-15",
     "type": "game",
-    "desc": "A mouse-driven sniper scope looking down on a 3D vaporwave avenue at 3 a.m., built live in three.js with modelled 3D walkers, neon, palms and parked cars. Swing the scope with the mouse, scroll the wheel to zoom 1.6x to 4.6x, read the range and wind in the glass, hold high and into the wind, and fire. The scope does not sway. Five contracts, three rounds each, three strikes. Music and rifle report are CC0, credited on the page."
+    "desc": "A 3D vaporwave arcade sniper in three.js with a rigged Quaternius CC0 cast: five escalating stages (a face in a crowd spread across the street, balconies, office windows and a skybridge; a matching pair; a hostage standoff; an escorted walker with bodyguards; an armoured boss who needs a headshot), route choices between stages, streak multipliers, boss armour and rank S to D. Mouse scope, wheel zoom 1.6x to 4.6x, dead-steady aim, real drop and wind, no sway. Music and rifle report are CC0, credited on the page."
   },
   {
     "title": "the long roll",
