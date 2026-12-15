@@ -71,16 +71,18 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp) {
         pos: min + r() * Math.max(0, max - min),
         fixedX: route.x != null ? route.x : 0,
         fixedZ: route.z != null ? route.z : 0,
+        lateral: (r() - 0.5) * 0.44,
       };
     }
     const g = walkGroups[gid];
     const off = o.off || 0;
-    const x = route.axis === 'x' ? g.pos + off : g.fixedX;
-    const z = route.axis === 'z' ? g.pos + off : g.fixedZ;
+    const lat = g.lateral || 0;
+    const x = route.axis === 'x' ? g.pos + off : g.fixedX + lat;
+    const z = route.axis === 'x' ? g.fixedZ + lat : g.pos + off;
     const faceY = route.axis === 'x' ? (g.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (g.dir > 0 ? 0 : Math.PI);
     return addChar(cast, Object.assign({
       x, y: 0, z, homeX: x, homeZ: z, faceY,
-      walk: gid, off, place: 'floor', spotGroup: 'walk',
+      walk: gid, off, lateral: lat, place: 'floor', spotGroup: 'walk',
     }, o.extra || {}));
   }
   function randomRoute() {
@@ -159,53 +161,10 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp) {
     }
   }
 
-  // ---------- street traffic: cars and their drivers ----------
-  const cars = [];
-  const roadLoc = locId === 'avenue' || locId === 'docks' || locId === 'bridge';
-  const xRoutes = vRoutes.filter((rt) => rt.axis === 'x');
-  const CAR_COLORS = [0xb3243a, 0x2d5c9e, 0x3a3a48, 0xc9a227, 0x2e7d5b, 0x6a3fa0];
-  function addCar(driverCast, opts) {
-    const o = opts || {};
-    if (!xRoutes.length) return null;
-    const rt = xRoutes[Math.floor(r() * xRoutes.length)];
-    const dir = r() < 0.5 ? 1 : -1;
-    const span = rt.max - rt.min;
-    let x = rt.min + r() * span;
-    const laneZ = rt.z + (dir > 0 ? -1.9 : 1.9);
-    for (let tries = 0; tries < 4; tries++) {
-      const clash = cars.some((c) => Math.abs(c.z - laneZ) < 2.5 && Math.abs(c.x - x) < 7);
-      if (!clash) break;
-      x = rt.min + ((x - rt.min + span * 0.37) % span);
-    }
-    const car = {
-      id: 'car' + cars.length,
-      color: o.color != null ? o.color : CAR_COLORS[Math.floor(r() * CAR_COLORS.length)],
-      x, z: laneZ, min: rt.min, max: rt.max, dir,
-      speed: o.speed || (3.8 + r() * 1.8),
-    };
-    cars.push(car);
-    addChar(driverCast, {
-      x: car.x, z: car.z, y: 0.32, homeX: car.x, homeZ: car.z,
-      faceY: dir > 0 ? Math.PI / 2 : -Math.PI / 2,
-      role: o.role || 'civilian', isTarget: !!o.isTarget,
-      pose: 'sit', car: car.id, spotGroup: 'traffic', place: 'in a car',
-    });
-    return car;
-  }
-  if (roadLoc && xRoutes.length) {
-    const trafficN = 2 + (waveIdx % 2);
-    for (let i = 0; i < trafficN; i++) addCar(CAST[(stageIndex * 2 + i + 1) % CAST.length], { role: 'civilian' });
-    if (waveIdx >= 1) {
-      addCar(ENEMY_CASTS[(stageIndex + waveIdx) % ENEMY_CASTS.length], {
-        role: 'wheelman', isTarget: true, speed: 4.8,
-      });
-    }
-  }
-
   const targets = [];
   chars.forEach((ch, i) => { if (ch.isTarget) targets.push(i); });
-  // dossier order: gunmen, getaway driver, sub-boss, boss, then the hidden contract
-  const roleOrder = { enemy: 0, wheelman: 1, subboss: 2, boss: 3, contract: 4 };
+  // dossier order: gunmen, sub-boss, boss, then the hidden contract
+  const roleOrder = { enemy: 0, subboss: 1, boss: 2, contract: 3 };
   const ordered = targets
     .map((ti) => ({ ch: chars[ti], i: ti }))
     .sort((a, b) => (roleOrder[a.ch.role] - roleOrder[b.ch.role]) || (a.i - b.i));
@@ -220,17 +179,15 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp) {
       boss: x.ch.role === 'boss',
       contract: x.ch.role === 'contract',
       label: targetLabel(x.ch.cast),
-      place: labels[x.ch.spotGroup] || (x.ch.car ? 'in a car' : 'on the move'),
-      short: x.ch.role === 'boss' ? 'boss' : x.ch.role === 'subboss' ? 'sub-boss' : x.ch.role === 'wheelman' ? 'getaway driver' : x.ch.role === 'contract' ? 'contract' : 'gunman',
+      place: labels[x.ch.spotGroup] || 'on the move',
+      short: x.ch.role === 'boss' ? 'boss' : x.ch.role === 'subboss' ? 'sub-boss' : x.ch.role === 'contract' ? 'contract' : 'gunman',
     };
   });
 
-  const hasWheelman = chars.some((c) => c.role === 'wheelman');
   const note = def.note + (wcfg.hostage ? ' the kneeling hostage must not be hit.' : '')
-    + (wcfg.contract ? ' a high-value target is hiding among the civilians - find them by description.' : '')
-    + (hasWheelman ? ' an armed getaway driver is circling in traffic - drop him before he fires.' : '');
+    + (wcfg.contract ? ' a high-value target is hiding among the civilians - find them by description.' : '');
   return {
-    chars, walkGroups, cars, targets, targetsInfo, time: wcfg.time, note,
+    chars, walkGroups, targets, targetsInfo, time: wcfg.time, note,
     vantage: { name: vp.name, cam: vp.cam, look: vp.look },
   };
 }
@@ -284,9 +241,9 @@ export function makeAllContracts(seed) {
 }
 
 // ---------- enemy aim / shoot-back (pure, testable) ----------
-export function initialAimT(role, tag) {
+export function initialAimT(role, tag, slot) {
   const base = AIM_FIRST[role] || AIM_FIRST.enemy;
-  return base + 1.2 + Math.max(0, (tag || 1) - 1) * 0.9;
+  return base + 1.2 + (slot || 0) * 3.4 + Math.random() * 2.0;
 }
 
 // Steps every living target's aim clock; returns the targets that just fired.
@@ -299,7 +256,7 @@ export function stepAims(chars, dt) {
     c.aimT -= dt;
     if (c.aimT <= 0) {
       fired.push(c);
-      c.aimT = AIM_AGAIN;
+      c.aimT = AIM_AGAIN * (0.7 + Math.random() * 0.7);
     }
   }
   return fired;

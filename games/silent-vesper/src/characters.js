@@ -75,36 +75,22 @@ function attachRifle(rig, height) {
   part(0.32, 0.075, 0.075, dark, 0.05, 0.15, 0); // scope
   part(0.07, 0.16, 0.085, red, -0.16, 0.0, 0); // red band
   part(0.07, 0.16, 0.085, red, 0.2, 0.0, 0); // red band
-  g.scale.setScalar(1.08);
-  
-  // find the right hand bone and attach rifle to it
-  let handBone = null;
-  rig.model.traverse((o) => {
-    if (o.isBone) {
-      const name = o.name.toLowerCase();
-      if (name.includes('righthand') || name.includes('right_hand') || name.includes('hand_r')) {
-        handBone = o;
-      }
-    }
-  });
-  
-  if (handBone) {
-    // attach to the hand bone - rifle extends forward from the grip
-    handBone.add(g);
-    g.position.set(0, 0, 0);
-    g.rotation.set(0.1, Math.PI / 2, 0); // barrel points forward
-  } else {
-    // fallback: attach to root if no hand bone found
-    g.position.set(0.04, height * 0.61, 0.27);
-    g.rotation.set(0.12, -0.18, 0.72);
-    rig.root.add(g);
-  }
-  
+
+  // The Quaternius rigs have no hand bones (only arm bones), so the rifle is
+  // anchored on the root in character-local space. Barrel is authored along +X;
+  // turning it -90deg about Y aims it along local +Z (the character's forward).
+  const k = height / 1.8;
+  g.scale.setScalar(1.08 * k);
+  rig.root.add(g);
+
+  rig.slungP = new THREE.Vector3(-0.24 * k, height * 0.49, 0.16 * k);
+  rig.aimP = new THREE.Vector3(-0.14 * k, height * 0.65, 0.30 * k);
+  rig.slungQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.34, -Math.PI / 2 - 0.12, 0));
+  rig.aimQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -Math.PI / 2, 0));
+  g.position.copy(rig.slungP);
+  g.quaternion.copy(rig.slungQ);
+
   rig.rifle = g;
-  rig.slungQ = new THREE.Quaternion().setFromEuler(g.rotation.clone());
-  rig.aimQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0));
-  rig.slungP = g.position.clone();
-  rig.aimP = g.position.clone();
   rig.aimBlend = 0;
 }
 
@@ -144,39 +130,6 @@ export function createPersonRig(cast, height, opts) {
   const rig = { root, model, mixer, actions, animName: null };
   if (opts && opts.armed) attachRifle(rig, height);
   return rig;
-}
-
-export function createCarRig(colorHex) {
-  const g = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.32, metalness: 0.65 });
-  const glassMat = new THREE.MeshStandardMaterial({ color: 0x0c1024, roughness: 0.15, metalness: 0.85 });
-  const tireMat = new THREE.MeshStandardMaterial({ color: 0x0b0912, roughness: 0.9, metalness: 0.1 });
-  const lightMat = new THREE.MeshBasicMaterial({ color: 0xfff2c8, toneMapped: false });
-  const tailMat = new THREE.MeshBasicMaterial({ color: 0xff2e6e, toneMapped: false });
-  function part(w, h, d, mat, x, y, z) {
-    const m = new THREE.Mesh(geoBox(w, h, d), mat);
-    m.position.set(x, y, z);
-    m.castShadow = true;
-    g.add(m);
-    return m;
-  }
-  // low convertible so the driver reads from across the street (local +z = front)
-  part(1.9, 0.5, 4.3, bodyMat, 0, 0.56, 0);
-  part(1.7, 0.16, 1.1, bodyMat, 0, 0.88, 1.55); // hood
-  part(1.66, 0.34, 0.14, bodyMat, 0, 0.98, -0.78); // rear deck
-  part(1.5, 0.42, 0.05, glassMat, 0, 1.04, 0.8); // windshield
-  part(1.5, 0.1, 0.04, lightMat, 0, 0.62, 2.16); // headlights
-  part(1.5, 0.09, 0.04, tailMat, 0, 0.62, -2.16); // tail lights
-  for (const sx of [-0.95, 0.95]) {
-    for (const sz of [-1.35, 1.35]) {
-      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.26, 12), tireMat);
-      wheel.rotation.z = Math.PI / 2;
-      wheel.position.set(sx, 0.34, sz);
-      wheel.castShadow = true;
-      g.add(wheel);
-    }
-  }
-  return g;
 }
 
 export function setAnim(rig, name, opts) {

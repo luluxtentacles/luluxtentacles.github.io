@@ -9,7 +9,7 @@ import {
 } from './config.js';
 import { makeStageContract, initialAimT, stepAims } from './contracts.js';
 import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js';
-import { loadModels, createPersonRig, setAnim, createCarRig } from './characters.js';
+import { loadModels, createPersonRig, setAnim } from './characters.js';
 import { buildLocation } from './world-builders.js';
 
 // ---------- state ----------
@@ -29,7 +29,6 @@ const S = {
   routeMult: 1,
   chars: [],
   walkGroups: {},
-  cars: [],
   targetsTotal: 0,
   targetsDown: 0,
   timeLeft: 0,
@@ -262,17 +261,8 @@ function loadWave(wave) {
   S.walkGroups = {};
   for (const k of Object.keys(wave.walkGroups || {})) S.walkGroups[k] = Object.assign({}, wave.walkGroups[k]);
 
-  S.cars = (wave.cars || []).map((c) => Object.assign({}, c));
-  for (const car of S.cars) {
-    const rig = createCarRig(car.color);
-    rig.position.set(car.x, 0, car.z);
-    rig.rotation.y = car.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
-    car.rig = rig;
-    S.crowdGroup.add(rig);
-  }
-
   S.chars = wave.chars.map((ch) => {
-    const armed = ch.role === 'enemy' || ch.role === 'boss' || ch.role === 'subboss' || ch.role === 'wheelman';
+    const armed = ch.role === 'enemy' || ch.role === 'boss' || ch.role === 'subboss';
     const rig = createPersonRig(ch.cast, ch.height, { armed });
     if (rig) {
       rig.root.position.set(ch.x, ch.y || 0, ch.z);
@@ -286,8 +276,15 @@ function loadWave(wave) {
   });
   for (const ch of S.chars) {
     if (ch.role === 'contract') ch.aimT = 1e9;
-    else if (ch.isTarget) ch.aimT = initialAimT(ch.role, ch.tag);
   }
+  // shuffle aim slots so each wave's targets start aiming at scattered times
+  const aimTargets = S.chars.filter((ch) => ch.isTarget && ch.role !== 'contract');
+  const aimSlots = aimTargets.map((_, i) => i);
+  for (let i = aimSlots.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = aimSlots[i]; aimSlots[i] = aimSlots[j]; aimSlots[j] = tmp;
+  }
+  aimTargets.forEach((ch, i) => { ch.aimT = initialAimT(ch.role, ch.tag, aimSlots[i]); });
   S.wave = wave;
   S.targetsTotal = wave.targets.length;
   S.targetsDown = 0;
@@ -523,7 +520,7 @@ function enemyShoot(ch) {
   spawnImpactFx(new THREE.Vector3(ch.x, (ch.y || 0) + ch.height * 0.72, ch.z + 0.22), 'bad');
   if (S.strikes >= MAX_STRIKES) {
     S.strikes = MAX_STRIKES;
-    S.banner = { text: 'YOU WERE SHOT', sub: `${ch.role === 'boss' ? 'the boss' : ch.role === 'subboss' ? 'the sub-boss' : ch.role === 'wheelman' ? 'the getaway driver' : 'a gunman'} fired before you dropped them`, t: 0, life: 1.6, kind: 'bad' };
+    S.banner = { text: 'YOU WERE SHOT', sub: `${ch.role === 'boss' ? 'the boss' : ch.role === 'subboss' ? 'the sub-boss' : 'a gunman'} fired before you dropped them`, t: 0, life: 1.6, kind: 'bad' };
     updateHud();
     endRun();
     return;
@@ -544,8 +541,13 @@ function fire() {
   const depth = aimDepth();
   const travel = clamp(depth / SHOT_SPEED, 0.07, 1.0);
   const endPt = bulletAt(CAM_V, dir, right, Math.min(depth, 95), S.wind);
-  const endScreen = worldToScreen(endPt);
-  S.shot = { t: 0, travel, dir, right, resolved: false, endScreen };
+  // trail lives in the scope lens, so project the impact through the scope camera
+  S.dir.copy(dir);
+  syncScopeCamera();
+  _v2.copy(endPt).project(scopeCam);
+  const lens = { x: S.pointer.x, y: S.pointer.y };
+  const endScreen = { x: lens.x + _v2.x * S.lensR, y: lens.y - _v2.y * S.lensR };
+  S.shot = { t: 0, travel, dir, right, resolved: false, endScreen, origin: lens, lensR: S.lensR };
   S.flash = REDUCED ? 0.3 : 1;
   S.mark = 0;
   try { if (shotSnd && !S.muted) { shotSnd.currentTime = 0; shotSnd.play().catch(() => {}); } } catch (e) { /* ignore */ }
@@ -642,7 +644,7 @@ function resolveShot() {
     hitAnyTarget = true;
     const mult = comboMult();
     const isContract = ch.role === 'contract';
-    const basePts = ch.role === 'boss' ? 350 : ch.role === 'subboss' ? 220 : ch.role === 'wheelman' ? 240 : isContract ? 450 : 120;
+    const basePts = ch.role === 'boss' ? 350 : ch.role === 'subboss' ? 220 : isContract ? 450 : 120;
 
     const rangeBonus = Math.round(range / 2);
     const headMult = hit.head ? 2 : 1;
@@ -650,7 +652,7 @@ function resolveShot() {
     const penMult = penetrateCount > 1 ? 1 + (penetrateCount - 1) * 0.25 : 1;
     const pts = Math.round((basePts + rangeBonus) * headMult * mult * S.routeMult * penMult);
     S.score += pts;
-    const bonusT = isContract ? 4.0 : ch.role === 'wheelman' ? 3.0 : 2.0;
+    const bonusT = isContract ? 4.0 : 2.0;
     S.timeLeft = Math.min(S.timeMax + 12, S.timeLeft + bonusT);
     const zone = hit.head ? 'HEADSHOT' : 'BODY HIT';
     const penTag = penetrateCount > 1 ? ` \u00b7 PEN x${penetrateCount}` : '';
@@ -870,7 +872,7 @@ function renderTargets() {
     const done = !ch || ch.down;
     const danger = !done && !t.contract && ch.aimT <= DANGER_LEAD;
     const isC = t.key === 'contract';
-    const tagLabel = isC ? 'contract' : t.key === 'boss' ? 'boss &middot; armoured' : t.key === 'subboss' ? 'sub-boss &middot; armoured' : t.key === 'wheelman' ? 'getaway driver' : 'gunman';
+    const tagLabel = isC ? 'contract' : t.key === 'boss' ? 'boss &middot; armoured' : t.key === 'subboss' ? 'sub-boss &middot; armoured' : 'gunman';
     
     // Contract targets: show vague description, not the name
     const displayLabel = isC 
@@ -1007,58 +1009,6 @@ function update(dt) {
     if (g.pos > g.max) { g.pos = g.max; g.dir = -1; }
   }
 
-  // NPC collision avoidance: walkers on the same lane slow down when too close
-  // to another character ahead of them, so they don't ghost through bodies.
-  const AVOID_DIST = 1.8; // minimum separation in world units
-  const walkers = S.chars.filter((c) => c.walk && !c.down);
-  for (const w of walkers) {
-    const wg = S.walkGroups[w.walk];
-    if (!wg) continue;
-    const wPos = wg.pos + (w.off || 0);
-    for (const other of walkers) {
-      if (other === w) continue;
-      const og = S.walkGroups[other.walk];
-      if (!og) continue;
-      // only avoid characters on the same lane (same axis, same fixed coord, close z/x)
-      if (wg.axis !== og.axis) continue;
-      const fixedDiff = wg.axis === 'x'
-        ? Math.abs(wg.fixedZ - og.fixedZ)
-        : Math.abs(wg.fixedX - og.fixedX);
-      if (fixedDiff > 2.0) continue;
-      const oPos = og.pos + (other.off || 0);
-      const ahead = (oPos - wPos) * wg.dir;
-      if (ahead > 0 && ahead < AVOID_DIST) {
-        // too close to someone ahead — slow down proportionally
-        const slow = ahead / AVOID_DIST;
-        wg.pos -= wg.speed * wg.dir * dt * (1 - slow);
-      }
-    }
-  }
-
-  // street traffic: cars loop along their lane; their drivers ride with them
-  if (S.cars && S.cars.length) {
-    for (const car of S.cars) {
-      car.x += car.speed * car.dir * dt;
-      if (car.dir > 0 && car.x > car.max + 4) car.x = car.min - 4;
-      if (car.dir < 0 && car.x < car.min - 4) car.x = car.max + 4;
-      if (car.rig) {
-        car.rig.position.set(car.x, 0, car.z);
-        car.rig.rotation.y = car.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
-      }
-    }
-    for (const p of S.chars) {
-      if (!p.car) continue;
-      const car = S.cars.find((c) => c.id === p.car);
-      if (!car) continue;
-      p.x = car.x; p.z = car.z;
-      p.faceY = car.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
-      if (p.rig) {
-        p.rig.root.position.set(p.x, p.y || 0, p.z);
-        p.rig.root.rotation.y = p.faceY;
-      }
-    }
-  }
-
   for (const p of S.chars) {
     if (p.rig) p.rig.mixer.update(dt);
     if (p.down) {
@@ -1071,11 +1021,11 @@ function update(dt) {
       if (!g) continue;
       if (g.axis === 'x') {
         p.x = g.pos + (p.off || 0);
-        p.z = g.fixedZ;
+        p.z = g.fixedZ + (p.lateral || 0);
         p.faceY = g.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
       } else {
         p.z = g.pos + (p.off || 0);
-        p.x = g.fixedX;
+        p.x = g.fixedX + (p.lateral || 0);
         p.faceY = g.dir > 0 ? 0 : Math.PI;
       }
       if (p.rig) {
@@ -1097,7 +1047,7 @@ function update(dt) {
         p.rig.rifle.position.copy(p.rig.slungP).lerp(p.rig.aimP, p.rig.aimBlend);
       }
       p.kick = Math.max(0, (p.kick || 0) - dt * 5.5);
-      if (p.kick > 0) p.rig.rifle.position.x -= p.kick * 0.1;
+      if (p.kick > 0) p.rig.rifle.position.z -= p.kick * 0.12;
     }
     if (p.rig) {
       p.rig.root.position.set(p.x, p.y || 0, p.z);
@@ -1445,13 +1395,17 @@ function drawFx() {
   }
 
   if (S.shot && S.shot.endScreen) {
-    // bullet trail from scope center (player's position) to target
+    // bullet trail starts at the scope lens centre and stays clipped inside the lens
     const p = clamp(S.shot.t / S.shot.travel, 0, 1);
-    const x0 = w * 0.5, y0 = h * 0.5;
+    const x0 = S.shot.origin ? S.shot.origin.x : lx;
+    const y0 = S.shot.origin ? S.shot.origin.y : ly;
     const x1 = S.shot.endScreen.x, y1 = S.shot.endScreen.y;
     const cx = x0 + (x1 - x0) * p;
     const cy = y0 + (y1 - y0) * p;
     g.save();
+    g.beginPath();
+    g.arc(x0, y0, S.shot.lensR || R, 0, TAU);
+    g.clip();
     g.globalCompositeOperation = 'lighter';
     const grad = g.createLinearGradient(x0, y0, cx, cy);
     grad.addColorStop(0, 'rgba(255,220,150,0)');

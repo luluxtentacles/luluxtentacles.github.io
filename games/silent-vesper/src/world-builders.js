@@ -315,48 +315,6 @@ export function buildAvenue(scene) {
     }
   }
 
-  const tireMat = matStd(0x0b0912, 0.9, 0.1);
-  function addCar(x, z, colorHex, glowHex) {
-    const g = new THREE.Group();
-    const bodyMat = matStd(colorHex, 0.32, 0.65);
-    const glassCarMat = matStd(0x0c1024, 0.15, 0.85);
-    const body = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.5, 4.3), bodyMat);
-    body.position.y = 0.56;
-    body.castShadow = true;
-    g.add(body);
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.4, 2.0), glassCarMat);
-    cabin.position.set(0, 0.98, -0.15);
-    cabin.castShadow = true;
-    g.add(cabin);
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.07, 1.5), bodyMat);
-    roof.position.set(0, 1.2, -0.15);
-    g.add(roof);
-    for (const sx of [-0.94, 0.94]) {
-      for (const sz of [-1.35, 1.35]) {
-        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.24, 12), tireMat);
-        wheel.rotation.z = Math.PI / 2;
-        wheel.position.set(sx, 0.32, sz);
-        g.add(wheel);
-      }
-    }
-    box(g, 1.5, 0.1, 0.04, 0, 0.62, -2.16, matBasic(0xfff2c8));
-    box(g, 1.5, 0.09, 0.04, 0, 0.62, 2.16, matBasic(0xff2e6e));
-    const glow = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.5, 5.2),
-      new THREE.MeshBasicMaterial({ color: glowHex, transparent: true, opacity: 0.26, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })
-    );
-    glow.rotation.x = -Math.PI / 2;
-    glow.position.y = 0.02;
-    g.add(glow);
-    g.position.set(x, 0, z);
-    scene.add(g);
-  }
-  addCar(6.4, 4.6, 0x8a5cd6, 0xb388ff);
-  addCar(-6.4, -6.8, 0x36c8e6, 0x3fe8ff);
-  addCar(6.4, -21.4, 0xe8c23a, 0xffd166);
-  addCar(-6.4, -33.1, 0xe94f9e, 0xff4fd8);
-  addCar(6.4, -48.2, 0x36c8e6, 0x3fe8ff);
-
   // bus stop
   box(scene, 1.9, 0.1, 0.45, -9.0, 0.5, 12.4, slabMat);
   for (const dz of [-0.7, 0.7]) box(scene, 0.08, 0.5, 0.08, -9.0, 0.25, 12.4 + dz, railMat);
@@ -452,8 +410,8 @@ export function buildAvenue(scene) {
       box(scene, 0.06, 2.3, 2.3, sign * 10.94, sp.y + 1.12, sp.z, matBasic(0xffd9a8));
       for (const dz of [-1.2, 1.2]) box(scene, 0.72, 2.3, 0.1, sign * 10.6, sp.y + 1.12, sp.z + dz, frameMat);
       box(scene, 0.76, 0.12, 2.5, sign * 10.6, sp.y + 2.26, sp.z, frameMat);
-      box(scene, 1.05, 0.12, 2.5, sign * 10.42, sp.y - 0.06, sp.z, slabMat, { recv: true });
-      box(scene, 0.025, 2.08, 2.26, sign * 10.1, sp.y + 1.12, sp.z, glassMat);
+      box(scene, 1.75, 0.12, 2.5, sign * 10.25, sp.y - 0.06, sp.z, slabMat, { recv: true });
+      box(scene, 0.025, 2.08, 2.26, sign * 10.85, sp.y + 1.12, sp.z, glassMat);
     }
   }
 
