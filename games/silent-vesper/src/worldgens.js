@@ -23,10 +23,10 @@ export const WORLD_INFO = [
     blurb: 'Open-district layout in the spirit of city-tour: grid blocks cut by a diagonal boulevard and roundabout park, low-poly pastel buildings batched with InstancedMesh, trees and open roads.',
   },
   {
-    id: 'neonzenith', title: 'Vertical neon megacity', fn: 'buildNeonZenith(seed)',
+    id: 'neonzenith', title: 'Neon megacity · Temple Street', fn: 'buildNeonZenith(seed)',
     source: 'https://github.com/billpwchan/neon-zenith',
     sourceName: 'billpwchan/neon-zenith',
-    blurb: 'Vertical cyberpunk canyon inspired by neon-zenith: dense 60–160m towers around a central chasm, emissive pink/cyan vertical strips, skybridges, rain line segments and heavy magenta fog.',
+    blurb: 'Detailed vertical-city study inspired by neon-zenith: seeded canvas facade textures (lit offices and tenement windows with emissive maps), building grammar (setback / twin-with-sky-bridge / cantilever / finned slab + LED crown families), rooftop tanks and beacons, a rain-soaked market street with awnings, stalls, hanging neon signs, cables, wet-neon road reflections, LED ad boards, a Zenith spire and storm fog backed by layered skyline towers.',
   },
   {
     id: 'blockgen', title: 'Recursive block subdivision', fn: 'buildBlockGen(seed)',
@@ -58,8 +58,11 @@ function rng(seed) {
   };
 }
 
+const _STD_CACHE = new Map();
 function std(color, o = {}) {
-  return new THREE.MeshStandardMaterial({
+  const key = `${color}|${o.rough || ''}|${o.metal || ''}|${o.emissive || ''}|${o.ei || ''}|${o.opacity !== undefined ? o.opacity : ''}|${o.flat ? 1 : 0}`;
+  if (_STD_CACHE.has(key)) return _STD_CACHE.get(key);
+  const m = new THREE.MeshStandardMaterial({
     color,
     roughness: o.rough !== undefined ? o.rough : 0.75,
     metalness: o.metal !== undefined ? o.metal : 0.06,
@@ -69,12 +72,19 @@ function std(color, o = {}) {
     opacity: o.opacity !== undefined ? o.opacity : 1,
     flatShading: !!o.flat,
   });
+  _STD_CACHE.set(key, m);
+  return m;
 }
+const _BASIC_CACHE = new Map();
 function basic(color, opacity) {
-  return new THREE.MeshBasicMaterial({
+  const key = `${color}|${opacity !== undefined ? opacity : ''}`;
+  if (_BASIC_CACHE.has(key)) return _BASIC_CACHE.get(key);
+  const m = new THREE.MeshBasicMaterial({
     color, transparent: opacity !== undefined, opacity: opacity !== undefined ? opacity : 1,
     toneMapped: false, depthWrite: opacity === undefined,
   });
+  _BASIC_CACHE.set(key, m);
+  return m;
 }
 function box(scene, w, h, d, x, y, z, mat, ry) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -287,55 +297,371 @@ function buildCityTour(seed) {
 function buildNeonZenith(seed) {
   const rand = rng(seed ^ 0x4404);
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x05010c);
-  scene.fog = new THREE.Fog(0x180622, 36, 235);
-  scene.add(new THREE.HemisphereLight(0xff5fd2, 0x100420, 1.15));
-  const p1 = new THREE.PointLight(0x4fe6ff, 160, 90, 2); p1.position.set(0, 10, 10); scene.add(p1);
-  const p2 = new THREE.PointLight(0xff4fd8, 180, 110, 2); p2.position.set(0, 45, -30); scene.add(p2);
-  box(scene, 140, 0.4, 220, 0, -0.2, -25, std(0x0a0714, { rough: 0.55, metal: 0.5 }));
-  // vertical canyon of towers on both sides of a central chasm
-  const neon = [0xff4fd8, 0x4fe6ff, 0xffd166, 0xb388ff];
-  for (let side = -1; side <= 1; side += 2) {
-    let z = 58;
-    while (z > -120) {
-      const d = 11 + rand() * 10;
-      const w = 10 + rand() * 8;
-      const h = 55 + rand() * 105;
-      const x = side * (22 + rand() * 12);
-      box(scene, w, h, d, x, h / 2, z - d / 2, std(0x0c0b1a, { rough: 0.55, metal: 0.35 }));
-      const faceX = x - side * (w / 2 + 0.08);
-      const strips = 2 + Math.floor(rand() * 3);
-      for (let s = 0; s < strips; s++) {
-        const col = neon[Math.floor(rand() * neon.length)];
-        const sx = faceX, sz = z - d * (0.18 + 0.64 * rand());
-        box(scene, 0.22, h * (0.35 + rand() * 0.4), 0.42, sx, h * (0.35 + rand() * 0.3), sz, basic(col));
+  scene.background = new THREE.Color(0x04010c);
+  scene.fog = new THREE.Fog(0x140620, 42, 300);
+  const hasCanvas = typeof document !== 'undefined' && typeof document.createElement === 'function';
+  const tex = (w, h, draw) => {
+    if (!hasCanvas) return null;
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    if (!g) return null;
+    draw(g, w, h);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    return t;
+  };
+  const neon = [0xff4fd8, 0x4fe6ff, 0xffd166, 0xb388ff, 0xff6a5a, 0x6bf0d0];
+  const pickNeon = () => neon[Math.floor(rand() * neon.length)];
+  // ---- generated facade textures: albedo + emissive map from one cell pattern ----
+  const litWarm = ['#ffd9a0', '#ffcf8a', '#ffe6c0', '#ffc27a', '#bfe6ff', '#a8d8ff'];
+  function makeFacadeSet(glass, variant) {
+    const cells = [];
+    for (let r = 0; r < 6; r++) for (let c = 0; c < 4; c++) {
+      cells.push({ lit: rand() < (glass ? 0.3 : 0.36), col: litWarm[Math.floor(rand() * litWarm.length)], dim: rand() < 0.25, ac: rand() < 0.35 });
+    }
+    const base = glass ? ['#0a1024', '#0b142a', '#081120', '#0d0f22'][variant % 4] : ['#2a1e1c', '#1d2226', '#2b2420', '#20242c'][variant % 4];
+    const drawCells = (g, w, h, emissive) => {
+      g.fillStyle = emissive ? '#000000' : base; g.fillRect(0, 0, w, h);
+      const cw = w / 4, ch = h / 6;
+      for (let r = 0; r < 6; r++) for (let c = 0; c < 4; c++) {
+        const cell = cells[r * 4 + c];
+        const x = c * cw, y = r * ch;
+        if (glass) {
+          if (!emissive) { g.fillStyle = 'rgba(8,12,26,0.9)'; g.fillRect(x + 2, y + 2, cw - 4, ch - 4); }
+          if (cell.lit) { g.fillStyle = cell.col; g.globalAlpha = cell.dim ? 0.45 : 0.9; g.fillRect(x + 3, y + 4, cw - 6, ch - 9); g.globalAlpha = 1; }
+          if (!emissive) { g.fillStyle = 'rgba(170,205,255,0.14)'; g.fillRect(x + 3, y + 4, cw - 6, 2); }
+        } else {
+          if (!emissive) { g.fillStyle = 'rgba(8,7,7,0.5)'; g.fillRect(x + 3, y + 3, cw - 6, ch - 7); }
+          if (cell.lit) { g.fillStyle = cell.col; g.globalAlpha = cell.dim ? 0.5 : 0.85; g.fillRect(x + 5, y + 6, cw - 10, ch - 13); g.globalAlpha = 1; }
+          if (!emissive && cell.ac) { g.fillStyle = '#35353c'; g.fillRect(x + cw * 0.55, y + ch * 0.64, cw * 0.26, ch * 0.22); }
+        }
       }
-      if (rand() < 0.5) box(scene, 0.18, 0.22, d * 0.8, faceX, h * (0.35 + rand() * 0.5), z - d / 2, basic(neon[Math.floor(rand() * neon.length)]));
-      // skybridge across chasm from some towers
-      if (rand() < 0.3 && h > 65) {
-        const by = 26 + rand() * 42;
-        box(scene, 28 + rand() * 8, 0.7, 2.2, side * 8, by, z - d / 2, std(0x1c1734, { rough: 0.4, metal: 0.5 }));
-        box(scene, 28, 0.16, 0.14, side * 8, by - 0.45, z - d / 2 + 1.12, basic(0x4fe6ff));
+      if (!emissive && !glass) { g.fillStyle = 'rgba(0,0,0,0.3)'; for (let y = 0; y < h; y += ch) g.fillRect(0, y, w, 2); }
+    };
+    return {
+      albedo: tex(128, 192, (g, w, h) => drawCells(g, w, h, false)),
+      emissive: tex(128, 192, (g, w, h) => drawCells(g, w, h, true)),
+    };
+  }
+  const facadeSets = [];
+  for (let i = 0; i < 4; i++) { facadeSets.push(makeFacadeSet(false, i)); facadeSets.push(makeFacadeSet(true, i)); }
+  const facadeCache = new Map();
+  function facadeMat(setIdx, w, h) {
+    const set = facadeSets[((setIdx % 8) + 8) % 8];
+    const glass = (setIdx % 2) === 1;
+    const rx = Math.max(1, Math.round(w / 10)), ry = Math.max(1, Math.round(h / 18));
+    const key = setIdx + '|' + rx + '|' + ry;
+    if (facadeCache.has(key)) return facadeCache.get(key);
+    const mat = new THREE.MeshStandardMaterial({
+      color: set.albedo ? 0xffffff : (glass ? 0x172340 : 0x2b2622),
+      roughness: glass ? 0.38 : 0.82, metalness: glass ? 0.38 : 0.05,
+      emissive: set.albedo ? 0xffffff : 0x221522, emissiveIntensity: set.albedo ? 1.25 : 0.5,
+    });
+    if (set.albedo) {
+      const m = set.albedo.clone(); m.needsUpdate = true; m.repeat.set(rx, ry); mat.map = m;
+      const e = set.emissive.clone(); e.needsUpdate = true; e.repeat.set(rx, ry); mat.emissiveMap = e;
+    }
+    facadeCache.set(key, mat);
+    return mat;
+  }
+  // ---- LED ad campaign boards and vertical neon sign atlas ----
+  const ADS = [
+    ['NOVA NOODLES', '午夜拉麵', '#ff2e6e', '#ffd166'], ['TIGER ENERGY', '能量飲料', '#3fe8ff', '#0b3a6e'],
+    ['LOTUS BANK', '蓮花銀行', '#ffd166', '#7a1f4a'], ['ZENITH CORP', '天頂集團', '#b388ff', '#4fe6ff'],
+    ['KOWLOON ARMS', '九龍酒店', '#ff6a5a', '#ffd27a'], ['ORBIT CABS', '軌道出租', '#4fe6ff', '#ff4fd8'],
+    ['SILK ARCADE', '絲綢遊戲', '#6bf0d0', '#ff5fa2'], ['NIGHT OWL', '夜貓茶室', '#ffb85c', '#3a1a63'],
+  ];
+  const adMats = ADS.map(([brand, sub, c1, c2], i) => {
+    const t = tex(256, 128, (g, w, h) => {
+      const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, c1); gr.addColorStop(0.55, '#090512'); gr.addColorStop(1, c2);
+      g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      g.strokeStyle = c1; g.lineWidth = 5; g.strokeRect(6, 6, w - 12, h - 12);
+      g.fillStyle = '#fff5e8'; g.font = '800 30px ui-monospace, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(brand, w / 2, h * 0.42);
+      g.fillStyle = c2; g.font = '700 19px ui-monospace, monospace';
+      g.fillText(sub, w / 2, h * 0.72);
+      for (let k = 0; k < 24; k++) { g.fillStyle = `rgba(255,255,255,${0.08 + (k % 3) * 0.05})`; g.fillRect(10 + (k * 37 + i * 11) % (w - 20), 10, 2, h - 20); }
+    });
+    return new THREE.MeshBasicMaterial({ map: t, color: t ? 0xffffff : new THREE.Color(c1), side: THREE.DoubleSide, toneMapped: false });
+  });
+  const SIGNS = [['酒', 'WINE'], ['樓', 'HOTEL'], ['夜', 'NIGHT'], ['電', 'ARCADE'], ['金', 'GOLD'], ['藥', 'PHARMACY'], ['麵', 'NOODLES'], ['茶', 'TEA'], ['冰', 'ICE'], ['押', 'PAWN'], ['當', '24H'], ['九龍', 'KOWLOON']];
+  const signMats = SIGNS.map(([glyph, sub], i) => {
+    const col = ['#ff4fd8', '#4fe6ff', '#ffd166', '#ff6a5a', '#6bf0d0', '#b388ff'][i % 6];
+    const t = tex(96, 256, (g, w, h) => {
+      g.fillStyle = '#07040f'; g.fillRect(0, 0, w, h);
+      g.strokeStyle = col; g.lineWidth = 5; g.strokeRect(5, 5, w - 10, h - 10);
+      g.shadowColor = col; g.shadowBlur = 18;
+      g.fillStyle = col; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = '800 58px serif'; g.fillText(glyph, w / 2, h * 0.32);
+      g.font = '800 40px serif'; g.fillText(glyph.slice(-1), w / 2, h * 0.56);
+      g.shadowBlur = 8; g.fillStyle = '#fff5e8'; g.font = '700 15px ui-monospace, monospace';
+      g.fillText(sub, w / 2, h * 0.8);
+      g.shadowBlur = 0; g.fillStyle = 'rgba(255,255,255,0.18)'; for (let k = 0; k < 8; k++) g.fillRect(14, 24 + k * 28, w - 28, 1);
+    });
+    return new THREE.MeshBasicMaterial({ map: t, color: t ? 0xffffff : new THREE.Color(col), side: THREE.DoubleSide, toneMapped: false });
+  });
+  const glowMats = neon.map((c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+  // ---- storm sky dome + cloud deck + lighting ----
+  const skyTex = tex(64, 256, (g, w, h) => {
+    const gr = g.createLinearGradient(0, 0, 0, h);
+    gr.addColorStop(0, '#06020f'); gr.addColorStop(0.45, '#1a0a33'); gr.addColorStop(0.72, '#4a1650'); gr.addColorStop(1, '#b03a78');
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    for (let k = 0; k < 40; k++) { g.fillStyle = `rgba(210,170,255,${0.03 + rand() * 0.05})`; const yy = h * 0.42 + rand() * h * 0.3; g.fillRect(rand() * w, yy, 20 + rand() * 40, 2 + rand() * 5); }
+  });
+  if (skyTex) {
+    skyTex.wrapS = skyTex.wrapT = THREE.ClampToEdgeWrapping;
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(620, 24, 16), new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false, depthWrite: false }));
+    scene.add(sky);
+  }
+  const cloudDeck = new THREE.Mesh(new THREE.CircleGeometry(560, 36), new THREE.MeshBasicMaterial({ color: 0x2a1342, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false }));
+  cloudDeck.rotation.x = Math.PI / 2; cloudDeck.position.y = 255; scene.add(cloudDeck);
+  scene.add(new THREE.HemisphereLight(0xff77dd, 0x080412, 1.1));
+  const moon = new THREE.DirectionalLight(0x9f8cff, 1.3); moon.position.set(-70, 160, 60); scene.add(moon);
+  const pl1 = new THREE.PointLight(0xff4fd8, 95, 60, 2); pl1.position.set(0, 9, 22); scene.add(pl1);
+  const pl2 = new THREE.PointLight(0x4fe6ff, 95, 65, 2); pl2.position.set(0, 10, -22); scene.add(pl2);
+  const pl3 = new THREE.PointLight(0xffb15c, 85, 55, 2); pl3.position.set(0, 8, -64); scene.add(pl3);
+  // ---- wet street, sidewalks, reflections ----
+  box(scene, 170, 0.4, 280, 0, -0.2, -40, std(0x07050f, { rough: 0.9 }));
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(15, 250), std(0x0c0c18, { rough: 0.14, metal: 0.82 }));
+  road.rotation.x = -Math.PI / 2; road.position.set(0, 0.02, -42); scene.add(road);
+  for (const s of [-1, 1]) box(scene, 4.6, 0.16, 250, s * 9.7, 0.08, -42, std(0x171422, { rough: 0.6, metal: 0.3 }));
+  for (let z = 62; z > -160; z -= 7) box(scene, 0.2, 0.02, 2.8, 0, 0.06, z, basic(0xe6c07a, 0.7));
+  for (let i = 0; i < 28; i++) {
+    const gm = glowMats[Math.floor(rand() * glowMats.length)];
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(1.5 + rand() * 2.5, 7 + rand() * 12), gm);
+    p.rotation.x = -Math.PI / 2; p.position.set((rand() - 0.5) * 9, 0.035, 58 - rand() * 220); scene.add(p);
+  }
+  // ---- building grammar: crowns, rooftop clutter, towers ----
+  function addCrown(cx, cz, w, d, top) {
+    const k = rand();
+    const col = pickNeon();
+    if (k < 0.34) {
+      const fh = 5 + rand() * 9, p = 0.6;
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(scene, p, fh, p, cx + sx * (w / 2 - p / 2), top + fh / 2, cz + sz * (d / 2 - p / 2), std(0x262a44, { rough: 0.4, metal: 0.5 }));
+      box(scene, w, 0.35, p, cx, top + fh, cz - d / 2 + p / 2, basic(col));
+      box(scene, w, 0.35, p, cx, top + fh, cz + d / 2 - p / 2, basic(col));
+      box(scene, p, 0.35, d, cx - w / 2 + p / 2, top + fh, cz, basic(col));
+      box(scene, p, 0.35, d, cx + w / 2 - p / 2, top + fh, cz, basic(col));
+      box(scene, w * 0.4, 1.3, d * 0.4, cx, top + 0.8, cz, std(0x22243a, { rough: 0.6, metal: 0.3 }));
+    } else if (k < 0.6) {
+      const r = Math.min(w, d) * 0.27, dh = 4 + rand() * 6;
+      const drum = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.86, r, dh, 12), basic(col));
+      drum.position.set(cx, top + dh / 2, cz); scene.add(drum);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(r * 1.06, 0.22, 5, 18), basic(0xffe5b0));
+      ring.rotation.x = Math.PI / 2; ring.position.set(cx, top + dh + 0.1, cz); scene.add(ring);
+    } else if (k < 0.82) {
+      let sw = w * 0.78, sd = d * 0.78, y = top;
+      for (let i = 0; i < 2; i++) {
+        const h = 3 + rand() * 4;
+        box(scene, sw, h, sd, cx, y + h / 2, cz, std(i ? 0x1d1c32 : 0x23213a, { rough: 0.5, metal: 0.35 }));
+        box(scene, sw + 0.5, 0.22, sd + 0.5, cx, y + h, cz, basic(col));
+        y += h; sw *= 0.68; sd *= 0.68;
       }
-      z -= d + 2 + rand() * 4;
+    } else {
+      box(scene, w * 1.05, 0.5, d * 1.05, cx, top + 0.25, cz, std(0x24233a, { rough: 0.5, metal: 0.3 }));
+      box(scene, w * 0.42, 2.4 + rand() * 2, d * 0.42, cx, top + 2.2, cz, std(0x282a44, { rough: 0.6, metal: 0.2 }));
+    }
+    if (rand() < 0.5) box(scene, w * 1.03, 0.16, d * 1.03, cx, top - 0.1, cz, basic(pickNeon()));
+  }
+  function addTower(cx, cz, w, d, H, detail) {
+    const styleA = Math.floor(rand() * 4) * 2 + (rand() < 0.55 ? 1 : 0);
+    const styleB = Math.floor(rand() * 4) * 2 + (rand() < 0.4 ? 1 : 0);
+    const kind = Math.floor(rand() * 4);
+    const podH = Math.min(H * 0.32, 6 + rand() * 8);
+    box(scene, w, podH, d, cx, podH / 2, cz, facadeMat(styleB, w, podH));
+    let top = H;
+    if (kind === 0) {
+      let y = podH, cw = w * 0.87, cd = d * 0.87;
+      const steps = 2 + Math.floor(rand() * 2);
+      for (let i = 0; i < steps; i++) {
+        const y1 = i === steps - 1 ? H : y + (H - y) / (steps - i) * (0.56 + rand() * 0.18);
+        box(scene, cw, y1 - y, cd, cx, (y + y1) / 2, cz, facadeMat(i % 2 ? styleA : styleB, cw, y1 - y));
+        box(scene, cw + 1.3, 0.65, cd + 1.3, cx, y1 - 0.3, cz, std(0x1b1628, { rough: 0.5, metal: 0.4 }));
+        y = y1; cw *= 0.78; cd *= 0.78;
+      }
+      addCrown(cx, cz, cw / 0.78, cd / 0.78, H);
+    } else if (kind === 1) {
+      const gap = 4 + rand() * 5, alongX = w >= d;
+      const tw = alongX ? (w - gap) / 2 : w, td = alongX ? d : (d - gap) / 2;
+      const off = alongX ? (w - gap) / 4 + gap / 2 : 0;
+      const offZ = alongX ? 0 : (d - gap) / 4 + gap / 2;
+      const h2 = H * (0.8 + rand() * 0.16);
+      box(scene, tw, H - podH, td, cx - off, podH + (H - podH) / 2, cz - offZ, facadeMat(styleA, tw, H - podH));
+      box(scene, tw, h2 - podH, td, cx + off, podH + (h2 - podH) / 2, cz + offZ, facadeMat(styleB, tw, h2 - podH));
+      for (let b = 0; b < 2; b++) {
+        const by = podH + (h2 - podH) * (0.36 + b * 0.32);
+        const gl = alongX ? gap + 2 : Math.min(tw, td) * 0.45, gd = alongX ? Math.min(tw, td) * 0.45 : gap + 2;
+        box(scene, gl, 1.2, gd, cx, by, cz, std(0x1c1834, { rough: 0.4, metal: 0.5 }));
+        box(scene, alongX ? gap + 2 : 0.18, 0.14, alongX ? 0.18 : gap + 2, cx, by + 0.68, cz, basic(0x4fe6ff));
+      }
+      addCrown(cx - off, cz - offZ, tw, td, H);
+      addCrown(cx + off, cz + offZ, tw, td, h2);
+      top = Math.max(H, h2);
+    } else if (kind === 2) {
+      const n = 3 + Math.floor(rand() * 2);
+      let y = podH;
+      for (let i = 0; i < n; i++) {
+        const h = (H - podH) / n;
+        const ww = w * (0.55 + rand() * 0.22), dd = d * (0.55 + rand() * 0.22);
+        const ox = (rand() - 0.5) * Math.max(0, (w - ww) * 0.7), oz = (rand() - 0.5) * Math.max(0, (d - dd) * 0.7);
+        box(scene, ww, h * 0.94, dd, cx + ox, y + h * 0.47, cz + oz, facadeMat(i % 2 ? styleA : styleB, ww, h));
+        box(scene, ww + 1.0, 0.55, dd + 1.0, cx + ox, y + h * 0.94, cz + oz, std(0x1b1628, { rough: 0.5, metal: 0.4 }));
+        y += h;
+      }
+      addCrown(cx, cz, w * 0.62, d * 0.62, H);
+    } else {
+      box(scene, w * 0.92, H - podH, d * 0.92, cx, podH + (H - podH) / 2, cz, facadeMat(styleA, w * 0.92, H - podH));
+      const finMat = basic(o_neon(rand));
+      const nF = Math.max(3, Math.floor(d / 3.2));
+      for (let i = 0; i < nF; i++) {
+        const fz = cz - d * 0.43 + i * (d * 0.86 / Math.max(1, nF - 1));
+        for (const sx of [-1, 1]) box(scene, 0.32, H - podH, 0.5, cx + sx * (w * 0.46 + 0.22), podH + (H - podH) / 2, fz, finMat);
+      }
+      addCrown(cx, cz, w * 0.9, d * 0.9, H);
+    }
+    if (detail) {
+      if (rand() < 0.65) { const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 2.6, 8), std(0x343c56, { rough: 0.5, metal: 0.5 })); tank.position.set(cx + (rand() - 0.5) * w * 0.4, top + 1.5, cz + (rand() - 0.5) * d * 0.4); scene.add(tank); }
+      if (H > 110 && rand() < 0.75) {
+        const mh = 10 + rand() * 26;
+        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.24, mh, 6), std(0x2a3048, { rough: 0.5, metal: 0.6 }));
+        mast.position.set(cx, top + mh / 2, cz); scene.add(mast);
+        const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.45, 6, 5), basic(0xff2a3a)); beacon.position.set(cx, top + mh + 0.4, cz); scene.add(beacon);
+      }
+    }
+    return top;
+  }
+  const o_neon = (r) => neon[Math.floor(r() * neon.length)];
+  // ---- front-row street canyon: shops, awnings, protruding signs, cables, stalls, cars ----
+  const awningCols = [0xc83a5a, 0x2f8f9e, 0xd6a23a, 0x7d4cc4, 0x3e8a5c];
+  for (const side of [-1, 1]) {
+    let z = 64;
+    while (z > -184) {
+      const d = 10 + rand() * 10;
+      const w = 9 + rand() * 8;
+      const roll = rand();
+      const H = roll < 0.42 ? 20 + rand() * 34 : roll < 0.82 ? 65 + rand() * 75 : 140 + rand() * 120;
+      const cx = side * (12.6 + w / 2), cz = z - d / 2;
+      addTower(cx, cz, w, d, H, rand() < 0.35);
+      // glowing shopfront panels + awnings on the street face
+      const faceX = side * 12.56;
+      const panels = Math.max(2, Math.round(d / 3.4));
+      for (let p = 0; p < panels; p++) {
+        const pz = z - d * (p + 0.5) / panels;
+        const col = [0xffd18a, 0xffe6b8, 0xff8ac8, 0x7fe8ff, 0xffb15c][Math.floor(rand() * 5)];
+        const win = new THREE.Mesh(new THREE.PlaneGeometry(d / panels - 0.45, 2.3), basic(col, 0.9));
+        win.position.set(faceX, 1.7, pz); win.rotation.y = -side * Math.PI / 2; scene.add(win);
+        if (p % 2 === 0) {
+          const aw = box(scene, 1.6, 0.12, d / panels - 0.6, side * 11.72, 3.25, pz, std(awningCols[Math.floor(rand() * awningCols.length)], { rough: 0.65 }));
+          aw.rotation.z = side * 0.16;
+        }
+      }
+      // protruding vertical neon sign
+      if (rand() < 0.85) {
+        const sh = 3.0 + rand() * 4.5;
+        const sy = 5.2 + rand() * Math.min(16, H * 0.35);
+        const sm = signMats[Math.floor(rand() * signMats.length)];
+        const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.45, sh), sm);
+        sign.position.set(side * 10.85, sy, z - 1.4 - rand() * Math.max(1, d - 3));
+        scene.add(sign);
+        box(scene, 1.5, 0.1, 0.1, side * 10.85, sy + sh / 2 + 0.1, sign.position.z, std(0x1b1830, { metal: 0.4 }));
+        box(scene, 1.5, 0.1, 0.1, side * 10.85, sy - sh / 2 - 0.1, sign.position.z, std(0x1b1830, { metal: 0.4 }));
+      }
+      // big LED screen on some facades
+      if (rand() < 0.42) {
+        const adW = 5 + rand() * 4, adH = adW * 0.5;
+        const ad = new THREE.Mesh(new THREE.PlaneGeometry(adW, adH), adMats[Math.floor(rand() * adMats.length)]);
+        ad.position.set(faceX - side * 0.05, 5 + rand() * Math.max(5, H * 0.35), z - d * (0.3 + rand() * 0.4));
+        ad.rotation.y = -side * Math.PI / 2; scene.add(ad);
+        const gl = new THREE.Mesh(new THREE.PlaneGeometry(adW + 1.6, adH + 1.2), glowMats[Math.floor(rand() * glowMats.length)]);
+        gl.position.copy(ad.position); gl.position.x += side * 0.25; gl.rotation.y = ad.rotation.y; scene.add(gl);
+      }
+      // cables across the street from this building
+      if (rand() < 0.4) {
+        const cy = 7.5 + rand() * 5;
+        const pts = [];
+        for (let k = 0; k <= 6; k++) { const t = k / 6; const x = -12.6 + 25.2 * t; pts.push(new THREE.Vector3(x, cy - Math.sin(t * Math.PI) * (0.7 + rand() * 0.4), z - 2)); }
+        const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.map((p2) => p2.clone())), new THREE.LineBasicMaterial({ color: 0x161222 }));
+        scene.add(line);
+      }
+      z -= d + 0.6;
     }
   }
-  // elevated highway spine
-  box(scene, 4.2, 0.5, 150, 0, 17, -15, std(0x15122a, { rough: 0.4, metal: 0.55 }));
-  box(scene, 0.14, 0.05, 150, 0, 17.28, -15, basic(0xff4fd8));
-  // rain line field
-  const pts = [];
-  for (let i = 0; i < 420; i++) {
-    const x = (rand() - 0.5) * 90, y = rand() * 90, z = 40 - rand() * 120;
-    pts.push(new THREE.Vector3(x, y, z), new THREE.Vector3(x - 0.18, y + 1.1, z + 0.2));
+  // market stalls along both sidewalks
+  for (let i = 0; i < 26; i++) {
+    const side = i % 2 ? 1 : -1;
+    const sz = 56 - i * 7.2 - rand() * 3;
+    const sx = side * (8.15 + rand() * 0.5);
+    box(scene, 2.1, 0.95, 2.6, sx, 0.55, sz, std(0x3a2e42, { rough: 0.7 }));
+    const canopyCol = awningCols[Math.floor(rand() * awningCols.length)];
+    const can = box(scene, 2.6, 0.1, 3.0, sx, 2.6 + rand() * 0.25, sz, std(canopyCol, { rough: 0.6 }));
+    can.rotation.z = side * 0.08;
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.15, 6, 5), basic(0xffe0a2)); bulb.position.set(sx, 2.35, sz + 1.3); scene.add(bulb);
+    if (rand() < 0.6) box(scene, 0.5, 0.4, 0.5, sx + (rand() - 0.5), 1.2, sz, std(0xe6b050, { rough: 0.5 }));
   }
-  const rainGeo = new THREE.BufferGeometry().setFromPoints(pts);
-  scene.add(new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.35 })));
+  // parked taxis / minibus on the wet road for scale
+  for (const [vx, vz, col] of [[3.2, 26, 0xd6344e], [-3.4, -14, 0xd6344e], [3.3, -78, 0x2f8fa8]]) {
+    box(scene, 1.9, 0.85, 4.4, vx, 0.65, vz, std(col, { rough: 0.35, metal: 0.5 }));
+    box(scene, 1.7, 0.65, 2.1, vx, 1.35, vz - 0.2, std(0x141826, { rough: 0.2, metal: 0.6 }));
+    box(scene, 0.55, 0.16, 0.1, vx, 1.78, vz - 0.2, basic(0xffe6a8));
+    box(scene, 1.5, 0.1, 0.06, vx, 0.72, vz + 2.21, basic(0xff3048));
+    box(scene, 1.5, 0.1, 0.06, vx, 0.72, vz - 2.21, basic(0xfff0c8));
+  }
+  // inner rows of tall towers behind the frontage
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 10; i++) {
+      const w = 15 + rand() * 12, d = 15 + rand() * 12;
+      const H = 90 + rand() * 170;
+      const cx = side * (38 + rand() * 30), cz = 50 - i * 26 - rand() * 8;
+      addTower(cx, cz, w, d, H, rand() < 0.5);
+      if (rand() < 0.4) {
+        const ad = new THREE.Mesh(new THREE.PlaneGeometry(7 + rand() * 5, 3.4 + rand() * 2), adMats[Math.floor(rand() * adMats.length)]);
+        ad.position.set(cx - side * (w * 0.46), 18 + rand() * 40, cz + d * 0.51); scene.add(ad);
+      }
+    }
+  }
+  // far skyline halo + landmarks
+  for (let i = 0; i < 46; i++) {
+    const side = rand() < 0.5 ? -1 : 1;
+    const cx = side * (70 + rand() * 110), cz = 40 - rand() * 260;
+    const w = 14 + rand() * 16, d = 14 + rand() * 16, H = 70 + rand() * 240;
+    box(scene, w, H, d, cx, H / 2, cz, facadeMat((Math.floor(rand() * 4) * 2) + (rand() < 0.6 ? 1 : 0), w, H));
+    if (rand() < 0.35) box(scene, w * 0.6, 1.2, d * 0.6, cx, H + 0.6, cz, basic(pickNeon()));
+  }
+  // the Zenith spire landmark rising above the canyon
+  {
+    const bx = 0, bz = -208, baseW = 34;
+    box(scene, baseW, 26, baseW, bx, 13, bz, facadeMat(1, baseW, 26));
+    let y = 26, w = baseW * 0.84;
+    for (let i = 0; i < 7; i++) {
+      const h = 30 + i * 4;
+      box(scene, w, h, w, bx, y + h / 2, bz, facadeMat(i % 2 ? 1 : 2, w, h));
+      box(scene, w + 1.4, 0.55, w + 1.4, bx, y + h, bz, basic(i % 2 ? 0x4fe6ff : 0xff4fd8));
+      y += h; w *= 0.74;
+    }
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 1.1, 60, 8), std(0x2a3048, { metal: 0.6, rough: 0.4 }));
+    mast.position.set(bx, y + 30, bz); scene.add(mast);
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(1.3, 8, 6), basic(0xff2a3a)); beacon.position.set(bx, y + 61, bz); scene.add(beacon);
+  }
+  // ---- stateless rain streaks + splash haze ----
+  const pts = [];
+  for (let i = 0; i < 1600; i++) {
+    const x = (rand() - 0.5) * 70, y = rand() * 150, z = 62 - rand() * 250;
+    pts.push(new THREE.Vector3(x, y, z), new THREE.Vector3(x - 0.16, y + 1.5 + rand() * 0.5, z + 0.15));
+  }
+  const rain = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xcfe8ff, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending }));
+  scene.add(rain);
+  // lightning-lit cloud glow planes high above
+  for (let i = 0; i < 3; i++) {
+    const cg = new THREE.Mesh(new THREE.PlaneGeometry(140, 70), new THREE.MeshBasicMaterial({ color: 0xbca8ff, transparent: true, opacity: 0.05 + i * 0.025, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+    cg.position.set((rand() - 0.5) * 120, 150 + i * 30, -120 - i * 40); scene.add(cg);
+  }
   return {
     scene,
     views: {
-      hero: { cam: [0, 3.5, 46], look: [0, 62, -28], fov: 64, label: 'chasm looking up' },
-      overview: { cam: [88, 100, 100], look: [0, 52, -15], fov: 46, label: 'vertical megacity' },
+      hero: { cam: [0, 4.2, 56], look: [0, 27, -72], fov: 58, label: 'Temple Street · rain canyon' },
+      overview: { cam: [84, 102, 102], look: [0, 74, -72], fov: 47, label: 'vertical megacity + Zenith spire' },
     },
   };
 }
