@@ -3,13 +3,11 @@ import * as THREE from 'three';
 import { SHOT_SPEED, GRAVITY, WIND_F } from './config.js';
 
 export function bulletAt(cam, dir, right, s, wind) {
-  const t = s / SHOT_SPEED;
-  const drop = 0.5 * GRAVITY * t * t;
-  const drift = wind * t * WIND_F;
+  // Dead-straight arcade round: no gravity, no wind drift.
   return new THREE.Vector3(
-    cam.x + dir.x * s + right.x * drift,
-    cam.y + dir.y * s - drop,
-    cam.z + dir.z * s + right.z * drift
+    cam.x + dir.x * s,
+    cam.y + dir.y * s,
+    cam.z + dir.z * s
   );
 }
 
@@ -30,11 +28,15 @@ export function hitTestPerson(person, point) {
   const rr = Math.hypot(dx, dz);
   const baseY = person.y || 0;
   const h = person.height || 1.8;
-  const k = h / 1.8;
-  const headY = baseY + h * 0.935;
-  // hitbox volumes scale with the character's world size
-  if (Math.abs(point.y - headY) <= 0.3 * k && rr <= 0.3 * k) return 'head';
-  if (point.y > baseY + 0.3 * k && point.y < baseY + h * 0.85 && rr <= 0.6 * k) return 'body';
+  // The Quaternius rigs are big-headed: measure-matched head ellipsoid over
+  // the top ~20% of the silhouette, narrow torso/leg capsule below it.
+  const headY = baseY + h * 0.905;
+  const headRx = 0.145 * h;
+  const headRy = 0.095 * h;
+  const dyH = point.y - headY;
+  if ((rr * rr) / (headRx * headRx) + (dyH * dyH) / (headRy * headRy) <= 1) return 'head';
+  const bodyR = 0.155 * h;
+  if (point.y > baseY + 0.015 * h && point.y < baseY + h * 0.835 && rr <= bodyR) return 'body';
   return null;
 }
 

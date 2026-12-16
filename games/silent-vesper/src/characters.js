@@ -39,7 +39,26 @@ export function loadModels() {
   const files = Array.from(new Set(all.map((c) => c.model)));
   return Promise.all(files.map((f) => loader.loadAsync('assets/people/' + f).then((gltf) => {
     const box3 = new THREE.Box3().setFromObject(gltf.scene);
-    const h = Math.max(1, box3.max.y - box3.min.y);
+    let h = Math.max(1, box3.max.y - box3.min.y);
+    // Box3.setFromObject measures un-skinned geometry bounds; measure the real
+    // rendered rest-pose height so declared heights match what is drawn.
+    gltf.scene.updateMatrixWorld(true);
+    let minY = Infinity, maxY = -Infinity, measured = false;
+    const v = new THREE.Vector3();
+    gltf.scene.traverse((o) => {
+      if (!o.isSkinnedMesh) return;
+      if (o.skeleton && o.skeleton.update) o.skeleton.update();
+      const pos = o.geometry.attributes.position;
+      if (!pos) return;
+      measured = true;
+      for (let i = 0; i < pos.count; i++) {
+        o.getVertexPosition(i, v);
+        v.applyMatrix4(o.matrixWorld);
+        if (v.y < minY) minY = v.y;
+        if (v.y > maxY) maxY = v.y;
+      }
+    });
+    if (measured && maxY > minY) h = Math.max(1, maxY - minY);
     const clips = {};
     for (const clip of gltf.animations) clips[clip.name] = clip;
     gltf.scene.traverse((o) => {

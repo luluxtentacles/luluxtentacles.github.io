@@ -17,18 +17,18 @@ export const WAVES_PER_STAGE = 3;
 export const MAX_STRIKES = 3;
 export const MAG_SIZE = 5;
 export const RELOAD_TIME = 0.95;
-export const ZOOM_MIN = 1.6, ZOOM_MAX = 4.6, ZOOM_DEFAULT = 2.4;
-export const WORLD_SCALE = 5;      // scale factor for the world — makes all distances 5x so targets are 100m+
-export const CHAR_SCALE = 4.5;    // characters match the 4.5x world geometry
+export const ZOOM_MIN = 1.8, ZOOM_MAX = 7.0, ZOOM_DEFAULT = 3.0;
+export const WORLD_SCALE = 1;      // authored in real metres; vantages sit 80-160m out
+export const CHAR_SCALE = 1;      // characters stay human-scale in the real-metre world
 export const SHOT_SPEED = 600;   // metres per second — fast but visible for penetration effect
 export const GRAVITY = 0;        // flat arcade trajectory: no bullet drop
-export const WIND_F = 0.5;       // drift metres per (m/s wind * second in flight)
+export const WIND_F = 0;       // no wind drift: bullets fly dead straight
 export const CONTRACT_NAMES = ['the Courier', 'the Fixer', 'the Accountant', 'the Lookout', 'the Boatswain', 'the Page', 'the Bagger', 'the Driver', 'the Clerk', 'the Night Porter'];
 export const AIM_FIRST = { enemy: 10, subboss: 12, boss: 14 }; // seconds before a target's first shot
 export const AIM_AGAIN = 5.5;   // re-aim after a target fires
 export const DANGER_LEAD = 4.0;  // seconds of flashing DANGER warning before a shot
 export const TIME_SCALE = 4;    // wave clocks run 4x the original budget
-export const FOV_WIDE = 46;
+export const FOV_WIDE = 30;
 export const TAU = Math.PI * 2;
 export const CAM_V = new THREE.Vector3(0, 15.5, 27);
 export const LOOK_V = new THREE.Vector3(0, 1.2, -9);
@@ -250,90 +250,90 @@ export const GROUP_LABELS = {
 
 export const LOCATIONS = {
   avenue: {
-    title: 'Neon Mile', cam: { x: 0, y: 15.5, z: 27 }, look: { x: 0, y: 1.2, z: -9 },
+    title: 'Neon Mile', cam: { x: 0, y: 20, z: 105 }, look: { x: 0, y: 1.2, z: -18 },
     spots: AVENUE_SPOTS, pairs: AVENUE_PAIRS, routes: AVENUE_ROUTES,
     vantages: [
-      { name: 'the corner roof', cam: { x: 0, y: 15.5, z: 27 }, look: { x: 0, y: 1.2, z: -9 },
+      { name: 'the corner roof', cam: { x: 0, y: 20, z: 105 }, look: { x: 0, y: 1.2, z: -18 },
         spots: ['arcade-l', 'arcade-r', 'cross-1', 'cross-2', 'hotel-l', 'hotel-r', 'plaza-1', 'plaza-2', 'plaza-3', 'market-l', 'market-r', 'balc-l1', 'balc-r1', 'balc-l2', 'balc-r2', 'win-l1', 'win-r1', 'win-r2', 'bridge-1', 'bridge-2'],
         pairs: ['pair-arcade', 'pair-hotel', 'pair-plaza', 'pair-market'],
         routes: ['lane-cross', 'lane-front', 'lane-centre', 'lane-plaza', 'lane-market'] },
-      { name: 'the arcade roof', cam: { x: -7.5, y: 13.8, z: 12.5 }, look: { x: 2.0, y: 1.2, z: -17 },
+      { name: 'the arcade roof', cam: { x: -7.5, y: 18, z: 100 }, look: { x: 2.0, y: 1.2, z: -16 },
         spots: ['arcade-r', 'cross-1', 'cross-2', 'hotel-r', 'plaza-1', 'plaza-2', 'plaza-3', 'market-l', 'market-r', 'balc-l1', 'balc-r1', 'balc-l2', 'balc-r2', 'win-r1', 'win-r2', 'bridge-1', 'bridge-2'],
         pairs: ['pair-arcade', 'pair-plaza', 'pair-market'],
         routes: ['lane-cross', 'lane-centre', 'lane-plaza', 'lane-market'] },
-      { name: 'the hotel ledge', cam: { x: 8.0, y: 13.8, z: 2.5 }, look: { x: -2.0, y: 1.2, z: -30 },
+      { name: 'the hotel ledge', cam: { x: 7.5, y: 18, z: 96 }, look: { x: -2.0, y: 1.2, z: -18 },
         spots: ['cross-1', 'cross-2', 'hotel-l', 'plaza-1', 'plaza-2', 'plaza-3', 'market-l', 'market-r', 'balc-r1', 'balc-l2', 'balc-r2', 'win-l1', 'win-r1', 'win-l2', 'bridge-1', 'bridge-2'],
         pairs: ['pair-hotel', 'pair-plaza', 'pair-market'],
         routes: ['lane-plaza', 'lane-market'] },
     ],
   },
   rooftop: {
-    title: 'Hotel Vesper roof', cam: { x: 0, y: 12.5, z: 24 }, look: { x: 0, y: 1.2, z: -5 },
+    title: 'Hotel Vesper roof', cam: { x: 0, y: 17, z: 86 }, look: { x: 0, y: 1.2, z: -3 },
     spots: ROOFTOP_SPOTS, pairs: ROOFTOP_PAIRS, routes: ROOFTOP_ROUTES,
     vantages: [
-      { name: 'the north tower', cam: { x: 0, y: 12.5, z: 24 }, look: { x: 0, y: 1.2, z: -5 },
+      { name: 'the north tower', cam: { x: 0, y: 17, z: 86 }, look: { x: 0, y: 1.2, z: -3 },
         spots: ['roof-pool-w', 'roof-pool-e', 'roof-pool-s', 'roof-pool-n', 'roof-bar-1', 'roof-bar-2', 'roof-cab-1', 'roof-cab-2', 'roof-cab-3', 'roof-lounge-1', 'roof-lounge-2', 'roof-lounge-3', 'roof-rear-1', 'roof-rear-2', 'roof-rear-3', 'roof-elev', 'roof-vip-1', 'roof-vip-2'],
         pairs: ['roof-pair-pool', 'roof-pair-bar', 'roof-pair-lounge'],
         routes: ['lane-front', 'lane-pool-east', 'lane-rear', 'lane-pool-south'] },
-      { name: 'the west stack', cam: { x: -6.5, y: 11.5, z: 17.5 }, look: { x: 1.5, y: 1.2, z: -5.5 },
+      { name: 'the west stack', cam: { x: -9, y: 16, z: 82 }, look: { x: 1.5, y: 1.2, z: -4 },
         spots: ['roof-pool-w', 'roof-pool-e', 'roof-pool-s', 'roof-pool-n', 'roof-bar-1', 'roof-bar-2', 'roof-cab-1', 'roof-cab-2', 'roof-cab-3', 'roof-lounge-1', 'roof-lounge-2', 'roof-lounge-3', 'roof-rear-1', 'roof-rear-2', 'roof-rear-3', 'roof-vip-1', 'roof-vip-2'],
         pairs: ['roof-pair-pool', 'roof-pair-bar', 'roof-pair-lounge'],
         routes: ['lane-pool-east', 'lane-rear', 'lane-pool-south'] },
-      { name: 'the east stack', cam: { x: 6.5, y: 11.5, z: 17.5 }, look: { x: -1.5, y: 1.2, z: -5.5 },
+      { name: 'the east stack', cam: { x: 9, y: 16, z: 82 }, look: { x: -1.5, y: 1.2, z: -4 },
         spots: ['roof-pool-w', 'roof-pool-e', 'roof-pool-s', 'roof-pool-n', 'roof-bar-1', 'roof-bar-2', 'roof-cab-1', 'roof-cab-2', 'roof-cab-3', 'roof-lounge-1', 'roof-lounge-2', 'roof-lounge-3', 'roof-rear-1', 'roof-rear-2', 'roof-rear-3', 'roof-vip-1', 'roof-vip-2'],
         pairs: ['roof-pair-pool', 'roof-pair-bar', 'roof-pair-lounge'],
         routes: ['lane-pool-east', 'lane-rear', 'lane-pool-south'] },
     ],
   },
   tower: {
-    title: 'Vesper Tower atrium', cam: { x: 0, y: 12.5, z: 26 }, look: { x: 0, y: 3.0, z: -7 },
+    title: 'Vesper Tower atrium', cam: { x: 0, y: 7.5, z: 86 }, look: { x: 0, y: 2.5, z: -7 },
     spots: TOWER_SPOTS, pairs: TOWER_PAIRS, routes: TOWER_ROUTES,
     vantages: [
-      { name: 'the front gallery', cam: { x: 0, y: 12.5, z: 26 }, look: { x: 0, y: 3.0, z: -7 },
+      { name: 'the front gallery', cam: { x: 0, y: 7.5, z: 86 }, look: { x: 0, y: 2.5, z: -7 },
         spots: ['tower-floor-l', 'tower-floor-c', 'tower-floor-r', 'tower-front-r', 'tower-desk-side', 'tower-desk-back', 'tower-elev', 'tower-console', 'tower-stair', 'tower-mezz-l', 'tower-mezz-c', 'tower-mezz-r', 'tower-gal-l', 'tower-gal-r'],
         pairs: ['tower-pair-1', 'tower-pair-2', 'tower-pair-3'],
         routes: ['lane-front', 'lane-mid'] },
-      { name: 'the west gallery', cam: { x: -7.0, y: 11.2, z: 23.5 }, look: { x: 2.0, y: 3.0, z: -8.0 },
+      { name: 'the west gallery', cam: { x: -7, y: 7.2, z: 82 }, look: { x: 2.0, y: 2.5, z: -8.0 },
         spots: ['tower-floor-l', 'tower-floor-c', 'tower-floor-r', 'tower-front-r', 'tower-desk-side', 'tower-desk-back', 'tower-elev', 'tower-console', 'tower-stair', 'tower-mezz-l', 'tower-mezz-c', 'tower-mezz-r', 'tower-gal-l', 'tower-gal-c', 'tower-gal-r'],
         pairs: ['tower-pair-1', 'tower-pair-2', 'tower-pair-3'],
         routes: ['lane-front', 'lane-mid'] },
-      { name: 'the east gallery', cam: { x: 7.0, y: 11.2, z: 23.5 }, look: { x: -2.0, y: 3.0, z: -8.0 },
+      { name: 'the east gallery', cam: { x: 7, y: 7.2, z: 82 }, look: { x: -2.0, y: 2.5, z: -8.0 },
         spots: ['tower-floor-l', 'tower-floor-c', 'tower-floor-r', 'tower-front-r', 'tower-desk-side', 'tower-desk-back', 'tower-elev', 'tower-console', 'tower-stair', 'tower-mezz-l', 'tower-mezz-c', 'tower-mezz-r', 'tower-gal-l', 'tower-gal-c', 'tower-gal-r'],
         pairs: ['tower-pair-1', 'tower-pair-2', 'tower-pair-3'],
         routes: ['lane-front', 'lane-mid'] },
     ],
   },
   docks: {
-    title: 'Vesper Docks', cam: { x: 0, y: 14, z: 26 }, look: { x: 0, y: 1.5, z: -6 },
+    title: 'Vesper Docks', cam: { x: 0, y: 14, z: 86 }, look: { x: 0, y: 1.2, z: -4 },
     spots: DOCK_SPOTS, pairs: DOCK_PAIRS, routes: DOCK_ROUTES,
     vantages: [
-      { name: "the harbour master's roof", cam: { x: 0, y: 14, z: 26 }, look: { x: 0, y: 1.5, z: -6 },
+      { name: "the harbour master's roof", cam: { x: 0, y: 14, z: 86 }, look: { x: 0, y: 1.2, z: -4 },
         spots: ['dock-quay-l', 'dock-quay-c', 'dock-quay-r', 'dock-front-r', 'dock-lane-l', 'dock-lane-lm', 'dock-lane-c', 'dock-lane-r', 'dock-lane-rr', 'dock-rear-l', 'dock-rear-c', 'dock-rear-r', 'dock-top-lr', 'dock-top-rr', 'dock-top-lm', 'dock-top-rm'],
         pairs: ['dock-pair-1', 'dock-pair-2', 'dock-pair-3'],
         routes: ['lane-quay-front', 'lane-quay-mid', 'lane-yard', 'lane-rear'] },
-      { name: 'the pilot boat', cam: { x: -9, y: 13, z: 16 }, look: { x: 2.5, y: 1.2, z: -7 },
+      { name: 'the pilot boat', cam: { x: -9, y: 11, z: 78 }, look: { x: 2.5, y: 1.2, z: -7 },
         spots: ['dock-quay-r', 'dock-front-r', 'dock-lane-c', 'dock-lane-r', 'dock-lane-rr', 'dock-rear-l', 'dock-rear-c', 'dock-rear-r', 'dock-top-lr', 'dock-top-rr', 'dock-top-lm', 'dock-top-rm'],
         pairs: ['dock-pair-2', 'dock-pair-3'],
         routes: ['lane-yard', 'lane-rear'] },
-      { name: 'the crane gantry', cam: { x: 9, y: 12.5, z: 17 }, look: { x: -2.5, y: 1.2, z: -7 },
+      { name: 'the crane gantry', cam: { x: 9, y: 12, z: 80 }, look: { x: -2.5, y: 1.2, z: -7 },
         spots: ['dock-quay-l', 'dock-quay-c', 'dock-lane-l', 'dock-lane-lm', 'dock-lane-c', 'dock-lane-r', 'dock-rear-l', 'dock-rear-c', 'dock-rear-r', 'dock-top-lr', 'dock-top-rr', 'dock-top-lm', 'dock-top-rm'],
         pairs: ['dock-pair-1', 'dock-pair-2', 'dock-pair-3'],
         routes: ['lane-yard', 'lane-rear'] },
     ],
   },
   bridge: {
-    title: 'Vesper Bridge', cam: { x: 0, y: 12.5, z: 26 }, look: { x: 0, y: 1.5, z: -8 },
+    title: 'Vesper Bridge', cam: { x: 0, y: 8.2, z: 88 }, look: { x: 0, y: 1.5, z: -8 },
     spots: BRIDGE_SPOTS, pairs: BRIDGE_PAIRS, routes: BRIDGE_ROUTES,
     vantages: [
-      { name: 'the bridge house', cam: { x: 0, y: 12.5, z: 26 }, look: { x: 0, y: 1.5, z: -8 },
+      { name: 'the bridge house', cam: { x: 0, y: 8.2, z: 88 }, look: { x: 0, y: 1.5, z: -8 },
         spots: ['bridge-front-l', 'bridge-front-c', 'bridge-front-r', 'bridge-walk-l', 'bridge-walk-r', 'bridge-lane-l', 'bridge-lane-r', 'bridge-deep-l', 'bridge-deep-c', 'bridge-deep-r', 'bridge-end-l', 'bridge-end-r', 'bridge-gate', 'bridge-van', 'bridge-perch-l', 'bridge-perch-r'],
         pairs: ['bridge-pair-1', 'bridge-pair-2', 'bridge-pair-3'],
         routes: ['laneb-front', 'laneb-deep', 'laneb-far'] },
-      { name: 'the west walk', cam: { x: -4.2, y: 11.8, z: 17 }, look: { x: 1.4, y: 1.5, z: -12 },
+      { name: 'the west walk', cam: { x: -4.0, y: 7.8, z: 82 }, look: { x: 1.4, y: 1.5, z: -10 },
         spots: ['bridge-walk-l', 'bridge-walk-r', 'bridge-lane-l', 'bridge-lane-r', 'bridge-deep-l', 'bridge-deep-c', 'bridge-deep-r', 'bridge-end-l', 'bridge-end-r', 'bridge-gate', 'bridge-van', 'bridge-perch-r'],
         pairs: ['bridge-pair-1', 'bridge-pair-2', 'bridge-pair-3'],
         routes: ['laneb-deep', 'laneb-far'] },
-      { name: 'the east walk', cam: { x: 4.2, y: 11.8, z: 17 }, look: { x: -1.4, y: 1.5, z: -12 },
+      { name: 'the east walk', cam: { x: 4.0, y: 7.8, z: 82 }, look: { x: -1.4, y: 1.5, z: -10 },
         spots: ['bridge-walk-l', 'bridge-walk-r', 'bridge-lane-l', 'bridge-lane-r', 'bridge-deep-l', 'bridge-deep-c', 'bridge-deep-r', 'bridge-end-l', 'bridge-end-r', 'bridge-gate', 'bridge-van', 'bridge-perch-l'],
         pairs: ['bridge-pair-1', 'bridge-pair-2', 'bridge-pair-3'],
         routes: ['laneb-mid', 'laneb-deep', 'laneb-far'] },

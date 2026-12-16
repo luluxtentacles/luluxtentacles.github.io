@@ -5,7 +5,7 @@ import {
   ZOOM_MIN, ZOOM_MAX, ZOOM_DEFAULT, SHOT_SPEED,
   DANGER_LEAD, FOV_WIDE, TAU, CAM_V, LOOK_V, UP_V,
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE,
-  clamp, hashSeed, randomSeed, rankForScore, scaleAllLocations,
+  clamp, hashSeed, randomSeed, rankForScore,
 } from './config.js';
 import { makeStageContract, initialAimT, stepAims } from './contracts.js';
 import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js';
@@ -1500,11 +1500,9 @@ function drawFx() {
     g.fillRect(0, 0, w, h);
   }
 
-  const arrow = S.wind >= 0 ? '\u2192' : '\u2190';
   const magLine = S.reloadT > 0 ? 'MAG -- RELOADING' : `MAG ${S.mag}/${MAG_SIZE}`;
   const lines = [
     `RNG ${S.rangeNow ? Math.round(S.rangeNow) + ' m' : '---'}`,
-    `WIND ${Math.abs(S.wind).toFixed(1)} m/s ${arrow}`,
     `ZOOM ${S.zoom.toFixed(1)}x`,
     magLine,
   ];
@@ -1652,7 +1650,6 @@ function init() {
   scopeCam = new THREE.PerspectiveCamera(15, 1, 0.5, 1200);
 
   WORLD_SCENES = {};
-  scaleAllLocations(4.5); // scale all positions/routes/cameras so targets are 100m+
   for (const id of Object.keys(LOCATIONS)) {
     const sc = new THREE.Scene();
     const ref = buildLocation(sc, id);

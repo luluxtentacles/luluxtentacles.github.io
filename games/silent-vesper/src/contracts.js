@@ -16,16 +16,82 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp) {
   const vPairs = loc.pairs.filter((p) => vp.pairs.indexOf(p.id) >= 0);
   const vRoutes = loc.routes.filter((rt) => vp.routes.indexOf(rt.id) >= 0);
   const labels = GROUP_LABELS[locId] || {};
+  const ARMED_GAP = 2.8;   // metres civilians keep away from armed targets
+  const CROWD_GAP = 1.4;   // metres between crowd members
+  const isArmedRole = (role) => role === 'enemy' || role === 'boss' || role === 'subboss';
 
-  function farFromChars(spot) {
+  function segDistance(px, pz, axis, fixed, min, max) {
+    if (axis === 'x') {
+      const cx = clamp(px, min, max);
+      return Math.hypot(px - cx, pz - fixed);
+    }
+    const cz = clamp(pz, min, max);
+    return Math.hypot(px - fixed, pz - cz);
+  }
+  function distToArmed(x, z, y) {
+    let best = Infinity;
     for (const ch of chars) {
-      if (Math.abs((ch.y || 0) - (spot.y || 0)) > 1.2) continue;
-      if (Math.hypot(ch.x - spot.x, ch.z - spot.z) < 1.5) return false;
+      if (!isArmedRole(ch.role)) continue;
+      if (Math.abs((ch.y || 0) - (y || 0)) > 2.2) continue;
+      if (ch.walk) {
+        const g = walkGroups[ch.walk];
+        if (!g) continue;
+        const fixed = g.axis === 'x' ? g.fixedZ + (g.lateral || 0) : g.fixedX + (g.lateral || 0);
+        const d = segDistance(x, z, g.axis, fixed, g.min, g.max);
+        if (d < best) best = d;
+      } else {
+        const d = Math.hypot(x - ch.x, z - ch.z);
+        if (d < best) best = d;
+      }
+    }
+    return best;
+  }
+  function farFromChars(spot, minGap) {
+    const gap = minGap != null ? minGap : CROWD_GAP;
+    for (const ch of chars) {
+      if (Math.abs((ch.y || 0) - (spot.y || 0)) > 2.2) continue;
+      if (Math.hypot(ch.x - spot.x, ch.z - spot.z) < gap) return false;
+      if (ch.walk) {
+        const g = walkGroups[ch.walk];
+        if (g) {
+          const fixed = g.axis === 'x' ? g.fixedZ + (g.lateral || 0) : g.fixedX + (g.lateral || 0);
+          if (segDistance(spot.x, spot.z, g.axis, fixed, g.min, g.max) < gap) return false;
+        }
+      }
+    }
+    return true;
+  }
+  function spotClearOfArmed(spot) {
+    return farFromChars(spot, CROWD_GAP) && distToArmed(spot.x, spot.z, spot.y) >= ARMED_GAP;
+  }
+  function routeUsedByAnyone(route) {
+    return chars.some((ch) => ch.walk && walkGroups[ch.walk] && walkGroups[ch.walk].routeId === route.id);
+  }
+  function routeClearOfArmed(route, lateral) {
+    const fixed = route.axis === 'x' ? route.z + lateral : route.x + lateral;
+    for (const ch of chars) {
+      if (Math.abs(ch.y || 0) > 2.2) continue;
+      if (ch.role === 'civilian') continue;
+      if (ch.walk) {
+        const g = walkGroups[ch.walk];
+        if (!g) continue;
+        const gf = g.axis === 'x' ? g.fixedZ + (g.lateral || 0) : g.fixedX + (g.lateral || 0);
+        for (let k = 0; k <= 4; k++) {
+          const t = k / 4;
+          const px = route.axis === 'x' ? route.min + (route.max - route.min) * t : fixed;
+          const pz = route.axis === 'x' ? fixed : route.min + (route.max - route.min) * t;
+          if (segDistance(px, pz, g.axis, gf, g.min, g.max) < ARMED_GAP) return false;
+        }
+      } else {
+        const ex = route.axis === 'x' ? clamp(ch.x, route.min, route.max) : fixed;
+        const ez = route.axis === 'x' ? fixed : clamp(ch.z, route.min, route.max);
+        if (Math.hypot(ch.x - ex, ch.z - ez) < ARMED_GAP) return false;
+      }
     }
     return true;
   }
   function takeSpots(count, filter, spread) {
-    const cands = vSpots.filter((s) => !usedSpots.has(s.id) && farFromChars(s) && (!filter || filter(s)));
+    const cands = vSpots.filter((s) => !usedSpots.has(s.id) && farFromChars(s, CROWD_GAP) && (!filter || filter(s)));
     shuffle(cands, r);
     const out = [];
     if (spread !== false) {
@@ -67,7 +133,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp) {
       const min = route.min + reach;
       const max = route.max - reach;
       walkGroups[gid] = {
-        axis: route.axis, speed, min, max, dir,
+        axis: route.axis, routeId: route.id, speed, min, max, dir,
         pos: min + r() * Math.max(0, max - min),
         fixedX: route.x != null ? route.x : 0,
         fixedZ: route.z != null ? route.z : 0,
@@ -129,35 +195,39 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp) {
     else { const sp = takeSpots(1, null, true)[0]; if (sp) spotChar(SUBBOSS_CAST, sp, { role: 'subboss', isTarget: true, armor: 1 }); }
   }
 
-  // the contract target stands/wanders among the civilians (unarmed, no guard marker)
-  if (wcfg.contract) {
-    const cs = takeSpots(1, null, true)[0];
-    if (cs) spotChar(contractCast, cs, { role: 'contract', isTarget: true, contract: true, name: contractName });
-    else walkChar(contractCast, randomRoute(), { extra: { role: 'contract', isTarget: true, contract: true, name: contractName } });
-  }
-
-  // gunmen: all of them move, stalking the validated lanes; every gunman gets a distinct cast
+  // gunmen first, so the contract target and civilians can keep clear of their lanes
   for (let i = 0; i < gunmen; i++) {
     const cast = nextEnemyCast();
     if (vRoutes.length > 0) {
       walkChar(cast, vRoutes[i % vRoutes.length], { speed: 0.7 + r() * 0.55, extra: { role: 'enemy', isTarget: true } });
     } else {
-      const sp = takeSpots(1, null, true)[0];
+      const sp = takeSpots(1, (s) => farFromChars(s, 2.2), true)[0];
       if (sp) spotChar(cast, sp, { role: 'enemy', isTarget: true });
     }
   }
 
-  // civilians (never targets): the first walker is the lookalike decoy
+  // the contract target stands/wanders among the civilians, clear of armed lanes
+  if (wcfg.contract) {
+    const cs = takeSpots(1, spotClearOfArmed, true)[0];
+    if (cs) spotChar(contractCast, cs, { role: 'contract', isTarget: true, contract: true, name: contractName });
+    else {
+      const safeRoute = vRoutes.find((rt) => !routeUsedByAnyone(rt) && routeClearOfArmed(rt, 0));
+      if (safeRoute) walkChar(contractCast, safeRoute, { extra: { role: 'contract', isTarget: true, contract: true, name: contractName } });
+    }
+  }
+
+  // civilians (never targets): only on spots (or an unused safe lane) far enough
+  // from every armed target and armed lane, so stray aim doesn't clip a bystander.
   const civCount = wcfg.civilians;
   const restCasts = shuffle(CAST.filter((c) => c.id !== contractCast.id && c.id !== decoyCast.id), r);
   for (let i = 0; i < civCount; i++) {
     const cast = i === 0 ? decoyCast : restCasts[(i - 1) % restCasts.length];
-    if (i === 0 && vRoutes.length > 0) {
-      walkChar(cast, randomRoute(), { extra: { role: 'civilian' } });
-    } else {
-      const sp = takeSpots(1, null, true)[0];
-      if (sp) spotChar(cast, sp, { role: 'civilian' });
-      else walkChar(cast, randomRoute(), { extra: { role: 'civilian' } });
+    let sp = takeSpots(1, spotClearOfArmed, true)[0];
+    if (!sp) sp = takeSpots(1, (s) => farFromChars(s, 1.1) && distToArmed(s.x, s.z, s.y) >= 2.3, true)[0];
+    if (sp) { spotChar(cast, sp, { role: 'civilian' }); continue; }
+    if (i === 0) {
+      const safeRoute = vRoutes.find((rt) => !routeUsedByAnyone(rt) && routeClearOfArmed(rt, 0.2));
+      if (safeRoute) walkChar(cast, safeRoute, { extra: { role: 'civilian' } });
     }
   }
 
@@ -199,8 +269,7 @@ export function makeStageContract(seed, index, route) {
   const routeB = route === 'b';
   const r = mulberry32(((seed ^ Math.imul(si + 1, 0x9e3779b1)) ^ (routeB ? 0x5bd1e995 : 0)) >>> 0);
 
-  const windMag = 0.5 + r() * (1.5 + si * 0.6 + (routeB ? 0.8 : 0));
-  const wind = round1((r() < 0.5 ? -1 : 1) * windMag);
+  const wind = 0;   // arcade rounds fly dead straight: no wind drift
 
   // a new vantage across the city for every wave; which nest opens the stage
   // is drawn from the run seed, so the route through the city is randomised per seed
@@ -211,7 +280,7 @@ export function makeStageContract(seed, index, route) {
     const cam = vp.cam;
     let wmin = Infinity, wmax = 0;
     for (const ch of w.chars) {
-      const d = Math.hypot(ch.x - cam.x, (ch.y + 1.0) - cam.y, ch.z - cam.z);
+      const d = Math.hypot(ch.x - cam.x, (ch.y + (ch.height || 1.8) * 0.55) - cam.y, ch.z - cam.z);
       if (d < wmin) wmin = d;
       if (d > wmax) wmax = d;
     }

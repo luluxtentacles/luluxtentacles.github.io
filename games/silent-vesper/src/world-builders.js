@@ -152,7 +152,7 @@ function sphere(scene, r, x, y, z, mat, ws = 10, hs = 8) {
 export function buildAvenue(scene) {
   const out = { decor: [] };
   scene.background = new THREE.Color(0x080314);
-  scene.fog = new THREE.Fog(0x1a0936, 40, 165);
+  scene.fog = new THREE.Fog(0x1a0936, 120, 520);
 
   scene.add(new THREE.HemisphereLight(0x9a6bff, 0x1a0a2e, 1.15));
   const sun = new THREE.DirectionalLight(0xffd0b0, 2.3);
@@ -186,24 +186,24 @@ export function buildAvenue(scene) {
   scene.add(grid);
 
   const roadMat = new THREE.MeshStandardMaterial({ color: 0x0d0820, roughness: 0.32, metalness: 0.55 });
-  const road = new THREE.Mesh(new THREE.PlaneGeometry(13, 96), roadMat);
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(13, 320), roadMat);
   road.rotation.x = -Math.PI / 2;
-  road.position.set(0, 0, -24);
+  road.position.set(0, 0, -10);
   road.receiveShadow = true;
   scene.add(road);
   const walkMat = new THREE.MeshStandardMaterial({ color: 0x1b1233, roughness: 0.72, metalness: 0.15 });
   for (const side of [-1, 1]) {
-    const walk = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 96), walkMat);
+    const walk = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 320), walkMat);
     walk.rotation.x = -Math.PI / 2;
-    walk.position.set(side * 8.8, 0.06, -24);
+    walk.position.set(side * 8.8, 0.06, -10);
     walk.receiveShadow = true;
     scene.add(walk);
-    const strip = box(scene, 0.09, 0.09, 96, side * 6.5, 0.07, -24, matBasic(side < 0 ? 0x3fe8ff : 0xff4fd8));
+    const strip = box(scene, 0.09, 0.09, 320, side * 6.5, 0.07, -10, matBasic(side < 0 ? 0x3fe8ff : 0xff4fd8));
     strip.castShadow = false;
   }
 
   const laneMat = matBasic(0xff4fb0, { transparent: true, opacity: 0.6 });
-  for (let z = 20; z > -68; z -= 6.5) {
+  for (let z = 148; z > -162; z -= 6.5) {
     const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 2.4), laneMat);
     dash.rotation.x = -Math.PI / 2;
     dash.position.set(0, 0.015, z);
@@ -230,8 +230,8 @@ export function buildAvenue(scene) {
   const heights = [18, 30, 15, 26, 34, 16, 28, 22];
   let signI = 0;
   for (const side of [-1, 1]) {
-    for (let b = 0; b < 8; b++) {
-      const zc = 18 - b * 11.6;
+    for (let b = 0; b < 26; b++) {
+      const zc = 150 - b * 11.6;
       const h = heights[(b + (side > 0 ? 3 : 0)) % heights.length];
       const facMat = facades[(b + (side > 0 ? 2 : 0)) % facades.length];
       const bx = new THREE.Mesh(new THREE.BoxGeometry(10, h, 10.9), [facMat, facMat, roofMat, roofMat, facMat, facMat]);
@@ -239,7 +239,7 @@ export function buildAvenue(scene) {
       bx.receiveShadow = true;
       scene.add(bx);
       box(scene, 0.1, 0.1, 10.7, side * 10.94, h + 0.05, zc, matBasic(signCols[(b + signI) % signCols.length]));
-      if (b % 2 === 0 || b === 3) {
+      if (b % 2 === 0 || b % 4 === 3) {
         const text = signs[signI % signs.length];
         const color = signCols[(signI + 1) % signCols.length];
         const sign = new THREE.Mesh(
@@ -262,7 +262,7 @@ export function buildAvenue(scene) {
   for (let i = 0; i < 20; i++) {
     const fx = (i - 9.5) * 9.5;
     const fh = 10 + ((i * 37) % 26);
-    box(scene, 6.5, fh, 6, fx, fh / 2, -94 - (i % 3) * 7, farMat);
+    box(scene, 6.5, fh, 6, fx, fh / 2, -172 - (i % 3) * 7, farMat);
   }
 
   const trunkMat = matStd(0x1c1230, 0.8, 0.1);
@@ -299,7 +299,7 @@ export function buildAvenue(scene) {
   }
 
   for (const side of [-1, 1]) {
-    for (let z = 14; z > -66; z -= 12) {
+    for (let z = 145; z > -155; z -= 12) {
       const g = new THREE.Group();
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.075, 4.8, 6), poleMat);
       pole.position.y = 2.4;
@@ -433,7 +433,7 @@ export function buildAvenue(scene) {
 export function buildRooftop(scene) {
   const out = { decor: [] };
   scene.background = new THREE.Color(0x0a0620);
-  scene.fog = new THREE.Fog(0x25123f, 45, 190);
+  scene.fog = new THREE.Fog(0x25123f, 120, 500);
   scene.add(new THREE.HemisphereLight(0xb088ff, 0x241238, 1.2));
   const sun = new THREE.DirectionalLight(0xffd0b0, 2.2);
   sun.position.set(10, 24, 12);
@@ -446,13 +446,30 @@ export function buildRooftop(scene) {
   const p2 = new THREE.PointLight(0xff4fd8, 90, 32, 2); p2.position.set(9, 3.6, 0); scene.add(p2);
   const p3 = new THREE.PointLight(0xffb15c, 80, 26, 2); p3.position.set(-9.5, 3.0, -6.5); scene.add(p3);
 
-  const sky = new THREE.Mesh(new THREE.PlaneGeometry(340, 170), new THREE.MeshBasicMaterial({ map: makeSkyTexture(), fog: false, depthWrite: false, toneMapped: false }));
-  sky.position.set(0, 56, -112); scene.add(sky);
+  const sky = new THREE.Mesh(new THREE.PlaneGeometry(520, 260), new THREE.MeshBasicMaterial({ map: makeSkyTexture(), fog: false, depthWrite: false, toneMapped: false }));
+  sky.position.set(0, 60, -160); scene.add(sky);
   const farMat = matBasic(0x130b28);
-  for (let i = 0; i < 18; i++) {
-    const fx = (i - 8.5) * 9.5;
-    const fh = 12 + ((i * 43) % 26);
-    box(scene, 6.6, fh, 6, fx, fh / 2 - 12, -74 - (i % 3) * 6, farMat);
+  const cityFac = makeFacadeMaps(1);
+  const cityWallMat = new THREE.MeshStandardMaterial({ map: cityFac.map, emissiveMap: cityFac.emissiveMap, emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 0.82, metalness: 0.05 });
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(700, 700), matStd(0x07051a, 0.9, 0.1));
+  ground.rotation.x = -Math.PI / 2; ground.position.set(0, -46, -20); scene.add(ground);
+  // Hotel tower beneath the roof deck so the set reads as a real rooftop.
+  const hotel = new THREE.Mesh(new THREE.BoxGeometry(26.4, 44, 21.8), [cityWallMat, cityWallMat, matStd(0x0b0718, 0.85, 0.1), matStd(0x0b0718, 0.85, 0.1), cityWallMat, cityWallMat]);
+  hotel.position.set(0, -22, -1.3); scene.add(hotel);
+  // Vantage building across from the hotel (roof edge just under the camera).
+  const vantage = new THREE.Mesh(new THREE.BoxGeometry(56, 60, 42), [cityWallMat, cityWallMat, matStd(0x0b0718, 0.85, 0.1), matStd(0x0b0718, 0.85, 0.1), cityWallMat, cityWallMat]);
+  vantage.position.set(0, 14.8 - 30, 103); scene.add(vantage);
+  // Surrounding blocks, kept below the sightline corridor and under the eye line.
+  for (let gx = -120; gx <= 120; gx += 24) {
+    for (let gz = -150; gz <= 44; gz += 26) {
+      if (Math.abs(gx) < 22 && gz > -24) continue;
+      const h = 14 + ((Math.abs(gx * 13 + gz * 7) % 34));
+      if (-46 + h > 12) continue;
+      const bw = 15 + (Math.abs(gx * 5 + gz * 3) % 6);
+      const b = new THREE.Mesh(new THREE.BoxGeometry(bw, h, 16), [cityWallMat, cityWallMat, farMat, farMat, cityWallMat, cityWallMat]);
+      b.position.set(gx, -46 + h / 2, gz);
+      scene.add(b);
+    }
   }
 
   // deck
@@ -585,7 +602,7 @@ export function buildRooftop(scene) {
 export function buildTower(scene) {
   const out = { decor: [] };
   scene.background = new THREE.Color(0x07041a);
-  scene.fog = new THREE.Fog(0x1b0e36, 60, 230);
+  scene.fog = new THREE.Fog(0x1b0e36, 110, 420);
   scene.add(new THREE.HemisphereLight(0xa88cff, 0x1c1236, 1.15));
   const key = new THREE.DirectionalLight(0xffd6c2, 2.2);
   key.position.set(8, 22, 16);
@@ -640,6 +657,30 @@ export function buildTower(scene) {
     col.castShadow = true;
     scene.add(col);
   }
+
+  // extended atrium hall running back to the gallery vantages
+  box(scene, 28, 0.4, 100, 0, -0.2, 60, matStd(0x0f0a20, 0.35, 0.5), { recv: true });
+  box(scene, 28.6, 0.3, 100, 0, 12.15, 60, matStd(0x100a22, 0.8, 0.1));
+  const sideGlassMat = matBasic(0x7fd8ff, { transparent: true, opacity: 0.08, depthWrite: false, side: THREE.DoubleSide });
+  for (const side of [-1, 1]) {
+    box(scene, 0.12, 12, 100, side * 13.9, 6, 60, frameMat);
+    box(scene, 0.02, 10.8, 98, side * 13.82, 6, 60, sideGlassMat);
+    for (let z = 108; z >= 12; z -= 4.0) box(scene, 0.16, 11.8, 0.16, side * 13.82, 5.9, z, frameMat);
+    box(scene, 0.2, 0.16, 100, side * 13.82, 4.2, 60, frameMat);
+    box(scene, 0.2, 0.16, 100, side * 13.82, 8.4, 60, frameMat);
+  }
+  const ceilLightMat = matBasic(0xffe2b4, { transparent: true, opacity: 0.75, toneMapped: false });
+  for (let z = 102; z >= 12; z -= 12) {
+    for (const x of [-7, 7]) box(scene, 0.12, 0.05, 4.2, x, 11.93, z, ceilLightMat);
+  }
+  for (const z of [20, 48, 76, 102]) {
+    for (const cx of [-12.4, 12.4]) {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 12, 10), colMat);
+      col.position.set(cx, 6, z); scene.add(col);
+    }
+  }
+  const hallL1 = new THREE.PointLight(0xff5fd2, 60, 46, 2); hallL1.position.set(0, 9.5, 42); scene.add(hallL1);
+  const hallL2 = new THREE.PointLight(0x3fe8ff, 60, 46, 2); hallL2.position.set(0, 9.5, 76); scene.add(hallL2);
 
   // stair (right): from z -9.4 (y 4) down to z -3.8 (y 0)
   for (let i = 0; i < 10; i++) {
@@ -811,7 +852,7 @@ function addCityBackdrop(scene, seed, opts) {
 export function buildDocks(scene) {
   const out = { decor: [] };
   scene.background = new THREE.Color(0x05081a);
-  scene.fog = new THREE.Fog(0x101a38, 46, 190);
+  scene.fog = new THREE.Fog(0x101a38, 120, 480);
   scene.add(new THREE.HemisphereLight(0x8fa8ff, 0x141a2e, 1.15));
   const key = new THREE.DirectionalLight(0xffd8b8, 2.1);
   key.position.set(-10, 24, 14);
@@ -835,6 +876,15 @@ export function buildDocks(scene) {
   water.rotation.x = -Math.PI / 2;
   water.position.set(0, -0.55, 25);
   scene.add(water);
+  // foreground harbour silhouettes for depth between the vantages and the quay
+  box(scene, 6.0, 1.2, 14, -18, 0.2, 52, matStd(0x131a2c, 0.55, 0.25));
+  box(scene, 4.6, 1.7, 5, -18, 1.5, 48, matStd(0x1a2238, 0.5, 0.3));
+  box(scene, 3.0, 0.12, 5.2, -18, 2.42, 48, matBasic(0x3fe8ff, { transparent: true, opacity: 0.5 }));
+  box(scene, 40, 55, 30, 0, -15, 105, matStd(0x11182a, 0.75, 0.15));
+  for (const [px, pz] of [[-22, 70], [-14, 66], [20, 62], [26, 74]]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 2.4, 8), matStd(0x232a46, 0.5, 0.4));
+    post.position.set(px, 0.6, pz); scene.add(post);
+  }
   for (let i = 0; i < 14; i++) {
     const gl = new THREE.Mesh(new THREE.PlaneGeometry(0.5 + (i % 3) * 0.25, 16 + (i % 4) * 5), matBasic(i % 2 ? 0x2aa8c8 : 0xc845a8, { transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false }));
     gl.rotation.x = -Math.PI / 2;
@@ -947,7 +997,7 @@ export function buildDocks(scene) {
 export function buildBridge(scene) {
   const out = { decor: [] };
   scene.background = new THREE.Color(0x050618);
-  scene.fog = new THREE.Fog(0x151232, 52, 200);
+  scene.fog = new THREE.Fog(0x151232, 130, 520);
   scene.add(new THREE.HemisphereLight(0x9d8cff, 0x17122c, 1.15));
   const key = new THREE.DirectionalLight(0xffd2c2, 2.0);
   key.position.set(8, 24, 12);
@@ -979,27 +1029,30 @@ export function buildBridge(scene) {
     scene.add(gl);
   }
 
-  // bridge deck, top y=0, x -5.4..5.4, z -36..11
-  box(scene, 10.8, 0.6, 47, 0, -0.3, -12.5, matStd(0x121527, 0.42, 0.45), { recv: true });
+  // bridge deck and sidewalk extension toward the bridge-house vantages
+  const DECK_Z0 = -38, DECK_Z1 = 108;
+  const DECK_LEN = DECK_Z1 - DECK_Z0;
+  const DECK_MID = (DECK_Z0 + DECK_Z1) / 2;
+  box(scene, 10.8, 0.6, DECK_LEN, 0, -0.3, DECK_MID, matStd(0x121527, 0.42, 0.45), { recv: true });
   for (const side of [-1, 1]) {
-    box(scene, 1.5, 0.14, 47, side * 4.55, 0.07, -12.5, matStd(0x1c2140, 0.7, 0.15), { recv: true });
-    box(scene, 0.12, 1.0, 47, side * 5.25, 0.55, -12.5, matStd(0x232a4a, 0.45, 0.55));
-    box(scene, 0.08, 0.06, 47, side * 5.25, 1.1, -12.5, matBasic(side < 0 ? 0xff4fd8 : 0x3fe8ff));
-    for (const pz of [-5, -19]) box(scene, 1.0, 6, 1.4, side * 3.5, -3.2, pz, matStd(0x141a30, 0.6, 0.3));
+    box(scene, 1.5, 0.14, DECK_LEN, side * 4.55, 0.07, DECK_MID, matStd(0x1c2140, 0.7, 0.15), { recv: true });
+    box(scene, 0.12, 1.0, DECK_LEN, side * 5.25, 0.55, DECK_MID, matStd(0x232a4a, 0.45, 0.55));
+    box(scene, 0.08, 0.06, DECK_LEN, side * 5.25, 1.1, DECK_MID, matBasic(side < 0 ? 0xff4fd8 : 0x3fe8ff));
+    for (const pz of [-30, -19, -5, 20, 44, 68, 92]) box(scene, 1.0, 6, 1.4, side * 3.5, -3.2, pz, matStd(0x141a30, 0.6, 0.3));
   }
 
   // road markings
   const dashMat = matBasic(0xffc46b, { transparent: true, opacity: 0.55 });
-  for (let z = 8; z > -35; z -= 5.2) {
+  for (let z = 104; z > -36; z -= 5.2) {
     const d = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 2.2), dashMat);
     d.rotation.x = -Math.PI / 2;
     d.position.set(0, 0.015, z);
     scene.add(d);
   }
   for (const side of [-1, 1]) {
-    const edge = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 47), matBasic(0x9fa8c8, { transparent: true, opacity: 0.4 }));
+    const edge = new THREE.Mesh(new THREE.PlaneGeometry(0.1, DECK_LEN), matBasic(0x9fa8c8, { transparent: true, opacity: 0.4 }));
     edge.rotation.x = -Math.PI / 2;
-    edge.position.set(side * 3.55, 0.018, -12.5);
+    edge.position.set(side * 3.55, 0.018, DECK_MID);
     scene.add(edge);
   }
   for (let i = 0; i < 6; i++) {
@@ -1009,9 +1062,12 @@ export function buildBridge(scene) {
     scene.add(s);
   }
 
-  // neon truss portals at z = 2, -8, -18, -28
+  // neon truss portals continuing down the bridge to the camera
   const steel = matStd(0x1d2542, 0.45, 0.6);
-  for (const pz of [2, -8, -18, -28]) {
+  const portalZs = [];
+  for (let z = 102; z >= 2; z -= 10) portalZs.push(z);
+  for (const pz of [-8, -18, -28]) portalZs.push(pz);
+  for (const pz of portalZs) {
     for (const side of [-1, 1]) box(scene, 0.5, 10.4, 0.5, side * 5.6, 5.2, pz, steel);
     box(scene, 12.2, 0.6, 0.55, 0, 10.2, pz, steel);
     box(scene, 10.6, 0.08, 0.09, 0, 9.86, pz, matBasic(pz === -8 ? 0x3fe8ff : 0xff4fd8));
@@ -1051,7 +1107,7 @@ export function buildBridge(scene) {
 
   // lamp posts along the sidewalks
   const poleMat = matStd(0x232a46, 0.45, 0.55);
-  for (const z of [5.0, -13.0, -23.5]) {
+  for (let z = 98; z > -28; z -= 18) {
     for (const side of [-1, 1]) {
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 4.6, 6), poleMat);
       pole.position.set(side * 5.75, 2.3, z);
@@ -1078,24 +1134,5 @@ export function buildLocation(scene, id) {
   else if (id === 'docks') ref = buildDocks(scene);
   else if (id === 'bridge') ref = buildBridge(scene);
   else ref = buildAvenue(scene);
-
-  // Scale all geometry 4.5x so spots/cameras (already scaled by scaleAllLocations)
-  // line up with a world that matches 100m+ engagement distances.
-  const S = 4.5;
-  for (const child of scene.children) {
-    if (child.isLight) {
-      child.position.multiplyScalar(S);
-      if (child.isPointLight) {
-        child.distance *= S;
-        child.intensity *= S * S;
-      }
-      continue;
-    }
-    if (child.isFog) continue;
-    child.position.multiplyScalar(S);
-    child.scale.multiplyScalar(S);
-  }
-  // Expand fog to match the bigger world
-  if (scene.fog) { scene.fog.near *= S; scene.fog.far *= S; }
   return ref;
 }
