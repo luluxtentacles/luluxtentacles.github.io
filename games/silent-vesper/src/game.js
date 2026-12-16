@@ -7,12 +7,12 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv36';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv36';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv36';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv36';
-import { buildLocation } from './world-builders.js?v=sv36';
-import { buildVcopStage } from './vcop-stage.js?v=sv36';
+} from './config.js?v=sv37';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv37';
+import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv37';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv37';
+import { buildLocation } from './world-builders.js?v=sv37';
+import { buildVcopStage } from './vcop-stage.js?v=sv37';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -382,11 +382,41 @@ function setArcadeView(on) {
   }
 }
 
+function disposeSceneTree(scn) {
+  if (!scn) return;
+  scn.traverse((o) => {
+    if (o.geometry && o.geometry.dispose) o.geometry.dispose();
+    const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : null;
+    if (mats) for (const m of mats) {
+      if (!m) continue;
+      for (const k of ['map', 'emissiveMap', 'alphaMap']) { if (m[k] && m[k].dispose) m[k].dispose(); }
+      if (m.dispose) m.dispose();
+    }
+  });
+}
+
+// Virtua Cop layouts are procedurally generated per wave, so the arcade scene
+// is built on demand for the layout the current wave carries (and the previous
+// generated stage is freed).
+function ensureVcopScene(locId, layout) {
+  const lay = layout || VCOP_LAYOUT;
+  const key = lay.id || 'vcop-static';
+  const cur = VCOP_SCENES[locId];
+  if (cur && cur.key === key) return cur;
+  if (cur && cur.key && cur.scene && cur.key !== key) disposeSceneTree(cur.scene);
+  const vsc = new THREE.Scene();
+  const vref = buildVcopStage(vsc, locId, lay);
+  const entry = { scene: vsc, decor: vref.decor || [], updaters: vref.updaters || [], rain: vref.rain || null, key };
+  VCOP_SCENES[locId] = entry;
+  return entry;
+}
+
 function applyLocation(locId, wave) {
   const L = LOCATIONS[locId] || LOCATIONS.avenue;
   const cam = wave && wave.vantage ? wave.vantage.cam : L.cam;
   const look = wave && wave.vantage ? wave.vantage.look : L.look;
   setArcadeView(!!(wave && (wave.mode === 'vcop' || wave.arcade || (wave.vantage && wave.vantage.arcade))));
+  if (S.arcadeView) ensureVcopScene(locId, (wave && wave.arcadeLayout) || VCOP_LAYOUT);
   CAM_V.set(cam.x, cam.y, cam.z);
   LOOK_V.set(look.x, look.y, look.z);
   wideCam.position.copy(CAM_V);
@@ -455,6 +485,17 @@ function buildBombProp(b) {
   antenna.position.set(0.24, 0.7, -0.1); g.add(antenna);
   const tip = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 5), glowMat);
   tip.position.set(0.24, 1.0, -0.1); g.add(tip);
+  // Unmissable hazard beacon so the planted charge reads from across the street
+  // or the back of an indoor room.
+  const beacon = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.045, 0.26, 3.8, 10, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xff3048, transparent: true, opacity: 0.24, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
+  );
+  beacon.position.y = 2.0; g.add(beacon);
+  const topLamp = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), glowMat);
+  topLamp.position.y = 1.28; g.add(topLamp);
+  const beaconLight = new THREE.PointLight(0xff3048, 9, 15, 2);
+  beaconLight.position.set(0, 1.1, 0); g.add(beaconLight);
   g.position.set(b.x, b.y - 0.42, b.z);
   return { group: g, glowMat };
 }
@@ -579,7 +620,7 @@ function loadWave(wave, opts) {
       else if (ch.pose === 'sit') setAnim(rig, 'SitDown', { freeze: true });
       else setAnim(rig, 'Idle');
     }
-    return Object.assign({}, ch, { height: modelH * CHAR_SCALE, rig, down: false, escaped: false, escaping: false, aimT: 0, inDanger: false, kick: 0, hidden: false, popCycle: false, popUp: false, popT: 0, coverK: 0, hasCover: false, coverState: 'exposed', coverX: ch.x, coverY: ch.y || 0, coverZ: ch.z, reactT: 0, runT: 0, runDur: 0, runFromX: ch.x, runFromY: ch.y || 0, runFromZ: ch.z, panicT: 0, panicKind: null, fleeX: ch.x, fleeZ: ch.z, fleeSpeed: 0 });
+    return Object.assign({}, ch, { height: modelH * CHAR_SCALE, rig, down: false, escaped: false, escaping: false, aimT: 0, inDanger: false, kick: 0, hidden: false, popCycle: false, popUp: false, popT: 0, coverK: 0, hasCover: false, coverState: 'exposed', coverX: ch.x, coverY: ch.y || 0, coverZ: ch.z, reactT: 0, runT: 0, runDur: 0, runFromX: ch.x, runFromY: ch.y || 0, runFromZ: ch.z, panicT: 0, panicKind: null, fleeX: ch.x, fleeZ: ch.z, fleeSpeed: 0, flinch: 0, flinchSide: 1 });
   });
   for (const ch of S.chars) {
     if (ch.role === 'contract') ch.aimT = 1e9;
@@ -753,7 +794,9 @@ function setCharHidden(ch, hidden) {
 function resetVcopAim(ch) {
   if (!S.wave || S.wave.mode !== 'vcop') return;
   const base = ch.aimAgain || (AIM_AGAIN * 0.30 * VCOP_AIM_MULT);
-  ch.aimT = base * (0.7 + Math.random() * 0.7);
+  // Always reset above DANGER_LEAD so ducking / new cover is a genuinely fresh
+  // fuse with no half-closed DANGER ring on the first frame back up.
+  ch.aimT = Math.max(DANGER_LEAD + 1.2, base * (0.85 + Math.random() * 0.5));
   ch.inDanger = false;
 }
 
@@ -851,7 +894,8 @@ function beginCoverMove(ch, vcop, roadIdx) {
     const occupied = S.chars
       .filter((c) => c !== ch && c.isTarget && !c.down && !c.escaped && c.hasCover && !c.captor && c.arcadeScene === curScene)
       .map((c) => ({ x: c.coverX, z: c.coverZ }));
-    const spots = VCOP_LAYOUT.enemySpots.filter((s) => s.scene === curScene && Math.hypot(s.x - ch.coverX, s.z - ch.coverZ) > 0.6);
+    const arcLayout = (S.wave && S.wave.arcadeLayout) || VCOP_LAYOUT;
+    const spots = arcLayout.enemySpots.filter((s) => s.scene === curScene && Math.hypot(s.x - ch.coverX, s.z - ch.coverZ) > 0.6);
     const free = spots.filter((s) => !occupied.some((o) => Math.hypot(o.x - s.x, o.z - s.z) < 0.5));
     const pool = free.length ? free : spots;
     if (pool.length) {
@@ -956,10 +1000,14 @@ function startCombatPanic() {
     const dl = Math.hypot(dx, dz) || 1;
     dx /= dl; dz /= dl;
     if (Math.abs(dz) < 0.25) dz = c.z >= 0 ? 1 : -1;
-    c.fleeX = clamp(c.x + dx * (2.6 + Math.random() * 2.2), -8.9, 8.9);
-    c.fleeZ = clamp(c.z + dz * (3.0 + Math.random() * 3.2), -30, 35);
+    const lay = S.wave.arcadeLayout || null;
+    const fxLim = lay && lay.kind === 'rooms' ? Math.max(2, (lay.roomHalf || 7.4) - 1.25) : 8.9;
+    const zMin = lay ? Math.max(-30, (lay.zFar || -36) + 2.4) : -30;
+    const zMax = lay ? Math.min(35, (lay.zNear || 42) - 2.4) : 35;
+    c.fleeX = clamp(c.x + dx * (2.6 + Math.random() * 2.2), -fxLim, fxLim);
+    c.fleeZ = clamp(c.z + dz * (3.0 + Math.random() * 3.2), zMin, zMax);
     if (Math.hypot(c.fleeX - c.x, c.fleeZ - c.z) < 0.6) {
-      c.fleeZ = clamp(c.z + (c.z >= 0 ? 1 : -1) * 4.5, -30, 35);
+      c.fleeZ = clamp(c.z + (c.z >= 0 ? 1 : -1) * 4.5, zMin, zMax);
     }
     c.fleeSpeed = 3.5 + Math.random() * 0.9;
   }
@@ -1762,6 +1810,8 @@ function resolveShot() {
       S.comboT = 2.6;
       ch.hp = hp - 1;
       ch.kick = 1;
+      ch.flinch = 1;
+      ch.flinchSide = (S.comboHits % 2 === 0) ? 1 : -1;
       S.mark = 1; S.markKind = 'good';
       hitAnyTarget = true;
       penetrateCount++;
@@ -2476,8 +2526,10 @@ function update(dt) {
   }
 
   for (const p of S.chars) {
+    if (p.flinch > 0) p.flinch = Math.max(0, p.flinch - dt * 6.2);
     if (p.rig) p.rig.mixer.update(dt);
     if (p.down) {
+      if (p.rig && p.rig.root) { p.rig.root.rotation.x = 0; p.rig.root.rotation.z = 0; }
       if (p.rig && p.rig.animName !== 'Death') setAnim(p.rig, 'Death');
       if (p.rig && p.rig.rifle) p.rig.rifle.visible = false;
       continue;
@@ -2592,6 +2644,20 @@ function update(dt) {
       const crouchY = p.popCycle ? (p.y || 0) - COVER_DUCK * (p.coverK || 0) : (p.y || 0);
       p.rig.root.position.set(p.x, crouchY, p.z);
       p.rig.root.rotation.y = p.faceY;
+      // Hit flinch: struck raiders reel back and tilt before settling, so every
+      // non-lethal round on a multi-HP raider visibly registers.
+      if (p.flinch > 0) {
+        const f = Math.min(1, p.flinch);
+        const fx = Math.sin(p.faceY || 0), fz = Math.cos(p.faceY || 0);
+        p.rig.root.position.x -= fx * 0.17 * f;
+        p.rig.root.position.z -= fz * 0.17 * f;
+        p.rig.root.position.y += 0.045 * f;
+        p.rig.root.rotation.x = -0.26 * f;
+        p.rig.root.rotation.z = (p.flinchSide || 1) * 0.17 * f;
+      } else {
+        p.rig.root.rotation.x = 0;
+        p.rig.root.rotation.z = 0;
+      }
       // Virtua Cop: a crouched / not-yet-active raider is fully behind cover and
       // not drawn at all, so nothing peeks above a prop as an unkillable target.
       if (p.hasCover && S.wave && S.wave.mode === 'vcop') p.rig.root.visible = !p.hidden;
@@ -3162,24 +3228,28 @@ function drawFx() {
     }
   }
 
-  // Virtua Cop damaged raiders show health pips above their heads so multi-hit
-  // health is readable at a glance.
+  // Virtua Cop raiders show one continuous health bar above their heads; the
+  // amber fill drains as rounds land and turns red in the last third.
   if (S.wave && S.wave.mode === 'vcop' && (S.phase === 'playing' || S.phase === 'paused' || S.phase === 'resolved')) {
     for (const ch of S.chars) {
       if (!ch.isTarget || ch.down || ch.escaped || ch.hidden || ch.role === 'contract') continue;
-      if (!(ch.maxHp > 1) || ch.hp >= ch.maxHp) continue;
+      if (!(ch.maxHp > 0)) continue;
       _v2.set(ch.x, (ch.y || 0) + ch.height + 0.34, ch.z).project(wideCam);
       if (_v2.z <= -1 || _v2.z >= 1) continue;
       const sx = (_v2.x * 0.5 + 0.5) * w;
       const sy = (-_v2.y * 0.5 + 0.5) * h;
-      if (sx < 14 || sx > w - 14 || sy < 18 || sy > h - 10) continue;
-      const pipW = 10, gap = 3;
-      const total = ch.maxHp * pipW + (ch.maxHp - 1) * gap;
-      const x0 = sx - total / 2;
-      for (let k = 0; k < ch.maxHp; k++) {
-        g.fillStyle = k < ch.hp ? '#ffd166' : 'rgba(255,255,255,0.2)';
-        g.fillRect(x0 + k * (pipW + gap), sy, pipW, 4);
-      }
+      if (sx < 20 || sx > w - 20 || sy < 18 || sy > h - 10) continue;
+      const barW = 42, barH = 5;
+      const x0 = Math.round(sx - barW / 2), y0 = Math.round(sy);
+      const frac = clamp((ch.hp == null ? 1 : ch.hp) / Math.max(1, ch.maxHp), 0, 1);
+      g.fillStyle = 'rgba(6,4,14,0.78)';
+      g.fillRect(x0 - 1, y0 - 1, barW + 2, barH + 2);
+      g.fillStyle = 'rgba(255,255,255,0.16)';
+      g.fillRect(x0, y0, barW, barH);
+      g.fillStyle = frac > 0.34 ? '#ffd166' : '#ff5a6a';
+      g.fillRect(x0, y0, Math.max(frac > 0 ? 1 : 0, Math.round(barW * frac)), barH);
+      g.fillStyle = 'rgba(255,255,255,0.55)';
+      g.fillRect(x0, y0, Math.round(barW * frac), 1);
     }
   }
 
@@ -3657,9 +3727,6 @@ function init() {
     const sc = new THREE.Scene();
     const ref = buildLocation(sc, id);
     WORLD_SCENES[id] = { scene: sc, decor: ref.decor, updaters: ref.updaters || [], rain: ref.rain || null };
-    const vsc = new THREE.Scene();
-    const vref = buildVcopStage(vsc, id);
-    VCOP_SCENES[id] = { scene: vsc, decor: vref.decor || [], updaters: vref.updaters || [], rain: vref.rain || null };
   }
 
   bindEvents();

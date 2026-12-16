@@ -1,9 +1,10 @@
-// Dedicated Virtua Cop arcade street stage. Not a sniper district: road,
-// storefronts both sides, real cover pieces aligned to VCOP_LAYOUT, streetlights,
-// neon signs and a closed end blockade. One scene per district theme.
+// Virtua Cop stage builder. Builds either the outdoor arcade street or an
+// indoor room-to-room run from the layout handed in by the procedural generator
+// (vcop-gen.js). All cover props are placed from layout.covers; all camera
+// scene data comes from layout.scenes. One scene per generated layout.
 import * as THREE from 'three';
-import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv36';
-import { makeCityKit } from './city-kit.js?v=sv36';
+import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv37';
+import { makeCityKit } from './city-kit.js?v=sv37';
 
 function hashStr(s) {
   let h = 2166136261 >>> 0;
@@ -16,6 +17,20 @@ const THEME_BY_LOC = {
   bridge: 'bridge', skyline: 'bridge', bazaar: 'avenue', metro: 'tower',
 };
 
+const ROOM_PALETTES = {
+  suite: { bg: 0x0a0612, fog: 0x120a1c, wall: 0x2a1c38, floor: 0x180f22, trim: 0x52336a, accent: 0xff4fd8, light: 0xffd7b0, side: 0x7a4fb0 },
+  office: { bg: 0x050b12, fog: 0x0a1520, wall: 0x162838, floor: 0x0e1a24, trim: 0x2f526c, accent: 0x4fe6ff, light: 0xd8f2ff, side: 0x2f7fa8 },
+  mall: { bg: 0x0c0714, fog: 0x160d22, wall: 0x30253f, floor: 0x1e172c, trim: 0x63457f, accent: 0xffd166, light: 0xffe2b0, side: 0xb069d8 },
+  arcade: { bg: 0x05091a, fog: 0x0b1228, wall: 0x101b33, floor: 0x0b1122, trim: 0x28488a, accent: 0x6bf0d0, light: 0xbfe9ff, side: 0x4fe6ff },
+  club: { bg: 0x0d0510, fog: 0x170817, wall: 0x2b1226, floor: 0x1a0c18, trim: 0x5a2147, accent: 0xff6a5a, light: 0xff9ac4, side: 0x9a5bff },
+};
+
+const STREET_PALETTES = [
+  [0xff4fd8, 0x4fe6ff, 0xffd166, 0xb388ff, 0xff6a5a, 0x6bf0d0],
+  [0xff8a3c, 0xffd166, 0xff4fd8, 0x4fe6ff, 0x6bf0d0, 0xb388ff],
+  [0x6bf0d0, 0x4fe6ff, 0xb388ff, 0xff4fd8, 0xffd166, 0xff6a5a],
+];
+
 function addBox(parent, w, h, d, x, y, z, mat, ry) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
   m.position.set(x, y, z);
@@ -24,28 +39,43 @@ function addBox(parent, w, h, d, x, y, z, mat, ry) {
   return m;
 }
 
-export function buildVcopStage(scene, locId) {
-  const layout = VCOP_LAYOUT;
-  const seed = hashStr('vcop-' + locId) ^ 0x51a6e5c3;
+export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
+  layout = layout || VCOP_LAYOUT;
+  const indoors = layout.kind === 'rooms';
+  const seed = (((layout && layout.seed) || hashStr('vcop-' + locId)) ^ 0x51a6e5c3) >>> 0;
   const rand = mulberry32(seed);
-  const kit = makeCityKit(seed, THEME_BY_LOC[locId] || 'avenue');
+  const theme = indoors ? (layout.theme || 'arcade') : (layout.theme || THEME_BY_LOC[locId] || 'avenue');
+  const kit = makeCityKit(seed, indoors ? 'tower' : (THEME_BY_LOC[locId] || 'avenue'));
   const P = kit.P || {};
-  const neon = P.neon && P.neon.length ? P.neon : [0xff4fd8, 0x4fe6ff, 0xffd166, 0xb388ff, 0xff6a5a, 0x6bf0d0];
-  const pick = () => neon[Math.floor(rand() * neon.length)];
+  const fallbackNeon = [0xff4fd8, 0x4fe6ff, 0xffd166, 0xb388ff, 0xff6a5a, 0x6bf0d0];
+  const roomPal = ROOM_PALETTES[theme] || ROOM_PALETTES.arcade;
+  const neon = indoors
+    ? [roomPal.accent, roomPal.side, roomPal.light, 0xff4fd8, 0x4fe6ff, 0xffd166]
+    : (P.neon && P.neon.length ? P.neon : fallbackNeon);
+  const streetNeon = STREET_PALETTES[Math.abs(seed) % STREET_PALETTES.length].concat(neon.slice(0, 2));
+  const pick = () => (indoors ? neon : streetNeon)[Math.floor(rand() * (indoors ? neon : streetNeon).length)];
   const hex = (n) => '#' + (n >>> 0).toString(16).padStart(6, '0');
   const out = { decor: [], updaters: [] };
+  const signWords = ['ARCADE', 'HOTEL', 'RAMEN', '24H', 'PAWN', 'CLUB', 'NEON', 'TAXI', 'NIGHT', 'VESPER'];
+  const signAt = (word, x, y, z, w, h, col, ry) => {
+    const tex = kit.tex(384, 96, (g, cw, ch) => {
+      g.fillStyle = 'rgba(6,4,14,0.92)'; g.fillRect(0, 0, cw, ch);
+      g.strokeStyle = hex(col); g.lineWidth = 4; g.strokeRect(5, 5, cw - 10, ch - 10);
+      g.font = 'bold 56px "Trebuchet MS", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.shadowColor = hex(col); g.shadowBlur = 18; g.fillStyle = '#fff3fa';
+      g.fillText(word, cw / 2, ch / 2 + 3);
+    });
+    const mat = tex
+      ? new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false, side: THREE.DoubleSide })
+      : new THREE.MeshBasicMaterial({ color: col, toneMapped: false, side: THREE.DoubleSide });
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+    sign.position.set(x, y, z);
+    if (ry) sign.rotation.y = ry;
+    scene.add(sign);
+    return sign;
+  };
 
-  scene.background = new THREE.Color(P.sky != null ? P.sky : 0x070314);
-  scene.fog = new THREE.Fog(0x140a28, 46, 240);
-
-  scene.add(new THREE.HemisphereLight(0x9a6bff, 0x1a0a2e, 1.15));
-  const sun = new THREE.DirectionalLight(0xffd0b0, 1.9);
-  sun.position.set(-18, 48, 44);
-  scene.add(sun);
-  const cool = new THREE.DirectionalLight(0x7fb8ff, 0.65);
-  cool.position.set(22, 26, 8);
-  scene.add(cool);
-
+  // shared materials
   const asphalt = new THREE.MeshStandardMaterial({ color: 0x0b0f1c, roughness: 0.38, metalness: 0.5 });
   const sidewalkMat = new THREE.MeshStandardMaterial({ color: 0x242b3b, roughness: 0.82, metalness: 0.12 });
   const curbMat = new THREE.MeshStandardMaterial({ color: 0x3b4457, roughness: 0.75, metalness: 0.15 });
@@ -57,112 +87,231 @@ export function buildVcopStage(scene, locId) {
   const concreteMat = new THREE.MeshStandardMaterial({ color: 0x4d5767, roughness: 0.82, metalness: 0.12 });
   const concreteTop = new THREE.MeshStandardMaterial({ color: 0x69758a, roughness: 0.7, metalness: 0.12 });
   const darkMetal = new THREE.MeshStandardMaterial({ color: 0x1b2230, roughness: 0.58, metalness: 0.55 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x4a3324, roughness: 0.66, metalness: 0.08 });
+  const fabricMat = new THREE.MeshStandardMaterial({ color: 0x3d2a52, roughness: 0.9, metalness: 0.02 });
 
-  const zNear = layout.zNear, zFar = layout.zFar, roadHalf = layout.roadHalf, edge = layout.sidewalkEdge;
+  const zNear = layout.zNear || 42, zFar = layout.zFar || -36;
+  const roadHalf = layout.roadHalf || 5.2, edge = layout.sidewalkEdge || 10.2;
   const len = zNear - zFar, zMid = (zNear + zFar) * 0.5;
 
-  // road, sidewalks, curbs
-  addBox(scene, roadHalf * 2, 0.12, len, 0, -0.06, zMid, asphalt);
-  for (const side of [-1, 1]) {
-    const swW = edge - roadHalf;
-    addBox(scene, swW, 0.16, len, side * (roadHalf + swW / 2), 0, zMid, sidewalkMat);
-    addBox(scene, 0.24, 0.2, len, side * roadHalf, 0.02, zMid, curbMat);
-  }
-  for (let z = zNear - 4; z > zFar + 2; z -= 5.2) {
-    if (Math.abs(z + 11.5) < 2.8 || Math.abs(z - 22.2) < 2.8) continue;
-    addBox(scene, 0.14, 0.03, 2.3, 0, 0.02, z, laneMat);
-  }
-  for (const cz of [22.2, -11.5]) {
-    for (let i = -3; i <= 3; i++) addBox(scene, 0.72, 0.025, 2.6, i * 1.35, 0.022, cz, whitePaint);
-  }
+  if (indoors) {
+    // ---------- indoor room-to-room run ----------
+    scene.background = new THREE.Color(roomPal.bg);
+    scene.fog = new THREE.Fog(roomPal.fog, 24, 96);
+    scene.add(new THREE.HemisphereLight(roomPal.light, roomPal.bg, 0.62));
 
-  // storefront buildings on both sides with lit window atlases, awnings and neon signs
-  const signWords = ['ARCADE', 'HOTEL', 'RAMEN', '24H', 'PAWN', 'CLUB', 'NEON', 'TAXI'];
-  function facadeMaps(variant) {
-    const cells = [];
-    for (let r = 0; r < 7; r++) for (let c = 0; c < 4; c++) cells.push(rand() < 0.46 ? Math.floor(rand() * neon.length) : -1);
-    const drawCell = (g, w, h, emissive) => {
-      g.fillStyle = emissive ? '#000000' : ['#150d2a', '#120b22', '#1a1030', '#0e0d20'][variant % 4];
-      g.fillRect(0, 0, w, h);
-      const cw = w / 4, ch = h / 7;
-      for (let r = 0; r < 7; r++) for (let c = 0; c < 4; c++) {
-        const ci = cells[r * 4 + c];
-        const x = c * cw + 5, y = r * ch + 4, ww = cw - 10, hh = ch - 9;
-        if (emissive) {
-          if (ci < 0) continue;
-          g.fillStyle = hex(neon[ci % neon.length]);
-          g.fillRect(x + 2, y + 2, ww - 4, hh - 4);
-        } else {
-          g.fillStyle = 'rgba(4,4,10,0.75)'; g.fillRect(x, y, ww, hh);
-          if (ci >= 0) { g.fillStyle = hex(neon[ci % neon.length]); g.globalAlpha = 0.78; g.fillRect(x + 2, y + 2, ww - 4, hh - 4); g.globalAlpha = 1; }
+    const rooms = Array.isArray(layout.rooms) && layout.rooms.length ? layout.rooms : [
+      { z0: 14, z1: 37 }, { z0: -7, z1: 14 }, { z0: -31, z1: -7 },
+    ];
+    const rh = layout.roomHalf || 7.4, H = layout.roomHeight || 4.4;
+    const doorHalf = layout.doorHalf || 2.25, doorH = layout.doorH || 3.1;
+    const wallMats = rooms.map((rm, i) => new THREE.MeshStandardMaterial({
+      color: new THREE.Color(roomPal.wall).lerp(new THREE.Color(roomPal.trim), 0.12 + (i % 2) * 0.12).getHex(),
+      roughness: 0.86, metalness: 0.08,
+    }));
+    const floorMats = rooms.map((rm, i) => new THREE.MeshStandardMaterial({
+      color: new THREE.Color(roomPal.floor).lerp(new THREE.Color(roomPal.trim), 0.14 + (i % 2) * 0.08).getHex(),
+      roughness: 0.74, metalness: 0.16,
+    }));
+    const trimMat = new THREE.MeshStandardMaterial({ color: roomPal.trim, roughness: 0.42, metalness: 0.45 });
+    const ceilMat = new THREE.MeshStandardMaterial({ color: 0x0e0b16, roughness: 0.9, metalness: 0.04 });
+    const doorGlow = new THREE.MeshBasicMaterial({ color: roomPal.accent, toneMapped: false });
+    const doorSide = new THREE.MeshBasicMaterial({ color: roomPal.side, toneMapped: false });
+
+    const wallFull = (side) => {
+      // continuous outer shell so the camera never sees out of the rooms
+      addBox(scene, 0.36, H + 0.4, len + 1.2, side * (rh + 0.18), (H + 0.4) / 2 - 0.1, zMid, new THREE.MeshStandardMaterial({ color: roomPal.bg, roughness: 0.92, metalness: 0.05 }));
+      addBox(scene, 0.22, 0.5, len, side * (rh - 0.02), H * 0.5 + 0.35, zMid, trimMat);
+    };
+    wallFull(-1); wallFull(1);
+
+    rooms.forEach((rm, idx) => {
+      const zc = (rm.z0 + rm.z1) * 0.5, ln = rm.z1 - rm.z0;
+      // floor / ceiling / inner side walls
+      addBox(scene, rh * 2, 0.16, ln, 0, -0.08, zc, floorMats[idx]);
+      addBox(scene, rh * 2 + 0.5, 0.22, ln, 0, H + 0.11, zc, ceilMat);
+      addBox(scene, 0.24, H, ln, -(rh - 0.12), H / 2, zc, wallMats[idx]);
+      addBox(scene, 0.24, H, ln, (rh - 0.12), H / 2, zc, wallMats[idx]);
+      // dado rail + skirting strips
+      const accentMat = new THREE.MeshBasicMaterial({ color: (STREET_PALETTES[idx % STREET_PALETTES.length][0] || roomPal.accent), toneMapped: false });
+      addBox(scene, 0.08, 0.06, ln - 1.2, -(rh - 0.27), 1.08, zc, accentMat);
+      addBox(scene, 0.08, 0.06, ln - 1.2, (rh - 0.27), 1.08, zc, accentMat);
+      addBox(scene, 0.12, 0.16, ln - 0.4, -(rh - 0.26), 0.08, zc, trimMat);
+      addBox(scene, 0.12, 0.16, ln - 0.4, (rh - 0.26), 0.08, zc, trimMat);
+      // wall panels: dark inset boards + framed neon art panels
+      for (const side of [-1, 1]) {
+        for (let k = 0; k < 2; k++) {
+          const pz = zc + (k ? 1 : -1) * Math.min(4.8, ln * 0.24);
+          addBox(scene, 0.06, 1.9, 2.9, side * (rh - 0.3), 2.25, pz, new THREE.MeshStandardMaterial({ color: 0x0f0c18, roughness: 0.7, metalness: 0.25 }));
+          addBox(scene, 0.04, 0.1, 2.6, side * (rh - 0.35), 3.2, pz, new THREE.MeshBasicMaterial({ color: pick(), toneMapped: false }));
+          addBox(scene, 0.04, 0.1, 2.6, side * (rh - 0.35), 1.3, pz, new THREE.MeshBasicMaterial({ color: pick(), toneMapped: false }));
         }
       }
-      if (!emissive) { g.fillStyle = 'rgba(0,0,0,0.35)'; for (let r = 0; r <= 7; r++) g.fillRect(0, r * ch, w, 2); }
-    };
-    return {
-      map: kit.tex(128, 256, (g, w, h) => drawCell(g, w, h, false)),
-      em: kit.tex(128, 256, (g, w, h) => drawCell(g, w, h, true)),
-    };
-  }
-  let bIdx = 0;
-  for (const side of [-1, 1]) {
-    for (let z = zNear - 2.5; z > zFar + 2; z -= 7.6) {
-      const h = 8.5 + rand() * 12.5;
-      const wZ = 6.9 + rand() * 0.45;
-      const { map, em } = facadeMaps(bIdx);
-      const bmat = new THREE.MeshStandardMaterial({
-        map: map || null, emissiveMap: em || null, color: map ? 0xffffff : 0x1a1236,
-        emissive: 0xffffff, emissiveIntensity: map ? 1.05 : 0.35, roughness: 0.82, metalness: 0.12,
-      });
-      addBox(scene, 6.4, h, wZ, side * (edge + 3.2), h * 0.5, z, bmat);
-      const awnCol = neon[(bIdx + 1) % neon.length];
-      addBox(scene, 0.95, 0.16, wZ - 0.9, side * (edge - 0.48), 2.85 + (bIdx % 2) * 0.2, z,
-        new THREE.MeshStandardMaterial({ color: awnCol, roughness: 0.5, metalness: 0.2, emissive: awnCol, emissiveIntensity: 0.35 }));
-      addBox(scene, 0.08, 1.65, wZ - 2.0, side * (edge - 0.05), 1.35, z,
-        new THREE.MeshStandardMaterial({ color: 0xffe2b0, roughness: 0.4, metalness: 0.1, emissive: 0xffca7a, emissiveIntensity: 0.75 }));
-      const word = signWords[(bIdx + (side > 0 ? 3 : 0)) % signWords.length];
-      const col = neon[bIdx % neon.length];
-      const signTex = kit.tex(384, 96, (g, w, hh) => {
-        g.fillStyle = 'rgba(6,4,14,0.92)'; g.fillRect(0, 0, w, hh);
-        g.strokeStyle = hex(col); g.lineWidth = 4; g.strokeRect(5, 5, w - 10, hh - 10);
-        g.font = 'bold 56px "Trebuchet MS", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-        g.shadowColor = hex(col); g.shadowBlur = 18; g.fillStyle = '#fff3fa';
-        g.fillText(word, w / 2, hh / 2 + 3);
-      });
-      const signMat = signTex
-        ? new THREE.MeshBasicMaterial({ map: signTex, transparent: true, toneMapped: false, side: THREE.DoubleSide })
-        : new THREE.MeshBasicMaterial({ color: col, toneMapped: false, side: THREE.DoubleSide });
-      const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.1, 1.02), signMat);
-      sign.position.set(side * (edge - 0.12), 4.5 + (bIdx % 3) * 0.75, z);
-      sign.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
-      scene.add(sign);
-      bIdx++;
+      // ceiling light rails + fixtures
+      for (const lx of [-rh * 0.46, 0, rh * 0.46]) {
+        addBox(scene, 0.12, 0.08, ln * 0.62, lx, H - 0.05, zc, darkMetal);
+        addBox(scene, 0.72, 0.07, 1.8, lx, H - 0.1, zc - ln * 0.18, new THREE.MeshBasicMaterial({ color: roomPal.light, toneMapped: false }));
+        addBox(scene, 0.72, 0.07, 1.8, lx, H - 0.1, zc + ln * 0.18, new THREE.MeshBasicMaterial({ color: roomPal.light, toneMapped: false }));
+      }
+      const pl1 = new THREE.PointLight(roomPal.light, 12, 17, 2);
+      pl1.position.set(-rh * 0.35, H - 0.55, zc + ln * 0.2);
+      scene.add(pl1);
+      const pl2 = new THREE.PointLight(roomPal.accent, 10, 16, 2);
+      pl2.position.set(rh * 0.35, H - 0.55, zc - ln * 0.2);
+      scene.add(pl2);
+      // room sign above the far doorway / on the far wall
+      const word = ['SUITE', 'OFFICE', 'GALLERY', 'ARCADE', 'VIP', 'LOUNGE'][(idx + Math.abs(seed)) % 6];
+      signAt(word, 0, H - 0.75, zc - ln * 0.34, 3.6, 0.9, pick(), 0);
+      // side neon sign visible at an angle
+      signAt(signWords[(idx + Math.abs(seed)) % signWords.length], idx % 2 ? (rh - 0.52) : -(rh - 0.52), 2.75, zc, 2.6, 0.7, pick(), idx % 2 ? -Math.PI / 2 : Math.PI / 2);
+    });
+
+    // room dividers with door openings (camera rail passes through these)
+    for (let i = 0; i < rooms.length - 1; i++) {
+      const z = rooms[i].z0;
+      const wm = wallMats[i];
+      const segW = rh - doorHalf;
+      addBox(scene, segW, H, 0.36, -(rh + doorHalf) / 2, H / 2, z, wm);
+      addBox(scene, segW, H, 0.36, (rh + doorHalf) / 2, H / 2, z, wm);
+      addBox(scene, doorHalf * 2, H - doorH, 0.36, 0, doorH + (H - doorH) / 2, z, wm);
+      // lit door frame
+      for (const sx of [-1, 1]) {
+        addBox(scene, 0.16, doorH, 0.52, sx * (doorHalf + 0.03), doorH / 2, z, trimMat);
+        addBox(scene, 0.06, doorH - 0.3, 0.56, sx * (doorHalf - 0.06), doorH / 2, z, doorGlow);
+        addBox(scene, 0.2, 0.12, 0.54, sx * (doorHalf + 0.03), doorH + 0.05, z, doorSide);
+      }
+      addBox(scene, doorHalf * 2 + 0.34, 0.18, 0.54, 0, doorH + 0.02, z, trimMat);
+      addBox(scene, doorHalf * 2 - 0.2, 0.05, 0.56, 0, doorH - 0.09, z, doorGlow);
+      // floor threshold strip (thin, below the shots)
+      addBox(scene, doorHalf * 2, 0.025, 0.5, 0, 0.012, z, new THREE.MeshBasicMaterial({ color: roomPal.accent, toneMapped: false }));
     }
+    // near and far end walls
+    addBox(scene, rh * 2 + 0.8, H + 0.4, 0.4, 0, (H + 0.4) / 2 - 0.1, zNear + 0.2, wallMats[0]);
+    addBox(scene, rh * 2 + 0.8, H + 0.4, 0.4, 0, (H + 0.4) / 2 - 0.1, zFar - 0.2, wallMats[wallMats.length - 1]);
+    // shutter door + big sign on the far wall
+    addBox(scene, 4.6, 3.0, 0.18, 0, 1.5, zFar + 0.06, darkMetal);
+    for (let y = 0.35; y < 2.9; y += 0.32) addBox(scene, 4.4, 0.06, 0.22, 0, y, zFar + 0.05, chromeMat);
+    signAt('ROOF ACCESS', 0, H - 0.7, zFar + 0.08, 4.0, 1.0, roomPal.accent, 0);
+  } else {
+    // ---------- outdoor arcade street ----------
+    scene.background = new THREE.Color(P.sky != null ? P.sky : 0x070314);
+    scene.fog = new THREE.Fog(0x140a28, 46, 240);
+    scene.add(new THREE.HemisphereLight(0x9a6bff, 0x1a0a2e, 1.15));
+    const sun = new THREE.DirectionalLight(0xffd0b0, 1.9);
+    sun.position.set(-18, 48, 44);
+    scene.add(sun);
+    const cool = new THREE.DirectionalLight(0x7fb8ff, 0.65);
+    cool.position.set(22, 26, 8);
+    scene.add(cool);
+
+    // road, sidewalks, curbs
+    addBox(scene, roadHalf * 2, 0.12, len, 0, -0.06, zMid, asphalt);
+    for (const side of [-1, 1]) {
+      const swW = edge - roadHalf;
+      addBox(scene, swW, 0.16, len, side * (roadHalf + swW / 2), 0, zMid, sidewalkMat);
+      addBox(scene, 0.24, 0.2, len, side * roadHalf, 0.02, zMid, curbMat);
+    }
+    for (let z = zNear - 4; z > zFar + 2; z -= 5.2) {
+      if (Math.abs(z + 11.5) < 2.8 || Math.abs(z - 22.2) < 2.8) continue;
+      addBox(scene, 0.14, 0.03, 2.3, 0, 0.02, z, laneMat);
+    }
+    for (const cz of [zNear - 19.8, zFar + 24.5]) {
+      for (let i = -3; i <= 3; i++) addBox(scene, 0.72, 0.025, 2.6, i * 1.35, 0.022, cz, whitePaint);
+    }
+
+    // storefront buildings on both sides with lit window atlases, awnings and neon signs
+    function facadeMaps(variant) {
+      const cells = [];
+      for (let r = 0; r < 7; r++) for (let c = 0; c < 4; c++) cells.push(rand() < 0.46 ? Math.floor(rand() * streetNeon.length) : -1);
+      const drawCell = (g, w, h, emissive) => {
+        g.fillStyle = emissive ? '#000000' : ['#150d2a', '#120b22', '#1a1030', '#0e0d20'][variant % 4];
+        g.fillRect(0, 0, w, h);
+        const cw = w / 4, ch = h / 7;
+        for (let r = 0; r < 7; r++) for (let c = 0; c < 4; c++) {
+          const ci = cells[r * 4 + c];
+          const x = c * cw + 5, y = r * ch + 4, ww = cw - 10, hh = ch - 9;
+          if (emissive) {
+            if (ci < 0) continue;
+            g.fillStyle = hex(streetNeon[ci % streetNeon.length]);
+            g.fillRect(x + 2, y + 2, ww - 4, hh - 4);
+          } else {
+            g.fillStyle = 'rgba(4,4,10,0.75)'; g.fillRect(x, y, ww, hh);
+            if (ci >= 0) { g.fillStyle = hex(streetNeon[ci % streetNeon.length]); g.globalAlpha = 0.78; g.fillRect(x + 2, y + 2, ww - 4, hh - 4); g.globalAlpha = 1; }
+          }
+        }
+        if (!emissive) { g.fillStyle = 'rgba(0,0,0,0.35)'; for (let r = 0; r <= 7; r++) g.fillRect(0, r * ch, w, 2); }
+      };
+      return {
+        map: kit.tex(128, 256, (g, w, h) => drawCell(g, w, h, false)),
+        em: kit.tex(128, 256, (g, w, h) => drawCell(g, w, h, true)),
+      };
+    }
+    let bIdx = 0;
+    for (const side of [-1, 1]) {
+      for (let z = zNear - 2.5; z > zFar + 2; z -= 6.8 + rand() * 1.6) {
+        const h = 8.5 + rand() * 12.5;
+        const wZ = 6.3 + rand() * 1.1;
+        const { map, em } = facadeMaps(bIdx);
+        const bmat = new THREE.MeshStandardMaterial({
+          map: map || null, emissiveMap: em || null, color: map ? 0xffffff : 0x1a1236,
+          emissive: 0xffffff, emissiveIntensity: map ? 1.05 : 0.35, roughness: 0.82, metalness: 0.12,
+        });
+        addBox(scene, 6.4, h, wZ, side * (edge + 3.2), h * 0.5, z, bmat);
+        const awnCol = pick();
+        addBox(scene, 0.95, 0.16, wZ - 0.9, side * (edge - 0.48), 2.85 + (bIdx % 2) * 0.2, z,
+          new THREE.MeshStandardMaterial({ color: awnCol, roughness: 0.5, metalness: 0.2, emissive: awnCol, emissiveIntensity: 0.35 }));
+        addBox(scene, 0.08, 1.65, wZ - 2.0, side * (edge - 0.05), 1.35, z,
+          new THREE.MeshStandardMaterial({ color: 0xffe2b0, roughness: 0.4, metalness: 0.1, emissive: 0xffca7a, emissiveIntensity: 0.75 }));
+        const word = signWords[(bIdx + (side > 0 ? 3 : 0)) % signWords.length];
+        const col = streetNeon[bIdx % streetNeon.length];
+        signAt(word, side * (edge - 0.12), 4.5 + (bIdx % 3) * 0.75, z, 4.1, 1.02, col, side > 0 ? -Math.PI / 2 : Math.PI / 2);
+        bIdx++;
+      }
+    }
+
+    // end of the street: cross wall, neon board, blockade truck
+    addBox(scene, edge * 2 + 8, 13, 2.4, 0, 6.5, zFar - 1.6, new THREE.MeshStandardMaterial({ color: 0x141026, roughness: 0.85, metalness: 0.1 }));
+    addBox(scene, 6.4, 2.15, 2.6, 0, 1.1, zFar + 3.3, darkMetal);
+    addBox(scene, 6.5, 0.5, 2.7, 0, 0.98, zFar + 3.3, new THREE.MeshStandardMaterial({ color: 0xffb15c, roughness: 0.5, metalness: 0.2, emissive: 0xff7a2a, emissiveIntensity: 0.35 }));
+    signAt(signWords[(Math.abs(seed) + 1) % signWords.length] + ' ARCADE', 0, 7.6, zFar + 0.05, 12.5, 3.1, streetNeon[1 % streetNeon.length], 0);
+
+    // streetlights + cones
+    const coneMat = new THREE.MeshStandardMaterial({ color: 0xff6a2a, roughness: 0.6, metalness: 0.1, emissive: 0xff4a1a, emissiveIntensity: 0.3 });
+    for (const side of [-1, 1]) {
+      for (let z = zNear - 12; z > zFar + 6; z -= 10.5) {
+        const lx = side * (edge + 0.15), lz = z + (rand() - 0.5) * 1.4;
+        addBox(scene, 0.14, 5.2, 0.14, lx, 2.6, lz, chromeMat);
+        addBox(scene, 3.9, 0.14, 0.28, lx - Math.sign(lx) * 1.95, 5.2, lz, chromeMat);
+        const lampCol = pick();
+        addBox(scene, 0.5, 0.08, 0.2, lx - Math.sign(lx) * 3.65, 5.1, lz, new THREE.MeshBasicMaterial({ color: lampCol, toneMapped: false }));
+        const pl = new THREE.PointLight(lampCol, 11, 16, 2);
+        pl.position.set(lx - Math.sign(lx) * 3.55, 4.7, lz);
+        scene.add(pl);
+      }
+    }
+    for (let i = 0; i < 6; i++) {
+      const side = i % 2 ? -1 : 1;
+      const cx = side * (roadHalf + 0.55 + rand() * 0.5);
+      const cz = zNear - 14 - i * 7.6 - rand() * 2.0;
+      if (cz < zFar + 4) continue;
+      addBox(scene, 0.34, 0.62, 0.34, cx, 0.31, cz, coneMat);
+      addBox(scene, 0.2, 0.12, 0.2, cx, 0.68, cz, whitePaint);
+    }
+
+    // sky traffic + rain (outdoor only)
+    try {
+      out.updaters.push(kit.addSkyTraffic(scene, { count: 4, yMin: 25, yMax: 40, xHalf: 14, zNear: 18, zFar: -58, speed: 3.8 }));
+    } catch (e) { /* traffic is optional dressing */ }
+    const rain = kit.addRain(scene, { count: 850, xHalf: 15, yMax: 32, zNear: 38, zFar: -36, opacity: 0.2, len: 1.1, wind: 1.8, speedMin: 26, speedMax: 42 });
+    out.rain = rain;
+    if (rain && rain.userData && typeof rain.userData.tick === 'function') out.updaters.push(rain.userData.tick);
   }
 
-  // end of the street: cross wall, neon board, blockade truck
-  addBox(scene, edge * 2 + 8, 13, 2.4, 0, 6.5, zFar - 1.6, new THREE.MeshStandardMaterial({ color: 0x141026, roughness: 0.85, metalness: 0.1 }));
-  addBox(scene, 6.4, 2.15, 2.6, 0, 1.1, zFar + 3.3, darkMetal);
-  addBox(scene, 6.5, 0.5, 2.7, 0, 0.98, zFar + 3.3, new THREE.MeshStandardMaterial({ color: 0xffb15c, roughness: 0.5, metalness: 0.2, emissive: 0xff7a2a, emissiveIntensity: 0.35 }));
-  const endTex = kit.tex(512, 128, (g, w, h) => {
-    g.fillStyle = 'rgba(6,4,14,0.92)'; g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#4fe6ff'; g.lineWidth = 5; g.strokeRect(6, 6, w - 12, h - 12);
-    g.font = 'bold 62px "Trebuchet MS", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.shadowColor = '#ff4fd8'; g.shadowBlur = 22; g.fillStyle = '#fff3fa';
-    g.fillText('VESPER ARCADE', w / 2, h / 2 + 4);
-  });
-  const endMat = endTex
-    ? new THREE.MeshBasicMaterial({ map: endTex, transparent: true, toneMapped: false, side: THREE.DoubleSide })
-    : new THREE.MeshBasicMaterial({ color: 0xff4fd8, toneMapped: false, side: THREE.DoubleSide });
-  const board = new THREE.Mesh(new THREE.PlaneGeometry(12.5, 3.1), endMat);
-  board.position.set(0, 7.6, zFar + 0.05);
-  scene.add(board);
-
-  // cover props aligned to the authored enemy spots
+  // ---------- cover props (shared; placed from layout.covers) ----------
+  const carMats = [0x8c2f4f, 0x1f5f78, 0x8a6a22, 0x3a4f8a, 0x5a3a78];
   function addCar(c, variant) {
     const g = new THREE.Group();
-    const cols = [0x8c2f4f, 0x1f5f78, 0x8a6a22, 0x3a4f8a, 0x5a3a78];
-    const bodyMat = new THREE.MeshStandardMaterial({ color: cols[variant % cols.length], roughness: 0.38, metalness: 0.55 });
+    const bodyMat = new THREE.MeshStandardMaterial({ color: carMats[variant % carMats.length], roughness: 0.38, metalness: 0.55 });
     addBox(g, 1.88, 0.46, 4.05, 0, 0.56, 0, bodyMat);
     addBox(g, 1.78, 0.22, 3.9, 0, 0.3, 0, wheelMat);
     addBox(g, 1.52, 0.26, 1.95, 0, 0.89, -0.12, glassMat);
@@ -205,36 +354,62 @@ export function buildVcopStage(scene, locId) {
     addBox(g, 1.2, 0.16, 0.04, 0, 0.72, 0.52, new THREE.MeshBasicMaterial({ color: 0xffd166, toneMapped: false }));
     g.position.set(c.x, 0, c.z); g.rotation.y = c.rot || 0; scene.add(g);
   }
-  layout.covers.forEach((c, i) => {
+  function addDesk(c, variant) {
+    const g = new THREE.Group();
+    const accent = pick();
+    addBox(g, 2.0, 0.08, 0.86, 0, 0.74, 0, woodMat);
+    addBox(g, 0.13, 0.72, 0.78, -0.86, 0.36, 0, darkMetal);
+    addBox(g, 0.13, 0.72, 0.78, 0.86, 0.36, 0, darkMetal);
+    addBox(g, 1.62, 0.5, 0.07, 0, 0.46, 0.38, new THREE.MeshStandardMaterial({ color: 0x241a16, roughness: 0.75, metalness: 0.1 }));
+    addBox(g, 0.52, 0.32, 0.05, 0.3, 0.57, 0.43, new THREE.MeshBasicMaterial({ color: accent, toneMapped: false }));
+    addBox(g, 0.58, 0.05, 0.34, 0.3, 0.34, 0.3, darkMetal);
+    g.position.set(c.x, 0, c.z); g.rotation.y = c.rot || 0; scene.add(g);
+  }
+  function addCounter(c, variant) {
+    const g = new THREE.Group();
+    const accent = pick();
+    addBox(g, 2.25, 0.94, 0.62, 0, 0.47, 0, new THREE.MeshStandardMaterial({ color: 0x231c2e, roughness: 0.62, metalness: 0.22 }));
+    addBox(g, 2.34, 0.08, 0.7, 0, 0.98, 0, chromeMat);
+    addBox(g, 2.0, 0.08, 0.05, 0, 0.68, 0.33, new THREE.MeshBasicMaterial({ color: accent, toneMapped: false }));
+    addBox(g, 0.44, 0.2, 0.3, -0.62, 0.86, -0.05, darkMetal);
+    addBox(g, 0.3, 0.14, 0.04, -0.62, 0.88, 0.11, new THREE.MeshBasicMaterial({ color: pick(), toneMapped: false }));
+    g.position.set(c.x, 0, c.z); g.rotation.y = c.rot || 0; scene.add(g);
+  }
+  function addSofa(c, variant) {
+    const g = new THREE.Group();
+    const fmat = new THREE.MeshStandardMaterial({ color: variant % 2 ? 0x3d2a52 : 0x263b52, roughness: 0.9, metalness: 0.02 });
+    addBox(g, 2.0, 0.38, 0.86, 0, 0.2, 0, fabricMat);
+    addBox(g, 1.86, 0.22, 0.72, 0, 0.45, 0.04, fmat);
+    addBox(g, 2.0, 0.58, 0.24, 0, 0.62, -0.36, fmat);
+    addBox(g, 0.24, 0.52, 0.86, -0.98, 0.4, 0, fmat);
+    addBox(g, 0.24, 0.52, 0.86, 0.98, 0.4, 0, fmat);
+    g.position.set(c.x, 0, c.z); g.rotation.y = c.rot || 0; scene.add(g);
+  }
+  function addShelf(c, variant) {
+    const g = new THREE.Group();
+    const accent = pick();
+    addBox(g, 1.7, 1.0, 0.1, 0, 0.5, -0.18, darkMetal);
+    addBox(g, 0.1, 1.0, 0.44, -0.8, 0.5, 0, darkMetal);
+    addBox(g, 0.1, 1.0, 0.44, 0.8, 0.5, 0, darkMetal);
+    for (const sy of [0.26, 0.56, 0.86]) addBox(g, 1.6, 0.06, 0.42, 0, sy, 0, woodMat);
+    for (let k = 0; k < 5; k++) {
+      const bw = 0.16 + rand() * 0.12;
+      addBox(g, bw, 0.22, 0.3, -0.6 + k * 0.3, 0.4 + (k % 2) * 0.3, 0.02, new THREE.MeshStandardMaterial({ color: pick(), roughness: 0.6, metalness: 0.15, emissive: accent, emissiveIntensity: 0.08 }));
+    }
+    g.position.set(c.x, 0, c.z); g.rotation.y = c.rot || 0; scene.add(g);
+  }
+
+  (layout.covers || []).forEach((c, i) => {
     if (c.kind === 'car') addCar(c, i);
     else if (c.kind === 'crates') addCrates(c, i);
     else if (c.kind === 'barrier') addBarrier(c);
-    else addDumpster(c);
+    else if (c.kind === 'dumpster') addDumpster(c);
+    else if (c.kind === 'desk') addDesk(c, i);
+    else if (c.kind === 'counter') addCounter(c, i);
+    else if (c.kind === 'sofa') addSofa(c, i);
+    else if (c.kind === 'shelf') addShelf(c, i);
+    else addCrates(c, i);
   });
-
-  // streetlights + cones + barrels (no collision, just street dressing)
-  const coneMat = new THREE.MeshStandardMaterial({ color: 0xff6a2a, roughness: 0.6, metalness: 0.1, emissive: 0xff4a1a, emissiveIntensity: 0.3 });
-  for (const [lx, lz] of [[-6.3, 25], [6.3, 18], [-6.3, 6], [6.3, -2], [-6.3, -14], [6.3, -22]]) {
-    addBox(scene, 0.14, 5.2, 0.14, lx, 2.6, lz, chromeMat);
-    addBox(scene, 0.75, 0.14, 0.28, lx - Math.sign(lx) * 0.3, 5.2, lz, chromeMat);
-    const lampCol = pick();
-    addBox(scene, 0.5, 0.08, 0.2, lx - Math.sign(lx) * 0.55, 5.1, lz, new THREE.MeshBasicMaterial({ color: lampCol, toneMapped: false }));
-    const pl = new THREE.PointLight(lampCol, 11, 16, 2);
-    pl.position.set(lx - Math.sign(lx) * 0.55, 4.7, lz);
-    scene.add(pl);
-  }
-  for (const [cx, cz] of [[-5.9, 24], [-5.9, 23.1], [5.9, 16.5], [5.9, 15.6], [5.6, -10.5], [-5.6, -25.5]]) {
-    addBox(scene, 0.34, 0.62, 0.34, cx, 0.31, cz, coneMat);
-    addBox(scene, 0.2, 0.12, 0.2, cx, 0.68, cz, whitePaint);
-  }
-
-  // sky traffic + rain
-  try {
-    out.updaters.push(kit.addSkyTraffic(scene, { count: 4, yMin: 25, yMax: 40, xHalf: 14, zNear: 18, zFar: -58, speed: 3.8 }));
-  } catch (e) { /* traffic is optional dressing */ }
-  const rain = kit.addRain(scene, { count: 850, xHalf: 15, yMax: 32, zNear: 38, zFar: -36, opacity: 0.2, len: 1.1, wind: 1.8, speedMin: 26, speedMax: 42 });
-  out.rain = rain;
-  if (rain && rain.userData && typeof rain.userData.tick === 'function') out.updaters.push(rain.userData.tick);
 
   return out;
 }

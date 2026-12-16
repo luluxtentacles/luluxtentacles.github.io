@@ -3,7 +3,8 @@ import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SNIPER_CAST, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel,
-} from './config.js?v=sv36';
+} from './config.js?v=sv37';
+import { generateVcopLayout } from './vcop-gen.js?v=sv37';
 
 function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mode) {
   const chars = [];
@@ -471,7 +472,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
     objectives, hostageCount: hostages.length, hostageGroup: hostagePair ? hostagePair.group : null,
     hostageTime: wantHostage ? (wcfg.hostageTime || 32) : 0,
     bomb, bombTimer: bomb ? bomb.timer : 0, medkit,
-    vantage: { name: vp.name, cam: vp.cam, look: vp.look, roadStops: vp.roadStops || null, road: !!vp.road, roadLooks: vp.roadLooks || null, roadCtrl: vp.roadCtrl || null, arcade: !!vp.arcade },
+    vantage: { name: vp.name, cam: vp.cam, look: vp.look, roadStops: vp.roadStops || null, road: !!vp.road, roadLooks: vp.roadLooks || null, roadCtrl: vp.roadCtrl || null, arcade: !!vp.arcade, arcadeLayout: vp.arcadeLayout || null },
   };
 }
 
@@ -494,13 +495,20 @@ export function makeStageContract(seed, index, route) {
   const routeInfo = stageRoute(seed, poolIndex, def.location, routeB ? 'b' : 'a');
   const routeLocs = routeInfo.locations;
   const weatherShift = Math.floor(r() * 3);
+  // Guarantee variety within every stage: one of the two Virtua Cop areas is
+  // an outdoor street, the other an indoor room-to-room run, in seeded order.
+  const vcopStyles = shuffle(['street', 'rooms'], r);
+  let vcopSlot = 0;
   const waves = def.waves.map((wcfg, wi) => {
     const waveLocId = routeLocs[wi % routeLocs.length];
     let waveLoc = LOCATIONS[waveLocId] || LOCATIONS.avenue;
     const waveMode = modeOrder[wi % modeOrder.length];
     let vpIdx = -1, vp;
     if (waveMode === 'vcop') {
-      const arc = VCOP_LAYOUT;
+      const style = vcopStyles[vcopSlot++ % vcopStyles.length];
+      const arc = generateVcopLayout({
+        seed, stageIndex: si, waveIndex: wi, route: routeB ? 'b' : 'a', style, locId: waveLocId,
+      });
       vp = {
         name: arc.name, cam: arc.scenes[0].cam, look: arc.scenes[0].look,
         spots: arc.spots.map((s) => s.id),
@@ -509,7 +517,7 @@ export function makeStageContract(seed, index, route) {
         pairs: arc.pairs.map((p) => p.id),
         routes: [], labels: arc.labels,
         roadStops: arc.scenes.map((sc) => sc.cam), roadLooks: arc.scenes.map((sc) => sc.look),
-        roadCtrl: arc.railCtrl, road: true, arcade: true,
+        roadCtrl: arc.railCtrl, road: true, arcade: true, arcadeLayout: arc,
       };
       waveLoc = Object.assign({}, waveLoc, { spots: arc.spots, pairs: arc.pairs, routes: [] });
     } else {
@@ -518,6 +526,7 @@ export function makeStageContract(seed, index, route) {
     }
     const w = makeWave(def, waveLoc, waveLocId, poolIndex, wi, wcfg, r, routeB, vp, waveMode);
     w.arcade = !!(vp && vp.arcade);
+    w.arcadeLayout = (vp && vp.arcadeLayout) || null;
     const cam = vp.cam;
     let wmin = Infinity, wmax = 0;
     for (const ch of w.chars) {
