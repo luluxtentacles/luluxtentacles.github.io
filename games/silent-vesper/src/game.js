@@ -6,13 +6,13 @@ import {
   DANGER_LEAD, FOV_WIDE, VCOP_FOV, TAU, CAM_V, LOOK_V, UP_V,
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
-  clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv32';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv32';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv32';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv32';
-import { buildLocation } from './world-builders.js?v=sv32';
-import { buildVcopStage } from './vcop-stage.js?v=sv32';
+  VCOP_LAYOUT, clamp, hashSeed, randomSeed, rankForScore,
+} from './config.js?v=sv33';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv33';
+import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv33';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv33';
+import { buildLocation } from './world-builders.js?v=sv33';
+import { buildVcopStage } from './vcop-stage.js?v=sv33';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -27,8 +27,8 @@ const RAIL_SWAP_AT = 0.46;     // normalized moment of the district swap
 const RAIL_WALK_BACK = 1.05;   // metres walked in from behind the new vantage
 const RAIL_WALK_SIDE = 0.45;   // metres lateral step during the turn-in
 
-// Time Crisis crouch: the enemy stays in the scene and drops behind a low
-// barricade (SitDown pose + a short vertical drop); no visibility toggles.
+// Cover crouch: the enemy stays in the scene and drops behind a low cover
+// piece (SitDown pose + a short vertical drop); no mesh visibility toggles.
 const COVER_DUCK = 0.45;       // extra metres below the spot while crouched
 const COVER_BODY_GEO = new THREE.BoxGeometry(1.65, 1.0, 0.42);
 const COVER_TOP_GEO = new THREE.BoxGeometry(1.74, 0.08, 0.5);
@@ -459,9 +459,9 @@ function buildBombProp(b) {
   return { group: g, glowMat };
 }
 
-// A low barricade between a Time Crisis gunman and the vantage. It hides the
-// lower body while crouched and just the legs while standing, so the enemy is
-// visibly in the scene the whole time.
+// A low cover piece between a gunman and the camera. It hides the lower body
+// while crouched and just the legs while standing, so the enemy is visibly in
+// the scene the whole time.
 function buildCoverBarrier(ch, cam) {
   const dx = ch.x - cam.x, dz = ch.z - cam.z;
   const len = Math.hypot(dx, dz) || 1;
@@ -579,7 +579,7 @@ function loadWave(wave, opts) {
       else if (ch.pose === 'sit') setAnim(rig, 'SitDown', { freeze: true });
       else setAnim(rig, 'Idle');
     }
-    return Object.assign({}, ch, { height: modelH * CHAR_SCALE, rig, down: false, escaped: false, escaping: false, aimT: 0, inDanger: false, kick: 0, hidden: false, popCycle: false, popUp: false, popT: 0, coverK: 0 });
+    return Object.assign({}, ch, { height: modelH * CHAR_SCALE, rig, down: false, escaped: false, escaping: false, aimT: 0, inDanger: false, kick: 0, hidden: false, popCycle: false, popUp: false, popT: 0, coverK: 0, hasCover: false, coverState: 'exposed', coverX: ch.x, coverY: ch.y || 0, coverZ: ch.z, reactT: 0, runT: 0, runDur: 0, runFromX: ch.x, runFromY: ch.y || 0, runFromZ: ch.z });
   });
   for (const ch of S.chars) {
     if (ch.role === 'contract') ch.aimT = 1e9;
@@ -592,37 +592,30 @@ function loadWave(wave, opts) {
     const tmp = aimSlots[i]; aimSlots[i] = aimSlots[j]; aimSlots[j] = tmp;
   }
   aimTargets.forEach((ch, i) => { ch.aimT = initialAimT(ch.role, ch.tag, aimSlots[i]); });
-  // ---- arcade area styles (the player only aims and shoots; enemies move) ----
-  // Time Crisis: stationary gunmen crouch behind a low barricade on staggered
-  // cycles and rise to aim; while down the rifle lowers and the aim clock is
-  // frozen. Virtua Cop: every raider is visible and aims faster; dropping one
-  // while it is aiming pays a close-call bonus. Nobody ever blinks out of view.
+  // ---- cover firefight AI: every armed gunman uses cover in both modes ----
+  // Virtua Cop: gunmen start crouched behind the street's real cover props,
+  // grouped into three camera sections; they pop up in quick bursts, carry
+  // short aim clocks, duck again fast and sprint to new cover when allies die.
+  // Sniper: every gunman gets a low cover prop at their spot and starts beside
+  // it. When a soldier drops they duck or run back behind cover and start
+  // peeking/ducking. Aim clocks run through cover in both modes.
   const areaMode = wave.mode || 'sniper';
-  if (areaMode === 'crisis' || areaMode === 'vcop') {
+  S.allyDeaths = 0;
+  if (areaMode === 'vcop') {
     const order = aimTargets.map((ch, i) => ({ ch, slot: aimSlots[i] })).sort((a, b) => a.slot - b.slot);
-    order.forEach(({ ch }) => {
-      ch.aimT = Math.max(DANGER_LEAD + 0.9, ch.aimT * (areaMode === 'crisis' ? 0.52 : 0.46));
-      ch.aimAgain = AIM_AGAIN * 0.55;
-    });
-    if (areaMode === 'crisis') {
-      let pi = 0;
-      for (const { ch } of order) {
-        if (ch.walk || ch.captor) continue; // moving actors and hostage captors stay upright
-        ch.popCycle = true; ch.popUp = false; ch.coverK = 1; ch.hidden = true;
-        ch.popT = 0.45 + (pi++) * 0.5 + Math.random() * 0.7;
-        if (ch.rig && ch.rig.root) {
-          ch.rig.root.position.y = (ch.y || 0) - COVER_DUCK;
-          setAnim(ch.rig, 'SitDown');
-        }
-        const barrier = buildCoverBarrier(ch, wave.vantage.cam);
-        if (S.crowdGroup) S.crowdGroup.add(barrier);
+    let oi = 0;
+    for (const { ch } of order) {
+      if (ch.captor) {
+        ch.aimT = Math.max(DANGER_LEAD + 0.5, 1.8 + (oi++ % 3) * 0.3 + Math.random() * 0.9);
+        ch.aimAgain = AIM_AGAIN * 0.36;
+        continue;
       }
+      const heavy = ch.role === 'boss' || ch.role === 'subboss';
+      ch.aimT = (heavy ? 3.4 : 2.2) + Math.random() * (heavy ? 2.1 : 2.2) + (oi++ % 3) * 0.2;
+      ch.aimAgain = AIM_AGAIN * 0.30;
+      ch.inDanger = false;
     }
-    if (areaMode === 'vcop' && wave.vantage && Array.isArray(wave.vantage.roadStops) && wave.vantage.roadStops.length > 1) {
-      // Virtua Cop arcade stage: 3 scripted camera sections along a dedicated
-      // street. Armed targets crouch behind the real cover props, grouped by
-      // distance from the entrance, and only pop up (one by one) once their
-      // section's camera arrives.
+    if (wave.vantage && Array.isArray(wave.vantage.roadStops) && wave.vantage.roadStops.length > 1) {
       const stops = wave.vantage.roadStops;
       const looks = wave.vantage.roadLooks || stops.map(() => wave.vantage.look);
       const ctrl = wave.vantage.roadCtrl || [];
@@ -641,26 +634,42 @@ function loadWave(wave, opts) {
       sorted.forEach((ch, i) => {
         let g = Math.min(groups - 1, Math.floor((i * groups) / Math.max(1, n)));
         if (typeof ch.arcadeScene === 'number') g = Math.max(0, Math.min(groups - 1, ch.arcadeScene));
-        if (ch.captor) g = 0; // hostage captors belong to the entrance section
+        if (ch.captor) g = 0;
         ch.roadGroup = g;
         ch.sceneReady = false;
-        if (ch.walk || ch.captor) {
+        if (ch.captor || ch.walk) {
           ch.popUp = true; ch.hidden = false;
           return;
         }
-        // Stay physically crouched behind the cover piece until the section
-        // is activated; no blinking out of existence, no sniper barricades.
         ch.popCycle = true;
+        ch.hasCover = true;
+        ch.coverState = 'cover';
         ch.popUp = false;
         ch.coverK = 1;
         ch.hidden = true;
         ch.popT = 0;
+        ch.coverX = ch.x; ch.coverY = ch.y || 0; ch.coverZ = ch.z;
         if (ch.rig && ch.rig.root) {
           ch.rig.root.position.y = (ch.y || 0) - COVER_DUCK;
           setAnim(ch.rig, 'SitDown');
         }
       });
       activateRoadGroup(0);
+    }
+  } else {
+    // Sniper: every armed non-captor soldier has a cover anchor + prop and
+    // starts exposed beside it; the first ally lost makes them use it.
+    for (const ch of aimTargets) {
+      if (ch.captor) continue;
+      ch.popCycle = true;
+      ch.hasCover = true;
+      ch.coverState = 'exposed';
+      ch.popUp = true;
+      ch.hidden = false;
+      ch.coverK = 0;
+      ch.coverX = ch.x; ch.coverY = ch.y || 0; ch.coverZ = ch.z;
+      const barrier = buildCoverBarrier(ch, wave.vantage.cam);
+      if (S.crowdGroup) S.crowdGroup.add(barrier);
     }
   }
   S.wave = wave;
@@ -724,26 +733,142 @@ function setCharHidden(ch, hidden) {
   if (hidden) ch.inDanger = false;
 }
 
-// Drives the automatic enemy-side arcade behaviours. The player never moves or
-// ducks; this only animates the opposition. A ducked enemy stays physically in
-// the scene (crouched behind its cover) and pops up in staggered cycles.
+// Cover AI for every armed gunman, sniper and Virtua Cop alike. Crouching
+// behind cover hides the enemy from shots and markers but never pauses the aim
+// clock: aimT ticks in stepAims no matter what, and an enemy whose clock runs
+// out while hidden bursts up and fires.
 function stepAreaMode(dt) {
   const w = S.wave;
-  if (!w || (w.mode !== 'crisis' && w.mode !== 'vcop')) return;
+  if (!w) return;
+  const vcop = w.mode === 'vcop';
+  const roadIdx = S.road ? S.road.idx : 0;
   for (const ch of S.chars) {
-    if (!ch.isTarget || ch.down || ch.escaped || !ch.popCycle) continue;
-    if (w.mode === 'vcop' && (typeof ch.roadGroup !== 'number' || !ch.sceneReady)) continue;
+    if (!ch.isTarget || ch.down || ch.escaped || !ch.hasCover || ch.captor) continue;
+    if (vcop && (typeof ch.roadGroup !== 'number' || ch.roadGroup !== roadIdx || !ch.sceneReady)) continue;
+    // sprinting between cover spots / back to cover
+    if (ch.runT > 0) {
+      ch.runT = Math.max(0, ch.runT - dt);
+      const k = 1 - ch.runT / Math.max(0.01, ch.runDur);
+      ch.x = ch.runFromX + (ch.coverX - ch.runFromX) * k;
+      ch.z = ch.runFromZ + (ch.coverZ - ch.runFromZ) * k;
+      ch.y = ch.runFromY + (ch.coverY - ch.runFromY) * k;
+      ch.hidden = false;
+      ch.popUp = true;
+      ch.coverK = 0;
+      if (ch.runT <= 0) {
+        ch.coverState = 'cover';
+        ch.popUp = false;
+        ch.coverK = 1;
+        setCharHidden(ch, true);
+        ch.popT = 0.14 + Math.random() * 0.2;
+        if (ch.rig && ch.rig.root) {
+          ch.rig.root.position.y = (ch.y || 0) - COVER_DUCK;
+          setAnim(ch.rig, 'SitDown');
+        }
+      }
+      continue;
+    }
+    // an ally dropped: react after a short beat
+    if (ch.reactT > 0) {
+      ch.reactT -= dt;
+      if (ch.reactT <= 0) {
+        ch.reactT = 0;
+        beginCoverMove(ch, vcop, roadIdx);
+        if (ch.runT > 0) continue;
+      }
+    }
+    if (ch.coverState === 'exposed') {
+      ch.popUp = true;
+      ch.hidden = false;
+      ch.coverK = 0;
+      continue;
+    }
+    // peek / duck cycle behind cover (Virtua Cop pops quicker and stays up shorter)
     ch.popT -= dt;
     if (ch.popT <= 0) {
       ch.popUp = !ch.popUp;
       setCharHidden(ch, !ch.popUp);
-      if (w.mode === 'vcop') {
-        ch.popT = ch.popUp ? 2.9 + Math.random() * 1.2 : 0.85 + Math.random() * 0.65;
+      if (ch.popUp) {
+        ch.popT = vcop ? 2.0 + Math.random() * 1.0 : 2.3 + Math.random() * 1.2;
+        ch.kick = 0;
+        ch.inDanger = false;
+        if (ch.rig) setAnim(ch.rig, 'Idle');
       } else {
-        ch.popT = ch.popUp ? 2.7 + Math.random() * 1.1 : 1.0 + Math.random() * 1.2;
+        ch.popT = vcop ? 0.32 + Math.random() * 0.38 : 0.55 + Math.random() * 0.65;
+        if (ch.rig) setAnim(ch.rig, 'SitDown');
       }
-      if (ch.popUp) { ch.kick = 0; ch.inDanger = false; }
     }
+  }
+}
+
+function startCoverRun(ch, x, y, z, speed) {
+  ch.walk = null; // abandon the old lane: the sprint to cover takes over
+  ch.off = 0;
+  ch.runFromX = ch.x; ch.runFromY = ch.y || 0; ch.runFromZ = ch.z;
+  ch.coverX = x; ch.coverY = y || 0; ch.coverZ = z;
+  const dist = Math.hypot(x - ch.x, z - ch.z);
+  ch.runDur = clamp(dist / (speed || 3.4), 0.32, 2.2);
+  ch.runT = ch.runDur;
+  ch.coverState = 'run';
+  ch.hidden = false;
+  ch.popUp = true;
+  ch.coverK = 0;
+  if (dist > 0.05) ch.faceY = Math.atan2(x - ch.x, z - ch.z);
+  if (ch.rig) setAnim(ch.rig, 'Walk', { speed: 2.6 });
+}
+
+function beginCoverMove(ch, vcop, roadIdx) {
+  if (vcop) {
+    const curScene = typeof ch.arcadeScene === 'number' ? ch.arcadeScene : 0;
+    if (ch.roadGroup !== roadIdx) { ch.reactT = 0; return; }
+    const occupied = S.chars
+      .filter((c) => c !== ch && c.isTarget && !c.down && !c.escaped && c.hasCover && !c.captor && c.arcadeScene === curScene)
+      .map((c) => ({ x: c.coverX, z: c.coverZ }));
+    const spots = VCOP_LAYOUT.enemySpots.filter((s) => s.scene === curScene && Math.hypot(s.x - ch.coverX, s.z - ch.coverZ) > 0.6);
+    const free = spots.filter((s) => !occupied.some((o) => Math.hypot(o.x - s.x, o.z - s.z) < 0.5));
+    const pool = free.length ? free : spots;
+    if (pool.length) {
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      startCoverRun(ch, pick.x, 0, pick.z, 3.5);
+      return;
+    }
+  } else {
+    const tx = Number.isFinite(ch.coverX) ? ch.coverX : ch.x;
+    const tz = Number.isFinite(ch.coverZ) ? ch.coverZ : ch.z;
+    const ty = Number.isFinite(ch.coverY) ? ch.coverY : (ch.y || 0);
+    if (Math.hypot(tx - ch.x, tz - ch.z) > 0.42) {
+      startCoverRun(ch, tx, ty, tz, 3.5);
+      return;
+    }
+  }
+  // already at cover (or no free spot): duck now and peek again shortly
+  ch.coverState = 'cover';
+  ch.popUp = false;
+  ch.coverK = 1;
+  setCharHidden(ch, true);
+  ch.popT = 0.14 + Math.random() * 0.22;
+  if (ch.rig && ch.rig.root) {
+    ch.rig.root.position.y = (ch.y || 0) - COVER_DUCK;
+    setAnim(ch.rig, 'SitDown');
+  }
+}
+
+// A soldier just dropped: surviving gunmen react in both modes. Sniper soldiers
+// duck / run back to cover; Virtua Cop raiders sprint to another cover spot in
+// their active street section.
+function onAllyDown(slain) {
+  const w = S.wave;
+  if (!w) return;
+  if (slain && (slain.role === 'contract' || slain.role === 'hostage')) return;
+  const vcop = w.mode === 'vcop';
+  const roadIdx = S.road ? S.road.idx : 0;
+  S.allyDeaths = (S.allyDeaths || 0) + 1;
+  for (const c of S.chars) {
+    if (!c.isTarget || c.down || c.escaped || !c.hasCover || c.captor) continue;
+    if (vcop && (typeof c.roadGroup !== 'number' || c.roadGroup !== roadIdx || !c.sceneReady)) continue;
+    if (c.runT > 0) continue;
+    const delay = (vcop ? 0.06 : 0.16) + Math.random() * (vcop ? 0.3 : 0.5);
+    c.reactT = c.reactT > 0 ? Math.min(c.reactT, delay) : delay;
   }
 }
 
@@ -757,13 +882,17 @@ function activateRoadGroup(g) {
       ch.kick = 0;
       continue;
     }
-    // Virtua Cop pop-up: each gunman stays crouched behind the cover prop for
-    // a beat, then pops up in sequence when the camera reaches the section.
+    // Virtua Cop pop-up: quick bursts from behind the real cover props, with
+    // the rest of the section already counting down to its own rise.
     ch.sceneReady = true;
+    ch.hasCover = true;
+    ch.coverState = 'cover';
     ch.popUp = false;
     ch.coverK = 1;
     setCharHidden(ch, true);
-    ch.popT = 0.28 + (order++) * 0.26 + Math.random() * 0.12;
+    ch.popT = 0.16 + (order++) * 0.17 + Math.random() * 0.1;
+    ch.reactT = 0;
+    ch.runT = 0;
     if (ch.rig && ch.rig.root) {
       ch.rig.root.position.y = (ch.y || 0) - COVER_DUCK;
       setAnim(ch.rig, 'SitDown');
@@ -771,9 +900,8 @@ function activateRoadGroup(g) {
   }
 }
 
-// Virtua Cop scripted rail: after a section is cleared the camera rides a bent
-// bezier rail to the next section, sweeping the look toward the next cover set
-// before the next group pops up.
+// Virtua Cop scripted rail: after a section is cleared the camera snaps onto a
+// bent bezier rail and sweeps to the next section faster than before.
 function stepRoadCamera(dt) {
   const r = S.road;
   if (!r) return null;
@@ -781,7 +909,7 @@ function stepRoadCamera(dt) {
     const aliveHere = S.chars.some((c) => c.isTarget && !c.down && !c.escaped && c.roadGroup === r.idx);
     if (!aliveHere) {
       r.readyT = (r.readyT || 0) + dt;
-      if (r.readyT >= 0.55) {
+      if (r.readyT >= 0.32) {
         let next = r.idx + 1;
         while (next < r.stops.length && !S.chars.some((c) => c.isTarget && !c.down && !c.escaped && c.roadGroup === next)) next++;
         if (next < r.stops.length) {
@@ -795,7 +923,7 @@ function stepRoadCamera(dt) {
           const fromL = r.looks[r.idx] || r.looks[0];
           r.fromLook.set(fromL.x, fromL.y, fromL.z);
           const seg = Math.hypot(to.x - from.x, to.z - from.z);
-          r.dur = clamp(seg / 8.6, 1.55, 2.75);
+          r.dur = clamp(seg / 11.0, 1.25, 2.15);
         }
       }
     } else r.readyT = 0;
@@ -1510,6 +1638,7 @@ function resolveShot() {
       continue;
     }
     ch.down = true;
+    if (typeof onAllyDown === 'function') onAllyDown(ch);
     spawnImpactFx(hit.point, 'good');
     S.hits++;
     S.targetsDown++;
@@ -1956,7 +2085,7 @@ function updateTimeBar() {
       if (aliveSnipers) obj = (obj ? obj + ' \u00b7 ' : '') + `SNIPER \u00d7${aliveSnipers}`;
     }
     if (S.wave.mode && S.wave.mode !== 'sniper') {
-      const hint = S.wave.mode === 'crisis' ? 'TIME CRISIS \u00b7 drop them while they are up' : `VIRTUA COP \u00b7 section ${(S.road ? S.road.idx : 0) + 1}/${S.road ? S.road.stops.length : 3} \u00b7 crosshair \u00b7 close calls x1.5`;
+      const hint = `VIRTUA COP \u00b7 section ${(S.road ? S.road.idx : 0) + 1}/${S.road ? S.road.stops.length : 3} \u00b7 crosshair \u00b7 close calls x1.5`;
       obj = obj ? hint + ' \u00b7 ' + obj : hint;
     }
     ui.objectiveLine.textContent = obj;
@@ -2213,7 +2342,14 @@ function update(dt) {
       }
       continue;
     }
-    if (p.walk) {
+    if (p.runT > 0) {
+      // sprinting to cover / between cover spots: stepAreaMode drives position
+      if (p.rig) {
+        setAnim(p.rig, 'Walk', { speed: 2.6 });
+        const wa = p.rig.actions.Walk;
+        if (wa) wa.timeScale = clamp(2.6 / (0.95 * CHAR_SCALE), 0.55, 2.0);
+      }
+    } else if (p.walk) {
       const g = S.walkGroups[p.walk];
       if (!g) continue;
       if (g.axis === 'x') {
@@ -2358,9 +2494,30 @@ function update(dt) {
       }
       updateTimeBar();
     }
-    const fired = stepAims(S.chars, dt);
+    // Virtua Cop: only the active street section's raiders (and captors) run
+    // their aim clocks; once a section is live, hidden gunmen keep counting
+    // down behind cover. An expired clock pops the gunman up to fire.
+    let aimChars = S.chars;
+    if (S.wave && S.wave.mode === 'vcop') {
+      const cur = S.road ? S.road.idx : 0;
+      aimChars = S.chars.filter((c) => !c.isTarget || c.role === 'contract' || c.captor || !c.hasCover || (c.sceneReady && c.roadGroup === cur));
+    }
+    const fired = stepAims(aimChars, dt);
     for (const ch of fired) {
       if (S.phase !== 'playing') break;
+      if (ch.hasCover && (ch.hidden || (ch.coverState === 'cover' && !ch.popUp))) {
+        ch.coverState = 'cover';
+        ch.popUp = true;
+        ch.coverK = 0;
+        ch.reactT = 0;
+        ch.runT = 0;
+        setCharHidden(ch, false);
+        if (ch.rig) setAnim(ch.rig, 'Idle');
+        // pop up for a short visible beat before the shot instead of firing from cover
+        ch.popT = Math.max(ch.popT || 0, 1.2);
+        ch.aimT = S.wave && S.wave.mode === 'vcop' ? 0.35 : 0.8;
+        continue;
+      }
       enemyShoot(ch);
     }
     if (S.phase === 'playing') {
@@ -2922,7 +3079,7 @@ function drawFx() {
     }
   }
 
-  // time-crisis style danger warning when a target is about to fire back
+  // danger warning when a target is about to fire back
   if (S.phase === 'playing') {
     const aiming = S.chars.filter((c) => c.isTarget && !c.down && !c.escaped && c.aimT <= DANGER_LEAD);
     if (aiming.length > 0) {

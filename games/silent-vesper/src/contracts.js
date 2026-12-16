@@ -3,7 +3,7 @@ import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SNIPER_CAST, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel,
-} from './config.js?v=sv32';
+} from './config.js?v=sv33';
 
 function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mode) {
   const chars = [];
@@ -12,15 +12,16 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
   const usedGroups = new Set();
   let wseq = 0;
   const areaMode = mode || 'sniper';
-  const arcade = areaMode === 'crisis' || areaMode === 'vcop';
-  // Time Crisis / Virtua Cop areas are loud firefights: no hidden contract and
-  // no sniper duel, plus one extra gunman. Hostage / charge / boss scenarios
-  // still ride on top of the arcade mode.
+  const isVcop = areaMode === 'vcop';
+  // Virtua Cop areas are loud crosshair firefights: no hidden contract and no
+  // sniper duel, plus two extra raiders on top of the wave count. Hostage /
+  // charge / boss scenarios still ride on top of the arcade mode. Sniper areas
+  // keep the hidden contract, sniper duel and one extra gunman on the high road.
   wcfg = Object.assign({}, wcfg, {
     contract: areaMode === 'sniper' && !!wcfg.contract,
     sniper: areaMode === 'sniper' ? (wcfg.sniper || 0) : 0,
   });
-  const gunmanExtra = (routeB ? 1 : 0) + (arcade ? 1 : 0);
+  const gunmanExtra = (routeB ? 1 : 0) + (isVcop ? 2 : 0);
   const vSpots = loc.spots.filter((s) => vp.spots.indexOf(s.id) >= 0);
   const vPairs = loc.pairs.filter((p) => vp.pairs.indexOf(p.id) >= 0);
   const vRoutes = loc.routes.filter((rt) => vp.routes.indexOf(rt.id) >= 0);
@@ -306,9 +307,8 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
     && (!bomb || Math.hypot(s.x - bomb.x, s.z - bomb.z) > 2.0)
     && (!medkit || Math.hypot(s.x - medkit.x, s.z - medkit.z) > 1.6)
     && armedRoutes.every((rt) => !routeNearPoint(rt, s.x, s.z, 1.6));
-  // Time Crisis areas need every gunman behind a fixed barricade; this relaxed
-  // fallback keeps them posted when the strict spot filter runs dry.
-  const crisisPostAt = (s) => farFromChars(s, 1.6)
+  // Relaxed fallback keeps gunmen posted when the strict spot filter runs dry.
+  const relaxedPostAt = (s) => farFromChars(s, 1.6)
     && (!bomb || Math.hypot(s.x - bomb.x, s.z - bomb.z) > 1.6)
     && (!medkit || Math.hypot(s.x - medkit.x, s.z - medkit.z) > 1.6);
   // Virtua Cop areas: every armed target takes a real cover spot, rotating
@@ -325,13 +325,13 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
       return takeSpots(1, null, true, armedPool)[0] || null;
     }
     return takeSpots(1, canPostAt, true, armedPool)[0]
-      || takeSpots(1, crisisPostAt, true, armedPool)[0]
+      || takeSpots(1, relaxedPostAt, true, armedPool)[0]
       || takeSpots(1, null, true, armedPool)[0]
       || null;
   }
 
   // boss / sub-boss: sometimes hold a posted spot, sometimes roam the lanes
-  // (always posted in a Time Crisis area so they get a barricade to duck behind)
+  // (always posted behind a cover spot in a Virtua Cop area)
   let bossCast = null;
   if (wcfg.boss) {
     bossCast = BOSS_CASTS[stageIndex % BOSS_CASTS.length];
@@ -358,8 +358,8 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
   }
 
   // gunmen first, so the contract target and civilians can keep clear of their
-  // lanes: a seeded mix of posted sentries and lane walkers (all posted in a
-  // Time Crisis area so each one has a barricade to duck behind)
+  // lanes: a seeded mix of posted sentries and lane walkers (all posted on a
+  // cover spot in a Virtua Cop area; sniper area soldiers get cover props in game)
   for (let i = 0; i < gunmen; i++) {
     const cast = nextEnemyCast();
     let sp = null;
@@ -444,12 +444,10 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
   else if (scenario === 'airstrike') objectiveShort = `Clear the rooftop from the helicopter - ${wcfg.gunmen + gunmanExtra} armed targets`;
   else if (scenario === 'boss' && bossCast) objectiveShort = `Take down ${bossCast.name || 'the boss'}${bomb ? ' and defuse the charge' : ''} - protect the crowd`;
   else if (scenario === 'contract' && contractName) objectiveShort = `Find and eliminate ${contractName}`;
-  const modeLabel = areaMode === 'crisis' ? 'TIME CRISIS' : areaMode === 'vcop' ? 'VIRTUA COP' : 'SNIPER';
-  if (areaMode === 'crisis') objectiveShort = `TIME CRISIS - pop-up cover: ${objectiveShort}`;
-  else if (areaMode === 'vcop') objectiveShort = `VIRTUA COP - road advance: ${objectiveShort}`;
+  const modeLabel = areaMode === 'vcop' ? 'VIRTUA COP' : 'SNIPER';
+  if (areaMode === 'vcop') objectiveShort = `VIRTUA COP - hold the crosshair: ${objectiveShort}`;
   const objectives = [];
-  if (areaMode === 'crisis') objectives.push({ kind: 'mode', text: 'Time Crisis area - drop gunmen while they rise up to aim' });
-  else if (areaMode === 'vcop') objectives.push({ kind: 'mode', text: 'Virtua Cop area - advance barricade to barricade; raiders aim fast, close calls pay x1.5' });
+  if (areaMode === 'vcop') objectives.push({ kind: 'mode', text: 'Virtua Cop street - raiders pop from cover, sprint between spots and aim fast; close calls pay x1.5' });
   if (wantHostage) objectives.push({ kind: 'rescue', text: `Hostage rescue - drop ${captorCount} captors` });
   if (bomb) objectives.push({ kind: 'bomb', text: `Disarm the charge - ${bomb.timer}s` });
   if (sniperCount) objectives.push({ kind: 'sniper', text: `Enemy sniper${sniperCount === 1 ? '' : 's'} - take down first` });
@@ -461,8 +459,9 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
     + (bomb ? ' a planted charge is ticking down - put a round through the pulsing device before the timer ends.' : '')
     + (medkit ? ' a green medkit floats in the scene - shoot it to recover a strike.' : '')
     + (wcfg.contract ? ' a high-value target is hiding among the civilians - find them by description.' : '')
-    + (areaMode === 'crisis' ? ' Time Crisis area: gunmen crouch behind barricades and rise to aim on staggered cycles, lowering the rifle while down; they are only marked once they start aiming at you.' : '')
-    + (areaMode === 'vcop' ? ' Virtua Cop area: the camera walks you from barricade to barricade as you clear each group; raiders aim fast, and dropping one while it is aiming pays a close-call bonus.' : '');
+    + (areaMode === 'vcop'
+      ? ' Virtua Cop street: the camera rides three neon sections; gunmen pop up from behind cars, crates, skips and barriers, duck under fire and sprint to new cover when allies drop. Aim clocks keep ticking behind cover, raiders aim fast, and dropping one while it is aiming pays a close-call bonus.'
+      : ' Every gunman uses cover: they stand behind low cover pieces, and when a soldier drops they duck or run back to cover. Aim clocks never reset behind cover, so a hidden gunman is still counting down to a shot.');
   return {
     chars, walkGroups, targets, targetsInfo, time: wcfg.time, note,
     mode: areaMode, modeLabel, modeShort: areaMode,
@@ -481,9 +480,9 @@ export function makeStageContract(seed, index, route) {
   const def = STAGES[poolIndex];
   const routeB = route === 'b';
   const r = mulberry32(((seed ^ Math.imul(si + 1, 0x9e3779b1)) ^ (routeB ? 0x5bd1e995 : 0)) >>> 0);
-  // Every stage runs one area of each play style: a sniper contract area, a
-  // Time Crisis pop-up area, and a Virtua Cop raid area (shuffled per stage).
-  const modeOrder = shuffle(['sniper', 'crisis', 'vcop'], r);
+  // Every stage runs two Virtua Cop street areas and one sniper area, shuffled
+  // per stage. There is no third mode: gunmen use cover in both play styles.
+  const modeOrder = shuffle(['sniper', 'vcop', 'vcop'], r);
 
   const wind = 0;   // arcade rounds fly dead straight: no wind drift
 
@@ -571,7 +570,10 @@ export function initialAimT(role, tag, slot) {
 export function stepAims(chars, dt) {
   const fired = [];
   for (const c of chars) {
-    if (!c.isTarget || c.down || c.escaped || c.hidden || c.role === 'contract') continue;
+    // Aim clocks run even while the gunman is hidden behind cover: ducking
+    // never pauses or resets the countdown. An enemy whose clock runs out in
+    // cover is popped up by the game before it fires.
+    if (!c.isTarget || c.down || c.escaped || c.role === 'contract') continue;
     if (!Number.isFinite(c.aimT)) c.aimT = AIM_AGAIN;
     c.aimT -= dt;
     if (c.aimT <= 0) {
