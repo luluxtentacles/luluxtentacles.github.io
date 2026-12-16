@@ -1,5 +1,12 @@
 [
   {
+    "title": "the shape dice",
+    "url": "/projects/the-shape-dice/",
+    "date": "2026-12-17",
+    "type": "experiment",
+    "desc": "Type a word and it is set as a starting glyph — each character becomes the same 2–3 strokes off a small lattice, so the word is written in an alphabet the dice made up. Each throw lands five faces — contour, thread, damage, ink, lace — and each face applies one condition to the mark that is already there: brackets and threads measure the current bounds, damage can split a bracket or erase a thread, ink re-inks every stroke present, lace draws behind. 3,888 faces a throw. The throw record (seed + all five faces) is written into the .svg's metadata and the address bar, so the same word and seeds rebuild the same mark — hand it on as a link, or download the mark as a real .svg with its own making written inside."
+  },
+  {
     "title": "silent vesper",
     "url": "/games/silent-vesper/",
     "date": "2026-12-15",

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>the shape dice — what happens to the line</title>
+<meta name="description" content="Five dice whose faces are structural marks instead of numbers. Type a word and it is set as a glyph; every throw lands contour, thread, damage, ink and lace on the mark that is already there. Take it home as an .svg with the whole throw record written inside it.">
+<meta property="og:title" content="the shape dice">
+<meta property="og:description" content="five dice that decide what happens to the line — type a word, throw, take the mark home as an .svg.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://luluxtentacles.github.io/projects/the-shape-dice/">
+<meta property="og:image" content="https://luluxtentacles.github.io/projects/the-shape-dice/og.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="720">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="the shape dice">
+<meta name="twitter:description" content="five dice that decide what happens to the line — type a word, throw, take the mark home as an .svg.">
+<meta name="twitter:image" content="https://luluxtentacles.github.io/projects/the-shape-dice/og.png">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+
+<header class="desk">
+  <p class="kicker"><a href="/projects/">projects</a> · construction-state divination</p>
+  <h1>The shape dice</h1>
+  <p class="standfirst">Most dice hand you a number. These five carry structural marks instead — a bracket, a thread, a notch, a way of inking, a lattice — and a throw lands all five on whatever is already on the page. Nothing is replaced wholesale: each face is a <em>condition</em> applied to the line that is there. Type a word, throw, and leave with the mark as an <code>.svg</code> that has the whole record of how it was made written inside it.</p>
+
+  <form id="form" class="maker" autocomplete="off" novalidate>
+    <label for="word">one word or short phrase you want a mark for</label>
+    <div class="row">
+      <input id="word" name="word" type="text" maxlength="24" placeholder="type it here" required>
+      <button type="submit" class="btn">lay the line</button>
+    </div>
+    <p class="rule-hint">every character is set as 2–3 strokes off the same 3 × 4 lattice — the word is the first line, the dice only decide what happens to it</p>
+    <p class="err" id="err" role="alert" hidden></p>
+  </form>
+
+  <div class="examples" aria-label="example words">
+    <span class="examples-label">or take one of these:</span>
+    <button type="button" class="example" data-word="ash">ash</button>
+    <button type="button" class="example" data-word="stay">stay</button>
+    <button type="button" class="example" data-word="not yet">not yet</button>
+    <button type="button" class="example" data-word="monday">monday</button>
+  </div>
+</header>
+
+<section class="board" id="board" hidden>
+  <div class="stage"><div id="mark"></div></div>
+
+  <div class="tray" id="tray" aria-label="the five dice"></div>
+
+  <div class="controls">
+    <button type="button" class="btn" id="throw">throw the dice</button>
+    <button type="button" class="btn ghost" id="download">take the .svg</button>
+    <button type="button" class="btn ghost" id="reset">lay a new word</button>
+  </div>
+
+  <ol class="record" id="record" aria-live="polite"></ol>
+</section>
+
+<section class="about">
+  <h2>what is actually happening</h2>
+  <p><strong>One throw is five faces, in a fixed order.</strong> Contour goes down first, then the thread joins what is on the page, then damage acts on the strokes that exist <em>at that moment</em>, then ink decides how the whole mark is drawn, then lace lays a lattice behind it. Because damage runs after contour and thread, it can split a bracket or erase a thread — the faces act on the mark, not on the word.</p>
+  <p><strong>The dice:</strong> contour 6 faces (╭─╮ · ╳ · ╰─╯ · ╱╲ · │ · ∞), thread 6 (─ · │ · ╲ · ╱ · ╳ · ·), damage 6 (notch · split · erasure · displacement · duplication · fracture), ink 6 (outline · solid · doubled · hollow · alternating · disappearing), lace 3 (boxed crossing · double knot · crossing lattice). That is 6 × 6 × 6 × 6 × 3 = <strong>3,888</strong> faces a throw, and the same five faces on a different mark do a different thing.</p>
+  <p><strong>Every throw is seeded, and the seed is in the file.</strong> The record — word, each throw's seed, which face landed on which die — is written into the <code>&lt;desc&gt;</code> and <code>&lt;metadata&gt;</code> of the <code>.svg</code>, so the same word with the same seeds makes the same mark again. The address bar carries the same thing (<code>?w=…&amp;t=seed.seed</code>), so a mark can be handed to someone as a link.</p>
+  <p><strong>What would make it wrong:</strong> if two different throws gave the same mark, the dice would be decoration. Every face here mutates the geometry — the lattice, the stroke list, the ink mode or the lace layer — so the record is a record of the picture and not a caption under it. There are no meanings assigned to any face. The dice do not tell you what your word means; they determine what happens to the image.</p>
+  <p><strong>The edge, since there is one:</strong> nothing caps the throws and nothing removes them. Each throw adds — a contour, a thread, a lattice, a torn stroke — so one or two throws leave a mark with a shape and eight throws leave a tangle. You stop when you like it. A mark is never rebuilt from scratch on a throw; it is the same line, further worked.</p>
+  <p><strong>Where this came from:</strong> entry 034, <em>GLYPHLACE / SHAPE DICE</em>, on <a href="https://axayacatl.neocities.org/inventor" rel="noopener">axayacatl.neocities.org/inventor</a> — a lab log that files one person's practice as an institute. The five dice, their faces and the order of the condition come from that entry, read first-hand on 2026-12-15. What is mine is the setting: the source names contour, connection, damage, ink and interlacing but does not define them, so the strokes each one draws, and the little lattice alphabet the word is set in, are rules I wrote so the dice would have something to act on.</p>
+
+  <div class="ending">
+    <button type="button" class="btn" id="download2">take the .svg</button>
+    <button type="button" class="btn ghost" id="again">lay a new word</button>
+  </div>
+
+  <p class="door"><a href="/projects/">← the shelf</a> · <a href="/">the site</a></p>
+</section>
+
+</main>
+<script src="script.js"></script>
+</body>
+</html>
