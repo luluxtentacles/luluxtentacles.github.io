@@ -1754,12 +1754,15 @@ function drawBombMarker(g, x, y, s, secs, done) {
   g.restore();
 }
 
-function drawDangerArrow(g, lx, ly, R, ang, tag, frac) {
+function drawDangerArrow(g, lx, ly, R, ang, tag, frac, inward) {
   const pulse = 0.55 + 0.45 * Math.abs(Math.sin(S.clock * 9));
-  const rad = R + 18 + pulse * 5;
+  const rad = R + 20 + pulse * 5;
+  const ax = Math.cos(ang), ay = Math.sin(ang);
   g.save();
-  g.translate(lx + Math.cos(ang) * rad, ly + Math.sin(ang) * rad);
-  g.rotate(ang);
+  g.translate(lx + ax * rad, ly + ay * rad);
+  // arrow points outward for off-lens targets; inward for targets already in the scope
+  g.save();
+  g.rotate(ang + (inward ? Math.PI : 0));
   g.shadowColor = 'rgba(0,0,0,0.92)';
   g.shadowBlur = 6;
   g.fillStyle = `rgba(255,58,76,${0.72 + 0.28 * pulse})`;
@@ -1768,12 +1771,13 @@ function drawDangerArrow(g, lx, ly, R, ang, tag, frac) {
   g.beginPath();
   g.moveTo(15, 0); g.lineTo(-7, -9); g.lineTo(-3, 0); g.lineTo(-7, 9); g.closePath();
   g.fill(); g.stroke();
+  g.restore();
   g.shadowBlur = 0;
-  g.rotate(-ang);
   g.fillStyle = '#fff1ec';
   g.font = '800 10px ui-monospace, "Courier New", monospace';
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(String(tag), -Math.cos(ang) * 14, -Math.sin(ang) * 14);
+  const labelR = inward ? 15 : -14;
+  g.fillText(String(tag), ax * labelR, ay * labelR);
   g.restore();
 }
 
@@ -1837,24 +1841,38 @@ function drawFx() {
   g.strokeStyle = 'rgba(255,255,255,0.10)';
   g.beginPath(); g.arc(lx, ly, R - 3, Math.PI * 1.05, Math.PI * 1.55); g.stroke();
 
-  // red arrows sit just outside the scope ring pointing at every enemy in DANGER
+  // red arrows sit just outside the scope ring pointing at every enemy in DANGER.
+  // Off-lens targets get an outward arrow along the wide-screen vector from the lens.
+  // In-scope targets use scope-space offset and get an inward arrow toward their
+  // actual position; dead-centre uses a fixed top fallback instead of atan2(0, 0).
   if (S.wave && (S.phase === 'playing' || S.phase === 'paused' || S.phase === 'resolved')) {
     for (const ch of S.chars) {
       if (!ch.isTarget || ch.down || ch.escaped || ch.role === 'contract' || ch.aimT > DANGER_LEAD) continue;
       const cy = (ch.y || 0) + (ch.height || 1.8) * 0.55;
-      _v2.set(ch.x, cy, ch.z).project(wideCam);
-      let sx, sy;
-      if (_v2.z > -1 && _v2.z < 1) {
-        sx = (_v2.x * 0.5 + 0.5) * w;
-        sy = (-_v2.y * 0.5 + 0.5) * h;
+      const frac = clamp(ch.aimT / DANGER_LEAD, 0, 1);
+      _v2.set(ch.x, cy, ch.z).project(scopeCam);
+      const scopeFront = _v2.z > -1 && _v2.z < 1;
+      const sdx = scopeFront ? _v2.x * R : 0;
+      const sdy = scopeFront ? -_v2.y * R : 0;
+      const scopeDist = Math.hypot(sdx, sdy);
+      let ang, inward = false;
+      if (scopeFront && scopeDist < R - 2) {
+        inward = true;
+        ang = scopeDist > Math.max(10, R * 0.12) ? Math.atan2(sdy, sdx) : -Math.PI / 2;
       } else {
-        _v2.set(ch.x, cy, ch.z).project(scopeCam);
-        if (!(_v2.z > -1 && _v2.z < 1)) continue;
-        sx = lx + _v2.x * R;
-        sy = ly - _v2.y * R;
+        _v2.set(ch.x, cy, ch.z).project(wideCam);
+        let dx, dy;
+        if (_v2.z > -1 && _v2.z < 1) {
+          dx = (_v2.x * 0.5 + 0.5) * w - lx;
+          dy = (-_v2.y * 0.5 + 0.5) * h - ly;
+        } else if (scopeFront) {
+          dx = sdx; dy = sdy;
+        } else {
+          continue;
+        }
+        ang = Math.hypot(dx, dy) > 1 ? Math.atan2(dy, dx) : -Math.PI / 2;
       }
-      const ang = Math.atan2(sy - ly, sx - lx);
-      drawDangerArrow(g, lx, ly, R, ang, ch.tag, clamp(ch.aimT / DANGER_LEAD, 0, 1));
+      drawDangerArrow(g, lx, ly, R, ang, ch.tag, frac, inward);
     }
   }
 
