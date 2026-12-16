@@ -17,7 +17,7 @@
 <meta name="twitter:description" content="a five-district arcade watch across the city: neon avenue, hotel rooftop, tower atrium, dry docks and an old bridge; 15 vantages in seeded order, a hidden Hitman-style contract in every civilian crowd, patrolling riflemen who aim and shoot back, flat no-drop bullets, unlimited shots, full-screen play.">
 <meta name="twitter:image" content="https://luluxtentacles.github.io/games/silent-vesper/og.png">
 <link rel="icon" type="image/png" href="/favicon.png">
-<link rel="stylesheet" href="style.css?v=sv12">
+<link rel="stylesheet" href="style.css?v=sv20">
 <script type="importmap">
 {
   "imports": {
@@ -50,6 +50,7 @@
             <button id="brief-btn" class="hud-toggle" type="button" aria-expanded="false" aria-controls="hud-brief">brief</button>
           </div>
           <p class="hud-scenario" id="scenario-line">stage 1 &middot; the ambush</p>
+          <p class="hud-objective" id="objective-line"></p>
           <div class="hud-brief" id="hud-brief" hidden>
             <ul class="hud-targets" id="target-list"></ul>
             <p class="hud-note" id="scenario-note" hidden></p>
@@ -74,14 +75,14 @@
           <p class="eyebrow">an arcade watch &middot; five districts, fifteen vantages</p>
           <h2>the city at 3 a.m.</h2>
           <p>The Mayor's family has been taken. The convoy was hit on the Neon Mile, the kidnappers have gone to ground on the roof of Hotel Vesper, and the mastermind is barricaded at the top of Vesper Tower. From there the money runs for the harbour and the old bridge. You are the only scope in the city.</p>
-          <p>Five stages across five built districts: the avenue, the hotel rooftop, the tower atrium, the dry docks and the bridge. Every stage is three waves of patrolling guards, a sub-boss and a boss &mdash; plus one named contract hiding in each crowd of civilians. The nest shifts to a new vantage after every wave, and which nest opens a stage is drawn from your run seed &mdash; fifteen nests across the city. The magazine holds five rounds and reloads itself &mdash; you never run out of ammo.</p>
+          <p>Five stages across five rebuilt neon districts: a rain-soaked megacity avenue, the Hotel Vesper rooftop pool, a penthouse atrium opening onto a vertical skyline, Pier 9's container harbour and a cable-stayed bridge. Every district now uses the detailed Neon-Zenith-style city kit &mdash; seeded window facades, rooftop water tanks and AC clutter, neon crowns and beacons, LED ad boards, vertical neon signs, wet-street reflections, sky traffic, holo koi and weather. Each stage is three scenario waves: hidden contracts, hostage rescues with flanking captors, timed charge defusals, armoured sub-bosses and bosses. The nest shifts to a new vantage after every wave, seeded across fifteen nests; the magazine holds five rounds and reloads itself &mdash; you never run out of ammo.</p>
           <ul class="rules">
             <li><b>mouse</b> swings the scope &middot; <b>wheel</b> zooms 1.8x to 7x &middot; <b>full screen</b> button below the stage or top-right</li>
             <li>the top-left stays a two-line strip so it never blocks the scene &middot; hit <b>brief</b> or press <b>T</b> for the dossier (hair, shirt or suit, place)</li>
-            <li>each wave is a <b>Hitman-style contract</b>: a named, unarmed target hides among lookalike civilians. Guards wear numbered markers; the contract only reveals a gold &#9670; when your reticle finds them</li>
-            <li>guards patrol the lanes, shoulder their rifle at you as they take aim and fire if you leave them &mdash; drop them before the DANGER ring closes; a contract kill pays +450 and +4s</li>
+            <li><b>scenario waves</b>: hidden Hitman-style contracts among lookalike civilians; <b>hostage rescue</b> waves where you drop two cyan-marked captors flanking a kneeling hostage (hit her and it is a strike); and <b>bomb disarm</b> waves where a pulsing charge ticks down and you must shoot it before it fires</li>
+            <li>guards patrol the lanes, shoulder their rifle at you as they take aim and fire if you leave them &mdash; drop them before the DANGER ring closes; a contract kill pays +450 and +4s, a rescue +500 and +5s, a defused charge +400 and +4s</li>
             <li><b>click</b> or <b>Enter</b> fires &middot; <b>R</b> reloads &middot; flat dead-straight trajectory (no breeze, no drop) &middot; five rounds per magazine, unlimited shots &middot; three strikes end the watch</li>
-            <li>long wave clocks (kills add time) &middot; do not hit civilians or the kneeling hostage &middot; armoured bosses drop to a headshot</li>
+            <li>long wave clocks (kills add time) &middot; do not hit civilians or the kneeling hostage &middot; armoured bosses drop to a headshot &middot; scenario bonuses stack with streak and road multipliers</li>
             <li>the vantage order across each district comes from your run seed &middot; clear a stage and pick the next road: low x1.00 or high x1.35 with one extra gunman per wave</li>
           </ul>
           <div class="start-row">
@@ -153,8 +154,12 @@
     <p><b>Five built districts, fifteen vantage points.</b> Each stage has its own 3D set with three vantage cameras: on the avenue the corner roof, the arcade roof and the hotel ledge; on the hotel rooftop the north tower, the west stack and the east stack; in the tower the front gallery, the west gallery and the east gallery; at the docks the harbour master's roof, the crane gantry and the pilot boat; on the bridge the bridge house, the west walk and the east walk. Each district is ringed by a seeded procedural skyline &mdash; blocks with lit facade grids, tiered towers, rooftop beacons and neon signs generated from a mulberry32 RNG. Skyscraper windows come from seeded per-building facade textures (warm rooms, dark glass, neon accent panes, and occasional glass curtain-wall towers with tall vertical panes), adapted from the approach in <a href="https://github.com/omarjazaa/Midnight-metropolis" rel="noopener">Midnight Metropolis</a> (MIT) and the classic mrdoob procedural-city demo. Every spawn spot, walking lane, contract spot and hostage pair was checked to be on-screen and in line of sight from the vantage it is used at, so nothing hides behind a building, container or the frame. The districts are built at true human scale with extended procedural street, city and hall geometry running back to the far vantages, so targets stay realistically small in the wide view and civilians are placed clear of armed lanes. The crowd is rigged, skinned 3D characters (Quaternius CC0 GLB models recoloured per cast member) with idle, walk, sit and death clips; guards walk their lanes, face the scope and raise their rifle when aiming. Briefing chips name hair and shirt or suit. Vantage cuts, waves, five-round magazine, shoot-back timing, hidden contracts, numbered guard markers, headshot-armoured bosses and story take their cue from Konami's Silent Scope; the browser presentation follows snipers like Silent Viper.</p>
     <p><b>Controls:</b> move the mouse to aim, scroll the wheel to zoom, click or press Enter / F to fire. The scope does not sway or breathe; it sits exactly under your pointer. Arrow keys nudge the reticle, <code>+</code> and <code>-</code> zoom, <b>T</b> opens and closes the target brief, <b>R</b> reloads, <b>P</b> pauses, <b>M</b> mutes. The <b>full screen</b> buttons under the stage and in the HUD top-right toggle full-screen play (Esc exits). On a touch screen drag to aim (the scope lifts above your finger) and use the fire button under the canvas or the in-stage fire button during full-screen play. With reduced motion on, the muzzle flash and distant drifting wireframes are dropped; the ballistics, the crowd and the clock are unchanged.</p>
 
+    <p><b>Scenarios and the Neon-Zenith city rebuild.</b> The old flat slab facades are gone. Every district is now dressed with the procedural city kit distilled from the Neon-Zenith study: seeded albedo/emissive facade atlases, four tower grammars (setback, twin sky-bridge, cantilever and finned slab), rooftop crowns, tanks, antennas and AC clutter, LED ad boards, vertical neon sign atlases, shop fronts and awnings, wet-road reflections, rain, searchlights, sky traffic and holographic koi. The harbour gets stacked containers and a loaded freighter, the bridge gets cable-stayed pylons, and the tower atrium opens onto a full vertical megacity skyline. The only character assets remain the six Quaternius CC0 GLB rigs and three audio files; the environment detail is generated in code through <code>src/city-kit.js</code> so it loads instantly and stays seed-deterministic.</p>
+    <p><b>Scenario rules.</b> Contract waves still hide a named unarmed target and one lookalike decoy among the crowd &mdash; read the brief, then reveal them with your reticle. In <em>hostage rescue</em> waves the kneeling hostage has a cyan HOSTAGE ring and two armed captors flanking her; drop both captors without touching the hostage and the rescue pays +500 points and +5s, and she stands up safe. In <em>bomb disarm</em> waves a pulsing device sits in the scene with its own countdown, separate from the wave clock; shoot it before the timer ends, or the blast costs a strike and restarts the wave. Armoured bosses still need a headshot, and captors are worth +160 base points. The HUD objective line tracks rescues, captors left, and the live charge countdown; the end report records hostages rescued and charges defused.</p>
+
     <h2>credits</h2>
     <ul class="credits">
+      <li><a href="https://github.com/billpwchan/neon-zenith" rel="noopener">neon-zenith</a> by billpwchan: inspiration for the vertical megacity grammar, facade atlases, rooftop crowns, neon street signage and weather systems, reimplemented clean-room in <code>src/city-kit.js</code> and <code>src/worldgens.js</code>.</li>
       <li><a href="https://threejs.org/" rel="noopener">three.js</a> r170, MIT: the WebGL renderer and geometry helpers behind the 3D city.</li>
       <li><a href="https://quaternius.com/" rel="noopener">Ultimate Animated Character Pack</a> by Quaternius, CC0: the rigged 3D walkers (web GLB conversions from <a href="https://github.com/Yametech12/ghostname-3d-assets" rel="noopener">ghostname-3d-assets</a>), recoloured per cast member.</li>
       <li><a href="https://opengameart.org/content/warped-city-2" rel="noopener">Warped City 2</a> by ansimuz, CC0: the music loop (cyberpunk city 2).</li>
@@ -166,6 +171,6 @@
     <p class="door"><a href="/games/">&larr; the arcade</a> &middot; <a href="/">the site</a> &middot; <a href="worldtest.html">world generation lab</a></p>
   </section>
 </main>
-<script type="module" src="script.js?v=sv16"></script>
+<script type="module" src="script.js?v=sv20"></script>
 </body>
 </html>

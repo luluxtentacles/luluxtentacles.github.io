@@ -1,9 +1,9 @@
 // ---------- contracts: stages of waves (pure, seeded) ----------
 import {
-  CAST, ENEMY_CASTS, SUBBOSS_CAST, BOSS_CASTS, HOSTAGE_CAST, CONTRACT_NAMES,
-  GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, AIM_FIRST, AIM_AGAIN,
+  CAST, ENEMY_CASTS, SUBBOSS_CAST, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES,
+  GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, AIM_FIRST, AIM_AGAIN, SCENARIO_INFO,
   clamp, mulberry32, round1, shuffle, targetLabel,
-} from './config.js?v=sv14';
+} from './config.js?v=sv20';
 
 function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp) {
   const chars = [];
@@ -28,6 +28,20 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp) {
     const cz = clamp(pz, min, max);
     return Math.hypot(px - fixed, pz - cz);
   }
+  function routeNearPoint(route, px, pz, margin) {
+    return segDistance(px, pz, route.axis, route.axis === 'x' ? route.z : route.x, route.min, route.max) < margin;
+  }
+  function pairClearOfRoutes(p) {
+    return vRoutes.every((rt) => !routeNearPoint(rt, p.x, p.z, 2.2));
+  }
+  function routesCross(a, b) {
+    if (a.axis === b.axis) return false;
+    const rx = a.axis === 'x' ? a : b;
+    const rz = a.axis === 'z' ? a : b;
+    const ix = rz.x != null ? rz.x : 0;
+    const iz = rx.z != null ? rx.z : 0;
+    return ix >= rx.min && ix <= rx.max && iz >= rz.min && iz <= rz.max;
+  }
   function distToArmed(x, z, y) {
     let best = Infinity;
     for (const ch of chars) {
@@ -48,6 +62,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp) {
   }
   function farFromChars(spot, minGap) {
     const gap = minGap != null ? minGap : CROWD_GAP;
+    if (bomb && Math.abs((spot.y || 0) - bomb.y) < 2.2 && Math.hypot(spot.x - bomb.x, spot.z - bomb.z) < Math.max(1.25, gap)) return false;
     for (const ch of chars) {
       if (Math.abs((ch.y || 0) - (spot.y || 0)) > 2.2) continue;
       if (Math.hypot(ch.x - spot.x, ch.z - spot.z) < gap) return false;
@@ -69,6 +84,14 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp) {
   }
   function routeClearOfArmed(route, lateral) {
     const fixed = route.axis === 'x' ? route.z + lateral : route.x + lateral;
+    if (bomb) {
+      for (let k = 0; k <= 5; k++) {
+        const t = k / 5;
+        const px = route.axis === 'x' ? route.min + (route.max - route.min) * t : fixed;
+        const pz = route.axis === 'x' ? fixed : route.min + (route.max - route.min) * t;
+        if (Math.hypot(px - bomb.x, pz - bomb.z) < 1.3) return false;
+      }
+    }
     for (const ch of chars) {
       if (Math.abs(ch.y || 0) > 2.2) continue;
       if (ch.role === 'civilian') continue;
@@ -156,8 +179,29 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp) {
   }
 
   let gunmen = wcfg.gunmen + gunmanExtra;
-  const hostagePair = wcfg.hostage ? (vPairs[Math.floor(r() * vPairs.length)] || vPairs[0]) : null;
-  let castCursor = hostagePair ? 1 : 0;
+  const wantHostage = !!wcfg.hostage;
+  const captorCount = wantHostage ? Math.max(1, Math.min(3, wcfg.captors || 2)) : 0;
+  const clearPairs = vPairs.filter(pairClearOfRoutes);
+  const pairPool = clearPairs.length ? clearPairs : vPairs;
+  const hostagePair = wantHostage ? (pairPool[Math.floor(r() * pairPool.length)] || vPairs[0]) : null;
+  const freePairs = pairPool.filter((p) => p !== hostagePair && (!hostagePair || Math.hypot(p.x - hostagePair.x, p.z - hostagePair.z) > 2.4));
+  const bombPool = freePairs.length ? freePairs : pairPool.filter((p) => p !== hostagePair);
+  const bombPair = wcfg.bomb ? (bombPool[Math.floor(r() * bombPool.length)] || freePairs[0] || vPairs[0]) : null;
+  const bomb = bombPair ? {
+    x: bombPair.x, y: (bombPair.y || 0) + 0.42, z: bombPair.z, r: 0.85,
+    timer: wcfg.bombTime || 42, done: false, spotGroup: bombPair.group,
+  } : null;
+  const clearArmedRoutes = vRoutes.filter((rt) => (!bomb || !routeNearPoint(rt, bomb.x, bomb.z, 2.0)) && (!hostagePair || !routeNearPoint(rt, hostagePair.x, hostagePair.z, 2.0)));
+  const routeBase = clearArmedRoutes.length ? clearArmedRoutes : vRoutes;
+  // Do not mix crossing lanes in one wave: perpendicular routes meet at an
+  // intersection, which is where spaced cohorts would walk through each other.
+  const nonCrossing = [];
+  for (const rt of routeBase) {
+    if (nonCrossing.some((used) => routesCross(used, rt))) continue;
+    nonCrossing.push(rt);
+  }
+  const armedRoutes = nonCrossing.length ? nonCrossing : routeBase;
+  let castCursor = 0;
   const nextEnemyCast = () => ENEMY_CASTS[(castCursor++) % ENEMY_CASTS.length];
 
   // Hitman-style contract: a named, unarmed target disguised among the civilians,
@@ -168,38 +212,69 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp) {
   const decoyCast = CAST.find((c) => c.id === lp[1]);
   const contractName = CONTRACT_NAMES[(stageIndex * 3 + waveIdx) % CONTRACT_NAMES.length];
 
-  // hostage + captor first so nothing else lands on them
+  // hostage + flanking captors first so nothing else lands on them
+  const hostages = [];
   if (hostagePair) {
-    addChar(ENEMY_CASTS[0], {
-      x: hostagePair.x - 0.5, y: hostagePair.y || 0, z: hostagePair.z,
-      homeX: hostagePair.x - 0.5, homeZ: hostagePair.z,
-      faceY: (hostagePair.faceY || 0) + 0.12, role: 'enemy', isTarget: true, spotGroup: hostagePair.group,
+    const nCap = captorCount;
+    const capOffsets = nCap === 1 ? [-0.78] : nCap === 2 ? [-0.78, 0.78] : [-1.32, 0.78, 1.32];
+    for (let i = 0; i < nCap; i++) {
+      const ox = capOffsets[i];
+      const oz = i === 0 ? -0.06 : (i - 1) * 0.12;
+      addChar(nextEnemyCast(), {
+        x: hostagePair.x + ox, y: hostagePair.y || 0, z: hostagePair.z + oz,
+        homeX: hostagePair.x + ox, homeZ: hostagePair.z + oz,
+        faceY: (hostagePair.faceY || 0) + (ox < 0 ? 0.28 : -0.28),
+        role: 'enemy', isTarget: true, captor: true, name: 'captor', spotGroup: hostagePair.group,
+      });
+    }
+    gunmen = Math.max(0, gunmen - nCap);
+    const hCast = HOSTAGE_CASTS[(stageIndex + waveIdx) % HOSTAGE_CASTS.length];
+    const hostage = addChar(hCast, {
+      x: hostagePair.x, y: hostagePair.y || 0, z: hostagePair.z,
+      homeX: hostagePair.x, homeZ: hostagePair.z,
+      faceY: hostagePair.faceY || 0, role: 'hostage', pose: 'sit', hostage: true, spotGroup: hostagePair.group,
     });
-    gunmen = Math.max(0, gunmen - 1);
-    addChar(HOSTAGE_CAST, {
-      x: hostagePair.x + 0.5, y: hostagePair.y || 0, z: hostagePair.z,
-      homeX: hostagePair.x + 0.5, homeZ: hostagePair.z,
-      faceY: hostagePair.faceY || 0, role: 'hostage', pose: 'sit', spotGroup: hostagePair.group,
-    });
+    hostages.push(hostage);
+  }
+
+  // Armed walkers share a lane group so cohorts stay spaced instead of
+  // spawning inside each other; extra walkers get deterministic offsets.
+  const armedWalkerCount = (wcfg.boss ? 1 : 0) + (wcfg.subboss ? 1 : 0) + Math.max(0, gunmen);
+  const perArmedRoute = armedRoutes.length ? Math.ceil(armedWalkerCount / armedRoutes.length) : 0;
+  const routeSlots = new Map();
+  function nextArmedRoute() {
+    if (!armedRoutes.length) return null;
+    let best = armedRoutes[0], bestN = Infinity;
+    for (const rt of armedRoutes) {
+      const n = routeSlots.get(rt.id) || 0;
+      if (n < bestN) { bestN = n; best = rt; }
+    }
+    const idx = bestN;
+    routeSlots.set(best.id, idx + 1);
+    const spread = Math.max(1, Math.min(perArmedRoute, 4));
+    return { route: best, off: (idx - (spread - 1) / 2) * 1.65 };
   }
 
   // boss / sub-boss stalk the lanes too (slower, armoured, headshot to drop)
   let bossCast = null;
   if (wcfg.boss) {
     bossCast = BOSS_CASTS[stageIndex % BOSS_CASTS.length];
-    if (vRoutes.length > 0) walkChar(bossCast, vRoutes[0], { speed: 0.56, extra: { role: 'boss', isTarget: true, armor: 1, boss: true } });
+    const slot = nextArmedRoute();
+    if (slot) walkChar(bossCast, slot.route, { group: 'armed-' + slot.route.id, speed: 0.56, off: slot.off, extra: { role: 'boss', isTarget: true, armor: 1, boss: true } });
     else { const sp = takeSpots(1, null, true)[0]; if (sp) spotChar(bossCast, sp, { role: 'boss', isTarget: true, armor: 1, boss: true }); }
   }
   if (wcfg.subboss) {
-    if (vRoutes.length > 0) walkChar(SUBBOSS_CAST, vRoutes[Math.min(1, vRoutes.length - 1)], { speed: 0.64, extra: { role: 'subboss', isTarget: true, armor: 1 } });
+    const slot = nextArmedRoute();
+    if (slot) walkChar(SUBBOSS_CAST, slot.route, { group: 'armed-' + slot.route.id, speed: 0.64, off: slot.off, extra: { role: 'subboss', isTarget: true, armor: 1 } });
     else { const sp = takeSpots(1, null, true)[0]; if (sp) spotChar(SUBBOSS_CAST, sp, { role: 'subboss', isTarget: true, armor: 1 }); }
   }
 
   // gunmen first, so the contract target and civilians can keep clear of their lanes
   for (let i = 0; i < gunmen; i++) {
     const cast = nextEnemyCast();
-    if (vRoutes.length > 0) {
-      walkChar(cast, vRoutes[i % vRoutes.length], { speed: 0.7 + r() * 0.55, extra: { role: 'enemy', isTarget: true } });
+    const slot = nextArmedRoute();
+    if (slot) {
+      walkChar(cast, slot.route, { group: 'armed-' + slot.route.id, speed: 0.7 + r() * 0.55, off: slot.off, extra: { role: 'enemy', isTarget: true } });
     } else {
       const sp = takeSpots(1, (s) => farFromChars(s, 2.2), true)[0];
       if (sp) spotChar(cast, sp, { role: 'enemy', isTarget: true });
@@ -246,18 +321,38 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp) {
       key: x.ch.role,
       cast: x.ch.cast,
       name: x.ch.name || '',
+      captor: !!x.ch.captor,
       boss: x.ch.role === 'boss',
       contract: x.ch.role === 'contract',
       label: targetLabel(x.ch.cast),
       place: labels[x.ch.spotGroup] || 'on the move',
-      short: x.ch.role === 'boss' ? 'boss' : x.ch.role === 'subboss' ? 'sub-boss' : x.ch.role === 'contract' ? 'contract' : 'gunman',
+      short: x.ch.role === 'boss' ? 'boss' : x.ch.role === 'subboss' ? 'sub-boss' : x.ch.role === 'contract' ? 'contract' : x.ch.captor ? 'captor' : 'gunman',
     };
   });
 
-  const note = def.note + (wcfg.hostage ? ' the kneeling hostage must not be hit.' : '')
+  const scenario = wcfg.scenario || (wantHostage ? 'rescue' : wcfg.bomb ? 'bomb' : wcfg.boss ? 'boss' : wcfg.contract ? 'contract' : 'assault');
+  const sinfo = SCENARIO_INFO[scenario] || SCENARIO_INFO.assault;
+  const scenarioMult = scenario === 'assault' ? 1.15 : scenario === 'bomb' ? 1.1 : 1;
+  let objectiveShort = sinfo.short;
+  if (scenario === 'rescue') objectiveShort = `Free the hostage - drop ${captorCount} captor${captorCount === 1 ? '' : 's'} first`;
+  else if (scenario === 'bomb') objectiveShort = `Defuse the charge - ${bomb ? bomb.timer : 42}s on the clock`;
+  else if (scenario === 'boss' && bossCast) objectiveShort = `Take down ${bossCast.name || 'the boss'} - protect the crowd`;
+  else if (scenario === 'contract' && contractName) objectiveShort = `Find and eliminate ${contractName}`;
+  const objectives = [];
+  if (wantHostage) objectives.push({ kind: 'rescue', text: `Hostage rescue - drop ${captorCount} captors` });
+  if (bomb) objectives.push({ kind: 'bomb', text: `Disarm the charge - ${bomb.timer}s` });
+  if (wcfg.contract) objectives.push({ kind: 'contract', text: `Hidden contract - ${contractName}` });
+  if (wcfg.boss && bossCast) objectives.push({ kind: 'boss', text: `Boss - ${bossCast.name || 'target'}` });
+  if (wcfg.subboss) objectives.push({ kind: 'subboss', text: 'Armoured sub-boss - headshot' });
+
+  const note = def.note + (wantHostage ? ' the kneeling hostage must not be hit; drop every captor flanking them to secure the rescue.' : '')
+    + (bomb ? ' a planted charge is ticking down - put a round through the pulsing device before the timer ends.' : '')
     + (wcfg.contract ? ' a high-value target is hiding among the civilians - find them by description.' : '');
   return {
     chars, walkGroups, targets, targetsInfo, time: wcfg.time, note,
+    scenario, scenarioLabel: sinfo.label, scenarioMult, objective: sinfo.short, objectiveShort,
+    objectives, hostageCount: hostages.length, hostageGroup: hostagePair ? hostagePair.group : null,
+    bomb, bombTimer: bomb ? bomb.timer : 0,
     vantage: { name: vp.name, cam: vp.cam, look: vp.look },
   };
 }

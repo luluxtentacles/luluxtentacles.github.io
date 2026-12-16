@@ -73,6 +73,18 @@ export const HOSTAGE_CAST = {
   id: 'hostage', hair: 'brown', hairHex: '#4a3222', jacket: 'grey', jacketHex: '#9a9aa6',
   pants: '#3c3c48', skin: '#e6bd97', model: 'Casual2_Female.glb', height: 1.66, garment: 'shirt',
 };
+export const HOSTAGE_CASTS = [
+  HOSTAGE_CAST,
+  { id: 'hostage2', hair: 'red', hairHex: '#c95a3a', jacket: 'teal', jacketHex: '#3f8f9c', pants: '#2a3440', skin: '#e6b58e', model: 'Casual_Female.glb', height: 1.64, garment: 'shirt' },
+];
+
+export const SCENARIO_INFO = {
+  contract: { label: 'hidden contract', short: 'Find and eliminate the hidden contract', bonus: 'x1.00' },
+  rescue: { label: 'hostage rescue', short: 'Drop the captors without hitting the hostage', bonus: '+500 rescue' },
+  bomb: { label: 'bomb disarm', short: 'Defuse the planted charge before its countdown ends', bonus: '+400 defuse' },
+  boss: { label: 'boss takedown', short: 'Take down the armoured boss with a clean headshot', bonus: 'boss bounty' },
+  assault: { label: 'open assault', short: 'Clear every armed target', bonus: 'x1.15' },
+};
 
 // ---------- location layouts ----------
 export const AVENUE_SPOTS = [
@@ -369,9 +381,9 @@ export const STAGES = [
     storyIn: '03:00. The Mayor\'s convoy was hit on the Neon Mile. Armed gunmen are moving through the crowd with the First Family. Clear the street, wave by wave, and leave the civilians alone.',
     storyOut: 'The Broker is down and the Mayor\'s daughter is safe. The rest of the kidnappers have holed up on the roof of Hotel Vesper with the Mayor\'s wife.',
     waves: [
-      { gunmen: 3, boss: 0, subboss: 0, civilians: 26, hostage: false, time: 96, contract: true },
-      { gunmen: 4, boss: 0, subboss: 1, civilians: 20, hostage: false, time: 104, contract: false },
-      { gunmen: 3, boss: 1, subboss: 0, civilians: 22, hostage: false, time: 112, contract: true },
+      { gunmen: 3, boss: 0, subboss: 0, civilians: 24, hostage: false, contract: true, scenario: 'contract', time: 96 },
+      { gunmen: 4, boss: 0, subboss: 1, civilians: 20, hostage: true, captors: 2, contract: false, scenario: 'rescue', time: 104 },
+      { gunmen: 3, boss: 1, subboss: 0, civilians: 22, hostage: false, contract: true, scenario: 'boss', time: 112 },
     ],
     note: 'targets carry rifles. bystanders are off limits. a flashing DANGER marker means that target is about to fire - drop them first. armoured bosses drop to a headshot.',
   },
@@ -380,9 +392,9 @@ export const STAGES = [
     storyIn: 'Hotel Vesper, rooftop garden. The Warden is holding the Mayor\'s wife hostage beside the pool. Take down his men, then the Warden, and keep the kneeling hostage out of your sights.',
     storyOut: 'The Warden falls and the Mayor\'s wife is freed. The mastermind, Monica, has barricaded herself at the top of Vesper Tower with the Mayor.',
     waves: [
-      { gunmen: 4, boss: 0, subboss: 0, civilians: 20, hostage: true, time: 96, contract: true },
-      { gunmen: 4, boss: 0, subboss: 1, civilians: 15, hostage: true, time: 104, contract: false },
-      { gunmen: 3, boss: 1, subboss: 0, civilians: 17, hostage: true, time: 112, contract: true },
+      { gunmen: 4, boss: 0, subboss: 0, civilians: 18, hostage: true, captors: 2, contract: false, scenario: 'rescue', time: 96 },
+      { gunmen: 4, boss: 0, subboss: 1, civilians: 15, hostage: true, captors: 2, contract: true, scenario: 'rescue', time: 104 },
+      { gunmen: 3, boss: 1, subboss: 0, civilians: 15, hostage: true, captors: 2, contract: false, scenario: 'boss', time: 112 },
     ],
     note: 'targets carry rifles. do not hit bystanders or the kneeling hostage. a flashing DANGER marker means that target is about to fire - drop them first. armoured bosses drop to a headshot.',
   },
@@ -391,9 +403,9 @@ export const STAGES = [
     storyIn: 'The penthouse atrium of Vesper Tower. Monica\'s guards hold the floor, the mezzanine and the gallery. Work up through the atrium, take her down, and stop the Baron before he slips away.',
     storyOut: 'Monica is down and the Mayor walks free. But the Baron, the money behind the kidnapping, is already running for the harbour with the ransom.',
     waves: [
-      { gunmen: 4, boss: 0, subboss: 0, civilians: 24, hostage: false, time: 96, contract: false },
-      { gunmen: 3, boss: 0, subboss: 1, civilians: 19, hostage: false, time: 104, contract: true },
-      { gunmen: 3, boss: 1, subboss: 0, civilians: 17, hostage: false, time: 112, contract: true },
+      { gunmen: 4, boss: 0, subboss: 0, civilians: 22, hostage: false, contract: true, scenario: 'contract', time: 96 },
+      { gunmen: 3, boss: 0, subboss: 1, civilians: 19, hostage: false, bomb: true, bombTime: 42, contract: false, scenario: 'bomb', time: 104 },
+      { gunmen: 4, boss: 1, subboss: 0, civilians: 17, hostage: false, contract: true, scenario: 'boss', time: 112 },
     ],
     note: 'targets carry rifles. residents are off limits. a flashing DANGER marker means that target is about to fire - drop them first. armoured bosses drop to a headshot.',
   },
@@ -402,9 +414,9 @@ export const STAGES = [
     storyIn: 'Vesper Docks, Pier 9. The Baron\'s crew is loading the ransom onto a freighter and his captain, Mako, holds the container yard. Clear the quay, wave by wave, and stop the shipment.',
     storyOut: 'Mako\'s crew is down and the freighter is pinned to the quay. The Baron slips out along the old bridge with the last of the money.',
     waves: [
-      { gunmen: 4, boss: 0, subboss: 0, civilians: 30, hostage: false, time: 96, contract: true },
-      { gunmen: 4, boss: 0, subboss: 1, civilians: 24, hostage: false, time: 104, contract: false },
-      { gunmen: 3, boss: 1, subboss: 0, civilians: 26, hostage: false, time: 112, contract: true },
+      { gunmen: 4, boss: 0, subboss: 0, civilians: 26, hostage: true, captors: 2, contract: false, scenario: 'rescue', time: 96 },
+      { gunmen: 3, boss: 0, subboss: 1, civilians: 22, hostage: false, bomb: true, bombTime: 40, contract: false, scenario: 'bomb', time: 104 },
+      { gunmen: 3, boss: 1, subboss: 0, civilians: 24, hostage: true, captors: 2, contract: false, scenario: 'boss', time: 112 },
     ],
     note: 'targets carry rifles. dockhands are off limits. a flashing DANGER marker means that target is about to fire - drop them first. armoured bosses drop to a headshot.',
   },
@@ -413,9 +425,9 @@ export const STAGES = [
     storyIn: 'The Baron is in a convoy crossing the Vesper Bridge. Every lane is covered. Cut through his outriders, take the Baron down in his armoured suit, and end the night on the bridge.',
     storyOut: 'The Baron is down on the bridge and the ransom is recovered. From the Neon Mile to the harbour, the whole city is quiet until morning.',
     waves: [
-      { gunmen: 4, boss: 0, subboss: 0, civilians: 26, hostage: false, time: 96, contract: false },
-      { gunmen: 4, boss: 0, subboss: 1, civilians: 20, hostage: false, time: 104, contract: true },
-      { gunmen: 3, boss: 1, subboss: 0, civilians: 17, hostage: false, time: 112, contract: true },
+      { gunmen: 4, boss: 0, subboss: 0, civilians: 22, hostage: false, contract: true, scenario: 'contract', time: 96 },
+      { gunmen: 4, boss: 0, subboss: 1, civilians: 18, hostage: true, captors: 2, contract: false, scenario: 'rescue', time: 104 },
+      { gunmen: 4, boss: 1, subboss: 0, civilians: 17, hostage: false, bomb: true, bombTime: 38, contract: false, scenario: 'bomb', time: 112 },
     ],
     note: 'targets carry rifles. commuters are off limits. a flashing DANGER marker means that target is about to fire - drop them first. armoured bosses drop to a headshot.',
   },

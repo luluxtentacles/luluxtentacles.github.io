@@ -6,11 +6,11 @@ import {
   DANGER_LEAD, FOV_WIDE, TAU, CAM_V, LOOK_V, UP_V,
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE,
   clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv16';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv16';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv16';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv16';
-import { buildLocation } from './world-builders.js?v=sv16';
+} from './config.js?v=sv20';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv20';
+import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv20';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv20';
+import { buildLocation } from './world-builders.js?v=sv20';
 
 // ---------- state ----------
 const S = {
@@ -31,6 +31,19 @@ const S = {
   walkGroups: {},
   targetsTotal: 0,
   targetsDown: 0,
+  captorsTotal: 0,
+  captorsDown: 0,
+  bomb: null,
+  bombGroup: null,
+  bombGlowMat: null,
+  bombT: 0,
+  bombActive: false,
+  bombDone: false,
+  waveRescued: false,
+  waveRescues: 0,
+  waveBombs: 0,
+  rescues: 0,
+  bombs: 0,
   timeLeft: 0,
   timeMax: 96,
   mag: MAG_SIZE,
@@ -139,6 +152,17 @@ function sfxBad() {
   tone(140, 0.4, 'sawtooth', 0.1, 70, 0.06);
 }
 function sfxMiss() { tone(240, 0.09, 'square', 0.05, 140); }
+function sfxRescue() {
+  tone(523.25, 0.18, 'triangle', 0.15);
+  tone(659.25, 0.2, 'triangle', 0.14, null, 0.09);
+  tone(783.99, 0.24, 'triangle', 0.14, null, 0.18);
+  tone(1046.5, 0.36, 'triangle', 0.12, null, 0.27);
+}
+function sfxDefuse() {
+  tone(392, 0.16, 'sine', 0.14);
+  tone(523.25, 0.2, 'sine', 0.13, null, 0.1);
+  tone(659.25, 0.34, 'sine', 0.12, null, 0.2);
+}
 function sfxBolt() {
   tone(320, 0.045, 'square', 0.045);
   tone(220, 0.05, 'square', 0.04, null, 0.06);
@@ -248,15 +272,39 @@ function applyLocation(locId, wave) {
   scopeCam.updateMatrixWorld(true);
   const entry = WORLD_SCENES[locId] || WORLD_SCENES.avenue;
   scene = entry.scene;
-  worldRef = { decor: entry.decor };
+  worldRef = { decor: entry.decor, updaters: entry.updaters || [] };
   S.location = locId;
   S.vantageName = wave && wave.vantage ? wave.vantage.name : (L.vantages && L.vantages[0] ? L.vantages[0].name : '');
 }
 
 // ---------- game flow ----------
+function buildBombProp(b) {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x24283a, roughness: 0.46, metalness: 0.55 });
+  const stripeMat = new THREE.MeshStandardMaterial({ color: 0xffc46b, roughness: 0.55, metalness: 0.2 });
+  const glowMat = new THREE.MeshBasicMaterial({ color: 0xff3048, toneMapped: false });
+  const core = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.42, 0.5), bodyMat);
+  core.position.y = 0.21; g.add(core);
+  for (const sy of [-0.13, 0.13]) {
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.06, 0.54), stripeMat);
+    band.position.y = 0.21 + sy; g.add(band);
+  }
+  const coreGlow = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.54, 12), glowMat);
+  coreGlow.rotation.x = Math.PI / 2; coreGlow.position.set(0, 0.21, 0.02); g.add(coreGlow);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.035, 8, 24), glowMat);
+  ring.rotation.x = Math.PI / 2; ring.position.y = 0.45; g.add(ring);
+  const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.024, 0.58, 6), bodyMat);
+  antenna.position.set(0.24, 0.7, -0.1); g.add(antenna);
+  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 5), glowMat);
+  tip.position.set(0.24, 1.0, -0.1); g.add(tip);
+  g.position.set(b.x, b.y - 0.42, b.z);
+  return { group: g, glowMat };
+}
+
 function loadWave(wave) {
   if (!scene) return;
   if (S.crowdGroup) scene.remove(S.crowdGroup);
+  if (S.bombGroup) { scene.remove(S.bombGroup); S.bombGroup = null; S.bombGlowMat = null; }
   applyLocation(S.contract.location, wave);
   S.crowdGroup = new THREE.Group();
   scene.add(S.crowdGroup);
@@ -294,8 +342,22 @@ function loadWave(wave) {
   }
   aimTargets.forEach((ch, i) => { ch.aimT = initialAimT(ch.role, ch.tag, aimSlots[i]); });
   S.wave = wave;
+  if (wave.bomb) {
+    const bp = buildBombProp(wave.bomb);
+    S.bombGroup = bp.group;
+    S.bombGlowMat = bp.glowMat;
+    scene.add(S.bombGroup);
+  }
   S.targetsTotal = wave.targets.length;
   S.targetsDown = 0;
+  S.captorsTotal = S.chars.filter((c) => c.captor).length;
+  S.captorsDown = 0;
+  S.bombDone = false;
+  S.bombActive = !!(wave.bomb);
+  S.bombT = wave.bomb ? wave.bomb.timer : 0;
+  S.waveRescued = false;
+  S.waveRescues = 0;
+  S.waveBombs = 0;
   S.timeLeft = wave.time;
   S.timeMax = wave.time;
   S.mag = MAG_SIZE;
@@ -304,9 +366,9 @@ function loadWave(wave) {
   S.hurt = 0;
   S.dangerKey = '';
   S.danger = false;
-  // Auto-show brief when there's a contract target to find
+  // Auto-show brief when there's an objective to read up on
   const hasContract = wave.targetsInfo && wave.targetsInfo.some(t => t.contract);
-  if (hasContract) setBrief(true);
+  if (hasContract || wave.hostageCount || wave.bomb) setBrief(true);
   for (const e of S.effects) for (const sc of Object.values(WORLD_SCENES)) sc.scene.remove(e.mesh);
   S.effects = [];
   S.popups = [];
@@ -342,6 +404,8 @@ function startStage(i) {
   S.waveIdx = 0;
   S.wind = c.wind;
   loadWave(c.waves[0]);
+  const w0 = c.waves[0];
+  S.banner = { text: `WAVE 1 \u00b7 ${(w0.scenarioLabel || 'watch').toUpperCase()}`, sub: w0.objectiveShort || '', t: 0, life: 2.4, kind: 'good' };
   setPhase('playing');
   startMusic();
   sfxBolt();
@@ -353,6 +417,8 @@ function beginRun(seedStr, startAt) {
   S.seedStr = String(seedStr).toUpperCase();
   S.seed = hashSeed(S.seedStr);
   S.score = 0; S.strikes = 0; S.cleared = 0; S.shots = 0; S.hits = 0; S.heads = 0; S.bestShot = 0;
+  S.rescues = 0; S.bombs = 0; S.waveRescues = 0; S.waveBombs = 0; S.captorsTotal = 0; S.captorsDown = 0;
+  S.bombDone = false; S.bombActive = false; S.waveRescued = false;
   S.streak = 0;
   S.route = 'a';
   S.routeMult = 1;
@@ -391,6 +457,10 @@ function chooseRoute(route) {
 }
 
 function resetWave(title, sub) {
+  S.rescues = Math.max(0, S.rescues - S.waveRescues);
+  S.bombs = Math.max(0, S.bombs - S.waveBombs);
+  S.waveRescues = 0;
+  S.waveBombs = 0;
   S.banner = { text: title, sub, t: 0, life: 1.7, kind: 'bad' };
   S.transition = 1.6;
   S.transitionAction = 'retry';
@@ -414,9 +484,9 @@ function advanceAfterResolve() {
     const nextWave = S.contract.waves[S.waveIdx];
     loadWave(nextWave);
     S.banner = {
-      text: 'VANTAGE SHIFT',
-      sub: `${nextWave.vantage.name} \u00b7 wave ${S.waveIdx + 1} of ${S.contract.waves.length}`,
-      t: 0, life: 2.2, kind: 'good',
+      text: `WAVE ${S.waveIdx + 1} \u00b7 ${(nextWave.scenarioLabel || 'watch').toUpperCase()}`,
+      sub: `${nextWave.vantage.name} \u00b7 ${nextWave.objectiveShort || ''}`,
+      t: 0, life: 2.4, kind: 'good',
     };
     setPhase('playing');
     sfxBolt();
@@ -455,6 +525,8 @@ function endRun() {
     ['stages cleared', `${S.cleared} / ${STAGE_COUNT}`],
     ['accuracy', `${acc}%  (${S.hits} / ${S.shots})`],
     ['headshots', String(S.heads)],
+    ['hostages rescued', String(S.rescues)],
+    ['charges defused', String(S.bombs)],
     ['longest shot', S.bestShot ? `${Math.round(S.bestShot)} m` : 'none'],
     ['best watch', String(S.best)],
   ];
@@ -464,7 +536,7 @@ function endRun() {
     const dd = document.createElement('dd'); dd.textContent = v;
     ui.report.append(dt, dd);
   }
-  S.copyText = `silent vesper - seed ${S.seedStr} - rank ${rank.rank} - score ${S.score} - ${S.cleared}/${STAGE_COUNT} stages - ${acc}% accuracy - ${S.heads} headshots - longest ${Math.round(S.bestShot || 0)} m - best ${S.best}`;
+  S.copyText = `silent vesper - seed ${S.seedStr} - rank ${rank.rank} - score ${S.score} - ${S.cleared}/${STAGE_COUNT} stages - ${acc}% accuracy - ${S.heads} headshots - ${S.rescues} hostages rescued - ${S.bombs} charges defused - longest ${Math.round(S.bestShot || 0)} m - best ${S.best}`;
   ui.overLine.textContent = `seed ${S.seedStr} \u00b7 ${S.cleared === STAGE_COUNT && S.strikes < MAX_STRIKES ? 'the avenue is quiet until morning' : 'the avenue keeps its secrets'}`;
   ui.copyBtn.textContent = 'copy report';
   setPhase('over');
@@ -562,10 +634,109 @@ function fire() {
   updateHud();
 }
 
+function finishWaveIfClear() {
+  if (!S.wave || S.phase !== 'playing') return false;
+  if (S.targetsDown < S.targetsTotal) return false;
+  if (S.wave.bomb && !S.bombDone) return false;
+  const lastWave = S.waveIdx + 1 >= S.contract.waves.length;
+  if (!lastWave) {
+    S.transition = 1.4;
+    S.transitionAction = 'wave';
+    S.banner = {
+      text: `WAVE ${S.waveIdx + 1} CLEAR`,
+      sub: `${S.score} pts \u00b7 next wave incoming`,
+      t: 0, life: 1.4, kind: 'good',
+    };
+  } else {
+    S.cleared++;
+    S.transition = 1.7;
+    S.transitionAction = 'stage';
+    S.banner = {
+      text: `${S.contract.tag} CLEAR`,
+      sub: `${S.score} pts \u00b7 ${Math.max(0, Math.ceil(S.timeLeft))}s left`,
+      t: 0, life: 1.7, kind: 'good',
+    };
+  }
+  setPhase('resolved');
+  updateHud();
+  return true;
+}
+
+function tryRescueHostage() {
+  if (!S.wave || !S.wave.hostageCount || S.waveRescued) return false;
+  const hostages = S.chars.filter((c) => c.role === 'hostage' && !c.down);
+  if (!hostages.length) return false;
+  if (S.chars.some((c) => c.captor && !c.down)) return false;
+  S.waveRescued = true;
+  const scenarioMult = S.wave.scenarioMult || 1;
+  const bonus = Math.round(500 * hostages.length * S.routeMult * scenarioMult);
+  S.score += bonus;
+  S.waveRescues += hostages.length;
+  S.rescues += hostages.length;
+  S.timeLeft = Math.min(S.timeMax + 18, S.timeLeft + 5);
+  for (const h of hostages) {
+    h.pose = 'stand';
+    h.faceY = 0;
+    if (h.rig) setAnim(h.rig, 'Idle');
+  }
+  const lead = hostages[0];
+  const sc = worldToScreen(_v.set(lead.x, (lead.y || 0) + lead.height + 0.45, lead.z));
+  addPopup(sc.x, sc.y - 34, `HOSTAGE SECURED  +${bonus}  +5.0s`, 'good', 2.5);
+  S.banner = { text: 'HOSTAGE SECURED', sub: `captors down - the hostage is safe \u00b7 +${bonus} pts \u00b7 +5.0s`, t: 0, life: 2.0, kind: 'good' };
+  S.mark = 1; S.markKind = 'good';
+  sfxRescue();
+  updateHud();
+  return true;
+}
+
+function bombHitDistance(shot) {
+  const b = S.wave && S.wave.bomb;
+  if (!b || S.bombDone) return null;
+  const ox = CAM_V.x - b.x, oy = CAM_V.y - b.y, oz = CAM_V.z - b.z;
+  const bq = ox * shot.dir.x + oy * shot.dir.y + oz * shot.dir.z;
+  const cq = ox * ox + oy * oy + oz * oz - b.r * b.r;
+  const disc = bq * bq - cq;
+  if (disc < 0) return null;
+  const t = -bq - Math.sqrt(disc);
+  return t > 1 ? t : null;
+}
+
+function defuseBomb() {
+  const wave = S.wave;
+  if (!wave || !wave.bomb || S.bombDone) return;
+  S.bombDone = true;
+  wave.bomb.done = true;
+  S.waveBombs++;
+  S.bombs++;
+  S.bombActive = false;
+  if (S.bombGlowMat) S.bombGlowMat.color.setHex(0x6bf0d0);
+  if (S.bombGroup) {
+    const ring2 = new THREE.Mesh(
+      new THREE.TorusGeometry(0.55, 0.03, 6, 24),
+      new THREE.MeshBasicMaterial({ color: 0x6bf0d0, toneMapped: false })
+    );
+    ring2.rotation.x = Math.PI / 2; ring2.position.y = 0.62;
+    S.bombGroup.add(ring2);
+  }
+  const b = wave.bomb;
+  const sc = worldToScreen(_v.set(b.x, b.y + 0.45, b.z));
+  const pts = Math.round(400 * S.routeMult * (wave.scenarioMult || 1));
+  S.score += pts;
+  S.timeLeft = Math.min(S.timeMax + 18, S.timeLeft + 4);
+  addPopup(sc.x, sc.y - 18, `CHARGE DEFUSED  +${pts}  +4.0s`, 'good', 2.2);
+  S.banner = { text: 'CHARGE DEFUSED', sub: `the charge is dead \u00b7 +${pts} pts \u00b7 +4.0s`, t: 0, life: 1.8, kind: 'good' };
+  S.mark = 1; S.markKind = 'good';
+  sfxDefuse();
+  updateHud();
+  if (S.phase === 'playing') finishWaveIfClear();
+}
+
 function resolveShot() {
   const shot = S.shot;
   if (!shot) return;
   const hits = findAllHits(CAM_V, shot.dir, shot.right, S.wind, S.chars);
+  const bombT = bombHitDistance(shot);
+  if (bombT != null && (!hits.length || bombT < hits[0].s)) { defuseBomb(); return; }
   if (!hits.length) {
     S.streak = 0;
     if (shot.dir.y < -0.01) {
@@ -644,6 +815,7 @@ function resolveShot() {
     spawnImpactFx(hit.point, 'good');
     S.hits++;
     S.targetsDown++;
+    if (ch.captor) S.captorsDown++;
     const range = Math.hypot(ch.x - CAM_V.x, baseY + 1.0 - CAM_V.y, ch.z - CAM_V.z);
     S.bestShot = Math.max(S.bestShot, range);
     S.streak++;
@@ -652,13 +824,14 @@ function resolveShot() {
     hitAnyTarget = true;
     const mult = comboMult();
     const isContract = ch.role === 'contract';
-    const basePts = ch.role === 'boss' ? 350 : ch.role === 'subboss' ? 220 : isContract ? 450 : 120;
+    const basePts = ch.role === 'boss' ? 350 : ch.role === 'subboss' ? 220 : isContract ? 450 : ch.captor ? 160 : 120;
 
     const rangeBonus = Math.round(range / 2);
     const headMult = hit.head ? 2 : 1;
     // penetration bonus: each extra target through adds +25% to that hit's payout
     const penMult = penetrateCount > 1 ? 1 + (penetrateCount - 1) * 0.25 : 1;
-    const pts = Math.round((basePts + rangeBonus) * headMult * mult * S.routeMult * penMult);
+    const scenarioMult = S.wave && S.wave.scenarioMult ? S.wave.scenarioMult : 1;
+    const pts = Math.round((basePts + rangeBonus) * headMult * mult * S.routeMult * penMult * scenarioMult);
     S.score += pts;
     const bonusT = isContract ? 4.0 : 2.0;
     S.timeLeft = Math.min(S.timeMax + 12, S.timeLeft + bonusT);
@@ -676,30 +849,8 @@ function resolveShot() {
   }
 
   if (hitCivilian) { updateHud(); return; }
-
-  if (S.targetsDown >= S.targetsTotal) {
-    const lastWave = S.waveIdx + 1 >= S.contract.waves.length;
-    if (!lastWave) {
-      S.transition = 1.4;
-      S.transitionAction = 'wave';
-      S.banner = {
-        text: `WAVE ${S.waveIdx + 1} CLEAR`,
-        sub: `${S.score} pts \u00b7 next wave incoming`,
-        t: 0, life: 1.4, kind: 'good',
-      };
-    } else {
-      S.cleared++;
-      S.transition = 1.7;
-      S.transitionAction = 'stage';
-      S.banner = {
-        text: `${S.contract.tag} CLEAR`,
-        sub: `${S.score} pts \u00b7 ${Math.max(0, Math.ceil(S.timeLeft))}s left`,
-        t: 0, life: 1.7, kind: 'good',
-      };
-    }
-    setPhase('resolved');
-  }
-  updateHud();
+  if (S.wave && S.wave.hostageCount) tryRescueHostage();
+  if (!finishWaveIfClear()) updateHud();
 }
 
 // ---------- input ----------
@@ -930,7 +1081,26 @@ function bindEvents() {
 function renderTargets() {
   if (!ui.targetList || !S.wave) return;
   let html = '';
-  const list = S.wave.targetsInfo.slice().sort((a, b2) => (a.contract ? 0 : 1) - (b2.contract ? 0 : 1));
+  const wave = S.wave;
+  // scenario objective chips stay pinned above the target list
+  if (wave.hostageCount) {
+    const left = S.chars.filter((c) => c.captor && !c.down).length;
+    const safe = S.waveRescued;
+    html += `<li class="target-chip objective rescue${safe ? ' done safe' : ''}">`
+      + `<span class="tnum objective-mark">${safe ? '&#10003;' : '!'}</span>`
+      + `<span class="ttext">${safe ? 'hostage secured' : 'rescue the hostage'}</span>`
+      + `<span class="ttag">${safe ? 'SAFE' : `${left} captor${left === 1 ? '' : 's'} left`}</span>`
+      + `</li>`;
+  }
+  if (wave.bomb) {
+    const done = S.bombDone;
+    html += `<li class="target-chip objective bomb${done ? ' done safe' : ''}">`
+      + `<span class="tnum objective-mark">${done ? '&#10003;' : '!'}</span>`
+      + `<span class="ttext">${done ? 'charge defused' : 'disarm the charge'}</span>`
+      + `<span class="ttag">${done ? 'CLEAR' : `${Math.ceil(S.bombT)}s`}</span>`
+      + `</li>`;
+  }
+  const list = wave.targetsInfo.slice().sort((a, b2) => (a.contract ? 0 : 1) - (b2.contract ? 0 : 1));
   const hasContract = list.some((t) => t.contract);
   for (const t of list) {
     const ch = S.chars.find((c) => c.tag === t.tag);
@@ -940,15 +1110,15 @@ function renderTargets() {
     if (hasContract) {
       // contract waves: the brief only names the unknown target
       if (!isC) continue;
-      html += `<li class="target-chip contract">`
+      html += `<li class="target-chip contract${done ? ' done' : ''}">`
         + `<i class="swatch" style="background:${t.cast.hairHex}"></i><i class="swatch" style="background:${t.cast.jacketHex}"></i>`
-        + `<span class="ttext">unknown target &middot; ${t.label}</span>`
+        + `<span class="ttext">${done ? 'contract eliminated' : 'unknown target'} &middot; ${t.label}</span>`
         + `</li>`;
       continue;
     }
-    const tagLabel = t.key === 'boss' ? 'boss &middot; armoured' : t.key === 'subboss' ? 'sub-boss &middot; armoured' : 'gunman';
+    const tagLabel = t.key === 'boss' ? 'boss &middot; armoured' : t.key === 'subboss' ? 'sub-boss &middot; armoured' : t.captor ? 'captor &middot; armed' : 'gunman';
     const displayLabel = (t.name ? t.name + ' &middot; ' : '') + t.label;
-    html += `<li class="target-chip${done ? ' done' : ''}${danger ? ' danger' : ''}">`
+    html += `<li class="target-chip${done ? ' done' : ''}${danger ? ' danger' : ''}${t.captor ? ' captor' : ''}">`
       + `<span class="tnum">${t.tag}</span>`
       + `<i class="swatch" style="background:${t.cast.hairHex}"></i><i class="swatch" style="background:${t.cast.jacketHex}"></i>`
       + `<span class="ttext">${displayLabel}</span>`
@@ -970,7 +1140,7 @@ function updateHud() {
   ui.contractNum.textContent = c
     ? `stage ${S.contractIdx + 1} / ${STAGE_COUNT} \u00b7 wave ${S.waveIdx + 1} / ${waves} \u00b7 ${w ? w.targets.length : 0} targets`
     : `stage 1 / ${STAGE_COUNT}`;
-  if (ui.scenarioLine) ui.scenarioLine.textContent = c ? `${c.tag.toLowerCase()} \u00b7 ${c.title} \u00b7 ${vantage} \u00b7 ${rng} m` : '';
+  if (ui.scenarioLine) ui.scenarioLine.textContent = c ? `${c.tag.toLowerCase()} \u00b7 ${c.title}${w && w.scenarioLabel ? ' \u00b7 ' + w.scenarioLabel : ''} \u00b7 ${vantage} \u00b7 ${rng} m` : '';
   renderTargets();
   if (ui.scenarioNote) {
     const note = S.wave ? S.wave.note : '';
@@ -997,6 +1167,20 @@ function updateTimeBar() {
   ui.timebar.style.width = pct.toFixed(1) + '%';
   ui.timebar.classList.toggle('low', S.timeLeft < 15 && S.phase === 'playing');
   if (ui.timeNum) ui.timeNum.textContent = String(Math.max(0, Math.ceil(S.timeLeft)));
+  if (ui.objectiveLine && S.wave) {
+    let obj = '';
+    if (S.wave.hostageCount) {
+      const left = S.chars.filter((c) => c.captor && !c.down).length;
+      obj = S.waveRescued ? 'HOSTAGE SAFE' : `RESCUE \u00b7 ${left} captor${left === 1 ? '' : 's'} left`;
+    }
+    if (S.wave.bomb) obj = (obj ? obj + ' \u00b7 ' : '') + (S.bombDone ? 'CHARGE CLEAR' : `CHARGE ${Math.ceil(S.bombT)}s`);
+    if (!obj) obj = S.wave.objectiveShort || S.wave.objective || '';
+    ui.objectiveLine.textContent = obj;
+    if (ui.objectiveLine.classList) {
+      ui.objectiveLine.classList.toggle('danger', !!(S.wave.bomb && !S.bombDone && S.bombT <= 12));
+      ui.objectiveLine.classList.toggle('safe', !!((S.waveRescued && S.wave.hostageCount) || S.bombDone));
+    }
+  }
 }
 
 // ---------- resize ----------
@@ -1068,10 +1252,13 @@ function update(dt) {
     }
   }
 
-  if (worldRef && !REDUCED) {
-    for (const m of worldRef.decor) {
-      m.rotation.y += dt * 0.28;
-      m.rotation.x += dt * 0.11;
+  if (worldRef) {
+    if (!REDUCED) {
+      for (const m of worldRef.decor) {
+        m.rotation.y += dt * 0.28;
+        m.rotation.x += dt * 0.11;
+      }
+      for (const u of worldRef.updaters || []) u(dt, S.clock);
     }
   }
 
@@ -1153,6 +1340,36 @@ function update(dt) {
   }
 
   if (S.phase === 'playing') {
+    if (S.bombActive && !S.bombDone) {
+      S.bombT = Math.max(0, S.bombT - dt);
+      if (S.bombGlowMat) {
+        const total = S.wave && S.wave.bomb ? S.wave.bomb.timer : 1;
+        const pulse = 0.55 + 0.45 * Math.sin(S.clock * (6 + (1 - S.bombT / Math.max(1, total)) * 10));
+        S.bombGlowMat.color.setRGB(1, 0.16 + 0.24 * pulse, 0.26 + 0.16 * pulse);
+      }
+      if (S.bombGroup) S.bombGroup.rotation.y = Math.sin(S.clock * 0.8) * 0.05;
+      if (S.bombT <= 0) {
+        S.bombActive = false;
+        S.strikes++;
+        S.streak = 0;
+        S.hurt = 1;
+        sfxBad();
+        const b = S.wave.bomb;
+        spawnImpactFx(new THREE.Vector3(b.x, b.y, b.z), 'bad');
+        const sc = worldToScreen(_v.set(b.x, b.y + 0.4, b.z));
+        addPopup(sc.x, sc.y - 18, 'CHARGE DETONATED  - STRIKE', 'bad', 1.8);
+        if (S.strikes >= MAX_STRIKES) {
+          S.strikes = MAX_STRIKES;
+          S.banner = { text: 'CHARGE DETONATED', sub: 'the wave ended in fire - third strike', t: 0, life: 1.7, kind: 'bad' };
+          updateHud();
+          endRun();
+        } else {
+          resetWave('CHARGE DETONATED', 'the planted charge went off - strike');
+        }
+        return;
+      }
+      updateTimeBar();
+    }
     // enemies take aim on their own clocks; when one fires it costs a strike
     const fired = stepAims(S.chars, dt);
     for (const ch of fired) {
@@ -1328,6 +1545,47 @@ function drawContractReveal(g, x, y, s, ch) {
   g.restore();
 }
 
+function drawHostageMarker(g, x, y, s, safe) {
+  g.save();
+  g.translate(x, y - 34 * s);
+  const col = safe ? 'rgba(130,255,196,0.95)' : 'rgba(112,224,255,0.95)';
+  const pulse = 0.72 + 0.28 * Math.sin(S.clock * 5);
+  g.strokeStyle = safe ? col : `rgba(112,224,255,${pulse})`;
+  g.fillStyle = 'rgba(6,16,26,0.82)';
+  g.lineWidth = 2;
+  g.beginPath();
+  g.moveTo(0, -8 * s); g.lineTo(7 * s, 0); g.lineTo(0, 8 * s); g.lineTo(-7 * s, 0); g.closePath();
+  g.fill(); g.stroke();
+  g.font = `700 ${7 * s}px ui-monospace, "Courier New", monospace`;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.shadowColor = 'rgba(0,0,0,0.95)'; g.shadowBlur = 6;
+  g.fillStyle = col;
+  g.fillText(safe ? 'SAFE' : 'HOSTAGE', 0, -18 * s);
+  g.beginPath(); g.arc(0, 0, 15 * s, 0, TAU); g.stroke();
+  g.restore();
+}
+
+function drawBombMarker(g, x, y, s, secs, done) {
+  g.save();
+  g.translate(x, y - 26 * s);
+  const pulse = 0.62 + 0.38 * Math.sin(S.clock * (done ? 3 : 11));
+  const col = done ? 'rgba(130,255,196,0.95)' : `rgba(255,76,92,${0.6 + 0.4 * pulse})`;
+  g.strokeStyle = col;
+  g.fillStyle = 'rgba(20,6,10,0.82)';
+  g.lineWidth = 2;
+  const b = 11 * s;
+  g.beginPath();
+  g.moveTo(0, -b); g.lineTo(b, 0); g.lineTo(0, b); g.lineTo(-b, 0); g.closePath();
+  g.fill(); g.stroke();
+  g.fillStyle = col;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = `800 ${8 * s}px ui-monospace, "Courier New", monospace`;
+  g.fillText(done ? 'CLEAR' : `${Math.ceil(secs)}s`, 0, 0);
+  g.font = `700 ${7 * s}px ui-monospace, "Courier New", monospace`;
+  g.fillText('CHARGE', 0, -19 * s);
+  g.restore();
+}
+
 function drawFx() {
   if (!fx) return;
   const w = S.cssW, h = S.cssH;
@@ -1434,6 +1692,51 @@ function drawFx() {
           const dx = _v2.x * R;
           const dy = -_v2.y * R;
           if (Math.hypot(dx, dy) < 56) drawContractReveal(g, lx + dx, ly + dy, 1.25, ch);
+        }
+      }
+    }
+    for (const ch of S.chars) {
+      if (ch.role !== 'hostage' || ch.down) continue;
+      const hy = (ch.y || 0) + ch.height + 0.18;
+      let shown = false;
+      _v2.set(ch.x, hy, ch.z).project(wideCam);
+      if (_v2.z > -1 && _v2.z < 1) {
+        const sx = (_v2.x * 0.5 + 0.5) * w;
+        const sy = (-_v2.y * 0.5 + 0.5) * h;
+        const inLens = Math.hypot(sx - lx, sy - ly) < R + 10;
+        if (!inLens && sx > 20 && sx < w - 20 && sy > 34 && sy < h - 12) {
+          drawHostageMarker(g, sx, sy, 1, S.waveRescued);
+          shown = true;
+        }
+      }
+      if (!shown) {
+        _v2.set(ch.x, hy, ch.z).project(scopeCam);
+        if (_v2.z > -1 && _v2.z < 1) {
+          const dx = _v2.x * R;
+          const dy = -_v2.y * R;
+          if (Math.hypot(dx, dy) < R - 16) drawHostageMarker(g, lx + dx, ly + dy, 1.25, S.waveRescued);
+        }
+      }
+    }
+    if (S.wave.bomb) {
+      const bp = S.wave.bomb;
+      let shown = false;
+      _v2.set(bp.x, bp.y + 0.65, bp.z).project(wideCam);
+      if (_v2.z > -1 && _v2.z < 1) {
+        const sx = (_v2.x * 0.5 + 0.5) * w;
+        const sy = (-_v2.y * 0.5 + 0.5) * h;
+        const inLens = Math.hypot(sx - lx, sy - ly) < R + 10;
+        if (!inLens && sx > 20 && sx < w - 20 && sy > 34 && sy < h - 12) {
+          drawBombMarker(g, sx, sy, 1, S.bombT, S.bombDone);
+          shown = true;
+        }
+      }
+      if (!shown) {
+        _v2.set(bp.x, bp.y + 0.65, bp.z).project(scopeCam);
+        if (_v2.z > -1 && _v2.z < 1) {
+          const dx = _v2.x * R;
+          const dy = -_v2.y * R;
+          if (Math.hypot(dx, dy) < R - 12) drawBombMarker(g, lx + dx, ly + dy, 1.25, S.bombT, S.bombDone);
         }
       }
     }
@@ -1597,6 +1900,7 @@ function init() {
   ui = {
     contractNum: document.getElementById('contract-num'),
     scenarioLine: document.getElementById('scenario-line'),
+    objectiveLine: document.getElementById('objective-line'),
     targetList: document.getElementById('target-list'),
     scenarioNote: document.getElementById('scenario-note'),
     score: document.getElementById('score'),
@@ -1700,7 +2004,7 @@ function init() {
   for (const id of Object.keys(LOCATIONS)) {
     const sc = new THREE.Scene();
     const ref = buildLocation(sc, id);
-    WORLD_SCENES[id] = { scene: sc, decor: ref.decor };
+    WORLD_SCENES[id] = { scene: sc, decor: ref.decor, updaters: ref.updaters || [] };
   }
 
   bindEvents();

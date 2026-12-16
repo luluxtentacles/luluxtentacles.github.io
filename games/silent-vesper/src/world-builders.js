@@ -1,6 +1,7 @@
 // ---------- textures ----------
 import * as THREE from 'three';
-import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE } from './config.js?v=sv16';
+import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv20';
+import { makeCityKit } from './city-kit.js?v=sv20';
 
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');
@@ -150,7 +151,8 @@ function sphere(scene, r, x, y, z, mat, ws = 10, hs = 8) {
 
 // ---------- avenue location ----------
 export function buildAvenue(scene) {
-  const out = { decor: [] };
+  const out = { decor: [], updaters: [] };
+  const kit = makeCityKit(0x0A1E, 'avenue');
   scene.background = new THREE.Color(0x080314);
   scene.fog = new THREE.Fog(0x1a0936, 120, 520);
 
@@ -217,13 +219,6 @@ export function buildAvenue(scene) {
     scene.add(stripe);
   }
 
-  const facades = [0, 1, 2, 3].map((v) => {
-    const t = makeFacadeMaps(v);
-    return new THREE.MeshStandardMaterial({
-      map: t.map, emissiveMap: t.emissiveMap, emissive: 0xffffff,
-      emissiveIntensity: 0.78, roughness: 0.78, metalness: 0.05,
-    });
-  });
   const roofMat = matStd(0x0b0718, 0.85, 0.1);
   const signs = ['VESPER', 'HOTEL', 'ARCADE', '24H', 'LOVE', 'DREAM', 'NITE', 'PLAZA', 'ORBIT', 'MOTEL'];
   const signCols = ['#ff5fd2', '#4fe6ff', '#ffd166', '#b388ff', '#ff8a7a', '#6bf0d0'];
@@ -233,37 +228,52 @@ export function buildAvenue(scene) {
     for (let b = 0; b < 26; b++) {
       const zc = 150 - b * 11.6;
       const h = heights[(b + (side > 0 ? 3 : 0)) % heights.length];
-      const facMat = facades[(b + (side > 0 ? 2 : 0)) % facades.length];
+      const facMat = kit.facade((b * 3 + (side > 0 ? 1 : 0)) % 10, 10, h);
       const bx = new THREE.Mesh(new THREE.BoxGeometry(10, h, 10.9), [facMat, facMat, roofMat, roofMat, facMat, facMat]);
       bx.position.set(side * 16, h / 2, zc);
       bx.receiveShadow = true;
       scene.add(bx);
-      box(scene, 0.1, 0.1, 10.7, side * 10.94, h + 0.05, zc, matBasic(signCols[(b + signI) % signCols.length]));
+      kit.addRoofDetails(scene, side * 16, zc, 10, 10.9, h, {
+        detail: b % 2 === 0 || h > 24,
+        ad: (b + (side > 0 ? 2 : 0)) % 6 === 1 && zc > -150 && zc < 36,
+      });
+      // glowing ground-floor shop fronts + awnings along the sidewalk
+      for (let p = 0; p < 3; p++) {
+        const pz = zc - 3.4 + p * 3.4;
+        const win = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 2.0), kit.shopMats[(b + p + (side > 0 ? 2 : 0)) % kit.shopMats.length]);
+        win.position.set(side * 10.93, 1.58, pz);
+        win.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+        scene.add(win);
+        if (p === 1) {
+          const aw = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.09, 2.9), kit.awningMats[(b + (side > 0 ? 1 : 0)) % kit.awningMats.length]);
+          aw.position.set(side * 10.36, 3.12, pz);
+          aw.rotation.z = side > 0 ? 0.12 : -0.12;
+          scene.add(aw);
+        }
+      }
+      box(scene, 0.09, 0.09, 10.7, side * 10.94, h + 0.05, zc, matBasic(signCols[(b + signI) % signCols.length]));
       if (b % 2 === 0 || b % 4 === 3) {
         const text = signs[signI % signs.length];
         const color = signCols[(signI + 1) % signCols.length];
-        const sign = new THREE.Mesh(
-          new THREE.PlaneGeometry(6.6, 1.65),
-          new THREE.MeshBasicMaterial({
-            map: makeSignTexture(text, color), transparent: true,
-            blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
-            side: THREE.DoubleSide, fog: false,
-          })
-        );
-        sign.position.set(side * 10.92, 6.0 + (b % 3) * 1.6, zc + (side > 0 ? -1.1 : 1.1) * (b % 2 ? 1 : 0.2));
+        const sign = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 1.5), kit.marqueeMat(text, color));
+        sign.position.set(side * 10.92, Math.min(h - 1.2, 13.3 + (b % 3) * 1.25), zc + (side > 0 ? -1.1 : 1.1) * (b % 2 ? 1 : 0.2));
         sign.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
         scene.add(sign);
         signI++;
       }
+      if (h >= 22 && (b + (side > 0 ? 1 : 0)) % 3 === 0) {
+        kit.addVerticalSign(scene, side * 10.7, Math.min(h + 1.2, 15.8 + (b % 4) * 1.3), zc - 4.9, 1.15, 3.4 + (b % 3) * 0.5, Math.PI / 2, (b * 3 + (side > 0 ? 4 : 0)) % kit.signMats.length);
+      }
+      if (h >= 30 && (b + (side > 0 ? 3 : 0)) % 7 === 2) {
+        kit.addAdBoard(scene, side * 10.86, 17.2 + (b % 3) * 2.2, zc + 2.0, 5.0, 2.35, side > 0 ? -Math.PI / 2 : Math.PI / 2, (b + (side > 0 ? 5 : 0)) % kit.adMats.length, true);
+      }
     }
   }
 
-  const farMat = matBasic(0x120a2a);
-  for (let i = 0; i < 20; i++) {
-    const fx = (i - 9.5) * 9.5;
-    const fh = 10 + ((i * 37) % 26);
-    box(scene, 6.5, fh, 6, fx, fh / 2, -172 - (i % 3) * 7, farMat);
-  }
+  // Neon-Zenith depth layers: inner megacity towers, far skyline halo, landmark spire
+  kit.addSkyline(scene, { zNear: -24, zFar: -190, xNear: 29, xFar: 86, perSide: 12, minH: 40, maxH: 150, adChance: 0.35 });
+  kit.addSkyline(scene, { zNear: -110, zFar: -300, xNear: 8, xFar: 118, perSide: 15, minH: 36, maxH: 145, adChance: 0.3, center: true, centerCount: 16 });
+  kit.addSpire(scene, 0, -252, 24, 58, { tiers: 6, neonA: 0xff4fd8, neonB: 0x4fe6ff });
 
   const trunkMat = matStd(0x1c1230, 0.8, 0.1);
   const leafMat = matStd(0x0e6b5c, 0.7, 0.05, 0x17d2b0, 0.35);
@@ -419,6 +429,13 @@ export function buildAvenue(scene) {
     }
   }
 
+  kit.addWetReflections(scene, { xMin: -5.8, xMax: 5.8, zStart: 46, zEnd: -142, count: 36, y: 0.035, lenMin: 6, lenMax: 20 });
+  if (!REDUCED) kit.addRain(scene, { count: 760, xHalf: 28, yMax: 84, zNear: 62, zFar: -152, opacity: 0.17 });
+  out.updaters.push(kit.addSkyTraffic(scene, { count: 12, yMin: 28, yMax: 72, xHalf: 54, zNear: -82, zFar: -205, speed: 4.2 }));
+  out.updaters.push(kit.addHoloFish(scene, { x: 0, y: 34, z: -92, scale: 2.5, color: 0x6bf0d0, color2: 0xff4fd8, speed: 0.7 }));
+  out.updaters.push(kit.addSearchlight(scene, -26, 22, -64, 0xff4fd8, { length: 120, spread: 8, opacity: 0.075, tiltX: -0.55, tiltZ: 0.35 }));
+  out.updaters.push(kit.addSearchlight(scene, 26, 22, -72, 0x4fe6ff, { length: 120, spread: 8, opacity: 0.075, tiltX: -0.55, tiltZ: -0.35 }));
+
   const wire1 = new THREE.Mesh(new THREE.IcosahedronGeometry(2.6, 0), new THREE.MeshBasicMaterial({ color: 0xff5fd2, wireframe: true, transparent: true, opacity: 0.55, toneMapped: false }));
   wire1.position.set(-17, 18, -56);
   scene.add(wire1);
@@ -431,7 +448,8 @@ export function buildAvenue(scene) {
 
 // ---------- rooftop pool garden location ----------
 export function buildRooftop(scene) {
-  const out = { decor: [] };
+  const out = { decor: [], updaters: [] };
+  const kit = makeCityKit(0x200F, 'rooftop');
   scene.background = new THREE.Color(0x0a0620);
   scene.fog = new THREE.Fog(0x25123f, 120, 500);
   scene.add(new THREE.HemisphereLight(0xb088ff, 0x241238, 1.2));
@@ -449,15 +467,15 @@ export function buildRooftop(scene) {
   const sky = new THREE.Mesh(new THREE.PlaneGeometry(520, 260), new THREE.MeshBasicMaterial({ map: makeSkyTexture(), fog: false, depthWrite: false, toneMapped: false }));
   sky.position.set(0, 60, -160); scene.add(sky);
   const farMat = matBasic(0x130b28);
-  const cityFac = makeFacadeMaps(1);
-  const cityWallMat = new THREE.MeshStandardMaterial({ map: cityFac.map, emissiveMap: cityFac.emissiveMap, emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 0.82, metalness: 0.05 });
+  const cityWallMat = kit.facade(1, 26.4, 44);
+  const vantageMat = kit.facade(3, 56, 60);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(700, 700), matStd(0x07051a, 0.9, 0.1));
   ground.rotation.x = -Math.PI / 2; ground.position.set(0, -46, -20); scene.add(ground);
   // Hotel tower beneath the roof deck so the set reads as a real rooftop.
   const hotel = new THREE.Mesh(new THREE.BoxGeometry(26.4, 44, 21.8), [cityWallMat, cityWallMat, matStd(0x0b0718, 0.85, 0.1), matStd(0x0b0718, 0.85, 0.1), cityWallMat, cityWallMat]);
   hotel.position.set(0, -22, -1.3); scene.add(hotel);
   // Vantage building across from the hotel (roof edge just under the camera).
-  const vantage = new THREE.Mesh(new THREE.BoxGeometry(56, 60, 42), [cityWallMat, cityWallMat, matStd(0x0b0718, 0.85, 0.1), matStd(0x0b0718, 0.85, 0.1), cityWallMat, cityWallMat]);
+  const vantage = new THREE.Mesh(new THREE.BoxGeometry(56, 60, 42), [vantageMat, vantageMat, matStd(0x0b0718, 0.85, 0.1), matStd(0x0b0718, 0.85, 0.1), vantageMat, vantageMat]);
   vantage.position.set(0, 14.8 - 30, 103); scene.add(vantage);
   // Surrounding blocks, kept below the sightline corridor and under the eye line.
   for (let gx = -120; gx <= 120; gx += 24) {
@@ -466,7 +484,8 @@ export function buildRooftop(scene) {
       const h = 14 + ((Math.abs(gx * 13 + gz * 7) % 34));
       if (-46 + h > 12) continue;
       const bw = 15 + (Math.abs(gx * 5 + gz * 3) % 6);
-      const b = new THREE.Mesh(new THREE.BoxGeometry(bw, h, 16), [cityWallMat, cityWallMat, farMat, farMat, cityWallMat, cityWallMat]);
+      const bMat = kit.facade((Math.abs(gx * 3 + gz) | 0) % 10, bw, h);
+      const b = new THREE.Mesh(new THREE.BoxGeometry(bw, h, 16), [bMat, bMat, farMat, farMat, bMat, bMat]);
       b.position.set(gx, -46 + h / 2, gz);
       scene.add(b);
     }
@@ -479,8 +498,7 @@ export function buildRooftop(scene) {
   box(scene, 26.4, 0.07, 0.09, 0, 1.0, 9.52, matStd(0x2a2046, 0.4, 0.6));
 
   // back wall with lit facade
-  const fac = makeFacadeMaps(1);
-  const facMat = new THREE.MeshStandardMaterial({ map: fac.map, emissiveMap: fac.emissiveMap, emissive: 0xffffff, emissiveIntensity: 0.75, roughness: 0.78, metalness: 0.05 });
+  const facMat = kit.facade(2, 26.4, 11);
   const roofMat = matStd(0x0b0718, 0.85, 0.1);
   const wall = new THREE.Mesh(new THREE.BoxGeometry(26.4, 11, 0.9), [facMat, facMat, roofMat, roofMat, facMat, facMat]);
   wall.position.set(0, 5.5, -12.75);
@@ -591,6 +609,19 @@ export function buildRooftop(scene) {
   for (let i = 0; i < 6; i++) {
     box(scene, 0.9, 0.03, 0.9, -6.8 + (i % 3) * 1.5, 0.03, 2.6 + Math.floor(i / 3) * 1.5, matBasic(i % 2 ? 0xff4fd8 : 0x3fe8ff, { transparent: true, opacity: 0.35 }));
   }
+  kit.addVerticalSign(scene, -10.8, 7.2, -12.15, 1.05, 3.0, 0, 6);
+  kit.addVerticalSign(scene, 10.8, 7.2, -12.15, 1.05, 3.0, 0, 1);
+  const poolSign = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.15), kit.marqueeMat('POOL BAR', '#ff5fd2'));
+  poolSign.position.set(-9.5, 3.05, -7.72); scene.add(poolSign);
+  for (const cz of [-4.1, -0.3, 3.5]) kit.box(scene, 0.07, 0.07, 2.4, 9.62, 2.39, cz, kit.neonMat(0xff5fd2));
+  kit.addSkyline(scene, { zNear: -38, zFar: -200, xNear: 26, xFar: 108, perSide: 16, minH: 28, maxH: 150, adChance: 0.35, center: true, centerCount: 9 });
+  kit.addSpire(scene, 22, -166, 20, 46, { tiers: 5, neonA: 0xff6ad5, neonB: 0x57e0ff });
+  kit.addWetReflections(scene, { xMin: -12, xMax: 12, zStart: 8, zEnd: -12, count: 12, y: 0.061, widthMin: 0.35, widthMax: 0.9, lenMin: 1.2, lenMax: 3.4 });
+  if (!REDUCED) kit.addRain(scene, { count: 380, xHalf: 22, yMax: 34, zNear: 74, zFar: -18, opacity: 0.13, len: 1.2 });
+  out.updaters.push(kit.addSkyTraffic(scene, { count: 10, yMin: 24, yMax: 62, xHalf: 55, zNear: -60, zFar: -190, speed: 3.6 }));
+  out.updaters.push(kit.addHoloFish(scene, { x: 0, y: 27, z: -58, scale: 1.7, color: 0x6bf0d0, color2: 0xff6ad5, speed: 1.4 }));
+  out.updaters.push(kit.addSearchlight(scene, -34, 16, -64, 0xff6ad5, { length: 110, spread: 7, opacity: 0.07, tiltX: -0.5, tiltZ: 0.35 }));
+  out.updaters.push(kit.addSearchlight(scene, 34, 16, -72, 0x57e0ff, { length: 110, spread: 7, opacity: 0.07, tiltX: -0.5, tiltZ: -0.35 }));
   const w1 = new THREE.Mesh(new THREE.IcosahedronGeometry(2.2, 0), new THREE.MeshBasicMaterial({ color: 0xff5fd2, wireframe: true, transparent: true, opacity: 0.5, toneMapped: false }));
   w1.position.set(-18, 20, -54);
   scene.add(w1);
@@ -600,7 +631,8 @@ export function buildRooftop(scene) {
 
 // ---------- tower penthouse atrium location ----------
 export function buildTower(scene) {
-  const out = { decor: [] };
+  const out = { decor: [], updaters: [] };
+  const kit = makeCityKit(0x70E1, 'tower');
   scene.background = new THREE.Color(0x07041a);
   scene.fog = new THREE.Fog(0x1b0e36, 110, 420);
   scene.add(new THREE.HemisphereLight(0xa88cff, 0x1c1236, 1.15));
@@ -618,12 +650,9 @@ export function buildTower(scene) {
   const sky = new THREE.Mesh(new THREE.PlaneGeometry(120, 70), new THREE.MeshBasicMaterial({ map: makeSkyTexture(), fog: false, depthWrite: false, toneMapped: false }));
   sky.position.set(0, 12, -26);
   scene.add(sky);
-  const farMat = matBasic(0x120a28);
-  for (let i = 0; i < 14; i++) {
-    const fx = (i - 6.5) * 8.5;
-    const fh = 8 + ((i * 31) % 22);
-    box(scene, 6, fh, 4, fx, fh / 2 - 4, -22 - (i % 2) * 3, farMat);
-  }
+  // the atrium glass wall opens onto a full vertical megacity
+  kit.addSkyline(scene, { zNear: -68, zFar: -250, xNear: 12, xFar: 118, perSide: 14, minH: 34, maxH: 160, adChance: 0.35, center: true, centerCount: 14 });
+  kit.addSpire(scene, -24, -188, 22, 52, { tiers: 5, neonA: 0xb388ff, neonB: 0x4fe6ff });
 
   // floor + ceiling
   box(scene, 28, 0.4, 24.5, 0, -0.2, -2, matStd(0x0f0a20, 0.35, 0.5), { recv: true });
@@ -746,6 +775,20 @@ export function buildTower(scene) {
     box(scene, 2.0, 0.4, 0.18, sx, 0.62, sz - 0.34, matStd(0x372866, 0.7, 0.1));
   }
 
+  // neon banners, side screens, floor sheen and the city alive outside the glass
+  kit.addVerticalSign(scene, -12.01, 8.6, -13.84, 1.05, 2.8, 0, 5);
+  kit.addVerticalSign(scene, 12.01, 8.6, -13.84, 1.05, 2.8, 0, 13);
+  kit.addAdBoard(scene, -13.72, 7.2, -7.0, 4.6, 2.2, Math.PI / 2, 3, true);
+  kit.addAdBoard(scene, 13.72, 7.2, -7.0, 4.6, 2.2, -Math.PI / 2, 1, true);
+  const bannerA = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 3.0), kit.marqueeMat('VESPER', '#ffcf7a', true));
+  bannerA.position.set(-10.4, 8.7, -13.78); scene.add(bannerA);
+  const bannerB = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 3.0), kit.marqueeMat('TOWER', '#4fe6ff', true));
+  bannerB.position.set(10.4, 8.7, -13.78); scene.add(bannerB);
+  kit.addWetReflections(scene, { xMin: -11, xMax: 11, zStart: 9, zEnd: -12.5, count: 14, y: 0.017, widthMin: 0.3, widthMax: 0.8, lenMin: 1.2, lenMax: 4 });
+  out.updaters.push(kit.addSkyTraffic(scene, { count: 10, yMin: 18, yMax: 58, xHalf: 50, zNear: -54, zFar: -190, speed: 3.8 }));
+  out.updaters.push(kit.addHoloFish(scene, { x: -4, y: 17, z: -42, scale: 1.35, color: 0x6bf0d0, color2: 0xb388ff, speed: 1.8 }));
+  out.updaters.push(kit.addSearchlight(scene, -30, 18, -78, 0xb388ff, { length: 110, spread: 7, opacity: 0.06, tiltX: -0.5, tiltZ: 0.3 }));
+  out.updaters.push(kit.addSearchlight(scene, 30, 18, -86, 0x4fe6ff, { length: 110, spread: 7, opacity: 0.06, tiltX: -0.5, tiltZ: -0.3 }));
   const w1 = new THREE.Mesh(new THREE.IcosahedronGeometry(2.0, 0), new THREE.MeshBasicMaterial({ color: 0x4fe6ff, wireframe: true, transparent: true, opacity: 0.4, toneMapped: false }));
   w1.position.set(12, 20, -50);
   scene.add(w1);
@@ -850,7 +893,8 @@ function addCityBackdrop(scene, seed, opts) {
 
 // ---------- district 4: Vesper Docks ----------
 export function buildDocks(scene) {
-  const out = { decor: [] };
+  const out = { decor: [], updaters: [] };
+  const kit = makeCityKit(0xD0C5, 'docks');
   scene.background = new THREE.Color(0x05081a);
   scene.fog = new THREE.Fog(0x101a38, 120, 480);
   scene.add(new THREE.HemisphereLight(0x8fa8ff, 0x141a2e, 1.15));
@@ -903,8 +947,7 @@ export function buildDocks(scene) {
   }
 
   // warehouse back wall
-  const fac = makeFacadeMaps(2);
-  const facMat = new THREE.MeshStandardMaterial({ map: fac.map, emissiveMap: fac.emissiveMap, emissive: 0xffffff, emissiveIntensity: 0.7, roughness: 0.82, metalness: 0.05 });
+  const facMat = kit.facade(2, 28.4, 12);
   const roofMat = matStd(0x0a0718, 0.85, 0.1);
   const wall = new THREE.Mesh(new THREE.BoxGeometry(28.4, 12, 1.0), [facMat, facMat, roofMat, roofMat, facMat, facMat]);
   wall.position.set(0, 6, -14.8);
@@ -931,6 +974,18 @@ export function buildDocks(scene) {
     box(scene, w, 2.6, d, cx, cy + 1.3, cz, matStd(col, 0.62, 0.22));
     box(scene, w * 0.94, 0.08, 0.06, cx, cy + 2.58, cz + d / 2 + 0.03, matStd(0x0d1220, 0.6, 0.3));
     box(scene, w * 0.9, 0.06, d * 0.06, cx, cy + 1.4, cz + d / 2 + 0.04, matBasic(0x9ff0ff, { transparent: true, opacity: 0.35 }));
+    const ribMat = matStd(0x0a1018, 0.55, 0.4);
+    if (alongZ) {
+      for (let k = -1; k <= 1; k++) {
+        box(scene, 0.06, 2.2, 0.1, cx - w / 2 - 0.02, cy + 1.3, cz + k * d * 0.22, ribMat);
+        box(scene, 0.06, 2.2, 0.1, cx + w / 2 + 0.02, cy + 1.3, cz + k * d * 0.22, ribMat);
+      }
+    } else {
+      for (let k = -1; k <= 1; k++) {
+        box(scene, 0.1, 2.2, 0.06, cx + k * w * 0.22, cy + 1.3, cz - d / 2 - 0.02, ribMat);
+        box(scene, 0.1, 2.2, 0.06, cx + k * w * 0.22, cy + 1.3, cz + d / 2 + 0.02, ribMat);
+      }
+    }
   }
   // left rear stack (two bases + one on top, top y=5.2)
   container(-10.8, 0, -8.3, true, contCols[0]);
@@ -986,6 +1041,34 @@ export function buildDocks(scene) {
   box(scene, 2.0, 1.1, 2.6, -19, 0.5, 3.2, matStd(0x1a2236, 0.5, 0.3));
   box(scene, 1.8, 0.35, 0.08, -19, 0.75, 4.54, matBasic(0x3fe8ff));
 
+  // layered harbour: extra stacks, a loaded freighter, megacity skyline and weather
+  const bgStacks = [[-21, 0, -10, true, contCols[0]], [-24, 0, -12, true, contCols[2]], [-22.5, 2.6, -11, true, contCols[1]], [21, 0, -14, true, contCols[3]], [24, 0, -16, true, contCols[4]], [22.5, 2.6, -15, true, contCols[0]], [-19, 0, -30, false, contCols[3]], [19, 0, -34, false, contCols[2]], [-26, 0, -42, true, contCols[4]], [27, 0, -44, true, contCols[1]]];
+  for (const [cx, cy, cz, az, col] of bgStacks) container(cx, cy, cz, az, col);
+  const shipMat = matStd(0x182034, 0.55, 0.35);
+  box(scene, 7.2, 3.2, 25, -29, 0.6, -8, shipMat);
+  box(scene, 7.6, 0.35, 25.6, -29, 2.35, -8, matStd(0x202a44, 0.5, 0.4));
+  box(scene, 5.0, 4.6, 5.2, -29, 4.5, 2.6, matStd(0x243050, 0.5, 0.4));
+  box(scene, 5.3, 0.18, 5.5, -29, 6.85, 2.6, kit.darkMetal);
+  box(scene, 4.2, 0.48, 0.08, -29, 5.8, 5.16, matBasic(0xffe2a8));
+  box(scene, 0.12, 7.5, 0.12, -29, 10.5, 0.4, kit.steelMat);
+  sphere(scene, 0.22, -29, 14.3, 0.4, matBasic(0xff3b4e), 6, 5);
+  for (let i = 0; i < 5; i++) {
+    const ccol = i % 2 ? contCols[(i + 2) % 5] : contCols[i % 5];
+    box(scene, 5.2, 2.1, 3.4, -29, 3.6, -17 + i * 4.0, matStd(ccol, 0.62, 0.22));
+    if (i % 2 === 0) box(scene, 5.0, 2.0, 3.2, -29, 5.6, -17 + i * 4.0, matStd(contCols[(i + 3) % 5], 0.62, 0.22));
+  }
+  for (const dx of [-8, 0, 8]) box(scene, 4.4, 0.06, 0.18, dx, 3.25, -14.17, matBasic(0xffc46b));
+  kit.addVerticalSign(scene, -12.6, 8.2, -14.16, 0.9, 2.6, 0, 13);
+  kit.addVerticalSign(scene, 12.6, 8.2, -14.16, 0.9, 2.6, 0, 3);
+  kit.addSkyline(scene, { zNear: -72, zFar: -260, xNear: 26, xFar: 118, perSide: 15, minH: 34, maxH: 145, adChance: 0.35, center: true, centerCount: 11 });
+  kit.addSpire(scene, 16, -162, 20, 48, { tiers: 5, neonA: 0x4fe6ff, neonB: 0xffb15c });
+  kit.addWetReflections(scene, { xMin: -12.5, xMax: 12.5, zStart: 8.5, zEnd: -12, count: 18, y: 0.022, widthMin: 0.4, widthMax: 1.3, lenMin: 1.2, lenMax: 4.5 });
+  if (!REDUCED) kit.addRain(scene, { count: 720, xHalf: 30, yMax: 78, zNear: 62, zFar: -132, opacity: 0.17 });
+  out.updaters.push(kit.addSkyTraffic(scene, { count: 9, yMin: 26, yMax: 64, xHalf: 54, zNear: -58, zFar: -185, speed: 3.8 }));
+  out.updaters.push(kit.addHoloFish(scene, { x: 2, y: 22, z: -48, scale: 2.1, color: 0x4fe6ff, color2: 0xffb15c, speed: 2.0 }));
+  out.updaters.push(kit.addSearchlight(scene, -24, 16, -62, 0x4fe6ff, { length: 115, spread: 8, opacity: 0.075, tiltX: -0.52, tiltZ: 0.3 }));
+  out.updaters.push(kit.addSearchlight(scene, 22, 14, -54, 0xffb15c, { length: 110, spread: 7, opacity: 0.065, tiltX: -0.52, tiltZ: -0.32 }));
+  kit.addHorizonGlow(scene, -128, 0x4fe6ff, 0.08, 380, 120);
   const w1 = new THREE.Mesh(new THREE.TorusGeometry(2.0, 0.6, 6, 9), new THREE.MeshBasicMaterial({ color: 0x4fe6ff, wireframe: true, transparent: true, opacity: 0.45, toneMapped: false }));
   w1.position.set(-16, 19, -48);
   scene.add(w1);
@@ -995,7 +1078,8 @@ export function buildDocks(scene) {
 
 // ---------- district 5: Vesper Bridge ----------
 export function buildBridge(scene) {
-  const out = { decor: [] };
+  const out = { decor: [], updaters: [] };
+  const kit = makeCityKit(0xB21D, 'bridge');
   scene.background = new THREE.Color(0x050618);
   scene.fog = new THREE.Fog(0x151232, 130, 520);
   scene.add(new THREE.HemisphereLight(0x9d8cff, 0x17122c, 1.15));
@@ -1116,6 +1200,34 @@ export function buildBridge(scene) {
     }
   }
 
+  // cable-stayed pylons framing the span (outside the target lanes)
+  const pylonMat = matStd(0x171d34, 0.42, 0.6);
+  const cableMat = new THREE.LineBasicMaterial({ color: 0x7f8cc0, transparent: true, opacity: 0.45 });
+  const pylonDefs = [{ z: 37, dz: [-15, -8, 8, 15] }, { z: -33, dz: [-4, 7, 14, 21] }];
+  for (const side of [-1, 1]) {
+    for (const pdef of pylonDefs) {
+      const px = side * 7.2, pz = pdef.z;
+      box(scene, 0.6, 26, 1.0, px, 13, pz, pylonMat);
+      box(scene, 0.16, 24, 0.12, px - side * 0.4, 14.5, pz, matBasic(side < 0 ? 0xff4fd8 : 0x3fe8ff));
+      sphere(scene, 0.22, px, 26.4, pz, matBasic(0xff3b4e), 6, 5);
+      for (const dz of pdef.dz) {
+        const pts = [new THREE.Vector3(px, 21.5, pz), new THREE.Vector3(side * 5.45, 1.15, pz + dz)];
+        scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), cableMat));
+        const pts2 = [new THREE.Vector3(px, 12.5, pz), new THREE.Vector3(side * 5.45, 1.15, pz + dz * 0.62)];
+        scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts2), cableMat));
+      }
+      kit.addVerticalSign(scene, px, 16.2, pz + 0.55, 1.15, 3.6, 0, side < 0 ? 14 : 0);
+    }
+  }
+  kit.addSkyline(scene, { zNear: -66, zFar: -250, xNear: 26, xFar: 118, perSide: 15, minH: 32, maxH: 145, adChance: 0.35, center: true, centerCount: 12 });
+  kit.addSpire(scene, -18, -170, 20, 46, { tiers: 5, neonA: 0xff4fd8, neonB: 0x3fe8ff });
+  kit.addWetReflections(scene, { xMin: -3.4, xMax: 3.4, zStart: 70, zEnd: -33, count: 22, y: 0.023, widthMin: 0.4, widthMax: 1.2, lenMin: 1.2, lenMax: 4.5 });
+  if (!REDUCED) kit.addRain(scene, { count: 760, xHalf: 26, yMax: 70, zNear: 66, zFar: -140, opacity: 0.18 });
+  out.updaters.push(kit.addSkyTraffic(scene, { count: 11, yMin: 26, yMax: 68, xHalf: 52, zNear: -58, zFar: -190, speed: 4.0 }));
+  out.updaters.push(kit.addHoloFish(scene, { x: 10, y: 22, z: -56, scale: 2.0, color: 0x6bf0d0, color2: 0xff4fd8, speed: 1.1 }));
+  out.updaters.push(kit.addSearchlight(scene, -28, 16, -66, 0xff4fd8, { length: 110, spread: 8, opacity: 0.07, tiltX: -0.5, tiltZ: 0.3 }));
+  out.updaters.push(kit.addSearchlight(scene, 28, 16, -74, 0x3fe8ff, { length: 110, spread: 8, opacity: 0.07, tiltX: -0.5, tiltZ: -0.3 }));
+  kit.addHorizonGlow(scene, -138, 0xff4fd8, 0.075, 400, 125);
   const w1 = new THREE.Mesh(new THREE.IcosahedronGeometry(2.2, 0), new THREE.MeshBasicMaterial({ color: 0xff5fd2, wireframe: true, transparent: true, opacity: 0.45, toneMapped: false }));
   w1.position.set(16, 22, -56);
   scene.add(w1);

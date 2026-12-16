@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
-import { CAST, ENEMY_CASTS, SUBBOSS_CAST, BOSS_CASTS, HOSTAGE_CAST, CHAR_SCALE, clamp } from './config.js?v=sv14';
+import { CAST, ENEMY_CASTS, SUBBOSS_CAST, BOSS_CASTS, HOSTAGE_CASTS, CHAR_SCALE, clamp } from './config.js?v=sv20';
 
 const MODEL_TEMPLATES = {};
 const MAT_SHARED = new Map();
@@ -35,7 +35,7 @@ function modelPalette(cast) {
 
 export function loadModels() {
   const loader = new GLTFLoader();
-  const all = [...CAST, ...ENEMY_CASTS, SUBBOSS_CAST, ...BOSS_CASTS, HOSTAGE_CAST];
+  const all = [...CAST, ...ENEMY_CASTS, SUBBOSS_CAST, ...BOSS_CASTS, ...HOSTAGE_CASTS];
   const files = Array.from(new Set(all.map((c) => c.model)));
   return Promise.all(files.map((f) => loader.loadAsync('assets/people/' + f).then((gltf) => {
     const box3 = new THREE.Box3().setFromObject(gltf.scene);
