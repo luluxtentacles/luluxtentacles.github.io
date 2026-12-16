@@ -7,12 +7,12 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv35';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv35';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv35';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv35';
-import { buildLocation } from './world-builders.js?v=sv35';
-import { buildVcopStage } from './vcop-stage.js?v=sv35';
+} from './config.js?v=sv36';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv36';
+import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv36';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv36';
+import { buildLocation } from './world-builders.js?v=sv36';
+import { buildVcopStage } from './vcop-stage.js?v=sv36';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -608,11 +608,11 @@ function loadWave(wave, opts) {
   S.comboId = null;
   S.comboT = 0;
   if (areaMode === 'vcop') {
-    // Virtua Cop raiders take more than one round: basic gunmen 2 HP, sub-boss
-    // 4 HP, boss 6 HP. Repeated hits before the combo cools build a multiplier.
+    // Virtua Cop raiders roll 1-3 HP each (bosses and sub-bosses always 3).
+    // Repeated hits before the combo cools build a multiplier.
     for (const ch of S.chars) {
       if (!ch.isTarget || ch.role === 'contract') continue;
-      const hp = ch.role === 'boss' ? 6 : ch.role === 'subboss' ? 4 : 2;
+      const hp = ch.role === 'boss' || ch.role === 'subboss' ? 3 : 1 + Math.floor(Math.random() * 3);
       ch.maxHp = hp;
       ch.hp = hp;
     }
@@ -1473,9 +1473,13 @@ function collectMedkit() {
   if (S.phase === 'playing') finishWaveIfClear();
 }
 
-// ---------- firing (unlimited shots, 5-round mag + auto reload) ----------
+// ---------- firing (unlimited shots, 10-round mag + auto reload) ----------
 function fire() {
-  if (S.phase !== 'playing' || S.shot || S.reloadT > 0 || S.mag <= 0) return;
+  if (S.phase !== 'playing' || S.reloadT > 0 || S.mag <= 0) return;
+  // Virtua Cop sections fire at click speed: a previous tracer never blocks the
+  // next click. Sniper sections keep the one-round-in-flight lock.
+  const arcade = !!S.arcadeView;
+  if (!arcade && S.shot) return;
   ensureAudio();
   startCombatPanic();
   S.mag--;
@@ -1515,6 +1519,12 @@ function fire() {
   S.mark = 0;
   try { if (shotSnd && !S.muted) { shotSnd.currentTime = 0; shotSnd.play().catch(() => {}); } } catch (e) { /* ignore */ }
   updateHud();
+  if (arcade) {
+    // Resolve on the click itself so rapid clicks become immediate shots rather
+    // than a queue waiting on travel or tracer decay; S.shot stays as the visual.
+    S.shot.resolved = true;
+    resolveShot();
+  }
 }
 
 function finishWaveIfClear() {

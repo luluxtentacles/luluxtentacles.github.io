@@ -3,7 +3,7 @@
    districts (avenue, hotel rooftop, tower atrium, dry docks, bridge); each stage
    is three waves of armed gunmen, a sub-boss and a boss, and the nest shifts to a
    new vantage after every wave (fifteen vantages). Unlimited shots from a
-   five-round magazine with auto-reload; lives (strikes), long wave clocks,
+   ten-round magazine with auto-reload; lives (strikes), long wave clocks,
    enemies with their own aim clocks and DANGER indicators before they fire back,
    headshots drop armoured bosses in one, and a low/high road choice between stages.
    The docks and bridge skylines are seeded procedural city blocks adapted from
@@ -16,7 +16,7 @@ import * as THREE from 'three';
 export const WAVES_PER_STAGE = 3;
 export const MAX_HP = 5;
 export const MAX_STRIKES = MAX_HP;
-export const MAG_SIZE = 5;
+export const MAG_SIZE = 10;
 export const RELOAD_TIME = 0.95;
 export const ZOOM_MIN = 1.8, ZOOM_MAX = 7.0, ZOOM_DEFAULT = 3.0;
 export const WORLD_SCALE = 1;      // authored in real metres; vantages sit 80-160m out
@@ -541,7 +541,7 @@ export const LOCATIONS = {
 // Virtua Cop style cover-to-cover road advance: three eye-level camera stops
 // down the district's approach road, plus the ground spots/pairs/routes that
 // stay on-screen and unblocked from every stop (measured against the built
-// scenes by check-sv35).
+// scenes by check-sv36).
 const LOCATION_ROADS = {
   avenue: {
     name: 'Neon Mile street',

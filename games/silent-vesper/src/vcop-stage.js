@@ -2,8 +2,8 @@
 // storefronts both sides, real cover pieces aligned to VCOP_LAYOUT, streetlights,
 // neon signs and a closed end blockade. One scene per district theme.
 import * as THREE from 'three';
-import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv35';
-import { makeCityKit } from './city-kit.js?v=sv35';
+import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv36';
+import { makeCityKit } from './city-kit.js?v=sv36';
 
 function hashStr(s) {
   let h = 2166136261 >>> 0;
