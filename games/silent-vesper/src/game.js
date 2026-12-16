@@ -5,13 +5,13 @@ import {
   ZOOM_MIN, ZOOM_MAX, ZOOM_DEFAULT, SHOT_SPEED,
   DANGER_LEAD, FOV_WIDE, TAU, CAM_V, LOOK_V, UP_V,
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
-  RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute,
+  RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN,
   clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv29';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv29';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv29';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv29';
-import { buildLocation } from './world-builders.js?v=sv29';
+} from './config.js?v=sv30';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv30';
+import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv30';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv30';
+import { buildLocation } from './world-builders.js?v=sv30';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -319,7 +319,7 @@ function syncScopeCamera() {
 function computeRange() {
   let best = null;
   for (const p of S.chars) {
-    if (p.down || p.escaped) continue;
+    if (p.down || p.escaped || p.hidden) continue;
     const ph = p.height || 1.8 * CHAR_SCALE;
     const dx = p.x - CAM_V.x, dy = (p.y || 0) + ph * 0.55 - CAM_V.y, dz = p.z - CAM_V.z;
     const s = dx * S.dir.x + dy * S.dir.y + dz * S.dir.z;
@@ -338,7 +338,7 @@ function computeRange() {
 function aimDepth() {
   let best = null;
   for (const p of S.chars) {
-    if (p.down || p.escaped) continue;
+    if (p.down || p.escaped || p.hidden) continue;
     const ph = p.height || 1.8 * CHAR_SCALE;
     const dx = p.x - CAM_V.x, dy = (p.y || 0) + ph * 0.55 - CAM_V.y, dz = p.z - CAM_V.z;
     const s = dx * S.dir.x + dy * S.dir.y + dz * S.dir.z;
@@ -530,7 +530,7 @@ function loadWave(wave, opts) {
       else if (ch.pose === 'sit') setAnim(rig, 'SitDown', { freeze: true });
       else setAnim(rig, 'Idle');
     }
-    return Object.assign({}, ch, { height: modelH * CHAR_SCALE, rig, down: false, escaped: false, escaping: false, aimT: 0, inDanger: false, kick: 0 });
+    return Object.assign({}, ch, { height: modelH * CHAR_SCALE, rig, down: false, escaped: false, escaping: false, aimT: 0, inDanger: false, kick: 0, hidden: false, enterPending: false, popCycle: false, popUp: false, popT: 0 });
   });
   for (const ch of S.chars) {
     if (ch.role === 'contract') ch.aimT = 1e9;
@@ -543,6 +543,27 @@ function loadWave(wave, opts) {
     const tmp = aimSlots[i]; aimSlots[i] = aimSlots[j]; aimSlots[j] = tmp;
   }
   aimTargets.forEach((ch, i) => { ch.aimT = initialAimT(ch.role, ch.tag, aimSlots[i]); });
+  // ---- arcade area styles (the player only aims and shoots; enemies move) ----
+  // Time Crisis: gunmen pop up from cover and duck back on staggered cycles,
+  // aiming only while exposed. Virtua Cop: raiders enter in waves and aim
+  // faster; dropping one while it is aiming pays a close-call bonus.
+  const areaMode = wave.mode || 'sniper';
+  if (areaMode === 'crisis' || areaMode === 'vcop') {
+    const order = aimTargets.map((ch, i) => ({ ch, slot: aimSlots[i] })).sort((a, b) => a.slot - b.slot);
+    order.forEach(({ ch }, i) => {
+      ch.aimT = Math.max(DANGER_LEAD + 0.9, ch.aimT * (areaMode === 'crisis' ? 0.52 : 0.46));
+      ch.aimAgain = AIM_AGAIN * 0.55;
+      ch.hidden = true;
+      if (ch.rig && ch.rig.root) ch.rig.root.visible = false;
+      if (areaMode === 'crisis') {
+        ch.popCycle = true; ch.popUp = false;
+        ch.popT = 0.45 + i * 0.5 + Math.random() * 0.7;
+      } else {
+        ch.enterPending = true;
+        ch.enterT = 0.3 + i * 0.6 + Math.random() * 0.35;
+      }
+    });
+  }
   S.wave = wave;
   if (wave.bomb) {
     const bp = buildBombProp(wave.bomb);
@@ -587,7 +608,7 @@ function loadWave(wave, opts) {
   // Auto-show brief when there's an objective to read up on
   const hasContract = wave.targetsInfo && wave.targetsInfo.some(t => t.contract);
   const hasSniper = wave.targetsInfo && wave.targetsInfo.some(t => t.sniper);
-  if (hasContract || wave.hostageCount || wave.bomb || hasSniper) setBrief(true);
+  if (hasContract || wave.hostageCount || wave.bomb || hasSniper || areaMode !== 'sniper') setBrief(true);
   for (const e of S.effects) for (const sc of Object.values(WORLD_SCENES)) sc.scene.remove(e.mesh);
   S.effects = [];
   S.popups = [];
@@ -597,6 +618,40 @@ function loadWave(wave, opts) {
     S.pointer.y = S.cssH * 0.52;
   }
   updateHud();
+}
+
+function setCharHidden(ch, hidden) {
+  ch.hidden = !!hidden;
+  if (ch.rig && ch.rig.root) ch.rig.root.visible = !hidden;
+}
+
+// Drives the automatic enemy-side arcade behaviours. The player never moves,
+// ducks or takes cover - this only animates the opposition.
+function stepAreaMode(dt) {
+  const w = S.wave;
+  if (!w) return;
+  if (w.mode === 'crisis') {
+    for (const ch of S.chars) {
+      if (!ch.isTarget || ch.down || ch.escaped || !ch.popCycle) continue;
+      ch.popT -= dt;
+      if (ch.popT <= 0) {
+        ch.popUp = !ch.popUp;
+        setCharHidden(ch, !ch.popUp);
+        ch.popT = ch.popUp ? 2.7 + Math.random() * 1.1 : 1.0 + Math.random() * 1.2;
+        if (ch.popUp) { ch.kick = 0; ch.inDanger = false; }
+      }
+    }
+  } else if (w.mode === 'vcop') {
+    for (const ch of S.chars) {
+      if (!ch.isTarget || ch.down || ch.escaped || !ch.enterPending) continue;
+      ch.enterT -= dt;
+      if (ch.enterT <= 0) {
+        ch.enterPending = false;
+        setCharHidden(ch, false);
+        ch.kick = 0;
+      }
+    }
+  }
 }
 
 function setPhase(p) {
@@ -757,7 +812,7 @@ function startRail(nextIdx, opts) {
     S.transition = 0;
     S.banner = {
       text: opts.title || `STAGE ${S.contractIdx + 1} \u00b7 ${S.contract.title.toUpperCase()}`,
-      sub: opts.sub || `${nextWave.locationTitle} \u00b7 ${nextWave.vantage.name} \u00b7 area 1 of ${S.contract.waves.length}`,
+      sub: opts.sub || `${nextWave.modeLabel || 'SNIPER'} \u00b7 ${nextWave.locationTitle} \u00b7 ${nextWave.vantage.name} \u00b7 area 1 of ${S.contract.waves.length}`,
       t: 0, life: dur + 0.1, kind: 'good',
     };
     setPhase('playing');
@@ -779,7 +834,7 @@ function startRail(nextIdx, opts) {
   S.transition = 0;
   S.banner = {
     text: opts.title || 'MOVING UP',
-    sub: opts.sub || `turning toward ${nextWave.locationTitle || ''} \u00b7 ${nextWave.vantage.name} \u00b7 area ${nextIdx + 1} of ${S.contract.waves.length}`,
+    sub: opts.sub || `turning toward ${nextWave.modeLabel || 'SNIPER'} \u00b7 ${nextWave.locationTitle || ''} \u00b7 ${nextWave.vantage.name} \u00b7 area ${nextIdx + 1} of ${S.contract.waves.length}`,
     t: 0, life: dur + 0.1, kind: 'good',
   };
   setPhase('playing');
@@ -823,7 +878,7 @@ function finishRail() {
   }
   S.banner = {
     text: `AREA ${ni + 1} \u00b7 ${(nextWave.scenarioLabel || 'watch').toUpperCase()}`,
-    sub: `${nextWave.locationTitle || ''} \u00b7 ${nextWave.vantage.name} \u00b7 ${nextWave.objectiveShort || ''}`,
+    sub: `${nextWave.modeLabel || 'SNIPER'} \u00b7 ${nextWave.locationTitle || ''} \u00b7 ${nextWave.vantage.name} \u00b7 ${nextWave.objectiveShort || ''}`,
     t: 0, life: 2.6, kind: 'good',
   };
   setPhase('playing');
@@ -924,7 +979,7 @@ function spawnImpactFx(point, kind) {
 }
 
 function enemyShoot(ch) {
-  if (S.phase !== 'playing' || ch.down) return;
+  if (S.phase !== 'playing' || ch.down || ch.escaped || ch.hidden) return;
   S.strikes++;
   S.streak = 0;
   S.hurt = 1;
@@ -1152,7 +1207,7 @@ function alertNearMiss(shot) {
   const alerted = [];
   const prox = 2.6;
   for (const ch of S.chars) {
-    if (!ch.isTarget || ch.down || ch.escaped || ch.role === 'contract') continue;
+    if (!ch.isTarget || ch.down || ch.escaped || ch.hidden || ch.role === 'contract') continue;
     const cy = (ch.y || 0) + (ch.height || 1.8) * 0.55;
     const vx = ch.x - CAM_V.x, vy = cy - CAM_V.y, vz = ch.z - CAM_V.z;
     const along = vx * shot.dir.x + vy * shot.dir.y + vz * shot.dir.z;
@@ -1275,6 +1330,9 @@ function resolveShot() {
     const mult = comboMult();
     const isContract = ch.role === 'contract';
     const isSniper = ch.role === 'sniper';
+    // Virtua Cop area payoff: dropping a raider while it is aiming at you
+    // (same DANGER window) pays a close-call bonus.
+    const closeCall = !!(S.wave && S.wave.mode === 'vcop' && !isContract && ch.aimT <= DANGER_LEAD);
     const basePts = ch.role === 'boss' ? 350 : ch.role === 'subboss' ? 220 : isContract ? 450 : isSniper ? 280 : ch.captor ? 160 : 120;
 
     const rangeBonus = Math.round(range / 2);
@@ -1282,7 +1340,7 @@ function resolveShot() {
     // penetration bonus: each extra target through adds +25% to that hit's payout
     const penMult = penetrateCount > 1 ? 1 + (penetrateCount - 1) * 0.25 : 1;
     const scenarioMult = S.wave && S.wave.scenarioMult ? S.wave.scenarioMult : 1;
-    const pts = Math.round((basePts + rangeBonus) * headMult * mult * S.routeMult * penMult * scenarioMult);
+    const pts = Math.round((basePts + rangeBonus) * headMult * mult * S.routeMult * penMult * scenarioMult * (closeCall ? 1.5 : 1));
     S.score += pts;
     const bonusT = 10.0;
     S.timeLeft = Math.min(S.timeMax * 2, S.timeLeft + bonusT);
@@ -1291,8 +1349,10 @@ function resolveShot() {
     const tag = `${zone}  +${pts}  +${bonusT.toFixed(1)}s`
       + (mult > 1 ? `  x${mult.toFixed(2)}` : '')
       + penTag
+      + (closeCall ? '  CLOSE CALL x1.5' : '')
       + (S.targetsTotal > 1 ? `  (${S.targetsDown}/${S.targetsTotal})` : '');
     addPopup(sc.x, sc.y - 14 - (penetrateCount - 1) * 22, tag, 'good', 1.6);
+    if (closeCall) addPopup(sc.x, Math.max(26, sc.y - 62 - (penetrateCount - 1) * 22), 'CLOSE CALL  x1.5', 'good', 1.8);
     if (isContract) addPopup(sc.x, Math.max(26, sc.y - 40 - (penetrateCount - 1) * 22), `CONTRACT ELIMINATED \u00b7 ${ch.name || 'target'}`, 'good', 2.1);
     if (isSniper) addPopup(sc.x, Math.max(26, sc.y - 40 - (penetrateCount - 1) * 22), 'SNIPER DOWN', 'good', 2.0);
     S.mark = 1; S.markKind = 'good';
@@ -1646,8 +1706,10 @@ function updateHud() {
   const w = S.wave;
   const vantage = w && w.vantage ? w.vantage.name : S.vantageName;
   const rng = w && w.rangeMin != null ? `${w.rangeMin}-${w.rangeMax}` : (c ? `${c.rangeMin}-${c.rangeMax}` : '');
+  const modeW = S.rail && c ? c.waves[S.rail.nextIdx] : w;
+  const modeTag = modeW && modeW.modeShort ? ` \u00b7 ${modeW.modeShort}` : '';
   ui.contractNum.textContent = c
-    ? `stage ${S.contractIdx + 1} / ${STAGE_COUNT} \u00b7 area ${(S.rail ? S.rail.nextIdx : S.waveIdx) + 1} / ${waves}`
+    ? `stage ${S.contractIdx + 1} / ${STAGE_COUNT} \u00b7 area ${(S.rail ? S.rail.nextIdx : S.waveIdx) + 1} / ${waves}${modeTag}`
     : `stage 1 / ${STAGE_COUNT}`;
   if (ui.scenarioLine) ui.scenarioLine.textContent = c ? `${c.title}${w ? ' \u00b7 ' + w.vantage.name : ''} \u00b7 ${rng} m` : '';
   renderTargets();
@@ -1698,6 +1760,10 @@ function updateTimeBar() {
     if (S.wave.targetsInfo && S.wave.targetsInfo.some((t) => t.sniper)) {
       const aliveSnipers = S.chars.filter((c) => c.role === 'sniper' && !c.down && !c.escaped).length;
       if (aliveSnipers) obj = (obj ? obj + ' \u00b7 ' : '') + `SNIPER \u00d7${aliveSnipers}`;
+    }
+    if (S.wave.mode && S.wave.mode !== 'sniper') {
+      const hint = S.wave.mode === 'crisis' ? 'TIME CRISIS \u00b7 drop them while they are up' : 'VIRTUA COP \u00b7 close calls pay x1.5';
+      obj = obj ? hint + ' \u00b7 ' + obj : hint;
     }
     ui.objectiveLine.textContent = obj;
     if (ui.objectiveLine.classList) {
@@ -2016,6 +2082,7 @@ function update(dt) {
 
   if (S.phase === 'playing') {
     S.waveT += dt;
+    stepAreaMode(dt);
     // safety net: if every captor is down but the rescue did not fire on the
     // killing shot (e.g. the round also clipped a bystander), free the hostage now
     if (S.wave && S.wave.hostageCount && !S.waveRescued) tryRescueHostage();
@@ -2086,7 +2153,7 @@ function update(dt) {
       let dangerKey = '';
       let anyDanger = false;
       for (const c of S.chars) {
-        if (!c.isTarget || c.down || c.escaped || c.role === 'contract') { c.inDanger = false; continue; }
+        if (!c.isTarget || c.down || c.escaped || c.hidden || c.role === 'contract') { c.inDanger = false; continue; }
         const d = c.aimT <= DANGER_LEAD;
         if (d && !c.inDanger) sfxDanger();
         c.inDanger = d;
@@ -2443,7 +2510,7 @@ function drawFx() {
   // actual position; dead-centre uses a fixed top fallback instead of atan2(0, 0).
   if (S.wave && (S.phase === 'playing' || S.phase === 'paused' || S.phase === 'resolved')) {
     for (const ch of S.chars) {
-      if (!ch.isTarget || ch.down || ch.escaped || ch.role === 'contract' || ch.aimT > DANGER_LEAD) continue;
+      if (!ch.isTarget || ch.down || ch.escaped || ch.hidden || ch.role === 'contract' || ch.aimT > DANGER_LEAD) continue;
       const cy = (ch.y || 0) + (ch.height || 1.8) * 0.55;
       const frac = clamp(ch.aimT / DANGER_LEAD, 0, 1);
       _v2.set(ch.x, cy, ch.z).project(scopeCam);
@@ -2476,9 +2543,12 @@ function drawFx() {
   // the contract target stays hidden in the crowd until your reticle is on them
   if (S.wave && (S.phase === 'playing' || S.phase === 'paused' || S.phase === 'resolved')) {
     for (const ch of S.chars) {
-      if (!ch.isTarget || ch.down || ch.escaped || ch.role === 'contract') continue;
-      const hy = (ch.y || 0) + ch.height + 0.16;
+      if (!ch.isTarget || ch.down || ch.escaped || ch.hidden || ch.role === 'contract') continue;
+      // Enemies stay unmarked until they shoulder the rifle and start aiming;
+      // the numbered badge / DANGER ring appears only then.
       const danger = ch.aimT <= DANGER_LEAD;
+      if (!danger) continue;
+      const hy = (ch.y || 0) + ch.height + 0.16;
       const frac = clamp(ch.aimT / DANGER_LEAD, 0, 1);
       _v2.set(ch.x, hy, ch.z).project(wideCam);
       if (_v2.z > -1 && _v2.z < 1) {
@@ -2613,7 +2683,7 @@ function drawFx() {
       g.font = '600 11px ui-monospace, "Courier New", monospace';
       g.fillStyle = 'rgba(255,225,215,0.92)';
 
-      g.fillText(bossAiming ? 'boss is taking aim - drop them before the ring closes' : 'a target is taking aim - drop the blinking number first', w / 2, ty2 + 13);
+      g.fillText(bossAiming ? 'boss is taking aim - drop them before the ring closes' : 'a target is taking aim - drop the blinking target first', w / 2, ty2 + 13);
       g.restore();
     }
   }

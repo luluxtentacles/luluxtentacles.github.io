@@ -3,15 +3,24 @@ import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SNIPER_CAST, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, AIM_FIRST, AIM_AGAIN, SCENARIO_INFO, WEATHER_INFO,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel,
-} from './config.js?v=sv29';
+} from './config.js?v=sv30';
 
-function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp) {
+function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mode) {
   const chars = [];
   const walkGroups = {};
   const usedSpots = new Set();
   const usedGroups = new Set();
   let wseq = 0;
-  const gunmanExtra = routeB ? 1 : 0;
+  const areaMode = mode || 'sniper';
+  const arcade = areaMode === 'crisis' || areaMode === 'vcop';
+  // Time Crisis / Virtua Cop areas are loud firefights: no hidden contract and
+  // no sniper duel, plus one extra gunman. Hostage / charge / boss scenarios
+  // still ride on top of the arcade mode.
+  wcfg = Object.assign({}, wcfg, {
+    contract: areaMode === 'sniper' && !!wcfg.contract,
+    sniper: areaMode === 'sniper' ? (wcfg.sniper || 0) : 0,
+  });
+  const gunmanExtra = (routeB ? 1 : 0) + (arcade ? 1 : 0);
   const vSpots = loc.spots.filter((s) => vp.spots.indexOf(s.id) >= 0);
   const vPairs = loc.pairs.filter((p) => vp.pairs.indexOf(p.id) >= 0);
   const vRoutes = loc.routes.filter((rt) => vp.routes.indexOf(rt.id) >= 0);
@@ -272,55 +281,88 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp) {
     return { route: best, off: (idx - (spread - 1) / 2) * 1.65 };
   }
 
-  // boss / sub-boss stalk the lanes too (slower, armoured, headshot to drop)
-  let bossCast = null;
-  if (wcfg.boss) {
-    bossCast = BOSS_CASTS[stageIndex % BOSS_CASTS.length];
-    const slot = nextArmedRoute();
-    if (slot) walkChar(bossCast, slot.route, { group: 'armed-' + slot.route.id, speed: 0.56, off: slot.off, extra: { role: 'boss', isTarget: true, armor: 1, boss: true } });
-    else { const sp = takeSpots(1, null, true)[0]; if (sp) spotChar(bossCast, sp, { role: 'boss', isTarget: true, armor: 1, boss: true }); }
-  }
-  if (wcfg.subboss) {
-    const slot = nextArmedRoute();
-    if (slot) walkChar(SUBBOSS_CAST, slot.route, { group: 'armed-' + slot.route.id, speed: 0.64, off: slot.off, extra: { role: 'subboss', isTarget: true, armor: 1 } });
-    else { const sp = takeSpots(1, null, true)[0]; if (sp) spotChar(SUBBOSS_CAST, sp, { role: 'subboss', isTarget: true, armor: 1 }); }
-  }
-
-  // gunmen first, so the contract target and civilians can keep clear of their lanes
-  for (let i = 0; i < gunmen; i++) {
-    const cast = nextEnemyCast();
-    const slot = nextArmedRoute();
-    if (slot) {
-      walkChar(cast, slot.route, { group: 'armed-' + slot.route.id, speed: 0.7 + r() * 0.55, off: slot.off, extra: { role: 'enemy', isTarget: true } });
-    } else {
-      const sp = takeSpots(1, (s) => farFromChars(s, 2.2), true)[0];
-      if (sp) spotChar(cast, sp, { role: 'enemy', isTarget: true });
-    }
-  }
-
-  // the contract target stands/wanders among the civilians, clear of armed lanes
+  // Sniper contract target goes in before the armed sentries so it always gets
+  // a clean visible spot away from the armed lanes; later placements keep clear.
   if (wcfg.contract) {
-    const cs = takeSpots(1, spotClearOfArmed, true)[0];
+    const laneClear = (s, m) => armedRoutes.every((rt) => !routeNearPoint(rt, s.x, s.z, m));
+    const cs = takeSpots(1, (s) => spotClearOfArmed(s) && laneClear(s, ARMED_GAP - 0.3), true)[0]
+      || takeSpots(1, (s) => farFromChars(s, 1.4) && laneClear(s, 1.8), true)[0]
+      || takeSpots(1, null, true)[0];
     if (cs) spotChar(contractCast, cs, { role: 'contract', isTarget: true, contract: true, name: contractName });
     else {
-      const safeRoute = vRoutes.find((rt) => !routeUsedByAnyone(rt) && routeClearOfArmed(rt, 0));
+      const safeRoute = vRoutes.find((rt) => !routeUsedByAnyone(rt) && routeClearOfArmed(rt, 0))
+        || vRoutes.find((rt) => !routeUsedByAnyone(rt) && routeClearOfArmed(rt, -1.2));
       if (safeRoute) walkChar(contractCast, safeRoute, { extra: { role: 'contract', isTarget: true, contract: true, name: contractName } });
     }
   }
 
-  // civilians (never targets): only on spots (or an unused safe lane) far enough
-  // from every armed target and armed lane, so stray aim doesn't clip a bystander.
+  // Armed targets are a mixture of lane roamers and posted sentries; a posted
+  // sentry stands on a visible spot away from the walking lanes and props.
+  const canPostAt = (s) => farFromChars(s, 2.0)
+    && (!bomb || Math.hypot(s.x - bomb.x, s.z - bomb.z) > 2.0)
+    && (!medkit || Math.hypot(s.x - medkit.x, s.z - medkit.z) > 1.6)
+    && armedRoutes.every((rt) => !routeNearPoint(rt, s.x, s.z, 1.6));
+
+  // boss / sub-boss: sometimes hold a posted spot, sometimes roam the lanes
+  let bossCast = null;
+  if (wcfg.boss) {
+    bossCast = BOSS_CASTS[stageIndex % BOSS_CASTS.length];
+    const sp = r() < 0.5 ? takeSpots(1, canPostAt, true)[0] : null;
+    if (sp) spotChar(bossCast, sp, { role: 'boss', isTarget: true, armor: 1, boss: true });
+    else {
+      const slot = nextArmedRoute();
+      if (slot) walkChar(bossCast, slot.route, { group: 'armed-' + slot.route.id, speed: 0.56, off: slot.off, extra: { role: 'boss', isTarget: true, armor: 1, boss: true } });
+      else { const sp2 = takeSpots(1, null, true)[0]; if (sp2) spotChar(bossCast, sp2, { role: 'boss', isTarget: true, armor: 1, boss: true }); }
+    }
+  }
+  if (wcfg.subboss) {
+    const sp = r() < 0.5 ? takeSpots(1, canPostAt, true)[0] : null;
+    if (sp) spotChar(SUBBOSS_CAST, sp, { role: 'subboss', isTarget: true, armor: 1 });
+    else {
+      const slot = nextArmedRoute();
+      if (slot) walkChar(SUBBOSS_CAST, slot.route, { group: 'armed-' + slot.route.id, speed: 0.64, off: slot.off, extra: { role: 'subboss', isTarget: true, armor: 1 } });
+      else { const sp2 = takeSpots(1, null, true)[0]; if (sp2) spotChar(SUBBOSS_CAST, sp2, { role: 'subboss', isTarget: true, armor: 1 }); }
+    }
+  }
+
+  // gunmen first, so the contract target and civilians can keep clear of their
+  // lanes: a seeded mix of posted sentries and lane walkers
+  for (let i = 0; i < gunmen; i++) {
+    const cast = nextEnemyCast();
+    const sp = r() < 0.42 ? takeSpots(1, canPostAt, true)[0] : null;
+    if (sp) { spotChar(cast, sp, { role: 'enemy', isTarget: true }); continue; }
+    const slot = nextArmedRoute();
+    if (slot) {
+      walkChar(cast, slot.route, { group: 'armed-' + slot.route.id, speed: 0.7 + r() * 0.55, off: slot.off, extra: { role: 'enemy', isTarget: true } });
+    } else {
+      const sp2 = takeSpots(1, (s) => farFromChars(s, 2.2), true)[0];
+      if (sp2) spotChar(cast, sp2, { role: 'enemy', isTarget: true });
+    }
+  }
+
+  // civilians (never targets): a mix of standing bystanders and walkers on
+  // lanes clear of every armed target and armed lane, so stray aim doesn't clip
+  // a bystander. Walkers use their own unused lane and never cross another lane.
+  function freeCivilianRoute() {
+    const taken = vRoutes.filter((rt2) => routeUsedByAnyone(rt2));
+    const cands = vRoutes.filter((rt) => !routeUsedByAnyone(rt) && !taken.some((t) => routesCross(t, rt)) && routeClearOfArmed(rt, 0.2));
+    if (!cands.length) return null;
+    return cands[Math.floor(r() * cands.length)];
+  }
   const civCount = wcfg.civilians;
   const restCasts = shuffle(CAST.filter((c) => c.id !== contractCast.id && c.id !== decoyCast.id), r);
   for (let i = 0; i < civCount; i++) {
     const cast = i === 0 ? decoyCast : restCasts[(i - 1) % restCasts.length];
+    const wantsWalk = (i % 3 === 0) || r() < 0.2;
+    if (wantsWalk) {
+      const safeRoute = freeCivilianRoute();
+      if (safeRoute) { walkChar(cast, safeRoute, { speed: 0.45 + r() * 0.45, extra: { role: 'civilian' } }); continue; }
+    }
     let sp = takeSpots(1, spotClearOfArmed, true)[0];
     if (!sp) sp = takeSpots(1, (s) => farFromChars(s, 1.1) && distToArmed(s.x, s.z, s.y) >= 2.3, true)[0];
     if (sp) { spotChar(cast, sp, { role: 'civilian' }); continue; }
-    if (i === 0) {
-      const safeRoute = vRoutes.find((rt) => !routeUsedByAnyone(rt) && routeClearOfArmed(rt, 0.2));
-      if (safeRoute) walkChar(cast, safeRoute, { extra: { role: 'civilian' } });
-    }
+    const safeRoute = freeCivilianRoute();
+    if (safeRoute) walkChar(cast, safeRoute, { speed: 0.45 + r() * 0.45, extra: { role: 'civilian' } });
   }
   // last-resort medkit: a leftover visible spot when hostage + bomb consumed
   // every pair in a two-pair vantage
@@ -356,7 +398,8 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp) {
     };
   });
 
-  const scenario = wcfg.scenario || (wantHostage ? 'rescue' : wcfg.bomb ? 'bomb' : wcfg.boss ? 'boss' : wcfg.contract ? 'contract' : 'assault');
+  let scenario = wcfg.scenario || (wantHostage ? 'rescue' : wcfg.bomb ? 'bomb' : wcfg.boss ? 'boss' : wcfg.contract ? 'contract' : 'assault');
+  if (areaMode !== 'sniper' && (scenario === 'contract' || scenario === 'duel')) scenario = 'assault';
   const sinfo = SCENARIO_INFO[scenario] || SCENARIO_INFO.assault;
   const scenarioMult = (scenario === 'assault' || scenario === 'airstrike' || scenario === 'duel') ? 1.2 : scenario === 'bomb' ? 1.1 : 1;
   let objectiveShort = sinfo.short;
@@ -366,7 +409,12 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp) {
   else if (scenario === 'airstrike') objectiveShort = `Clear the rooftop from the helicopter - ${wcfg.gunmen + gunmanExtra} armed targets`;
   else if (scenario === 'boss' && bossCast) objectiveShort = `Take down ${bossCast.name || 'the boss'}${bomb ? ' and defuse the charge' : ''} - protect the crowd`;
   else if (scenario === 'contract' && contractName) objectiveShort = `Find and eliminate ${contractName}`;
+  const modeLabel = areaMode === 'crisis' ? 'TIME CRISIS' : areaMode === 'vcop' ? 'VIRTUA COP' : 'SNIPER';
+  if (areaMode === 'crisis') objectiveShort = `TIME CRISIS - pop-up cover: ${objectiveShort}`;
+  else if (areaMode === 'vcop') objectiveShort = `VIRTUA COP - fast raid: ${objectiveShort}`;
   const objectives = [];
+  if (areaMode === 'crisis') objectives.push({ kind: 'mode', text: 'Time Crisis area - drop gunmen while they are popped up from cover' });
+  else if (areaMode === 'vcop') objectives.push({ kind: 'mode', text: 'Virtua Cop area - raiders enter in staggered groups; close calls pay x1.5' });
   if (wantHostage) objectives.push({ kind: 'rescue', text: `Hostage rescue - drop ${captorCount} captors` });
   if (bomb) objectives.push({ kind: 'bomb', text: `Disarm the charge - ${bomb.timer}s` });
   if (sniperCount) objectives.push({ kind: 'sniper', text: `Enemy sniper${sniperCount === 1 ? '' : 's'} - take down first` });
@@ -377,9 +425,12 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp) {
   const note = def.note + (wantHostage ? ` the kneeling hostage must not be hit; captors are counting down to executing them, so drop every captor before the timer runs out.` : '')
     + (bomb ? ' a planted charge is ticking down - put a round through the pulsing device before the timer ends.' : '')
     + (medkit ? ' a green medkit floats in the scene - shoot it to recover a strike.' : '')
-    + (wcfg.contract ? ' a high-value target is hiding among the civilians - find them by description.' : '');
+    + (wcfg.contract ? ' a high-value target is hiding among the civilians - find them by description.' : '')
+    + (areaMode === 'crisis' ? ' Time Crisis area: gunmen pop up from cover and duck back; they are only marked once they start aiming at you.' : '')
+    + (areaMode === 'vcop' ? ' Virtua Cop area: raiders enter in staggered groups and aim fast; dropping one while it is aiming pays a close-call bonus.' : '');
   return {
     chars, walkGroups, targets, targetsInfo, time: wcfg.time, note,
+    mode: areaMode, modeLabel, modeShort: areaMode,
     scenario, scenarioLabel: sinfo.label, scenarioMult, objective: sinfo.short, objectiveShort,
     objectives, hostageCount: hostages.length, hostageGroup: hostagePair ? hostagePair.group : null,
     hostageTime: wantHostage ? (wcfg.hostageTime || 32) : 0,
@@ -395,6 +446,9 @@ export function makeStageContract(seed, index, route) {
   const def = STAGES[poolIndex];
   const routeB = route === 'b';
   const r = mulberry32(((seed ^ Math.imul(si + 1, 0x9e3779b1)) ^ (routeB ? 0x5bd1e995 : 0)) >>> 0);
+  // Every stage runs one area of each play style: a sniper contract area, a
+  // Time Crisis pop-up area, and a Virtua Cop raid area (shuffled per stage).
+  const modeOrder = shuffle(['sniper', 'crisis', 'vcop'], r);
 
   const wind = 0;   // arcade rounds fly dead straight: no wind drift
 
@@ -409,7 +463,8 @@ export function makeStageContract(seed, index, route) {
     const waveLoc = LOCATIONS[waveLocId] || LOCATIONS.avenue;
     const vpIdx = Math.floor(r() * waveLoc.vantages.length);
     const vp = waveLoc.vantages[vpIdx];
-    const w = makeWave(def, waveLoc, waveLocId, poolIndex, wi, wcfg, r, routeB, vp);
+    const waveMode = modeOrder[wi % modeOrder.length];
+    const w = makeWave(def, waveLoc, waveLocId, poolIndex, wi, wcfg, r, routeB, vp, waveMode);
     const cam = vp.cam;
     let wmin = Infinity, wmax = 0;
     for (const ch of w.chars) {
@@ -441,6 +496,7 @@ export function makeStageContract(seed, index, route) {
     place: def.place, storyIn: def.storyIn, storyOut: def.storyOut, def,
     routeLocations: routeLocs, routeTitles: routeInfo.titles,
     routeVantages: waves.map((w) => w.vantage.name), routeVantageOrder: waves.map((w) => w.vantageOrderIndex),
+    modeOrder, modes: waves.map((w) => w.mode),
     wind, waves, route: routeB ? 'b' : 'a',
     rangeMin: Math.round(rmin), rangeMax: Math.round(rmax),
   };
@@ -463,12 +519,12 @@ export function initialAimT(role, tag, slot) {
 export function stepAims(chars, dt) {
   const fired = [];
   for (const c of chars) {
-    if (!c.isTarget || c.down || c.role === 'contract') continue;
+    if (!c.isTarget || c.down || c.escaped || c.hidden || c.role === 'contract') continue;
     if (!Number.isFinite(c.aimT)) c.aimT = AIM_AGAIN;
     c.aimT -= dt;
     if (c.aimT <= 0) {
       fired.push(c);
-      c.aimT = AIM_AGAIN * (0.7 + Math.random() * 0.7);
+      c.aimT = (c.aimAgain || AIM_AGAIN) * (0.7 + Math.random() * 0.7);
     }
   }
   return fired;

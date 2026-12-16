@@ -432,7 +432,7 @@ export const LOCATIONS = {
       { name: 'the west stack', cam: { x: -9, y: 16, z: 82 }, look: { x: 1.5, y: 1.2, z: -4 },
         spots: ['roof-pool-w', 'roof-pool-e', 'roof-pool-s', 'roof-pool-n', 'roof-bar-1', 'roof-bar-2', 'roof-cab-1', 'roof-cab-2', 'roof-cab-3', 'roof-lounge-1', 'roof-lounge-2', 'roof-lounge-3', 'roof-rear-1', 'roof-rear-2', 'roof-rear-3', 'roof-vip-1', 'roof-vip-2'],
         pairs: ['roof-pair-pool', 'roof-pair-bar', 'roof-pair-lounge'],
-        routes: ['lane-pool-east', 'lane-rear', 'lane-pool-south'] },
+        routes: ['lane-rear', 'lane-pool-south'] },
       { name: 'the east stack', cam: { x: 9, y: 16, z: 82 }, look: { x: -1.5, y: 1.2, z: -4 },
         spots: ['roof-pool-w', 'roof-pool-e', 'roof-pool-s', 'roof-pool-n', 'roof-bar-1', 'roof-bar-2', 'roof-cab-1', 'roof-cab-2', 'roof-cab-3', 'roof-lounge-1', 'roof-lounge-2', 'roof-lounge-3', 'roof-rear-1', 'roof-rear-2', 'roof-rear-3', 'roof-vip-1', 'roof-vip-2'],
         pairs: ['roof-pair-pool', 'roof-pair-bar', 'roof-pair-lounge'],
