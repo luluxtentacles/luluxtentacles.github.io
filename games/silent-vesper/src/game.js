@@ -6,11 +6,11 @@ import {
   DANGER_LEAD, FOV_WIDE, TAU, CAM_V, LOOK_V, UP_V,
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE,
   clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js';
-import { buildLocation } from './world-builders.js';
+} from './config.js?v=sv14';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv14';
+import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv14';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv14';
+import { buildLocation } from './world-builders.js?v=sv14';
 
 // ---------- state ----------
 const S = {
@@ -44,6 +44,7 @@ const S = {
   bestShot: 0,
   streak: 0,
   wind: 0,
+  touchMode: false,
   zoom: ZOOM_DEFAULT,
   pointer: { x: 0, y: 0 },
   dir: new THREE.Vector3(0, -0.2, -1).normalize(),
@@ -762,24 +763,64 @@ function toggleMute() {
 }
 
 function bindEvents() {
-  const point = (e) => {
+  const touchPointer = (e) => e.pointerType === 'touch' || e.pointerType === 'pen' || S.touchMode;
+  const enableTouch = () => {
+    S.touchMode = true;
+    if (stageEl) stageEl.classList.add('touch-mode');
+  };
+  let touchDrag = null;
+  if (S.touchMode && stageEl) stageEl.classList.add('touch-mode');
+  const point = (e, forceTouch) => {
     const r = stageEl.getBoundingClientRect();
-    const touch = e.pointerType === 'touch' || e.pointerType === 'pen';
-    // lift the scope above the finger on touch screens
-    const lift = touch ? S.lensR * 1.05 + 12 : 0;
+    const touch = forceTouch === true || touchPointer(e);
+    // keep the whole scope above the finger, with a thumb-sized gap below the lens
+    const lift = touch ? S.lensR + 44 : 0;
     S.pointer.x = clamp(e.clientX - r.left, 2, r.width - 2);
     S.pointer.y = clamp(e.clientY - r.top - lift, 2, r.height - 2);
   };
   stageEl.addEventListener('pointermove', (e) => {
-    if (S.phase === 'playing') point(e);
+    if (e.pointerType === 'touch' || e.pointerType === 'pen') enableTouch();
+    if (S.phase !== 'playing') return;
+    point(e);
+    if (touchDrag && e.pointerId === touchDrag.id) {
+      const dx = e.clientX - touchDrag.x, dy = e.clientY - touchDrag.y;
+      touchDrag.moved = Math.max(touchDrag.moved, Math.hypot(dx, dy));
+    }
   });
   stageEl.addEventListener('pointerdown', (e) => {
+    const touch = e.pointerType === 'touch' || e.pointerType === 'pen';
+    if (touch) enableTouch();
     if (canvasEl && canvasEl.focus) canvasEl.focus({ preventScroll: true });
     if (S.phase !== 'playing' && S.phase !== 'resolved') return;
+    if (touch || S.touchMode) {
+      e.preventDefault();
+      try { stageEl.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      touchDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 };
+      point(e, true);
+      return;
+    }
     point(e);
-    if (e.pointerType === 'touch') return;
     if (e.button === 0) fire();
   });
+  const endTouch = (e) => {
+    if (!touchDrag || (e.pointerId != null && e.pointerId !== touchDrag.id)) return;
+    const wasTap = e.type === 'pointerup' && touchDrag.moved < 14 && (performance.now() - touchDrag.t) < 320;
+    touchDrag = null;
+    if (wasTap && S.phase === 'playing') fire();
+  };
+  stageEl.addEventListener('pointerup', endTouch);
+  stageEl.addEventListener('pointercancel', endTouch);
+  if (!window.PointerEvent) {
+    const tp = (ev) => {
+      const t = (ev.touches && ev.touches[0]) || (ev.changedTouches && ev.changedTouches[0]);
+      if (!t) return;
+      enableTouch();
+      point({ clientX: t.clientX, clientY: t.clientY, pointerType: 'touch' }, true);
+      if (ev.cancelable) ev.preventDefault();
+    };
+    stageEl.addEventListener('touchstart', (e) => { if (S.phase === 'playing' || S.phase === 'resolved') tp(e); }, { passive: false });
+    stageEl.addEventListener('touchmove', (e) => { if (S.phase === 'playing') tp(e); }, { passive: false });
+  }
   stageEl.addEventListener('contextmenu', (e) => e.preventDefault());
   stageEl.addEventListener('wheel', (e) => {
     e.preventDefault();
@@ -966,7 +1007,9 @@ function resize() {
   S.cssW = Math.max(1, r.width);
   S.cssH = Math.max(1, r.height);
   S.dpr = dpr;
-  S.lensR = clamp(Math.min(S.cssW, S.cssH) * 0.36, 62, 240);
+  S.lensR = S.touchMode
+    ? clamp(Math.min(S.cssW, S.cssH) * 0.30, 48, 200)
+    : clamp(Math.min(S.cssW, S.cssH) * 0.36, 62, 240);
 
   canvasEl.width = Math.round(S.cssW * dpr);
   canvasEl.height = Math.round(S.cssH * dpr);
@@ -1547,6 +1590,10 @@ function init() {
   canvasEl = document.getElementById('game');
   lensEl = document.getElementById('lens');
   fx = canvasEl.getContext('2d');
+  try {
+    S.touchMode = !!((window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || (navigator.maxTouchPoints || 0) > 0);
+  } catch (e) { S.touchMode = false; }
+  if (stageEl && S.touchMode) stageEl.classList.add('touch-mode');
   ui = {
     contractNum: document.getElementById('contract-num'),
     scenarioLine: document.getElementById('scenario-line'),

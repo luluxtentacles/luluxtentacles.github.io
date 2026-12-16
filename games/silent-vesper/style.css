@@ -467,7 +467,8 @@ header .rite { color: var(--dim); font-style: italic; margin: 0 0 1.3rem; max-wi
   box-shadow: 0 4px 18px rgba(0, 0, 0, .5);
 }
 .stage-fire:active { background: #f7ca86; transform: scale(.96); }
-.stage:fullscreen .stage-fire, .stage:-webkit-full-screen .stage-fire { display: grid; place-items: center; }
+.stage:fullscreen .stage-fire, .stage:-webkit-full-screen .stage-fire,
+.stage.touch-mode .stage-fire { display: grid; place-items: center; }
 .stage[data-phase="intro"] .stage-fire,
 .stage[data-phase="loading"] .stage-fire,
 .stage[data-phase="over"] .stage-fire,
@@ -522,19 +523,20 @@ header .rite { color: var(--dim); font-style: italic; margin: 0 0 1.3rem; max-wi
 .door a:focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; }
 
 /* ---------- small screens ---------- */
-@media (max-width: 700px) {
+@media (max-width: 700px), (pointer: coarse) {
   main { padding: 1.4rem .75rem 3rem; }
   .hud { font-size: .56rem; gap: .4rem; padding: .38rem .48rem .7rem; }
-  .hud-left { max-width: 64%; padding: .28rem .48rem .34rem .42rem; }
-  .hud-brief { max-width: 100%; max-height: 40vh; }
+  .hud-left { max-width: min(72vw, 300px); padding: .28rem .48rem .34rem .42rem; }
+  .hud-brief { max-width: min(70vw, 300px); max-height: 21vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
   .hud-toggle { font-size: .54rem; padding: .18rem .34rem; }
   .hud-scenario { font-size: .58rem; letter-spacing: .08em; }
-  .target-chip { font-size: .72rem; gap: .25rem; white-space: normal; }
-  .target-chip .swatch { width: .56rem; height: .56rem; }
-  .target-chip .ttag { font-size: .5rem; }
-  .hud-note { font-size: .58rem; max-width: 220px; }
+  .target-chip { font-size: .62rem; gap: .2rem .28rem; white-space: normal; line-height: 1.3; }
+  .target-chip .swatch { width: .5rem; height: .5rem; }
+  .target-chip .ttag, .target-chip .tplace { font-size: .48rem; }
+  .hud-note { display: none !important; }
   .hud-right { gap: .45rem; }
   .hud-mid { flex-basis: 15%; min-width: 40px; }
+  .stage-fire { width: 5rem; height: 5rem; right: 1rem; bottom: calc(1rem + env(safe-area-inset-bottom)); font-size: .82rem; }
   .overlay {
     position: fixed;
     inset: 0;
@@ -543,7 +545,7 @@ header .rite { color: var(--dim); font-style: italic; margin: 0 0 1.3rem; max-wi
     overflow-y: auto;
     background: rgba(4, 6, 12, .86);
   }
-  .card { width: min(520px, 100%); padding: 1rem 1.05rem; font-size: .74rem; }
+  .card { width: min(520px, 100%); max-height: 90vh; overflow-y: auto; padding: 1rem 1.05rem; font-size: .74rem; }
   .card h2 { font-size: 1.15rem; margin-bottom: .35rem; }
   .card .rules { padding: .45rem .55rem; font-size: .67rem; line-height: 1.5; }
   .card p { margin-bottom: .5rem; }

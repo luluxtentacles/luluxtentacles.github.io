@@ -1,6 +1,6 @@
 // ---------- textures ----------
 import * as THREE from 'three';
-import { AVENUE_SPOTS, TAU, mulberry32 } from './config.js';
+import { AVENUE_SPOTS, TAU, mulberry32 } from './config.js?v=sv14';
 
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');
