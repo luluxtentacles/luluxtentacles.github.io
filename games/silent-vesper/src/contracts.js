@@ -3,7 +3,7 @@ import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SNIPER_CAST, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel,
-} from './config.js?v=sv33';
+} from './config.js?v=sv34';
 
 function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mode) {
   const chars = [];
@@ -447,7 +447,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
   const modeLabel = areaMode === 'vcop' ? 'VIRTUA COP' : 'SNIPER';
   if (areaMode === 'vcop') objectiveShort = `VIRTUA COP - hold the crosshair: ${objectiveShort}`;
   const objectives = [];
-  if (areaMode === 'vcop') objectives.push({ kind: 'mode', text: 'Virtua Cop street - raiders pop from cover, sprint between spots and aim fast; close calls pay x1.5' });
+  if (areaMode === 'vcop') objectives.push({ kind: 'mode', text: 'Virtua Cop street - raiders pop from cover and sprint between spots; ducking resets their aim; close calls pay x1.5' });
   if (wantHostage) objectives.push({ kind: 'rescue', text: `Hostage rescue - drop ${captorCount} captors` });
   if (bomb) objectives.push({ kind: 'bomb', text: `Disarm the charge - ${bomb.timer}s` });
   if (sniperCount) objectives.push({ kind: 'sniper', text: `Enemy sniper${sniperCount === 1 ? '' : 's'} - take down first` });
@@ -460,8 +460,8 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
     + (medkit ? ' a green medkit floats in the scene - shoot it to recover a strike.' : '')
     + (wcfg.contract ? ' a high-value target is hiding among the civilians - find them by description.' : '')
     + (areaMode === 'vcop'
-      ? ' Virtua Cop street: the camera rides three neon sections; gunmen pop up from behind cars, crates, skips and barriers, duck under fire and sprint to new cover when allies drop. Aim clocks keep ticking behind cover, raiders aim fast, and dropping one while it is aiming pays a close-call bonus.'
-      : ' Every gunman uses cover: they stand behind low cover pieces, and when a soldier drops they duck or run back to cover. Aim clocks never reset behind cover, so a hidden gunman is still counting down to a shot.');
+      ? ' Virtua Cop street: the camera rides three neon sections; gunmen pop up from behind cars, crates, skips and barriers, duck under fire and sprint to new cover when allies drop. Fuses run 50% longer, and taking cover resets a raider&rsquo;s aim to a fresh countdown so nobody pops back up at 0% and insta-shoots; dropping one while it is aiming pays a close-call bonus. Civilians near gunfire cower or flee along the pavement.'
+      : ' Every gunman uses cover: they stand behind low cover pieces, and when a soldier drops they duck or run back to cover. Sniper aim clocks keep ticking behind cover, so a hidden gunman is still counting down to a shot. Civilians near gunfire duck and cower.');
   return {
     chars, walkGroups, targets, targetsInfo, time: wcfg.time, note,
     mode: areaMode, modeLabel, modeShort: areaMode,
@@ -570,9 +570,10 @@ export function initialAimT(role, tag, slot) {
 export function stepAims(chars, dt) {
   const fired = [];
   for (const c of chars) {
-    // Aim clocks run even while the gunman is hidden behind cover: ducking
-    // never pauses or resets the countdown. An enemy whose clock runs out in
-    // cover is popped up by the game before it fires.
+    // Sniper aim clocks run even while the gunman is hidden behind cover:
+    // ducking never pauses or resets the countdown. An enemy whose clock runs
+    // out in cover is popped up by the game before it fires. Virtua Cop raiders
+    // do not tick behind cover: the game resets their fuse when they duck.
     if (!c.isTarget || c.down || c.escaped || c.role === 'contract') continue;
     if (!Number.isFinite(c.aimT)) c.aimT = AIM_AGAIN;
     c.aimT -= dt;

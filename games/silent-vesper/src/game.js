@@ -6,13 +6,13 @@ import {
   DANGER_LEAD, FOV_WIDE, VCOP_FOV, TAU, CAM_V, LOOK_V, UP_V,
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
-  VCOP_LAYOUT, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv33';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv33';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv33';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv33';
-import { buildLocation } from './world-builders.js?v=sv33';
-import { buildVcopStage } from './vcop-stage.js?v=sv33';
+  VCOP_LAYOUT, VCOP_AIM_MULT, clamp, hashSeed, randomSeed, rankForScore,
+} from './config.js?v=sv34';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv34';
+import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv34';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv34';
+import { buildLocation } from './world-builders.js?v=sv34';
+import { buildVcopStage } from './vcop-stage.js?v=sv34';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -579,7 +579,7 @@ function loadWave(wave, opts) {
       else if (ch.pose === 'sit') setAnim(rig, 'SitDown', { freeze: true });
       else setAnim(rig, 'Idle');
     }
-    return Object.assign({}, ch, { height: modelH * CHAR_SCALE, rig, down: false, escaped: false, escaping: false, aimT: 0, inDanger: false, kick: 0, hidden: false, popCycle: false, popUp: false, popT: 0, coverK: 0, hasCover: false, coverState: 'exposed', coverX: ch.x, coverY: ch.y || 0, coverZ: ch.z, reactT: 0, runT: 0, runDur: 0, runFromX: ch.x, runFromY: ch.y || 0, runFromZ: ch.z });
+    return Object.assign({}, ch, { height: modelH * CHAR_SCALE, rig, down: false, escaped: false, escaping: false, aimT: 0, inDanger: false, kick: 0, hidden: false, popCycle: false, popUp: false, popT: 0, coverK: 0, hasCover: false, coverState: 'exposed', coverX: ch.x, coverY: ch.y || 0, coverZ: ch.z, reactT: 0, runT: 0, runDur: 0, runFromX: ch.x, runFromY: ch.y || 0, runFromZ: ch.z, panicT: 0, panicKind: null, fleeX: ch.x, fleeZ: ch.z, fleeSpeed: 0 });
   });
   for (const ch of S.chars) {
     if (ch.role === 'contract') ch.aimT = 1e9;
@@ -594,11 +594,13 @@ function loadWave(wave, opts) {
   aimTargets.forEach((ch, i) => { ch.aimT = initialAimT(ch.role, ch.tag, aimSlots[i]); });
   // ---- cover firefight AI: every armed gunman uses cover in both modes ----
   // Virtua Cop: gunmen start crouched behind the street's real cover props,
-  // grouped into three camera sections; they pop up in quick bursts, carry
-  // short aim clocks, duck again fast and sprint to new cover when allies die.
+  // grouped into three camera sections; they pop up in bursts, duck again fast
+  // and sprint to new cover when allies die. Their aim fuses run 50% longer
+  // (VCOP_AIM_MULT = 1.5), and taking cover resets the aim to a fresh countdown
+  // so nobody pops back up already at 0% and insta-shoots.
   // Sniper: every gunman gets a low cover prop at their spot and starts beside
   // it. When a soldier drops they duck or run back behind cover and start
-  // peeking/ducking. Aim clocks run through cover in both modes.
+  // peeking/ducking. Sniper aim clocks tick through cover.
   const areaMode = wave.mode || 'sniper';
   S.allyDeaths = 0;
   if (areaMode === 'vcop') {
@@ -606,13 +608,13 @@ function loadWave(wave, opts) {
     let oi = 0;
     for (const { ch } of order) {
       if (ch.captor) {
-        ch.aimT = Math.max(DANGER_LEAD + 0.5, 1.8 + (oi++ % 3) * 0.3 + Math.random() * 0.9);
-        ch.aimAgain = AIM_AGAIN * 0.36;
+        ch.aimT = Math.max(DANGER_LEAD + 0.5, 1.8 + (oi++ % 3) * 0.3 + Math.random() * 0.9) * VCOP_AIM_MULT;
+        ch.aimAgain = AIM_AGAIN * 0.36 * VCOP_AIM_MULT;
         continue;
       }
       const heavy = ch.role === 'boss' || ch.role === 'subboss';
-      ch.aimT = (heavy ? 3.4 : 2.2) + Math.random() * (heavy ? 2.1 : 2.2) + (oi++ % 3) * 0.2;
-      ch.aimAgain = AIM_AGAIN * 0.30;
+      ch.aimT = ((heavy ? 3.4 : 2.2) + Math.random() * (heavy ? 2.1 : 2.2) + (oi++ % 3) * 0.2) * VCOP_AIM_MULT;
+      ch.aimAgain = AIM_AGAIN * 0.30 * VCOP_AIM_MULT;
       ch.inDanger = false;
     }
     if (wave.vantage && Array.isArray(wave.vantage.roadStops) && wave.vantage.roadStops.length > 1) {
@@ -733,10 +735,21 @@ function setCharHidden(ch, hidden) {
   if (hidden) ch.inDanger = false;
 }
 
+// Virtua Cop cover wipe: taking cover resets the raider's aim to a fresh
+// countdown (0% danger progress) so he always peeks with the full 50%-longer
+// fuse instead of emerging with an expired clock and insta-shooting.
+function resetVcopAim(ch) {
+  if (!S.wave || S.wave.mode !== 'vcop') return;
+  const base = ch.aimAgain || (AIM_AGAIN * 0.30 * VCOP_AIM_MULT);
+  ch.aimT = base * (0.7 + Math.random() * 0.7);
+  ch.inDanger = false;
+}
+
 // Cover AI for every armed gunman, sniper and Virtua Cop alike. Crouching
-// behind cover hides the enemy from shots and markers but never pauses the aim
-// clock: aimT ticks in stepAims no matter what, and an enemy whose clock runs
-// out while hidden bursts up and fires.
+// behind cover hides the enemy from shots and markers. In Virtua Cop areas
+// entering cover resets the aim to a fresh countdown (and hidden raiders do
+// not run their clock in the update loop); sniper aim clocks still tick in
+// stepAims while hidden.
 function stepAreaMode(dt) {
   const w = S.wave;
   if (!w) return;
@@ -761,6 +774,7 @@ function stepAreaMode(dt) {
         ch.coverK = 1;
         setCharHidden(ch, true);
         ch.popT = 0.14 + Math.random() * 0.2;
+        resetVcopAim(ch);
         if (ch.rig && ch.rig.root) {
           ch.rig.root.position.y = (ch.y || 0) - COVER_DUCK;
           setAnim(ch.rig, 'SitDown');
@@ -795,6 +809,7 @@ function stepAreaMode(dt) {
         if (ch.rig) setAnim(ch.rig, 'Idle');
       } else {
         ch.popT = vcop ? 0.32 + Math.random() * 0.38 : 0.55 + Math.random() * 0.65;
+        resetVcopAim(ch);
         if (ch.rig) setAnim(ch.rig, 'SitDown');
       }
     }
@@ -847,6 +862,7 @@ function beginCoverMove(ch, vcop, roadIdx) {
   ch.coverK = 1;
   setCharHidden(ch, true);
   ch.popT = 0.14 + Math.random() * 0.22;
+  resetVcopAim(ch);
   if (ch.rig && ch.rig.root) {
     ch.rig.root.position.y = (ch.y || 0) - COVER_DUCK;
     setAnim(ch.rig, 'SitDown');
@@ -872,6 +888,39 @@ function onAllyDown(slain) {
   }
 }
 
+// Civilians near gunfire react instead of standing around: they cower/duck
+// where they are, and on the Virtua Cop street most of them break and sprint
+// along the pavement away from the shot.
+function panicCiviliansAt(x, z, radius) {
+  if (!S.wave) return 0;
+  const vcop = S.wave.mode === 'vcop';
+  const rad = radius || 9.5;
+  let n = 0;
+  for (const c of S.chars) {
+    if (c.role !== 'civilian' || c.down || c.escaped || c.escaping) continue;
+    const d = Math.hypot(c.x - x, c.z - z);
+    if (d > rad) continue;
+    n++;
+    const strong = d < rad * 0.45;
+    c.panicT = Math.max(c.panicT || 0, 1.5 + Math.random() * 1.25 + (strong ? 0.5 : 0));
+    if (!c.panicKind) {
+      c.walk = null;
+      c.off = 0;
+      if (vcop && !strong && Math.random() < 0.68) {
+        c.panicKind = 'flee';
+        const dirZ = c.z >= z ? 1 : -1;
+        const dirX = c.x >= x ? 1 : -1;
+        c.fleeX = clamp(c.x + dirX * (0.3 + Math.random() * 1.2), -8.9, 8.9);
+        c.fleeZ = clamp(c.z + dirZ * (2.2 + Math.random() * 3.2), -30, 35);
+        c.fleeSpeed = 3.0 + Math.random() * 0.9;
+      } else {
+        c.panicKind = 'duck';
+      }
+    }
+  }
+  return n;
+}
+
 function activateRoadGroup(g) {
   let order = 0;
   for (const ch of S.chars) {
@@ -893,6 +942,7 @@ function activateRoadGroup(g) {
     ch.popT = 0.16 + (order++) * 0.17 + Math.random() * 0.1;
     ch.reactT = 0;
     ch.runT = 0;
+    resetVcopAim(ch);
     if (ch.rig && ch.rig.root) {
       ch.rig.root.position.y = (ch.y || 0) - COVER_DUCK;
       setAnim(ch.rig, 'SitDown');
@@ -1293,6 +1343,7 @@ function spawnImpactFx(point, kind) {
 
 function enemyShoot(ch) {
   if (S.phase !== 'playing' || ch.down || ch.escaped || ch.hidden) return;
+  panicCiviliansAt(ch.x, ch.z, 9.5);
   S.strikes++;
   S.streak = 0;
   S.hurt = 1;
@@ -1561,6 +1612,11 @@ function resolveShot() {
   if (!hits.length) {
     alertNearMiss(shot);
     S.streak = 0;
+    {
+      const sgP = shot.dir.y < -0.01 ? groundImpactDistance(CAM_V, shot.dir) : null;
+      const ptP = sgP ? bulletAt(CAM_V, shot.dir, shot.right, sgP, S.wind) : null;
+      panicCiviliansAt(ptP ? ptP.x : CAM_V.x + shot.dir.x * 14, ptP ? ptP.z : CAM_V.z + shot.dir.z * 14, 9.5);
+    }
     const ap = aimPoint();
     if (shot.dir.y < -0.01) {
       const sg = groundImpactDistance(CAM_V, shot.dir);
@@ -1607,6 +1663,7 @@ function resolveShot() {
       S.flash = Math.max(S.flash, 0.4);
       sfxBad();
       hitCivilian = true;
+      panicCiviliansAt(ch.x, ch.z, 11);
       if (S.strikes >= MAX_HP) {
         S.strikes = MAX_HP;
         S.banner = { text: label, sub: 'that was your last health', t: 0, life: 1.5, kind: 'bad' };
@@ -1635,10 +1692,12 @@ function resolveShot() {
       S.streak = 0;
       sfxMiss();
       enrageArmoured(ch);
+      panicCiviliansAt(ch.x, ch.z, 9);
       continue;
     }
     ch.down = true;
     if (typeof onAllyDown === 'function') onAllyDown(ch);
+    panicCiviliansAt(ch.x, ch.z, 10);
     spawnImpactFx(hit.point, 'good');
     S.hits++;
     S.targetsDown++;
@@ -2342,6 +2401,43 @@ function update(dt) {
       }
       continue;
     }
+    if (p.panicT > 0) {
+      // civilian panic: cower or sprint along the pavement away from gunfire
+      p.panicT = Math.max(0, p.panicT - dt);
+      let cower = false;
+      if (p.panicKind === 'flee') {
+        const dx = p.fleeX - p.x, dz = p.fleeZ - p.z;
+        const dd = Math.hypot(dx, dz);
+        if (dd > 0.2 && p.panicT > 0) {
+          const sp = p.fleeSpeed || 3.4;
+          const step = Math.min(dd, sp * CHAR_SCALE * dt);
+          p.x += (dx / dd) * step;
+          p.z += (dz / dd) * step;
+          p.faceY = Math.atan2(dx, dz);
+          if (p.rig) {
+            setAnim(p.rig, 'Walk', { speed: sp / CHAR_SCALE });
+            const wa = p.rig.actions.Walk;
+            if (wa) wa.timeScale = clamp(sp / (0.95 * CHAR_SCALE), 0.55, 2.0);
+          }
+        } else {
+          p.panicKind = 'duck';
+          cower = true;
+        }
+      }
+      if (p.panicKind === 'duck') {
+        cower = true;
+        if (p.rig) setAnim(p.rig, 'SitDown');
+      }
+      if (p.rig) {
+        p.rig.root.position.set(p.x, (p.y || 0) - (cower ? 0.34 : 0), p.z);
+        p.rig.root.rotation.y = p.faceY;
+      }
+      if (p.panicT <= 0) {
+        p.panicKind = null;
+        if (p.rig) setAnim(p.rig, 'Idle');
+      }
+      continue;
+    }
     if (p.runT > 0) {
       // sprinting to cover / between cover spots: stepAreaMode drives position
       if (p.rig) {
@@ -2494,13 +2590,14 @@ function update(dt) {
       }
       updateTimeBar();
     }
-    // Virtua Cop: only the active street section's raiders (and captors) run
-    // their aim clocks; once a section is live, hidden gunmen keep counting
-    // down behind cover. An expired clock pops the gunman up to fire.
+    // Virtua Cop: only the active street section's raiders who are actually up
+    // (not hidden behind cover and not sprinting to a new spot) run their aim
+    // clocks; cover resets a raider's aim to a fresh countdown. Sniper areas
+    // keep their clocks ticking behind cover and burst out to fire at zero.
     let aimChars = S.chars;
     if (S.wave && S.wave.mode === 'vcop') {
       const cur = S.road ? S.road.idx : 0;
-      aimChars = S.chars.filter((c) => !c.isTarget || c.role === 'contract' || c.captor || !c.hasCover || (c.sceneReady && c.roadGroup === cur));
+      aimChars = S.chars.filter((c) => !c.isTarget || c.role === 'contract' || c.captor || !c.hasCover || (c.sceneReady && c.roadGroup === cur && !c.hidden && !(c.runT > 0)));
     }
     const fired = stepAims(aimChars, dt);
     for (const ch of fired) {
@@ -2513,9 +2610,11 @@ function update(dt) {
         ch.runT = 0;
         setCharHidden(ch, false);
         if (ch.rig) setAnim(ch.rig, 'Idle');
-        // pop up for a short visible beat before the shot instead of firing from cover
+        // Sniper burst-out beat before the shot. (Virtua Cop raiders do not tick
+        // behind cover and reset their aim on entering cover, so this only
+        // catches the sniper case.)
         ch.popT = Math.max(ch.popT || 0, 1.2);
-        ch.aimT = S.wave && S.wave.mode === 'vcop' ? 0.35 : 0.8;
+        ch.aimT = S.wave && S.wave.mode === 'vcop' ? 0.35 * VCOP_AIM_MULT : 0.8;
         continue;
       }
       enemyShoot(ch);

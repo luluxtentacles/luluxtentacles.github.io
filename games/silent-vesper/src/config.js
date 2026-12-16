@@ -34,6 +34,8 @@ export const FOV_WIDE = 30;
 // Virtua Cop sections render without the scope: a normal 50-degree arcade view
 // with a crosshair over the full canvas.
 export const VCOP_FOV = 50;
+// Virtua Cop aim fuses and re-aim run 50% longer than the base arcade tuning.
+export const VCOP_AIM_MULT = 1.5;
 // ---------- scope recoil ----------
 // Every shot kicks the scope off the pointer. Quick follow-up shots land before
 // the spring settles, so the offset accumulates and the shooter has to steer
@@ -539,7 +541,7 @@ export const LOCATIONS = {
 // Virtua Cop style cover-to-cover road advance: three eye-level camera stops
 // down the district's approach road, plus the ground spots/pairs/routes that
 // stay on-screen and unblocked from every stop (measured against the built
-// scenes by check-sv33).
+// scenes by check-sv34).
 const LOCATION_ROADS = {
   avenue: {
     name: 'Neon Mile street',
