@@ -541,7 +541,7 @@ export const LOCATIONS = {
 // Virtua Cop style cover-to-cover road advance: three eye-level camera stops
 // down the district's approach road, plus the ground spots/pairs/routes that
 // stay on-screen and unblocked from every stop (measured against the built
-// scenes by check-sv34).
+// scenes by check-sv35).
 const LOCATION_ROADS = {
   avenue: {
     name: 'Neon Mile street',
@@ -661,7 +661,24 @@ function makeVcopLayout() {
       faceY: Math.atan2(sc.cam.x - ex, sc.cam.z - ez), scene: c.scene,
     };
   });
-  const civSpots = VCOP_CIV_POS.map((p, i) => {
+  // Keep civilians out of firing lanes: no sidewalk spot may sit in a straight
+  // line behind a gunman's cover spot as seen from that section's camera.
+  const civBehindEnemy = (scene, x, z) => {
+    const sc = VCOP_SCENES[scene];
+    for (const e of enemySpots) {
+      if (e.scene !== scene) continue;
+      const vx = e.x - sc.cam.x, vz = e.z - sc.cam.z;
+      const el = Math.hypot(vx, vz) || 1;
+      const ux = vx / el, uz = vz / el;
+      const cx = x - sc.cam.x, cz = z - sc.cam.z;
+      const along = cx * ux + cz * uz;
+      if (along <= el + 0.8) continue;
+      const lateral = Math.abs(cx * uz - cz * ux);
+      if (lateral < 1.15) return true;
+    }
+    return false;
+  };
+  const civSpots = VCOP_CIV_POS.filter((p) => !civBehindEnemy(p.scene, p.x, p.z)).map((p, i) => {
     const sc = VCOP_SCENES[p.scene];
     return {
       id: `vc-civ-${i + 1}`, group: 'vc-sidewalk', place: VCOP_LABELS['vc-sidewalk'],

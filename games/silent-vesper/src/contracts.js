@@ -3,7 +3,7 @@ import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SNIPER_CAST, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel,
-} from './config.js?v=sv34';
+} from './config.js?v=sv35';
 
 function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mode) {
   const chars = [];
@@ -384,7 +384,9 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
     if (!cands.length) return null;
     return cands[Math.floor(r() * cands.length)];
   }
-  const civCount = wcfg.civilians;
+  // Virtua Cop street: keep the sidewalk crowd light so raiders stay readable
+  // and few bystanders ever share a lane with the action.
+  const civCount = isVcop ? Math.min(7, Math.max(4, Math.round(wcfg.civilians * 0.3))) : wcfg.civilians;
   const restCasts = shuffle(CAST.filter((c) => c.id !== contractCast.id && c.id !== decoyCast.id), r);
   for (let i = 0; i < civCount; i++) {
     const cast = i === 0 ? decoyCast : restCasts[(i - 1) % restCasts.length];

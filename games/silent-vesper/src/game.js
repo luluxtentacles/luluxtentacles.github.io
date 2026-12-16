@@ -7,12 +7,12 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv34';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv34';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv34';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv34';
-import { buildLocation } from './world-builders.js?v=sv34';
-import { buildVcopStage } from './vcop-stage.js?v=sv34';
+} from './config.js?v=sv35';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv35';
+import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv35';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv35';
+import { buildLocation } from './world-builders.js?v=sv35';
+import { buildVcopStage } from './vcop-stage.js?v=sv35';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -603,7 +603,19 @@ function loadWave(wave, opts) {
   // peeking/ducking. Sniper aim clocks tick through cover.
   const areaMode = wave.mode || 'sniper';
   S.allyDeaths = 0;
+  S.combatPanic = false;
+  S.comboHits = 0;
+  S.comboId = null;
+  S.comboT = 0;
   if (areaMode === 'vcop') {
+    // Virtua Cop raiders take more than one round: basic gunmen 2 HP, sub-boss
+    // 4 HP, boss 6 HP. Repeated hits before the combo cools build a multiplier.
+    for (const ch of S.chars) {
+      if (!ch.isTarget || ch.role === 'contract') continue;
+      const hp = ch.role === 'boss' ? 6 : ch.role === 'subboss' ? 4 : 2;
+      ch.maxHp = hp;
+      ch.hp = hp;
+    }
     const order = aimTargets.map((ch, i) => ({ ch, slot: aimSlots[i] })).sort((a, b) => a.slot - b.slot);
     let oi = 0;
     for (const { ch } of order) {
@@ -919,6 +931,38 @@ function panicCiviliansAt(x, z, radius) {
     }
   }
   return n;
+}
+
+// Shooting starts: on the Virtua Cop street the whole civilian crowd bolts
+// away from the nearest gunman immediately (walkers drop their route, posted
+// bystanders scatter toward the pavement edge and down the street).
+function startCombatPanic() {
+  if (!S.wave || S.combatPanic) return;
+  S.combatPanic = true;
+  if (S.wave.mode !== 'vcop') return;
+  for (const c of S.chars) {
+    if (c.role !== 'civilian' || c.down || c.escaped || c.escaping) continue;
+    if (!(c.panicT > 0)) c.panicT = 2.6 + Math.random() * 1.7;
+    if (c.panicKind) continue;
+    c.walk = null; c.off = 0;
+    c.panicKind = 'flee';
+    let gx = 0, gz = c.z, best = Infinity;
+    for (const e of S.chars) {
+      if (!e.isTarget || e.down || e.escaped || e.captor) continue;
+      const d = Math.hypot(e.x - c.x, e.z - c.z);
+      if (d < best) { best = d; gx = e.x; gz = e.z; }
+    }
+    let dx = c.x - gx, dz = c.z - gz;
+    const dl = Math.hypot(dx, dz) || 1;
+    dx /= dl; dz /= dl;
+    if (Math.abs(dz) < 0.25) dz = c.z >= 0 ? 1 : -1;
+    c.fleeX = clamp(c.x + dx * (2.6 + Math.random() * 2.2), -8.9, 8.9);
+    c.fleeZ = clamp(c.z + dz * (3.0 + Math.random() * 3.2), -30, 35);
+    if (Math.hypot(c.fleeX - c.x, c.fleeZ - c.z) < 0.6) {
+      c.fleeZ = clamp(c.z + (c.z >= 0 ? 1 : -1) * 4.5, -30, 35);
+    }
+    c.fleeSpeed = 3.5 + Math.random() * 0.9;
+  }
 }
 
 function activateRoadGroup(g) {
@@ -1343,6 +1387,7 @@ function spawnImpactFx(point, kind) {
 
 function enemyShoot(ch) {
   if (S.phase !== 'playing' || ch.down || ch.escaped || ch.hidden) return;
+  startCombatPanic();
   panicCiviliansAt(ch.x, ch.z, 9.5);
   S.strikes++;
   S.streak = 0;
@@ -1432,6 +1477,7 @@ function collectMedkit() {
 function fire() {
   if (S.phase !== 'playing' || S.shot || S.reloadT > 0 || S.mag <= 0) return;
   ensureAudio();
+  startCombatPanic();
   S.mag--;
   S.shots++;
   const dir = aimDir().clone();
@@ -1604,7 +1650,18 @@ function alertNearMiss(shot) {
 function resolveShot() {
   const shot = S.shot;
   if (!shot) return;
-  const hits = findAllHits(CAM_V, shot.dir, shot.right, S.wind, S.chars);
+  let hits = findAllHits(CAM_V, shot.dir, shot.right, S.wind, S.chars);
+  if (S.wave && S.wave.mode === 'vcop') {
+    // Crosshair stage: a raider in front shields anyone lined up behind him,
+    // so rounds meant for a gunman never clip a bystander standing behind him.
+    let armedFront = false;
+    hits = hits.filter((h) => {
+      const p = h.p;
+      if (p.isTarget && p.role !== 'contract') { armedFront = true; return true; }
+      if (armedFront && (p.role === 'civilian' || p.role === 'hostage')) return false;
+      return true;
+    });
+  }
   const medT = medkitHitDistance(shot);
   const bombT = bombHitDistance(shot);
   if (medT != null && (!hits.length || medT < hits[0].s) && (bombT == null || medT < bombT)) { collectMedkit(); return; }
@@ -1612,6 +1669,7 @@ function resolveShot() {
   if (!hits.length) {
     alertNearMiss(shot);
     S.streak = 0;
+    S.comboHits = 0; S.comboId = null; S.comboT = 0;
     {
       const sgP = shot.dir.y < -0.01 ? groundImpactDistance(CAM_V, shot.dir) : null;
       const ptP = sgP ? bulletAt(CAM_V, shot.dir, shot.right, sgP, S.wind) : null;
@@ -1655,6 +1713,7 @@ function resolveShot() {
       if (hitCivilian) continue; // already penalised this shot
       ch.down = true;
       S.streak = 0;
+      S.comboHits = 0; S.comboId = null; S.comboT = 0;
       S.strikes++;
       spawnImpactFx(hit.point, 'bad');
       const label = ch.role === 'hostage' ? 'HOSTAGE HIT' : 'CIVILIAN HIT';
@@ -1681,9 +1740,38 @@ function resolveShot() {
     }
 
     // ---- armed targets: bullet passes through all of them ----
-    // Armoured bosses/subbosses only drop to a headshot; a body hit breaks
-    // armour (first time) and immediately makes them start aiming back.
-    if ((ch.armor > 0 || ch.role === 'boss' || ch.role === 'subboss') && !hit.head) {
+    // Virtua Cop raiders have health and take several hits: every hit on the
+    // same raider before the combo cools builds a combo, and a non-lethal hit
+    // staggers his aim instead of dropping him.
+    const vcopHit = !!(S.wave && S.wave.mode === 'vcop' && ch.role !== 'contract');
+    let vcopCombo = 0;
+    if (vcopHit) {
+      const hp = ch.hp == null ? 1 : ch.hp;
+      S.comboHits = (S.comboId === ch.id && S.comboT > 0) ? S.comboHits + 1 : 1;
+      S.comboId = ch.id;
+      S.comboT = 2.6;
+      ch.hp = hp - 1;
+      ch.kick = 1;
+      S.mark = 1; S.markKind = 'good';
+      hitAnyTarget = true;
+      penetrateCount++;
+      if (ch.hp > 0) {
+        S.hits++;
+        S.streak++;
+        ch.aimT = Math.max(Number.isFinite(ch.aimT) ? ch.aimT : 0, DANGER_LEAD + 0.35);
+        ch.inDanger = false;
+        spawnImpactFx(hit.point, 'good');
+        const mult = comboMult();
+        const hitPts = Math.round((20 + S.comboHits * 10) * mult * S.routeMult);
+        S.score += hitPts;
+        const tag = `HIT${S.comboHits > 1 ? `  COMBO x${S.comboHits}` : ''}  +${hitPts}  ${ch.hp} HP LEFT`;
+        addPopup(sc.x, sc.y - 14, tag, 'good', 1.25);
+        sfxGood(hit.head);
+        continue;
+      }
+      ch.hp = 0;
+      vcopCombo = S.comboHits;
+    } else if ((ch.armor > 0 || ch.role === 'boss' || ch.role === 'subboss') && !hit.head) {
       const broke = ch.armor > 0;
       if (broke) ch.armor--;
       spawnImpactFx(hit.point, 'armor');
@@ -1721,7 +1809,8 @@ function resolveShot() {
     // penetration bonus: each extra target through adds +25% to that hit's payout
     const penMult = penetrateCount > 1 ? 1 + (penetrateCount - 1) * 0.25 : 1;
     const scenarioMult = S.wave && S.wave.scenarioMult ? S.wave.scenarioMult : 1;
-    const pts = Math.round((basePts + rangeBonus) * headMult * mult * S.routeMult * penMult * scenarioMult * (closeCall ? 1.5 : 1));
+    const vcopComboMult = vcopCombo > 1 ? 1 + (vcopCombo - 1) * 0.25 : 1;
+    const pts = Math.round((basePts + rangeBonus) * headMult * mult * S.routeMult * penMult * scenarioMult * vcopComboMult * (closeCall ? 1.5 : 1));
     S.score += pts;
     const bonusT = 10.0;
     S.timeLeft = Math.min(S.timeMax * 2, S.timeLeft + bonusT);
@@ -1730,6 +1819,7 @@ function resolveShot() {
     const tag = `${zone}  +${pts}  +${bonusT.toFixed(1)}s`
       + (mult > 1 ? `  x${mult.toFixed(2)}` : '')
       + penTag
+      + (vcopCombo > 1 ? `  COMBO x${vcopCombo}` : '')
       + (closeCall ? '  CLOSE CALL x1.5' : '')
       + (S.targetsTotal > 1 ? `  (${S.targetsDown}/${S.targetsTotal})` : '');
     addPopup(sc.x, sc.y - 14 - (penetrateCount - 1) * 22, tag, 'good', 1.6);
@@ -2318,6 +2408,10 @@ function update(dt) {
 
   S.flash = Math.max(0, S.flash - dt * 7);
   S.hurt = Math.max(0, S.hurt - dt * 1.9);
+  if (S.comboT > 0) {
+    S.comboT = Math.max(0, S.comboT - dt);
+    if (S.comboT === 0) { S.comboHits = 0; S.comboId = null; }
+  }
   S.mark = Math.max(0, S.mark - dt * 3.4);
   if (S.banner) S.banner.t += dt;
   if (S.weatherInfo && S.weatherInfo.lightning && S.phase === 'playing') {
@@ -2488,6 +2582,9 @@ function update(dt) {
       const crouchY = p.popCycle ? (p.y || 0) - COVER_DUCK * (p.coverK || 0) : (p.y || 0);
       p.rig.root.position.set(p.x, crouchY, p.z);
       p.rig.root.rotation.y = p.faceY;
+      // Virtua Cop: a crouched / not-yet-active raider is fully behind cover and
+      // not drawn at all, so nothing peeks above a prop as an unkillable target.
+      if (p.hasCover && S.wave && S.wave.mode === 'vcop') p.rig.root.visible = !p.hidden;
       if (p.rig.rifle) poseArmedArms(p.rig);
     }
   }
@@ -3052,6 +3149,27 @@ function drawFx() {
         ang = Math.hypot(dx, dy) > 1 ? Math.atan2(dy, dx) : -Math.PI / 2;
       }
       drawDangerArrow(g, lx, ly, R, ang, ch.tag, frac, inward);
+    }
+  }
+
+  // Virtua Cop damaged raiders show health pips above their heads so multi-hit
+  // health is readable at a glance.
+  if (S.wave && S.wave.mode === 'vcop' && (S.phase === 'playing' || S.phase === 'paused' || S.phase === 'resolved')) {
+    for (const ch of S.chars) {
+      if (!ch.isTarget || ch.down || ch.escaped || ch.hidden || ch.role === 'contract') continue;
+      if (!(ch.maxHp > 1) || ch.hp >= ch.maxHp) continue;
+      _v2.set(ch.x, (ch.y || 0) + ch.height + 0.34, ch.z).project(wideCam);
+      if (_v2.z <= -1 || _v2.z >= 1) continue;
+      const sx = (_v2.x * 0.5 + 0.5) * w;
+      const sy = (-_v2.y * 0.5 + 0.5) * h;
+      if (sx < 14 || sx > w - 14 || sy < 18 || sy > h - 10) continue;
+      const pipW = 10, gap = 3;
+      const total = ch.maxHp * pipW + (ch.maxHp - 1) * gap;
+      const x0 = sx - total / 2;
+      for (let k = 0; k < ch.maxHp; k++) {
+        g.fillStyle = k < ch.hp ? '#ffd166' : 'rgba(255,255,255,0.2)';
+        g.fillRect(x0 + k * (pipW + gap), sy, pipW, 4);
+      }
     }
   }
 
