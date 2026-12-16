@@ -19,6 +19,7 @@ export const MAG_SIZE = 5;
 export const RELOAD_TIME = 0.95;
 export const ZOOM_MIN = 1.6, ZOOM_MAX = 4.6, ZOOM_DEFAULT = 2.4;
 export const WORLD_SCALE = 5;      // scale factor for the world — makes all distances 5x so targets are 100m+
+export const CHAR_SCALE = 4.5;    // characters match the 4.5x world geometry
 export const SHOT_SPEED = 600;   // metres per second — fast but visible for penetration effect
 export const GRAVITY = 0;        // flat arcade trajectory: no bullet drop
 export const WIND_F = 0.5;       // drift metres per (m/s wind * second in flight)

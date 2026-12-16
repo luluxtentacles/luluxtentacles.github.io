@@ -412,6 +412,10 @@ export function buildAvenue(scene) {
       box(scene, 0.76, 0.12, 2.5, sign * 10.6, sp.y + 2.26, sp.z, frameMat);
       box(scene, 1.75, 0.12, 2.5, sign * 10.25, sp.y - 0.06, sp.z, slabMat, { recv: true });
       box(scene, 0.025, 2.08, 2.26, sign * 10.85, sp.y + 1.12, sp.z, glassMat);
+      // warm front light so the shooter in the window reads clearly from the street
+      const wl = new THREE.PointLight(0xffd9a8, 6, 8, 2);
+      wl.position.set(sign * 8.2, sp.y + 1.5, sp.z);
+      scene.add(wl);
     }
   }
 
@@ -1079,7 +1083,15 @@ export function buildLocation(scene, id) {
   // line up with a world that matches 100m+ engagement distances.
   const S = 4.5;
   for (const child of scene.children) {
-    if (child.isLight || child.isFog) continue; // lights work at any distance
+    if (child.isLight) {
+      child.position.multiplyScalar(S);
+      if (child.isPointLight) {
+        child.distance *= S;
+        child.intensity *= S * S;
+      }
+      continue;
+    }
+    if (child.isFog) continue;
     child.position.multiplyScalar(S);
     child.scale.multiplyScalar(S);
   }

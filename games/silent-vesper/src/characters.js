@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
-import { CAST, ENEMY_CASTS, SUBBOSS_CAST, BOSS_CASTS, HOSTAGE_CAST, clamp } from './config.js';
+import { CAST, ENEMY_CASTS, SUBBOSS_CAST, BOSS_CASTS, HOSTAGE_CAST, CHAR_SCALE, clamp } from './config.js';
 
 const MODEL_TEMPLATES = {};
 const MAT_SHARED = new Map();
@@ -76,17 +76,17 @@ function attachRifle(rig, height) {
   part(0.07, 0.16, 0.085, red, -0.16, 0.0, 0); // red band
   part(0.07, 0.16, 0.085, red, 0.2, 0.0, 0); // red band
 
-  // The Quaternius rigs have no hand bones (only arm bones), so the rifle is
-  // anchored on the root in character-local space. Barrel is authored along +X;
-  // turning it -90deg about Y aims it along local +Z (the character's forward).
+  // The skinned rigs have arm and fist bones, so the rifle is anchored on the
+  // root in character-local space and both arms IK onto its grips each frame.
+  // Barrel is authored along +X; -90deg about Y aims it along local +Z.
   const k = height / 1.8;
-  g.scale.setScalar(1.08 * k);
+  g.scale.setScalar(0.92 * k);
   rig.root.add(g);
 
-  rig.slungP = new THREE.Vector3(-0.24 * k, height * 0.49, 0.16 * k);
-  rig.aimP = new THREE.Vector3(-0.14 * k, height * 0.65, 0.30 * k);
-  rig.slungQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.34, -Math.PI / 2 - 0.12, 0));
-  rig.aimQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -Math.PI / 2, 0));
+  rig.slungP = new THREE.Vector3(-0.10 * k, height * 0.54, 0.12 * k);
+  rig.aimP = new THREE.Vector3(-0.06 * k, height * 0.66, 0.17 * k);
+  rig.slungQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.30, -Math.PI / 2 - 0.10, 0));
+  rig.aimQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -Math.PI / 2 - 0.03, 0));
   g.position.copy(rig.slungP);
   g.quaternion.copy(rig.slungQ);
 
@@ -122,14 +122,84 @@ export function createPersonRig(cast, height, opts) {
   });
   model.scale.setScalar(height / tpl.height);
   root.add(model);
+  root.scale.setScalar(CHAR_SCALE);
+  // GLTFLoader sanitizes node names, so "UpperArm.R" arrives as "UpperArmR".
+  // Index bones by their stripped lowercase name so both forms resolve.
+  const bones = {};
+  model.traverse((o) => {
+    if (o.isBone) bones[o.name.toLowerCase().replace(/[^a-z0-9]/g, '')] = o;
+  });
+  let armLens = null;
+  if (bones.upperarmr && bones.lowerarmr && bones.fistr && bones.upperarml && bones.lowerarml && bones.fistl) {
+    root.updateMatrixWorld(true);
+    const wp = (b) => b.getWorldPosition(new THREE.Vector3());
+    armLens = {
+      r: [wp(bones.lowerarmr).distanceTo(wp(bones.upperarmr)), wp(bones.fistr).distanceTo(wp(bones.lowerarmr))],
+      l: [wp(bones.lowerarml).distanceTo(wp(bones.upperarml)), wp(bones.fistl).distanceTo(wp(bones.lowerarml))],
+    };
+  }
   const mixer = new THREE.AnimationMixer(model);
   const actions = {};
   for (const nm of ['Idle', 'Walk', 'Death', 'SitDown']) {
     if (tpl.clips[nm]) actions[nm] = mixer.clipAction(tpl.clips[nm]);
   }
-  const rig = { root, model, mixer, actions, animName: null };
+  const rig = { root, model, mixer, actions, animName: null, bones, armLens };
   if (opts && opts.armed) attachRifle(rig, height);
   return rig;
+}
+
+const _UP = new THREE.Vector3(0, 1, 0);
+const GRIP_R = new THREE.Vector3(0.0, -0.11, 0.02);
+const GRIP_L = new THREE.Vector3(0.32, -0.05, 0.0);
+const _fs1 = new THREE.Vector3(), _fs2 = new THREE.Vector3(), _ft = new THREE.Vector3();
+const _fdir = new THREE.Vector3(), _fbend = new THREE.Vector3(), _fe = new THREE.Vector3();
+const _fq1 = new THREE.Quaternion(), _fq2 = new THREE.Quaternion();
+const _gripR = new THREE.Vector3(), _gripL = new THREE.Vector3();
+const _rootQ = new THREE.Quaternion(), _hintR = new THREE.Vector3(), _hintL = new THREE.Vector3();
+
+function solveArm(upper, lower, targetWorld, l1, l2, hintWorld) {
+  const S = upper.getWorldPosition(_fs1);
+  const T = _ft.copy(targetWorld);
+  const to = _fs2.copy(T).sub(S);
+  let d = to.length();
+  if (d < 1e-5) return;
+  const maxReach = (l1 + l2) * 0.995;
+  const minReach = Math.abs(l1 - l2) + 0.01;
+  if (d > maxReach) { T.copy(S).addScaledVector(to.normalize(), maxReach); d = maxReach; }
+  else if (d < minReach) { T.copy(S).addScaledVector(to.normalize(), minReach); d = minReach; }
+  const dir = _fdir.copy(T).sub(S).normalize();
+  const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
+  const h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+  const bend = _fbend.copy(hintWorld).projectOnPlane(dir);
+  if (bend.lengthSq() < 1e-6) bend.set(0, -1, 0).projectOnPlane(dir);
+  bend.normalize();
+  const E = _fe.copy(S).addScaledVector(dir, a).addScaledVector(bend, h);
+  upper.parent.getWorldQuaternion(_fq1);
+  _fq2.setFromUnitVectors(_UP, _fs2.copy(E).sub(S).normalize());
+  upper.quaternion.copy(_fq1.invert()).multiply(_fq2);
+  upper.updateMatrixWorld(true);
+  lower.parent.getWorldQuaternion(_fq1);
+  _fq2.setFromUnitVectors(_UP, _fs2.copy(T).sub(E).normalize());
+  lower.quaternion.copy(_fq1.invert()).multiply(_fq2);
+  lower.updateMatrixWorld(true);
+}
+
+// Two-bone IK: both hands stay glued to the rifle's grip and fore-end in every clip.
+export function poseArmedArms(rig) {
+  const b = rig && rig.bones, lens = rig && rig.armLens;
+  if (!b || !lens || !rig.rifle) return;
+  const upperR = b.upperarmr, lowerR = b.lowerarmr;
+  const upperL = b.upperarml, lowerL = b.lowerarml;
+  if (!upperR || !lowerR || !upperL || !lowerL) return;
+  rig.root.updateMatrixWorld(true);
+  rig.rifle.updateWorldMatrix(true, false);
+  const targetR = rig.rifle.localToWorld(_gripR.copy(GRIP_R));
+  const targetL = rig.rifle.localToWorld(_gripL.copy(GRIP_L));
+  rig.root.getWorldQuaternion(_rootQ);
+  const hintR = _hintR.set(-0.85, -0.55, -0.05).applyQuaternion(_rootQ);
+  const hintL = _hintL.set(0.85, -0.55, -0.05).applyQuaternion(_rootQ);
+  solveArm(upperR, lowerR, targetR, lens.r[0], lens.r[1], hintR);
+  solveArm(upperL, lowerL, targetL, lens.l[0], lens.l[1], hintL);
 }
 
 export function setAnim(rig, name, opts) {

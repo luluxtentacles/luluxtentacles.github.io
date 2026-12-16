@@ -368,6 +368,28 @@ header .rite { color: var(--dim); font-style: italic; margin: 0 0 1.3rem; max-wi
 }
 .btn.ghost:hover { border-color: var(--amber); color: var(--amber); background: transparent; }
 .row { display: flex; flex-wrap: wrap; gap: .55rem; margin-top: .9rem; }
+.start-row { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-top: .2rem; }
+.stage-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: .68rem;
+  letter-spacing: .06em;
+  text-transform: lowercase;
+}
+.stage-pick select {
+  font: 600 .72rem/1 var(--mono);
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid #33425f;
+  border-radius: 3px;
+  padding: .55rem .6rem;
+  min-height: 42px;
+  cursor: pointer;
+}
+.stage-pick select:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 .seedline { margin: .8rem 0 0 !important; color: var(--dim) !important; font-size: .7rem; }
 .seedline code { color: var(--amber); }
 
@@ -422,6 +444,35 @@ header .rite { color: var(--dim); font-style: italic; margin: 0 0 1.3rem; max-wi
 .padbtn:active { background: #16203a; }
 .padbtn:focus-visible, .mute:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 .hint { margin: 0; flex: 1 1 260px; color: var(--dim); font-family: var(--mono); font-size: .7rem; line-height: 1.5; }
+
+/* in-stage fire button, shown during full-screen play */
+.stage-fire {
+  display: none;
+  position: absolute;
+  right: 1.1rem;
+  bottom: 1.1rem;
+  z-index: 7;
+  width: 4.6rem;
+  height: 4.6rem;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 240, 210, .7);
+  background: rgba(236, 185, 109, .88);
+  color: #0a0d17;
+  font: 700 .78rem/1 var(--mono);
+  letter-spacing: .08em;
+  text-transform: lowercase;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, .5);
+}
+.stage-fire:active { background: #f7ca86; transform: scale(.96); }
+.stage:fullscreen .stage-fire, .stage:-webkit-full-screen .stage-fire { display: grid; place-items: center; }
+.stage[data-phase="intro"] .stage-fire,
+.stage[data-phase="loading"] .stage-fire,
+.stage[data-phase="over"] .stage-fire,
+.stage[data-phase="paused"] .stage-fire,
+.stage[data-phase="route"] .stage-fire { display: none !important; }
 .mute {
   font: 600 .7rem/1 var(--mono);
   letter-spacing: .06em;
@@ -497,6 +548,9 @@ header .rite { color: var(--dim); font-style: italic; margin: 0 0 1.3rem; max-wi
   .card .rules { padding: .45rem .55rem; font-size: .67rem; line-height: 1.5; }
   .card p { margin-bottom: .5rem; }
   .btn { padding: .55rem .8rem; }
+  .start-row { flex-direction: column; align-items: stretch; }
+  .stage-pick { justify-content: space-between; }
+  .stage-pick select { flex: 1 1 auto; }
   .route-row { flex-direction: column; }
   .pad-keys { flex: 1 1 100%; }
   .padbtn { flex: 1 1 0; }

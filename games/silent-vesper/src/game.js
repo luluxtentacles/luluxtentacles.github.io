@@ -4,12 +4,12 @@ import {
   WAVES_PER_STAGE, MAX_STRIKES, MAG_SIZE, RELOAD_TIME,
   ZOOM_MIN, ZOOM_MAX, ZOOM_DEFAULT, SHOT_SPEED,
   DANGER_LEAD, FOV_WIDE, TAU, CAM_V, LOOK_V, UP_V,
-  STAGES, STAGE_COUNT, LOCATIONS, REDUCED,
+  STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE,
   clamp, hashSeed, randomSeed, rankForScore, scaleAllLocations,
 } from './config.js';
 import { makeStageContract, initialAimT, stepAims } from './contracts.js';
 import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js';
-import { loadModels, createPersonRig, setAnim } from './characters.js';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js';
 import { buildLocation } from './world-builders.js';
 
 // ---------- state ----------
@@ -199,11 +199,12 @@ function computeRange() {
   let best = null;
   for (const p of S.chars) {
     if (p.down) continue;
-    const dx = p.x - CAM_V.x, dy = (p.y || 0) + 1.0 - CAM_V.y, dz = p.z - CAM_V.z;
+    const ph = p.height || 1.8 * CHAR_SCALE;
+    const dx = p.x - CAM_V.x, dy = (p.y || 0) + ph * 0.55 - CAM_V.y, dz = p.z - CAM_V.z;
     const s = dx * S.dir.x + dy * S.dir.y + dz * S.dir.z;
     if (s < 2) continue;
     _v.set(dx, dy, dz).addScaledVector(S.dir, -s);
-    if (_v.length() < 0.95 && (!best || s < best.s)) best = { s, range: Math.hypot(dx, dy, dz) };
+    if (_v.length() < ph * 0.53 && (!best || s < best.s)) best = { s, range: Math.hypot(dx, dy, dz) };
   }
   if (best) return best.range;
   if (S.dir.y < -0.02) {
@@ -217,11 +218,12 @@ function aimDepth() {
   let best = null;
   for (const p of S.chars) {
     if (p.down) continue;
-    const dx = p.x - CAM_V.x, dy = (p.y || 0) + 1.0 - CAM_V.y, dz = p.z - CAM_V.z;
+    const ph = p.height || 1.8 * CHAR_SCALE;
+    const dx = p.x - CAM_V.x, dy = (p.y || 0) + ph * 0.55 - CAM_V.y, dz = p.z - CAM_V.z;
     const s = dx * S.dir.x + dy * S.dir.y + dz * S.dir.z;
     if (s < 2) continue;
     _v.set(dx, dy, dz).addScaledVector(S.dir, -s);
-    if (_v.length() < 1.1 && (!best || s < best.s)) best = { s };
+    if (_v.length() < ph * 0.61 && (!best || s < best.s)) best = { s };
   }
   if (best) return best.s;
   if (S.dir.y < -0.02) {
@@ -259,11 +261,16 @@ function loadWave(wave) {
   scene.add(S.crowdGroup);
 
   S.walkGroups = {};
-  for (const k of Object.keys(wave.walkGroups || {})) S.walkGroups[k] = Object.assign({}, wave.walkGroups[k]);
+  for (const k of Object.keys(wave.walkGroups || {})) {
+    const wg = Object.assign({}, wave.walkGroups[k]);
+    wg.speed *= CHAR_SCALE;
+    S.walkGroups[k] = wg;
+  }
 
   S.chars = wave.chars.map((ch) => {
     const armed = ch.role === 'enemy' || ch.role === 'boss' || ch.role === 'subboss';
-    const rig = createPersonRig(ch.cast, ch.height, { armed });
+    const modelH = ch.height;
+    const rig = createPersonRig(ch.cast, modelH, { armed });
     if (rig) {
       rig.root.position.set(ch.x, ch.y || 0, ch.z);
       rig.root.rotation.y = ch.faceY;
@@ -272,7 +279,7 @@ function loadWave(wave) {
       else if (ch.pose === 'sit') setAnim(rig, 'SitDown', { freeze: true });
       else setAnim(rig, 'Idle');
     }
-    return Object.assign({}, ch, { rig, down: false, aimT: 0, inDanger: false, kick: 0 });
+    return Object.assign({}, ch, { height: modelH * CHAR_SCALE, rig, down: false, aimT: 0, inDanger: false, kick: 0 });
   });
   for (const ch of S.chars) {
     if (ch.role === 'contract') ch.aimT = 1e9;
@@ -517,7 +524,7 @@ function enemyShoot(ch) {
   sfxBad();
   const sc = worldToScreen(_v.set(ch.x, (ch.y || 0) + ch.height + 0.25, ch.z));
   addPopup(sc.x, sc.y - 14, 'DANGER! YOU WERE SHOT  - STRIKE', 'bad', 1.7);
-  spawnImpactFx(new THREE.Vector3(ch.x, (ch.y || 0) + ch.height * 0.72, ch.z + 0.22), 'bad');
+  spawnImpactFx(new THREE.Vector3(ch.x, (ch.y || 0) + ch.height * 0.72, ch.z + 0.22 * CHAR_SCALE), 'bad');
   if (S.strikes >= MAX_STRIKES) {
     S.strikes = MAX_STRIKES;
     S.banner = { text: 'YOU WERE SHOT', sub: `${ch.role === 'boss' ? 'the boss' : ch.role === 'subboss' ? 'the sub-boss' : 'a gunman'} fired before you dropped them`, t: 0, life: 1.6, kind: 'bad' };
@@ -757,8 +764,11 @@ function toggleMute() {
 function bindEvents() {
   const point = (e) => {
     const r = stageEl.getBoundingClientRect();
+    const touch = e.pointerType === 'touch' || e.pointerType === 'pen';
+    // lift the scope above the finger on touch screens
+    const lift = touch ? S.lensR * 1.05 + 12 : 0;
     S.pointer.x = clamp(e.clientX - r.left, 2, r.width - 2);
-    S.pointer.y = clamp(e.clientY - r.top, 2, r.height - 2);
+    S.pointer.y = clamp(e.clientY - r.top - lift, 2, r.height - 2);
   };
   stageEl.addEventListener('pointermove', (e) => {
     if (S.phase === 'playing') point(e);
@@ -830,10 +840,23 @@ function bindEvents() {
   if (ui.briefBtn) ui.briefBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleBrief(); });
   if (ui.fsBtn) ui.fsBtn.addEventListener('click', () => { ensureAudio(); toggleFullscreen(); });
   if (ui.fsHudBtn) ui.fsHudBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleFullscreen(); });
+  if (ui.fsFireBtn) {
+    ui.fsFireBtn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      ensureAudio();
+      fire();
+    });
+    ui.fsFireBtn.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); });
+  }
   document.addEventListener('fullscreenchange', syncFullscreenLabels);
   document.addEventListener('webkitfullscreenchange', syncFullscreenLabels);
 
-  ui.startBtn.addEventListener('click', () => { if (S.ready) beginRun(S.seedStr, 0); });
+  const pickedStage = () => {
+    const v = ui.stageSelect ? parseInt(ui.stageSelect.value, 10) : 0;
+    return Number.isNaN(v) ? 0 : clamp(v, 0, STAGE_COUNT - 1);
+  };
+  ui.startBtn.addEventListener('click', () => { if (S.ready) beginRun(S.seedStr, pickedStage()); });
   ui.againBtn.addEventListener('click', () => {
     if (!S.ready) return;
     const old = S.seedStr;
@@ -841,7 +864,7 @@ function bindEvents() {
     while (ns === old) ns = randomSeed();
     S.seedStr = ns;
     for (const el of ui.seedShows) el.textContent = ns;
-    beginRun(ns, 0);
+    beginRun(ns, pickedStage());
   });
   ui.resumeBtn.addEventListener('click', () => togglePause());
   if (ui.routeABtn) ui.routeABtn.addEventListener('click', () => chooseRoute('a'));
@@ -867,20 +890,25 @@ function renderTargets() {
   if (!ui.targetList || !S.wave) return;
   let html = '';
   const list = S.wave.targetsInfo.slice().sort((a, b2) => (a.contract ? 0 : 1) - (b2.contract ? 0 : 1));
+  const hasContract = list.some((t) => t.contract);
   for (const t of list) {
     const ch = S.chars.find((c) => c.tag === t.tag);
     const done = !ch || ch.down;
     const danger = !done && !t.contract && ch.aimT <= DANGER_LEAD;
     const isC = t.key === 'contract';
-    const tagLabel = isC ? 'contract' : t.key === 'boss' ? 'boss &middot; armoured' : t.key === 'subboss' ? 'sub-boss &middot; armoured' : 'gunman';
-    
-    // Contract targets: show vague description, not the name
-    const displayLabel = isC 
-      ? `unknown target &middot; ${t.label}`  // just appearance, no name
-      : (t.name ? t.name + ' &middot; ' : '') + t.label;
-    
-    html += `<li class="target-chip${done ? ' done' : ''}${danger ? ' danger' : ''}${isC ? ' contract' : ''}">`
-      + `<span class="tnum${isC ? ' contract' : ''}">${isC ? '\u25c6' : t.tag}</span>`
+    if (hasContract) {
+      // contract waves: the brief only names the unknown target
+      if (!isC) continue;
+      html += `<li class="target-chip contract">`
+        + `<i class="swatch" style="background:${t.cast.hairHex}"></i><i class="swatch" style="background:${t.cast.jacketHex}"></i>`
+        + `<span class="ttext">unknown target &middot; ${t.label}</span>`
+        + `</li>`;
+      continue;
+    }
+    const tagLabel = t.key === 'boss' ? 'boss &middot; armoured' : t.key === 'subboss' ? 'sub-boss &middot; armoured' : 'gunman';
+    const displayLabel = (t.name ? t.name + ' &middot; ' : '') + t.label;
+    html += `<li class="target-chip${done ? ' done' : ''}${danger ? ' danger' : ''}">`
+      + `<span class="tnum">${t.tag}</span>`
       + `<i class="swatch" style="background:${t.cast.hairHex}"></i><i class="swatch" style="background:${t.cast.jacketHex}"></i>`
       + `<span class="ttext">${displayLabel}</span>`
       + `<span class="ttag">${tagLabel}</span>`
@@ -905,8 +933,9 @@ function updateHud() {
   renderTargets();
   if (ui.scenarioNote) {
     const note = S.wave ? S.wave.note : '';
-    ui.scenarioNote.hidden = !note;
-    if (note) ui.scenarioNote.textContent = note;
+    const hasContractWave = !!(S.wave && S.wave.targetsInfo && S.wave.targetsInfo.some((t) => t.contract));
+    ui.scenarioNote.hidden = !note || hasContractWave;
+    if (note && !hasContractWave) ui.scenarioNote.textContent = note;
   }
   ui.score.textContent = String(S.score);
   if (ui.combo) ui.combo.textContent = S.streak > 1 ? `x${comboMult().toFixed(2)}` : '';
@@ -1029,9 +1058,9 @@ function update(dt) {
         p.faceY = g.dir > 0 ? 0 : Math.PI;
       }
       if (p.rig) {
-        setAnim(p.rig, 'Walk', { speed: g.speed });
+        setAnim(p.rig, 'Walk', { speed: g.speed / CHAR_SCALE });
         const wa = p.rig.actions.Walk;
-        if (wa) wa.timeScale = clamp(g.speed / 0.95, 0.55, 1.7);
+        if (wa) wa.timeScale = clamp(g.speed / (0.95 * CHAR_SCALE), 0.55, 1.7);
       }
     } else if (p.rig) {
       if (p.pose === 'sit') setAnim(p.rig, 'SitDown', { freeze: true });
@@ -1052,6 +1081,7 @@ function update(dt) {
     if (p.rig) {
       p.rig.root.position.set(p.x, p.y || 0, p.z);
       p.rig.root.rotation.y = p.faceY;
+      if (p.rig.rifle) poseArmedArms(p.rig);
     }
   }
 
@@ -1552,6 +1582,8 @@ function init() {
     routeStory: document.getElementById('route-story'),
     routeLine: document.getElementById('route-line'),
     fireBtn: document.getElementById('fire-btn'),
+    fsFireBtn: document.getElementById('fs-fire-btn'),
+    stageSelect: document.getElementById('stage-select'),
     zoomInBtn: document.getElementById('zoom-in-btn'),
     zoomOutBtn: document.getElementById('zoom-out-btn'),
     muteBtn: document.getElementById('mute-btn'),
@@ -1638,6 +1670,16 @@ function init() {
   ui.startBtn.disabled = true;
   ui.startBtn.textContent = 'loading the cast...';
   updateOverlay();
+
+  if (ui.stageSelect) {
+    ui.stageSelect.value = String(startAt);
+    ui.stageSelect.addEventListener('change', () => {
+      const idx = clamp(parseInt(ui.stageSelect.value, 10) || 0, 0, STAGE_COUNT - 1);
+      const def = STAGES[idx];
+      ui.scenarioLine.textContent = `${def.tag.toLowerCase()} \u00b7 ${def.title}`;
+      ui.contractNum.textContent = `stage ${idx + 1} / ${STAGE_COUNT} \u00b7 wave 1 / ${WAVES_PER_STAGE}`;
+    });
+  }
 
   loadModels().then(() => {
     S.ready = true;

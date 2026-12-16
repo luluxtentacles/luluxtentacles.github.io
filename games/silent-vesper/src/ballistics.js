@@ -30,10 +30,11 @@ export function hitTestPerson(person, point) {
   const rr = Math.hypot(dx, dz);
   const baseY = person.y || 0;
   const h = person.height || 1.8;
+  const k = h / 1.8;
   const headY = baseY + h * 0.935;
-  // tighter hitboxes to prevent collateral damage at long range
-  if (Math.abs(point.y - headY) <= 0.3 && rr <= 0.3) return 'head';
-  if (point.y > baseY + 0.3 && point.y < baseY + h * 0.85 && rr <= 0.6) return 'body';
+  // hitbox volumes scale with the character's world size
+  if (Math.abs(point.y - headY) <= 0.3 * k && rr <= 0.3 * k) return 'head';
+  if (point.y > baseY + 0.3 * k && point.y < baseY + h * 0.85 && rr <= 0.6 * k) return 'body';
   return null;
 }
 
