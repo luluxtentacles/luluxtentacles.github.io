@@ -3,8 +3,8 @@ import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SNIPER_CAST, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel,
-} from './config.js?v=sv37';
-import { generateVcopLayout } from './vcop-gen.js?v=sv37';
+} from './config.js?v=sv38';
+import { generateVcopLayout } from './vcop-gen.js?v=sv38';
 
 function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mode) {
   const chars = [];
@@ -204,6 +204,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
   const bombPair = wcfg.bomb ? (bombPool[Math.floor(r() * bombPool.length)] || freePairs[0] || vPairs[0]) : null;
   const bomb = bombPair ? {
     x: bombPair.x, y: (bombPair.y || 0) + 0.42, z: bombPair.z, r: 0.85,
+    scene: typeof bombPair.scene === 'number' ? bombPair.scene : 0,
     timer: wcfg.bombTime || 42, done: false, spotGroup: bombPair.group,
   } : null;
   // Shootable health drop: a floating medkit on a free pair, clear of the

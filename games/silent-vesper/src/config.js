@@ -541,7 +541,7 @@ export const LOCATIONS = {
 // Virtua Cop style cover-to-cover road advance: three eye-level camera stops
 // down the district's approach road, plus the ground spots/pairs/routes that
 // stay on-screen and unblocked from every stop (measured against the built
-// scenes by check-sv37).
+// scenes by check-sv38).
 const LOCATION_ROADS = {
   avenue: {
     name: 'Neon Mile street',

@@ -4,7 +4,7 @@
 // has three rail sections, 4-5 cover props per section (each with a gunman spot
 // behind it), civilians kept out of firing lanes, and scene-0 pairs for
 // hostage / charge / medkit placement.
-import { VCOP_FOV, mulberry32 } from './config.js?v=sv37';
+import { VCOP_FOV, mulberry32 } from './config.js?v=sv38';
 
 export const VCOP_LABELS = {
   'vc-car': 'behind a car', 'vc-crates': 'behind crates', 'vc-barrier': 'behind a barrier',
