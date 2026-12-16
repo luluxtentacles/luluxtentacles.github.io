@@ -6,11 +6,11 @@ import {
   DANGER_LEAD, FOV_WIDE, TAU, CAM_V, LOOK_V, UP_V,
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE,
   clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv15';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv15';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv15';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv15';
-import { buildLocation } from './world-builders.js?v=sv15';
+} from './config.js?v=sv16';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv16';
+import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv16';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv16';
+import { buildLocation } from './world-builders.js?v=sv16';
 
 // ---------- state ----------
 const S = {
@@ -555,10 +555,7 @@ function fire() {
   _v2.copy(endPt).project(scopeCam);
   const lens = { x: S.pointer.x, y: S.pointer.y };
   const endScreen = { x: lens.x + _v2.x * S.lensR, y: lens.y - _v2.y * S.lensR };
-  // Snapshot where every target was when the trigger was pulled so slow-moving
-  // bosses and walkers can't drift out of a head hitbox during bullet flight.
-  const targets = S.chars.map((ch) => ({ x: ch.x, y: ch.y, z: ch.z, height: ch.height, down: ch.down, _ch: ch }));
-  S.shot = { t: 0, travel, dir, right, resolved: false, endScreen, origin: lens, lensR: S.lensR, targets };
+  S.shot = { t: 0, travel, dir, right, resolved: false, endScreen, origin: lens, lensR: S.lensR };
   S.flash = REDUCED ? 0.3 : 1;
   S.mark = 0;
   try { if (shotSnd && !S.muted) { shotSnd.currentTime = 0; shotSnd.play().catch(() => {}); } } catch (e) { /* ignore */ }
@@ -568,8 +565,7 @@ function fire() {
 function resolveShot() {
   const shot = S.shot;
   if (!shot) return;
-  const hits = findAllHits(CAM_V, shot.dir, shot.right, S.wind, shot.targets || S.chars)
-    .map((hit) => Object.assign({}, hit, { p: hit.p._ch || hit.p }));
+  const hits = findAllHits(CAM_V, shot.dir, shot.right, S.wind, S.chars);
   if (!hits.length) {
     S.streak = 0;
     if (shot.dir.y < -0.01) {

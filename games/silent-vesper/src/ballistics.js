@@ -28,15 +28,16 @@ export function hitTestPerson(person, point) {
   const rr = Math.hypot(dx, dz);
   const baseY = person.y || 0;
   const h = person.height || 1.8;
-  // The Quaternius rigs are big-headed: generous head ellipsoid covering hair,
-  // crown and jaw; torso/leg capsule stops below it so a head hit stays a head hit.
-  const headY = baseY + h * 0.915;
-  const headRx = 0.165 * h;
-  const headRy = 0.115 * h;
+  // The rigs' visible face sits lower than the hair crown (Suit_Male face is
+  // ~0.76-0.86 h); the head ellipsoid reaches down over jaw and neck so face
+  // shots cannot fall into the torso capsule.
+  const headY = baseY + h * 0.88;
+  const headRx = 0.17 * h;
+  const headRy = 0.155 * h;
   const dyH = point.y - headY;
   if ((rr * rr) / (headRx * headRx) + (dyH * dyH) / (headRy * headRy) <= 1) return 'head';
   const bodyR = 0.15 * h;
-  if (point.y > baseY + 0.015 * h && point.y < baseY + h * 0.805 && rr <= bodyR) return 'body';
+  if (point.y > baseY + 0.015 * h && point.y < baseY + h * 0.79 && rr <= bodyR) return 'body';
   return null;
 }
 

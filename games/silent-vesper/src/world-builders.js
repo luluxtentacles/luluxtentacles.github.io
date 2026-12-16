@@ -1,6 +1,6 @@
 // ---------- textures ----------
 import * as THREE from 'three';
-import { AVENUE_SPOTS, TAU, mulberry32 } from './config.js?v=sv14';
+import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE } from './config.js?v=sv16';
 
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');
@@ -1127,6 +1127,36 @@ export function buildWorld(scene) {
   return buildAvenue(scene);
 }
 
+// The sniper never turns away from the action: keep only geometry that falls
+// inside at least one wide-view vantage frustum, with a generous margin so
+// scope pans and ultrawide canvases still have their edges covered.
+function pruneToVantageViews(scene, id) {
+  const loc = LOCATIONS[id];
+  if (!loc || !loc.vantages || !loc.vantages.length) return;
+  const frustums = loc.vantages.map((v) => {
+    const cam = new THREE.PerspectiveCamera((FOV_WIDE || 30) * 1.15, 2.2, 0.3, 1500);
+    cam.position.set(v.cam.x, v.cam.y, v.cam.z);
+    cam.lookAt(v.look.x, v.look.y, v.look.z);
+    cam.updateMatrixWorld(true);
+    cam.updateProjectionMatrix();
+    return new THREE.Frustum().setFromProjectionMatrix(
+      new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
+    );
+  });
+  const box = new THREE.Box3();
+  const victims = [];
+  for (const child of scene.children) {
+    if (!child || child.isLight || child.isCamera) continue;
+    box.setFromObject(child).expandByScalar(10);
+    if (box.isEmpty()) continue;
+    if (!frustums.some((f) => f.intersectsBox(box))) victims.push(child);
+  }
+  for (const c of victims) {
+    scene.remove(c);
+    c.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+  }
+}
+
 export function buildLocation(scene, id) {
   let ref;
   if (id === 'rooftop') ref = buildRooftop(scene);
@@ -1134,5 +1164,6 @@ export function buildLocation(scene, id) {
   else if (id === 'docks') ref = buildDocks(scene);
   else if (id === 'bridge') ref = buildBridge(scene);
   else ref = buildAvenue(scene);
+  pruneToVantageViews(scene, id);
   return ref;
 }

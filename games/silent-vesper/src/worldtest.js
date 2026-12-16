@@ -21,6 +21,37 @@ function statsOf(scene) {
   return { meshes, lights, tris };
 }
 
+// Fixed preview camera only: drop geometry outside the active view's frustum
+// (widened for aspect and pan margin).
+function pruneToViews(scene, views) {
+  const list = Object.values(views || {}).filter((v) => v && v.cam && v.look);
+  const frustums = list.map((v) => {
+    const cam = new THREE.PerspectiveCamera((v.fov || 42) * 1.12, (16 / 9) * 1.3, 0.2, 1800);
+    cam.position.set(v.cam[0], v.cam[1], v.cam[2]);
+    cam.up.set(0, 1, 0);
+    cam.lookAt(v.look[0], v.look[1], v.look[2]);
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld(true);
+    return new THREE.Frustum().setFromProjectionMatrix(
+      new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
+    );
+  });
+  if (!frustums.length) return 0;
+  const box = new THREE.Box3();
+  const victims = [];
+  for (const child of scene.children) {
+    if (!child || child.isLight || child.isCamera) continue;
+    box.setFromObject(child).expandByScalar(12);
+    if (box.isEmpty()) continue;
+    if (!frustums.some((f) => f.intersectsBox(box))) victims.push(child);
+  }
+  for (const c of victims) {
+    scene.remove(c);
+    c.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+  }
+  return victims.length;
+}
+
 function disposeScene(scene) {
   scene.traverse((o) => {
     if (o.geometry) o.geometry.dispose();
@@ -41,15 +72,16 @@ function createViewer(info, large, seed0) {
   renderer.toneMappingExposure = 1.05;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
-  const state = { seed: seed0, view: 'hero', scene: null, views: null, stats: null, mode: 'hero' };
+  const state = { seed: seed0, view: 'hero', scene: null, views: null, stats: null, mode: 'hero', pruned: 0 };
   const camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.4, 1600);
 
   function build(seed) {
     if (state.scene) disposeScene(state.scene);
     state.seed = seed >>> 0;
     const built = BUILDERS[info.id](state.seed);
-    state.scene = built.scene;
     state.views = built.views;
+    state.pruned = pruneToViews(built.scene, [built.views[state.view] || built.views.hero]);
+    state.scene = built.scene;
     state.stats = statsOf(built.scene);
     renderer.render(state.scene, camera); // warm up materials
   }
@@ -76,7 +108,12 @@ function createViewer(info, large, seed0) {
   render();
   return {
     info, canvas, camera, state,
-    setView(v) { state.view = v; render(); },
+    setView(v) {
+      if (v === state.view) { render(); return; }
+      state.view = v;
+      build(state.seed);
+      render();
+    },
     setSeed(s) { build(s); render(); },
     resize() { resize(); render(); },
     dispose() { if (state.scene) disposeScene(state.scene); renderer.dispose(); },
@@ -123,7 +160,7 @@ function makeCard(viewer, single) {
   stats.className = 'stats';
   function refreshStats() {
     const s = viewer.state.stats;
-    stats.innerHTML = `<b>${s.meshes}</b> meshes · <b>${Math.round(s.tris / 1000)}k</b> tris · <b>${s.lights}</b> lights · seed <b>${viewer.state.seed}</b>`;
+    stats.innerHTML = `<b>${s.meshes}</b> meshes · <b>${Math.round(s.tris / 1000)}k</b> tris · <b>${s.lights}</b> lights · <b>${viewer.state.pruned}</b> off-camera pruned · seed <b>${viewer.state.seed}</b>`;
   }
   refreshStats();
 
@@ -150,8 +187,8 @@ function makeCard(viewer, single) {
     tag.textContent = cur.label || v;
     note.textContent = `camera ${cur.cam.join(', ')} · fov ${cur.fov}°`;
   }
-  btnHero.addEventListener('click', () => setView('hero'));
-  btnOver.addEventListener('click', () => setView('overview'));
+  btnHero.addEventListener('click', () => { setView('hero'); refreshStats(); });
+  btnOver.addEventListener('click', () => { setView('overview'); refreshStats(); });
   btnSeed.addEventListener('click', () => {
     const next = (Math.imul(viewer.state.seed ^ 0x9e3779b1, 2654435761) ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0;
     viewer.setSeed(next);
