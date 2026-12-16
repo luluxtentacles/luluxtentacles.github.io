@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>silent vesper · world generation lab</title>
-<meta name="description" content="Side-by-side comparison of the five Silent Vesper world generation implementations: avenue, rooftop, tower, docks and bridge, at true scale.">
+<meta name="description" content="Seven clean-room Three.js world generation implementations compared side by side: seeded grid city, golden-hour wet street, open city tour, vertical neon city, recursive block subdivision, lot generator and streaming terrain chunks.">
 <link rel="icon" type="image/png" href="/favicon.png">
 <script type="importmap">
 {
@@ -35,6 +35,9 @@
   canvas { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; }
   .canvas-wrap .tag { position: absolute; left: .55rem; top: .5rem; background: rgba(4,7,14,.78); border: 1px solid rgba(236,185,109,.35); color: var(--amber); font-size: .62rem; padding: .16rem .4rem; border-radius: 2px; pointer-events: none; }
   .blurb { padding: .65rem .9rem .2rem; color: #c3c8d6; font-size: .72rem; line-height: 1.5; }
+  .source { padding: 0 .9rem .2rem; color: var(--dim); font-size: .64rem; line-height: 1.45; }
+  .source a { color: var(--cyan); text-decoration: none; border-bottom: 1px solid #2c4a5e; }
+  .source a:hover { border-bottom-color: var(--cyan); }
   .stats { padding: .25rem .9rem .35rem; color: var(--dim); font-size: .65rem; line-height: 1.55; }
   .stats b { color: var(--ink); font-weight: 600; }
   .controls { display: flex; flex-wrap: wrap; gap: .35rem; padding: .55rem .9rem .8rem; }
@@ -54,7 +57,7 @@
 <main>
   <header>
     <h1>silent vesper · world generation lab</h1>
-    <p>Every district is a different world-generation implementation authored in real metres. Compare them side by side from the primary far vantage: the wide 30° view, the 3× scope view, and the old compact pre-expansion camera for scale. Cyan markers = ground spots, amber = elevated spots, magenta lines = walking lanes.</p>
+    <p>Seven different clean-room Three.js world generators compared — not the retro game districts. Each card is a separate seeded implementation inspired by an open-source project (linked on the card): a mrdoob/threex-style block grid, a golden-hour wet street canyon, an open city tour with a diagonal boulevard, a vertical neon chasm city, recursive block subdivision, a lot-based city with a central park, and deterministic streaming terrain chunks for open-world scale. Use <b>hero view</b> / <b>overview</b> / <b>reroll seed</b> on each card, or open any world alone.</p>
     <nav class="nav">
       <a href="./">&larr; back to silent vesper</a>
       <a href="/games/">&larr; the arcade</a>
@@ -65,6 +68,6 @@
   <div id="single" class="single-wrap" hidden></div>
   <p class="mono-note" id="footNote"></p>
 </main>
-<script type="module" src="src/worldtest.js?v=sv14"></script>
+<script type="module" src="src/worldtest.js?v=sv15"></script>
 </body>
 </html>
