@@ -17,7 +17,7 @@
 <meta name="twitter:description" content="a five-district arcade watch across the city: neon avenue, hotel rooftop, tower atrium, dry docks and an old bridge; 15 vantages in seeded order, a hidden Hitman-style contract in every civilian crowd, patrolling riflemen who aim and shoot back, flat no-drop bullets, unlimited shots, full-screen play.">
 <meta name="twitter:image" content="https://luluxtentacles.github.io/games/silent-vesper/og.png">
 <link rel="icon" type="image/png" href="/favicon.png">
-<link rel="stylesheet" href="style.css?v=sv20">
+<link rel="stylesheet" href="style.css?v=sv21">
 <script type="importmap">
 {
   "imports": {
@@ -72,28 +72,18 @@
 
       <div class="overlay" id="overlay">
         <div class="card" id="start-screen">
-          <p class="eyebrow">an arcade watch &middot; five districts, fifteen vantages</p>
-          <h2>the city at 3 a.m.</h2>
-          <p>The Mayor's family has been taken. The convoy was hit on the Neon Mile, the kidnappers have gone to ground on the roof of Hotel Vesper, and the mastermind is barricaded at the top of Vesper Tower. From there the money runs for the harbour and the old bridge. You are the only scope in the city.</p>
-          <p>Five stages across five rebuilt neon districts: a rain-soaked megacity avenue, the Hotel Vesper rooftop pool, a penthouse atrium opening onto a vertical skyline, Pier 9's container harbour and a cable-stayed bridge. Every district now uses the detailed Neon-Zenith-style city kit &mdash; seeded window facades, rooftop water tanks and AC clutter, neon crowns and beacons, LED ad boards, vertical neon signs, wet-street reflections, sky traffic, holo koi and weather. Each stage is three scenario waves: hidden contracts, hostage rescues with flanking captors, timed charge defusals, armoured sub-bosses and bosses. The nest shifts to a new vantage after every wave, seeded across fifteen nests; the magazine holds five rounds and reloads itself &mdash; you never run out of ammo.</p>
-          <ul class="rules">
-            <li><b>mouse</b> swings the scope &middot; <b>wheel</b> zooms 1.8x to 7x &middot; <b>full screen</b> button below the stage or top-right</li>
-            <li>the top-left stays a two-line strip so it never blocks the scene &middot; hit <b>brief</b> or press <b>T</b> for the dossier (hair, shirt or suit, place)</li>
-            <li><b>scenario waves</b>: hidden Hitman-style contracts among lookalike civilians; <b>hostage rescue</b> waves where you drop two cyan-marked captors flanking a kneeling hostage (hit her and it is a strike); and <b>bomb disarm</b> waves where a pulsing charge ticks down and you must shoot it before it fires</li>
-            <li>guards patrol the lanes, shoulder their rifle at you as they take aim and fire if you leave them &mdash; drop them before the DANGER ring closes; a contract kill pays +450 and +4s, a rescue +500 and +5s, a defused charge +400 and +4s</li>
-            <li><b>click</b> or <b>Enter</b> fires &middot; <b>R</b> reloads &middot; flat dead-straight trajectory (no breeze, no drop) &middot; five rounds per magazine, unlimited shots &middot; three strikes end the watch</li>
-            <li>long wave clocks (kills add time) &middot; do not hit civilians or the kneeling hostage &middot; armoured bosses drop to a headshot &middot; scenario bonuses stack with streak and road multipliers</li>
-            <li>the vantage order across each district comes from your run seed &middot; clear a stage and pick the next road: low x1.00 or high x1.35 with one extra gunman per wave</li>
-          </ul>
+          <p class="eyebrow">five neon districts &middot; one scope</p>
+          <h2>silent vesper</h2>
+          <p class="start-blurb">The city is yours to take back. Drag to aim, tap FIRE to shoot.</p>
           <div class="start-row">
-            <button id="start-btn" class="btn" type="button">begin the watch</button>
-            <label class="stage-pick" for="stage-select">start at
+            <button id="start-btn" class="btn start-btn-main" type="button">START GAME</button>
+            <label class="stage-pick" for="stage-select">stage
               <select id="stage-select" aria-label="start stage">
-                <option value="0">stage 1 &middot; the ambush</option>
-                <option value="1">stage 2 &middot; the rooftop standoff</option>
-                <option value="2">stage 3 &middot; the last floor</option>
-                <option value="3">stage 4 &middot; the dry docks</option>
-                <option value="4">stage 5 &middot; the crossing</option>
+                <option value="0">1 &middot; avenue</option>
+                <option value="1">2 &middot; rooftop</option>
+                <option value="2">3 &middot; tower</option>
+                <option value="3">4 &middot; docks</option>
+                <option value="4">5 &middot; bridge</option>
               </select>
             </label>
           </div>
@@ -171,6 +161,6 @@
     <p class="door"><a href="/games/">&larr; the arcade</a> &middot; <a href="/">the site</a> &middot; <a href="worldtest.html">world generation lab</a></p>
   </section>
 </main>
-<script type="module" src="script.js?v=sv20"></script>
+<script type="module" src="script.js?v=sv21"></script>
 </body>
 </html>

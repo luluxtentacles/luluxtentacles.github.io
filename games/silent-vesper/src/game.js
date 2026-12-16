@@ -6,11 +6,11 @@ import {
   DANGER_LEAD, FOV_WIDE, TAU, CAM_V, LOOK_V, UP_V,
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE,
   clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv20';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv20';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv20';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv20';
-import { buildLocation } from './world-builders.js?v=sv20';
+} from './config.js?v=sv21';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv21';
+import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv21';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv21';
+import { buildLocation } from './world-builders.js?v=sv21';
 
 // ---------- state ----------
 const S = {
@@ -914,7 +914,11 @@ function toggleMute() {
 }
 
 function bindEvents() {
-  const touchPointer = (e) => e.pointerType === 'touch' || e.pointerType === 'pen' || S.touchMode;
+  const isTouchPointer = (e) => e.pointerType === 'touch' || e.pointerType === 'pen';
+  const interactiveTarget = (e) => {
+    const t = e && e.target;
+    return !!(t && t.closest && t.closest('button, .hud, .overlay, .pad'));
+  };
   const enableTouch = () => {
     S.touchMode = true;
     if (stageEl) stageEl.classList.add('touch-mode');
@@ -923,28 +927,40 @@ function bindEvents() {
   if (S.touchMode && stageEl) stageEl.classList.add('touch-mode');
   const point = (e, forceTouch) => {
     const r = stageEl.getBoundingClientRect();
-    const touch = forceTouch === true || touchPointer(e);
+    const touch = forceTouch === true || isTouchPointer(e);
     // keep the whole scope above the finger, with a thumb-sized gap below the lens
     const lift = touch ? S.lensR + 44 : 0;
     S.pointer.x = clamp(e.clientX - r.left, 2, r.width - 2);
     S.pointer.y = clamp(e.clientY - r.top - lift, 2, r.height - 2);
   };
   stageEl.addEventListener('pointermove', (e) => {
-    if (e.pointerType === 'touch' || e.pointerType === 'pen') enableTouch();
+    if (interactiveTarget(e)) return;
+    const touch = isTouchPointer(e);
+    if (touch) enableTouch();
     if (S.phase !== 'playing') return;
-    point(e);
-    if (touchDrag && e.pointerId === touchDrag.id) {
+    if (touch) {
+      // Only the finger that started the aim drag owns the scope. A second
+      // thumb on FIRE (or anywhere else) can never move the reticle.
+      if (!touchDrag || e.pointerId !== touchDrag.id) return;
+      point(e, true);
       const dx = e.clientX - touchDrag.x, dy = e.clientY - touchDrag.y;
       touchDrag.moved = Math.max(touchDrag.moved, Math.hypot(dx, dy));
+      return;
     }
+    if (touchDrag) return; // don't let mouse hover fight an active touch drag
+    point(e);
   });
   stageEl.addEventListener('pointerdown', (e) => {
-    const touch = e.pointerType === 'touch' || e.pointerType === 'pen';
+    if (interactiveTarget(e)) return;
+    const touch = isTouchPointer(e);
     if (touch) enableTouch();
     if (canvasEl && canvasEl.focus) canvasEl.focus({ preventScroll: true });
     if (S.phase !== 'playing' && S.phase !== 'resolved') return;
-    if (touch || S.touchMode) {
+    if (touch) {
       e.preventDefault();
+      // One aim finger at a time; extra fingers are ignored rather than
+      // hijacking the reticle or firing through the stage tap path.
+      if (touchDrag) return;
       try { stageEl.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
       touchDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 };
       point(e, true);
@@ -954,23 +970,43 @@ function bindEvents() {
     if (e.button === 0) fire();
   });
   const endTouch = (e) => {
+    if (interactiveTarget(e)) return;
     if (!touchDrag || (e.pointerId != null && e.pointerId !== touchDrag.id)) return;
     const wasTap = e.type === 'pointerup' && touchDrag.moved < 14 && (performance.now() - touchDrag.t) < 320;
+    try { if (stageEl.hasPointerCapture && stageEl.hasPointerCapture(e.pointerId)) stageEl.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
     touchDrag = null;
     if (wasTap && S.phase === 'playing') fire();
   };
   stageEl.addEventListener('pointerup', endTouch);
   stageEl.addEventListener('pointercancel', endTouch);
   if (!window.PointerEvent) {
+    let fallbackAimId = null;
+    const findTouch = (list, id) => {
+      for (let i = 0; i < (list ? list.length : 0); i++) if (list[i].identifier === id) return list[i];
+      return null;
+    };
     const tp = (ev) => {
-      const t = (ev.touches && ev.touches[0]) || (ev.changedTouches && ev.changedTouches[0]);
+      if (interactiveTarget(ev)) return;
+      if (ev.type === 'touchstart') {
+        if (fallbackAimId != null) { if (ev.cancelable) ev.preventDefault(); return; }
+        const t0 = ev.changedTouches && ev.changedTouches[0];
+        if (!t0) return;
+        fallbackAimId = t0.identifier;
+      }
+      const t = findTouch(ev.touches, fallbackAimId);
       if (!t) return;
       enableTouch();
       point({ clientX: t.clientX, clientY: t.clientY, pointerType: 'touch' }, true);
       if (ev.cancelable) ev.preventDefault();
     };
-    stageEl.addEventListener('touchstart', (e) => { if (S.phase === 'playing' || S.phase === 'resolved') tp(e); }, { passive: false });
-    stageEl.addEventListener('touchmove', (e) => { if (S.phase === 'playing') tp(e); }, { passive: false });
+    const tpEnd = (ev) => {
+      if (fallbackAimId == null) return;
+      if (findTouch(ev.changedTouches, fallbackAimId)) fallbackAimId = null;
+    };
+    stageEl.addEventListener('touchstart', (e) => { if (interactiveTarget(e) || !(S.phase === 'playing' || S.phase === 'resolved')) return; tp(e); }, { passive: false });
+    stageEl.addEventListener('touchmove', (e) => { if (interactiveTarget(e) || S.phase !== 'playing') return; tp(e); }, { passive: false });
+    stageEl.addEventListener('touchend', tpEnd);
+    stageEl.addEventListener('touchcancel', tpEnd);
   }
   stageEl.addEventListener('contextmenu', (e) => e.preventDefault());
   stageEl.addEventListener('wheel', (e) => {
@@ -1033,13 +1069,23 @@ function bindEvents() {
   if (ui.fsBtn) ui.fsBtn.addEventListener('click', () => { ensureAudio(); toggleFullscreen(); });
   if (ui.fsHudBtn) ui.fsHudBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleFullscreen(); });
   if (ui.fsFireBtn) {
+    // A second thumb on FIRE must never leak pointer/touch events to the stage
+    // aim handlers; isolate every event phase on the button itself.
+    for (const evt of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'touchstart', 'touchmove', 'touchend', 'click', 'contextmenu']) {
+      ui.fsFireBtn.addEventListener(evt, (e) => e.stopPropagation(), { passive: false });
+    }
     ui.fsFireBtn.addEventListener('pointerdown', (e) => {
-      e.stopPropagation();
       e.preventDefault();
       ensureAudio();
       fire();
     });
-    ui.fsFireBtn.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); });
+    ui.fsFireBtn.addEventListener('click', (e) => { e.preventDefault(); });
+    ui.fsFireBtn.addEventListener('touchstart', (e) => {
+      if (window.PointerEvent) return;
+      e.preventDefault();
+      ensureAudio();
+      fire();
+    }, { passive: false });
   }
   document.addEventListener('fullscreenchange', syncFullscreenLabels);
   document.addEventListener('webkitfullscreenchange', syncFullscreenLabels);
@@ -1071,7 +1117,18 @@ function bindEvents() {
       fail();
     }
   });
-  ui.fireBtn.addEventListener('click', () => { if (canvasEl && canvasEl.focus) canvasEl.focus({ preventScroll: true }); ensureAudio(); fire(); });
+  const firePad = (e) => {
+    if (e) { e.preventDefault(); e.stopPropagation(); }
+    if (canvasEl && canvasEl.focus) canvasEl.focus({ preventScroll: true });
+    ensureAudio();
+    fire();
+  };
+  if (window.PointerEvent) {
+    ui.fireBtn.addEventListener('pointerdown', firePad);
+    ui.fireBtn.addEventListener('click', (e) => e.preventDefault());
+  } else {
+    ui.fireBtn.addEventListener('click', firePad);
+  }
   if (ui.zoomInBtn) ui.zoomInBtn.addEventListener('click', () => { ensureAudio(); setZoom(S.zoom * 1.15); });
   if (ui.zoomOutBtn) ui.zoomOutBtn.addEventListener('click', () => { ensureAudio(); setZoom(S.zoom / 1.15); });
   ui.muteBtn.addEventListener('click', () => { ensureAudio(); toggleMute(); });
