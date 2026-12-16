@@ -1,9 +1,9 @@
 // ---------- contracts: stages of waves (pure, seeded) ----------
 import {
-  CAST, ENEMY_CASTS, SUBBOSS_CAST, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES,
-  GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, AIM_FIRST, AIM_AGAIN, SCENARIO_INFO,
+  CAST, ENEMY_CASTS, SUBBOSS_CAST, SNIPER_CAST, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES,
+  GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, AIM_FIRST, AIM_AGAIN, SCENARIO_INFO, WEATHER_INFO,
   clamp, mulberry32, round1, shuffle, targetLabel,
-} from './config.js?v=sv21';
+} from './config.js?v=sv22';
 
 function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp) {
   const chars = [];
@@ -18,7 +18,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp) {
   const labels = GROUP_LABELS[locId] || {};
   const ARMED_GAP = 2.8;   // metres civilians keep away from armed targets
   const CROWD_GAP = 1.4;   // metres between crowd members
-  const isArmedRole = (role) => role === 'enemy' || role === 'boss' || role === 'subboss';
+  const isArmedRole = (role) => role === 'enemy' || role === 'boss' || role === 'subboss' || role === 'sniper';
 
   function segDistance(px, pz, axis, fixed, min, max) {
     if (axis === 'x') {
@@ -239,6 +239,11 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp) {
 
   // Armed walkers share a lane group so cohorts stay spaced instead of
   // spawning inside each other; extra walkers get deterministic offsets.
+  const sniperCount = Math.max(0, wcfg.sniper || 0);
+  for (let i = 0; i < sniperCount; i++) {
+    const sp = takeSpots(1, (s) => s.place === 'elevated', true)[0] || takeSpots(1, null, true)[0];
+    if (sp) spotChar(SNIPER_CAST, sp, { role: 'sniper', isTarget: true, sniper: true, name: 'sniper', armoured: false });
+  }
   const armedWalkerCount = (wcfg.boss ? 1 : 0) + (wcfg.subboss ? 1 : 0) + Math.max(0, gunmen);
   const perArmedRoute = armedRoutes.length ? Math.ceil(armedWalkerCount / armedRoutes.length) : 0;
   const routeSlots = new Map();
@@ -308,8 +313,8 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp) {
 
   const targets = [];
   chars.forEach((ch, i) => { if (ch.isTarget) targets.push(i); });
-  // dossier order: gunmen, sub-boss, boss, then the hidden contract
-  const roleOrder = { enemy: 0, subboss: 1, boss: 2, contract: 3 };
+  // dossier order: gunmen, snipers, sub-boss, boss, then the hidden contract
+  const roleOrder = { enemy: 0, sniper: 1, subboss: 2, boss: 3, contract: 4 };
   const ordered = targets
     .map((ti) => ({ ch: chars[ti], i: ti }))
     .sort((a, b) => (roleOrder[a.ch.role] - roleOrder[b.ch.role]) || (a.i - b.i));
@@ -322,25 +327,29 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp) {
       cast: x.ch.cast,
       name: x.ch.name || '',
       captor: !!x.ch.captor,
+      sniper: x.ch.role === 'sniper',
       boss: x.ch.role === 'boss',
       contract: x.ch.role === 'contract',
       label: targetLabel(x.ch.cast),
       place: labels[x.ch.spotGroup] || 'on the move',
-      short: x.ch.role === 'boss' ? 'boss' : x.ch.role === 'subboss' ? 'sub-boss' : x.ch.role === 'contract' ? 'contract' : x.ch.captor ? 'captor' : 'gunman',
+      short: x.ch.role === 'boss' ? 'boss' : x.ch.role === 'subboss' ? 'sub-boss' : x.ch.role === 'contract' ? 'contract' : x.ch.role === 'sniper' ? 'sniper' : x.ch.captor ? 'captor' : 'gunman',
     };
   });
 
   const scenario = wcfg.scenario || (wantHostage ? 'rescue' : wcfg.bomb ? 'bomb' : wcfg.boss ? 'boss' : wcfg.contract ? 'contract' : 'assault');
   const sinfo = SCENARIO_INFO[scenario] || SCENARIO_INFO.assault;
-  const scenarioMult = scenario === 'assault' ? 1.15 : scenario === 'bomb' ? 1.1 : 1;
+  const scenarioMult = (scenario === 'assault' || scenario === 'airstrike' || scenario === 'duel') ? 1.2 : scenario === 'bomb' ? 1.1 : 1;
   let objectiveShort = sinfo.short;
   if (scenario === 'rescue') objectiveShort = `Free the hostage - drop ${captorCount} captor${captorCount === 1 ? '' : 's'} first`;
   else if (scenario === 'bomb') objectiveShort = `Defuse the charge - ${bomb ? bomb.timer : 42}s on the clock`;
-  else if (scenario === 'boss' && bossCast) objectiveShort = `Take down ${bossCast.name || 'the boss'} - protect the crowd`;
+  else if (scenario === 'duel') objectiveShort = `Take down the enemy sniper${sniperCount === 1 ? '' : 's'} - watch the DANGER ring`;
+  else if (scenario === 'airstrike') objectiveShort = `Clear the rooftop from the helicopter - ${wcfg.gunmen + gunmanExtra} armed targets`;
+  else if (scenario === 'boss' && bossCast) objectiveShort = `Take down ${bossCast.name || 'the boss'}${bomb ? ' and defuse the charge' : ''} - protect the crowd`;
   else if (scenario === 'contract' && contractName) objectiveShort = `Find and eliminate ${contractName}`;
   const objectives = [];
   if (wantHostage) objectives.push({ kind: 'rescue', text: `Hostage rescue - drop ${captorCount} captors` });
   if (bomb) objectives.push({ kind: 'bomb', text: `Disarm the charge - ${bomb.timer}s` });
+  if (sniperCount) objectives.push({ kind: 'sniper', text: `Enemy sniper${sniperCount === 1 ? '' : 's'} - take down first` });
   if (wcfg.contract) objectives.push({ kind: 'contract', text: `Hidden contract - ${contractName}` });
   if (wcfg.boss && bossCast) objectives.push({ kind: 'boss', text: `Boss - ${bossCast.name || 'target'}` });
   if (wcfg.subboss) objectives.push({ kind: 'subboss', text: 'Armoured sub-boss - headshot' });
@@ -379,6 +388,10 @@ export function makeStageContract(seed, index, route) {
       if (d < wmin) wmin = d;
       if (d > wmax) wmax = d;
     }
+    w.weather = (def.weathers && def.weathers[(wi + order) % def.weathers.length]) || wcfg.weather || 'clear';
+    const winfo = WEATHER_INFO[w.weather] || WEATHER_INFO.clear;
+    w.weatherLabel = winfo.label;
+    w.weatherRain = !!winfo.rain;
     w.rangeMin = Math.round(wmin);
     w.rangeMax = Math.round(wmax);
     return w;

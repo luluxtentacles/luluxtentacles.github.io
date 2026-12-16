@@ -283,6 +283,10 @@ header .rite { color: var(--dim); font-style: italic; margin: 0 0 1.3rem; max-wi
 .target-chip.objective.bomb { border-left-color: rgba(255, 106, 122, .9); }
 .target-chip.objective.bomb .ttext { color: #ffd0c8; }
 .target-chip.objective.bomb .ttag { color: #ffb7ab; border-color: rgba(255, 183, 171, .55); }
+.target-chip.objective.sniper { border-left-color: rgba(255, 106, 122, .95); }
+.target-chip.objective.sniper .ttext { color: #ffd0c8; }
+.target-chip.objective.sniper .ttag { color: #ffb7ab; border-color: rgba(255, 183, 171, .55); }
+.target-chip.objective.sniper .tnum.objective-mark { background: rgba(255, 82, 98, .95); color: #fff; }
 .target-chip.objective.safe { border-left-color: rgba(159, 232, 180, .9); }
 .target-chip.objective.safe .ttext { color: var(--good); }
 .target-chip .tnum.objective-mark { background: rgba(112, 224, 255, .9); color: #07131b; border-color: rgba(230, 250, 255, .85); }

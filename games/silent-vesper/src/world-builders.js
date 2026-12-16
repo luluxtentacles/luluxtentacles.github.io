@@ -1,7 +1,7 @@
 // ---------- textures ----------
 import * as THREE from 'three';
-import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv21';
-import { makeCityKit } from './city-kit.js?v=sv21';
+import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv22';
+import { makeCityKit } from './city-kit.js?v=sv22';
 
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');
@@ -430,7 +430,7 @@ export function buildAvenue(scene) {
   }
 
   kit.addWetReflections(scene, { xMin: -5.8, xMax: 5.8, zStart: 46, zEnd: -142, count: 36, y: 0.035, lenMin: 6, lenMax: 20 });
-  if (!REDUCED) kit.addRain(scene, { count: 760, xHalf: 28, yMax: 84, zNear: 62, zFar: -152, opacity: 0.17 });
+  out.rain = REDUCED ? null : kit.addRain(scene, { count: 760, xHalf: 28, yMax: 84, zNear: 62, zFar: -152, opacity: 0.17 });
   out.updaters.push(kit.addSkyTraffic(scene, { count: 12, yMin: 28, yMax: 72, xHalf: 54, zNear: -82, zFar: -205, speed: 4.2 }));
   out.updaters.push(kit.addHoloFish(scene, { x: 0, y: 34, z: -92, scale: 2.5, color: 0x6bf0d0, color2: 0xff4fd8, speed: 0.7 }));
   out.updaters.push(kit.addSearchlight(scene, -26, 22, -64, 0xff4fd8, { length: 120, spread: 8, opacity: 0.075, tiltX: -0.55, tiltZ: 0.35 }));
@@ -617,7 +617,7 @@ export function buildRooftop(scene) {
   kit.addSkyline(scene, { zNear: -38, zFar: -200, xNear: 26, xFar: 108, perSide: 16, minH: 28, maxH: 150, adChance: 0.35, center: true, centerCount: 9 });
   kit.addSpire(scene, 22, -166, 20, 46, { tiers: 5, neonA: 0xff6ad5, neonB: 0x57e0ff });
   kit.addWetReflections(scene, { xMin: -12, xMax: 12, zStart: 8, zEnd: -12, count: 12, y: 0.061, widthMin: 0.35, widthMax: 0.9, lenMin: 1.2, lenMax: 3.4 });
-  if (!REDUCED) kit.addRain(scene, { count: 380, xHalf: 22, yMax: 34, zNear: 74, zFar: -18, opacity: 0.13, len: 1.2 });
+  out.rain = REDUCED ? null : kit.addRain(scene, { count: 380, xHalf: 22, yMax: 34, zNear: 74, zFar: -18, opacity: 0.13, len: 1.2 });
   out.updaters.push(kit.addSkyTraffic(scene, { count: 10, yMin: 24, yMax: 62, xHalf: 55, zNear: -60, zFar: -190, speed: 3.6 }));
   out.updaters.push(kit.addHoloFish(scene, { x: 0, y: 27, z: -58, scale: 1.7, color: 0x6bf0d0, color2: 0xff6ad5, speed: 1.4 }));
   out.updaters.push(kit.addSearchlight(scene, -34, 16, -64, 0xff6ad5, { length: 110, spread: 7, opacity: 0.07, tiltX: -0.5, tiltZ: 0.35 }));
@@ -785,6 +785,7 @@ export function buildTower(scene) {
   const bannerB = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 3.0), kit.marqueeMat('TOWER', '#4fe6ff', true));
   bannerB.position.set(10.4, 8.7, -13.78); scene.add(bannerB);
   kit.addWetReflections(scene, { xMin: -11, xMax: 11, zStart: 9, zEnd: -12.5, count: 14, y: 0.017, widthMin: 0.3, widthMax: 0.8, lenMin: 1.2, lenMax: 4 });
+  out.rain = REDUCED ? null : kit.addRain(scene, { count: 420, xHalf: 42, yMax: 70, zNear: -20, zFar: -132, opacity: 0.16 });
   out.updaters.push(kit.addSkyTraffic(scene, { count: 10, yMin: 18, yMax: 58, xHalf: 50, zNear: -54, zFar: -190, speed: 3.8 }));
   out.updaters.push(kit.addHoloFish(scene, { x: -4, y: 17, z: -42, scale: 1.35, color: 0x6bf0d0, color2: 0xb388ff, speed: 1.8 }));
   out.updaters.push(kit.addSearchlight(scene, -30, 18, -78, 0xb388ff, { length: 110, spread: 7, opacity: 0.06, tiltX: -0.5, tiltZ: 0.3 }));
@@ -1063,7 +1064,7 @@ export function buildDocks(scene) {
   kit.addSkyline(scene, { zNear: -72, zFar: -260, xNear: 26, xFar: 118, perSide: 15, minH: 34, maxH: 145, adChance: 0.35, center: true, centerCount: 11 });
   kit.addSpire(scene, 16, -162, 20, 48, { tiers: 5, neonA: 0x4fe6ff, neonB: 0xffb15c });
   kit.addWetReflections(scene, { xMin: -12.5, xMax: 12.5, zStart: 8.5, zEnd: -12, count: 18, y: 0.022, widthMin: 0.4, widthMax: 1.3, lenMin: 1.2, lenMax: 4.5 });
-  if (!REDUCED) kit.addRain(scene, { count: 720, xHalf: 30, yMax: 78, zNear: 62, zFar: -132, opacity: 0.17 });
+  out.rain = REDUCED ? null : kit.addRain(scene, { count: 720, xHalf: 30, yMax: 78, zNear: 62, zFar: -132, opacity: 0.17 });
   out.updaters.push(kit.addSkyTraffic(scene, { count: 9, yMin: 26, yMax: 64, xHalf: 54, zNear: -58, zFar: -185, speed: 3.8 }));
   out.updaters.push(kit.addHoloFish(scene, { x: 2, y: 22, z: -48, scale: 2.1, color: 0x4fe6ff, color2: 0xffb15c, speed: 2.0 }));
   out.updaters.push(kit.addSearchlight(scene, -24, 16, -62, 0x4fe6ff, { length: 115, spread: 8, opacity: 0.075, tiltX: -0.52, tiltZ: 0.3 }));
@@ -1222,7 +1223,7 @@ export function buildBridge(scene) {
   kit.addSkyline(scene, { zNear: -66, zFar: -250, xNear: 26, xFar: 118, perSide: 15, minH: 32, maxH: 145, adChance: 0.35, center: true, centerCount: 12 });
   kit.addSpire(scene, -18, -170, 20, 46, { tiers: 5, neonA: 0xff4fd8, neonB: 0x3fe8ff });
   kit.addWetReflections(scene, { xMin: -3.4, xMax: 3.4, zStart: 70, zEnd: -33, count: 22, y: 0.023, widthMin: 0.4, widthMax: 1.2, lenMin: 1.2, lenMax: 4.5 });
-  if (!REDUCED) kit.addRain(scene, { count: 760, xHalf: 26, yMax: 70, zNear: 66, zFar: -140, opacity: 0.18 });
+  out.rain = REDUCED ? null : kit.addRain(scene, { count: 760, xHalf: 26, yMax: 70, zNear: 66, zFar: -140, opacity: 0.18 });
   out.updaters.push(kit.addSkyTraffic(scene, { count: 11, yMin: 26, yMax: 68, xHalf: 52, zNear: -58, zFar: -190, speed: 4.0 }));
   out.updaters.push(kit.addHoloFish(scene, { x: 10, y: 22, z: -56, scale: 2.0, color: 0x6bf0d0, color2: 0xff4fd8, speed: 1.1 }));
   out.updaters.push(kit.addSearchlight(scene, -28, 16, -66, 0xff4fd8, { length: 110, spread: 8, opacity: 0.07, tiltX: -0.5, tiltZ: 0.3 }));
@@ -1232,6 +1233,353 @@ export function buildBridge(scene) {
   w1.position.set(16, 22, -56);
   scene.add(w1);
   out.decor.push(w1);
+  return out;
+}
+
+// ---------- district 6: Vesper Skyline (helicopter) ----------
+export function buildSkyline(scene) {
+  const out = { decor: [], updaters: [] };
+  const kit = makeCityKit(0x5C1E, 'rooftop');
+  scene.background = new THREE.Color(0x050412);
+  scene.fog = new THREE.Fog(0x1b1238, 130, 520);
+  scene.add(new THREE.HemisphereLight(0xa0a8ff, 0x151028, 1.15));
+  const sun = new THREE.DirectionalLight(0xffd6b8, 2.1);
+  sun.position.set(-14, 30, 18); sun.target.position.set(0, 0, -4); sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.camera.left = -26; sun.shadow.camera.right = 26; sun.shadow.camera.top = 26; sun.shadow.camera.bottom = -20;
+  sun.shadow.camera.near = 2; sun.shadow.camera.far = 100; sun.shadow.bias = -0.0008;
+  scene.add(sun); scene.add(sun.target);
+  const p1 = new THREE.PointLight(0xff4fd8, 100, 40, 2); p1.position.set(-8, 6, 3); scene.add(p1);
+  const p2 = new THREE.PointLight(0x4fe6ff, 100, 40, 2); p2.position.set(8, 6, -5); scene.add(p2);
+  const sky = new THREE.Mesh(new THREE.PlaneGeometry(520, 260), new THREE.MeshBasicMaterial({ map: makeSkyTexture(), fog: false, depthWrite: false, toneMapped: false }));
+  sky.position.set(0, 65, -170); scene.add(sky);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(700, 700), matStd(0x060814, 0.88, 0.1));
+  ground.rotation.x = -Math.PI / 2; ground.position.set(0, -44, -30); scene.add(ground);
+
+  // rooftop deck at y=0, fast-looking helipad and skybridge perches
+  box(scene, 26, 0.6, 22, 0, -0.3, 0, matStd(0x141428, 0.55, 0.35), { recv: true });
+  box(scene, 26.4, 0.08, 0.08, 0, 0.02, 10.9, matBasic(0x4fe6ff));
+  box(scene, 26.4, 0.08, 0.08, 0, 0.02, -10.9, matBasic(0xff4fd8));
+  for (const side of [-1, 1]) box(scene, 0.08, 0.08, 21.8, side * 12.95, 0.02, 0, matBasic(side < 0 ? 0xff4fd8 : 0x4fe6ff));
+  const padMat = matBasic(0xffc46b, { transparent: true, opacity: 0.55 });
+  const padRing = new THREE.Mesh(new THREE.RingGeometry(3.3, 3.55, 32), padMat);
+  padRing.rotation.x = -Math.PI / 2; padRing.position.set(0, 0.035, -4.6); scene.add(padRing);
+  box(scene, 0.5, 0.03, 2.8, -1.0, 0.04, -4.6, padMat);
+  box(scene, 0.5, 0.03, 2.8, 1.0, 0.04, -4.6, padMat);
+  box(scene, 2.5, 0.03, 0.5, 0, 0.04, -4.6, padMat);
+  // rooftop plants (match sky-ac-l / sky-ac-r / sky-pair-3)
+  box(scene, 3.4, 2.4, 5.0, -9.4, 1.2, -1.6, matStd(0x1c1f3a, 0.55, 0.4), { recv: true });
+  box(scene, 3.6, 0.16, 5.2, -9.4, 2.4, -1.6, kit.neonMat(0xff4fd8));
+  for (let i = 0; i < 3; i++) box(scene, 0.9, 0.6, 0.7, -10.6 + i * 1.1, 2.72, -2.6, kit.acMat);
+  box(scene, 4.2, 2.6, 5.4, 9.0, 1.3, -3.4, matStd(0x1a2036, 0.52, 0.4), { recv: true });
+  box(scene, 4.4, 0.18, 5.6, 9.0, 2.6, -3.4, kit.neonMat(0x4fe6ff));
+  for (let i = 0; i < 3; i++) box(scene, 0.9, 0.6, 0.7, 7.8 + i * 1.15, 2.92, -4.6, kit.acMat);
+  kit.addVerticalSign(scene, -11.35, 6.2, -1.2, 1.05, 3.2, Math.PI / 2, 7);
+  kit.addVerticalSign(scene, 11.35, 6.6, -5.2, 1.05, 3.4, Math.PI / 2, 3);
+  // getaway van (match sky-van)
+  box(scene, 2.4, 1.8, 3.4, -1.6, 0.9, -9.4, matStd(0x26304a, 0.42, 0.5), { recv: true });
+  box(scene, 2.2, 0.22, 3.2, -1.6, 1.88, -9.4, matStd(0x1a2238, 0.4, 0.5));
+  box(scene, 2.1, 0.55, 0.06, -1.6, 1.28, -7.68, matStd(0x0c1024, 0.16, 0.85));
+  box(scene, 1.9, 0.08, 0.07, -1.6, 0.82, -7.64, matBasic(0xffd9a0));
+  // skybridge perches
+  for (const [px, col] of [[-8.8, 0xff4fd8], [8.8, 0x4fe6ff]]) {
+    box(scene, 3.4, 0.3, 2.8, px, 1.45, -10.4, matStd(0x1b223c, 0.5, 0.4), { recv: true });
+    box(scene, 3.4, 0.07, 0.07, px, 1.64, -9.04, matBasic(col));
+    box(scene, 0.07, 0.9, 2.6, px + (px < 0 ? -1.64 : 1.64), 2.05, -10.4, kit.steelMat);
+  }
+  // vents and roof pipes out of the target lanes
+  for (const [vx, vz] of [[-3.4, 9.6], [4.4, 9.8], [-11.2, 7.4], [11.2, 5.0]]) {
+    box(scene, 0.9, 0.55, 0.9, vx, 0.28, vz, kit.acMat);
+    box(scene, 1.0, 0.07, 1.0, vx, 0.58, vz, kit.darkMetal);
+  }
+  // surrounding towers rising around the heli-deck
+  const towers = [
+    [-22, -12, 14, 14, 58], [22, -15, 16, 16, 76], [-20, 12, 13, 13, 44], [21, 9, 14, 14, 52],
+    [-32, -36, 18, 18, 104], [31, -39, 19, 19, 116], [-15, -31, 13, 13, 78], [15, -34, 13, 13, 88],
+    [0, -42, 15, 15, 70], [-44, 16, 17, 17, 118], [44, 20, 17, 17, 124],
+  ];
+  for (const [tx, tz, tw, td, th] of towers) kit.addTower(scene, tx, tz, tw, td, th, { ad: true, adChance: 0.45 });
+  kit.addSkyline(scene, { zNear: -52, zFar: -270, xNear: 28, xFar: 124, perSide: 16, minH: 44, maxH: 165, adChance: 0.4, center: true, centerCount: 15 });
+  kit.addSpire(scene, 0, -238, 24, 56, { tiers: 6, neonA: 0xff4fd8, neonB: 0x4fe6ff });
+
+  // friendly spotter chopper hanging off the starboard side
+  const heli = new THREE.Group();
+  const hBody = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.05, 1.55), kit.steelMat); heli.add(hBody);
+  const hCab = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.72, 1.3), matBasic(0x1a2440)); hCab.position.set(1.55, 0.34, 0); heli.add(hCab);
+  const hTail = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.22, 0.22), kit.steelMat); hTail.position.set(-3.1, 0.28, 0); heli.add(hTail);
+  const rotor = new THREE.Group();
+  for (let i = 0; i < 3; i++) {
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, 5.8), kit.darkMetal);
+    blade.rotation.y = (i / 3) * Math.PI; rotor.add(blade);
+  }
+  rotor.position.set(0.2, 0.86, 0); heli.add(rotor);
+  for (const sz of [-0.85, 0.85]) {
+    const skid = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.1, 0.12), kit.darkMetal);
+    skid.position.set(0, -0.72, sz); heli.add(skid);
+    for (const sx of [-0.9, 0.9]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.55, 0.1), kit.darkMetal);
+      leg.position.set(sx, -0.45, sz); heli.add(leg);
+    }
+  }
+  const hLight = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 5), matBasic(0xff3b4e)); hLight.position.set(1.2, -0.45, 0); heli.add(hLight);
+  heli.position.set(17, 22, -6); heli.rotation.y = -0.9; scene.add(heli);
+
+  kit.addWetReflections(scene, { xMin: -11.5, xMax: 11.5, zStart: 9.5, zEnd: -10.5, count: 18, y: 0.031, widthMin: 0.4, widthMax: 1.2, lenMin: 1.2, lenMax: 4.2 });
+  out.rain = REDUCED ? null : kit.addRain(scene, { count: 700, xHalf: 34, yMax: 70, zNear: 70, zFar: -140, opacity: 0.18 });
+  out.updaters.push(kit.addSkyTraffic(scene, { count: 13, yMin: 26, yMax: 70, xHalf: 58, zNear: -28, zFar: -190, speed: 4.6 }));
+  out.updaters.push(kit.addHoloFish(scene, { x: 0, y: 27, z: -58, scale: 2.2, color: 0xffd166, color2: 0xff4fd8, speed: 0.9 }));
+  out.updaters.push(kit.addSearchlight(scene, -28, 16, -56, 0xff4fd8, { length: 110, spread: 8, opacity: 0.075, tiltX: -0.5, tiltZ: 0.35 }));
+  out.updaters.push(kit.addSearchlight(scene, 28, 16, -62, 0x4fe6ff, { length: 110, spread: 8, opacity: 0.075, tiltX: -0.5, tiltZ: -0.35 }));
+  kit.addHorizonGlow(scene, -136, 0xff4fd8, 0.07, 420, 125);
+  out.updaters.push((dt, t) => {
+    heli.position.y = 22 + Math.sin(t * 1.05) * 0.55;
+    heli.position.x = 17 + Math.sin(t * 0.31) * 1.6;
+    rotor.rotation.y += dt * 15;
+  });
+  return out;
+}
+
+// ---------- district 7: Lotus Bazaar ----------
+export function buildBazaar(scene) {
+  const out = { decor: [], updaters: [] };
+  const kit = makeCityKit(0xBA2A, 'avenue');
+  scene.background = new THREE.Color(0x0b0418);
+  scene.fog = new THREE.Fog(0x2a1038, 100, 420);
+  scene.add(new THREE.HemisphereLight(0xffa87a, 0x140a20, 1.15));
+  const sun = new THREE.DirectionalLight(0xffc48a, 1.8);
+  sun.position.set(-10, 24, 18); sun.target.position.set(0, 0, -4); sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.camera.left = -20; sun.shadow.camera.right = 20; sun.shadow.camera.top = 26; sun.shadow.camera.bottom = -16;
+  sun.shadow.camera.near = 2; sun.shadow.camera.far = 80; sun.shadow.bias = -0.0008;
+  scene.add(sun); scene.add(sun.target);
+  const p1 = new THREE.PointLight(0xffb15c, 95, 38, 2); p1.position.set(-7, 5.5, 4); scene.add(p1);
+  const p2 = new THREE.PointLight(0xff4f8a, 95, 38, 2); p2.position.set(7, 5.5, -6); scene.add(p2);
+  const p3 = new THREE.PointLight(0xffd166, 85, 34, 2); p3.position.set(0, 5.2, -15); scene.add(p3);
+  const sky = new THREE.Mesh(new THREE.PlaneGeometry(460, 230), new THREE.MeshBasicMaterial({ map: makeSkyTexture(), fog: false, depthWrite: false, toneMapped: false }));
+  sky.position.set(0, 62, -160); scene.add(sky);
+
+  // wet street and raised side walks
+  box(scene, 23, 0.35, 132, 0, -0.18, 10, matStd(0x15101e, 0.42, 0.38), { recv: true });
+  box(scene, 11, 0.05, 132, 0, 0.02, 10, matStd(0x0d0a16, 0.22, 0.65), { recv: true });
+  for (const side of [-1, 1]) box(scene, 5.2, 0.07, 132, side * 7.9, 0.035, 10, matStd(0x1b1230, 0.72, 0.15), { recv: true });
+
+  const roofMat = matStd(0x0b0718, 0.85, 0.1);
+  const heights = [15, 21, 12, 18, 25, 14, 19, 16, 23, 13, 17, 20, 14, 22];
+  const signs = ['LOTUS', 'GOLD', 'TEA', 'NOODLES', 'SILK', 'JADE', '24H', 'DRAGON', 'LANTERN', 'NITE'];
+  const signCols = ['#ff5fd2', '#ffd166', '#ff6a5a', '#4fe6ff', '#ffb15c', '#6bf0d0'];
+  for (const side of [-1, 1]) {
+    for (let b = 0; b < 14; b++) {
+      const zc = 62 - b * 8.2;
+      const h = heights[(b + (side > 0 ? 4 : 0)) % heights.length];
+      const facMat = kit.facade((b * 3 + (side > 0 ? 1 : 0)) % 10, 8, h);
+      const bx = new THREE.Mesh(new THREE.BoxGeometry(8, h, 8.3), [facMat, facMat, roofMat, roofMat, facMat, facMat]);
+      bx.position.set(side * 15.5, h / 2, zc); bx.receiveShadow = true; scene.add(bx);
+      kit.addRoofDetails(scene, side * 15.5, zc, 8, 8.3, h, { detail: b % 2 === 0 });
+      for (let p = 0; p < 2; p++) {
+        const pz = zc - 2.1 + p * 4.2;
+        const win = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 2.0), kit.shopMats[(b + p + (side > 0 ? 2 : 0)) % kit.shopMats.length]);
+        win.position.set(side * 11.46, 1.6, pz); win.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2; scene.add(win);
+        const aw = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.09, 3.3), kit.awningMats[(b + p + (side > 0 ? 1 : 0)) % kit.awningMats.length]);
+        aw.position.set(side * 10.86, 3.0, pz); aw.rotation.z = side > 0 ? 0.14 : -0.14; scene.add(aw);
+      }
+      if (h >= 16 && (b + (side > 0 ? 2 : 0)) % 3 === 0) {
+        kit.addVerticalSign(scene, side * 11.1, Math.min(h + 1.0, 7.8 + (b % 3) * 1.1), zc - 3.2, 1.05, 2.8 + (b % 2) * 0.5, Math.PI / 2, (b * 2 + (side > 0 ? 5 : 0)) % kit.signMats.length);
+      }
+      if (h >= 20 && (b + (side > 0 ? 4 : 0)) % 5 === 2) {
+        kit.addAdBoard(scene, side * 11.42, 10.6 + (b % 2) * 1.6, zc + 1.4, 4.6, 2.1, side > 0 ? -Math.PI / 2 : Math.PI / 2, (b + (side > 0 ? 3 : 0)) % kit.adMats.length, true);
+      }
+      if (b % 4 === 1) {
+        const text = signs[(b + (side > 0 ? 3 : 0)) % signs.length];
+        const color = signCols[(b + (side > 0 ? 1 : 0)) % signCols.length];
+        const sgn = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1.1), kit.marqueeMat(text, color));
+        sgn.position.set(side * 11.44, 5.2 + (b % 3) * 1.1, zc); sgn.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2; scene.add(sgn);
+      }
+    }
+  }
+
+  // balconies / stall roofs matching the elevated spots
+  const platMat = matStd(0x1c1430, 0.55, 0.25);
+  const balconies = [
+    [-9.25, 2.85, -5.2, 2.8, 0.3, 2.4],
+    [9.15, 3.05, -12.6, 2.8, 0.3, 2.4],
+    [-9.35, 5.25, -11.2, 2.6, 0.3, 2.2],
+    [8.55, 2.05, 1.2, 2.4, 0.3, 2.4],
+  ];
+  for (const [bx, by, bz, bw, bh, bd] of balconies) {
+    box(scene, bw, bh, bd, bx, by, bz, platMat, { recv: true });
+    const wallSide = bx < 0 ? -1 : 1;
+    const beamW = Math.abs(wallSide * 11.5 - bx);
+    box(scene, beamW, 0.12, 0.14, (bx + wallSide * 11.5) / 2, by - 0.7, bz - bd * 0.32, kit.steelMat);
+    box(scene, beamW, 0.12, 0.14, (bx + wallSide * 11.5) / 2, by - 0.7, bz + bd * 0.32, kit.steelMat);
+    box(scene, 0.06, 0.7, bd, bx - wallSide * (bw / 2 - 0.06), by + 0.35, bz, kit.neonMat(bx < 0 ? 0xff5fd2 : 0xffd166));
+  }
+
+  // stalls on the side lanes (floor spots stay clear at |x| <= 6.2)
+  function stall(sx, sz, col) {
+    const w = 1.7, d = 2.4;
+    box(scene, w, 0.9, d, sx, 0.45, sz, matStd(0x3a2a3e, 0.72, 0.1), { recv: true });
+    for (let i = -1; i <= 1; i++) box(scene, w * 0.75, 0.2, 0.3, sx, 1.02, sz + i * d * 0.28, matStd(i % 2 ? col : 0xd6a23a, 0.6, 0.05));
+    const canopy = box(scene, w + 0.7, 0.1, d + 0.5, sx, 2.15, sz, kit.awningMats[(Math.abs(Math.round(sx * 3 + sz)) + 1) % kit.awningMats.length]);
+    canopy.rotation.z = sx < 0 ? -0.08 : 0.08;
+    sphere(scene, 0.13, sx, 1.95, sz + d * 0.45, matBasic(0xffe2a8), 7, 5);
+  }
+  const stallCols = [0xc83a5a, 0x2f8f9e, 0xd6a23a, 0x7d4cc4, 0x3e8a5c];
+  for (let i = 0; i < 16; i++) {
+    const side = i % 2 ? 1 : -1;
+    const sz = 15 - i * 3.5;
+    if (Math.abs(sz + 5.2) < 1.7 || Math.abs(sz - 1.2) < 1.5) continue;
+    stall(side * 8.35, sz, stallCols[i % stallCols.length]);
+  }
+
+  // lantern cables strung across the bazaar
+  const lanternCols = [0xff5b4a, 0xffc857, 0xff8a5c, 0xffd6a0];
+  for (const z of [18, 10, 2, -6, -14, -22, -30]) {
+    const pts = [];
+    const y0 = 6.0 + ((Math.abs(z) % 5) * 0.18);
+    for (let k = 0; k <= 10; k++) {
+      const t = k / 10, x = -11 + 22 * t;
+      pts.push(new THREE.Vector3(x, y0 - Math.sin(t * Math.PI) * 0.85, z));
+    }
+    scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x251015 })));
+    for (let k = 1; k < 10; k++) {
+      const t = k / 10, x = -11 + 22 * t, y = y0 - Math.sin(t * Math.PI) * 0.85 - 0.28;
+      const lant = new THREE.Mesh(new THREE.SphereGeometry(0.16, 7, 5), kit.neonMat(lanternCols[(k + Math.abs(Math.round(z))) % lanternCols.length]));
+      lant.scale.y = 1.25; lant.position.set(x, y, z); scene.add(lant);
+    }
+  }
+
+  // jade gate arch at the back of the first market run
+  for (const side of [-1, 1]) box(scene, 0.42, 4.7, 0.42, side * 9.1, 2.35, -8.4, matStd(0x271738, 0.5, 0.4));
+  box(scene, 18.7, 0.55, 0.5, 0, 4.78, -8.4, matStd(0x271738, 0.5, 0.4));
+  const gateSign = new THREE.Mesh(new THREE.PlaneGeometry(7.4, 1.25), kit.marqueeMat('LOTUS BAZAAR', '#ffd166'));
+  gateSign.position.set(0, 5.05, -8.1); scene.add(gateSign);
+  kit.addVerticalSign(scene, -9.1, 6.1, -8.1, 1.0, 2.8, 0, 10);
+  kit.addVerticalSign(scene, 9.1, 6.1, -8.1, 1.0, 2.8, 0, 6);
+
+  // deep bazaar glow, gate lantern and skyline halo
+  kit.addSkyline(scene, { zNear: -54, zFar: -260, xNear: 24, xFar: 112, perSide: 14, minH: 34, maxH: 145, adChance: 0.35, center: true, centerCount: 12 });
+  kit.addSpire(scene, 16, -168, 20, 46, { tiers: 5, neonA: 0xffd166, neonB: 0xff5fa2 });
+  const bigLantern = new THREE.Mesh(new THREE.SphereGeometry(1.45, 14, 10), matBasic(0xff5b4a, { transparent: true, opacity: 0.85 }));
+  bigLantern.position.set(0, 9.3, -18.5); bigLantern.scale.y = 1.2; scene.add(bigLantern);
+  box(scene, 2.4, 0.12, 0.12, 0, 10.9, -18.5, kit.darkMetal);
+  box(scene, 0.05, 1.4, 0.05, 0, 10.2, -18.5, kit.steelMat);
+
+  kit.addWetReflections(scene, { xMin: -5.6, xMax: 5.6, zStart: 24, zEnd: -40, count: 30, y: 0.05, widthMin: 0.4, widthMax: 1.4, lenMin: 2, lenMax: 6.5 });
+  out.rain = REDUCED ? null : kit.addRain(scene, { count: 760, xHalf: 26, yMax: 62, zNear: 70, zFar: -110, opacity: 0.18 });
+  out.updaters.push(kit.addSkyTraffic(scene, { count: 8, yMin: 25, yMax: 64, xHalf: 52, zNear: -54, zFar: -190, speed: 3.8 }));
+  out.updaters.push(kit.addHoloFish(scene, { x: 0, y: 22, z: -48, scale: 1.8, color: 0xffd166, color2: 0xff5fa2, speed: 1.5 }));
+  out.updaters.push(kit.addSearchlight(scene, -26, 15, -58, 0xffd166, { length: 106, spread: 7, opacity: 0.065, tiltX: -0.5, tiltZ: 0.3 }));
+  out.updaters.push(kit.addSearchlight(scene, 26, 15, -66, 0xff5fa2, { length: 106, spread: 7, opacity: 0.065, tiltX: -0.5, tiltZ: -0.3 }));
+  kit.addHorizonGlow(scene, -132, 0xffb15c, 0.075, 380, 120);
+  return out;
+}
+
+// ---------- district 8: Vesper Central station ----------
+export function buildMetro(scene) {
+  const out = { decor: [], updaters: [] };
+  const kit = makeCityKit(0x3E7A, 'tower');
+  scene.background = new THREE.Color(0x07051a);
+  scene.fog = new THREE.Fog(0x181436, 110, 430);
+  scene.add(new THREE.HemisphereLight(0x9fa8ff, 0x15122c, 1.15));
+  const key = new THREE.DirectionalLight(0xffe0c4, 2.1);
+  key.position.set(10, 24, 18); key.target.position.set(0, 1.5, -4); key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.camera.left = -24; key.shadow.camera.right = 24; key.shadow.camera.top = 24; key.shadow.camera.bottom = -18;
+  key.shadow.camera.near = 2; key.shadow.camera.far = 85; key.shadow.bias = -0.0008;
+  scene.add(key); scene.add(key.target);
+  const l1 = new THREE.PointLight(0x4fe6ff, 95, 42, 2); l1.position.set(-7, 7, 0); scene.add(l1);
+  const l2 = new THREE.PointLight(0xffb15c, 95, 42, 2); l2.position.set(7, 7, -5); scene.add(l2);
+  const l3 = new THREE.PointLight(0xff4fd8, 80, 38, 2); l3.position.set(0, 8, -10); scene.add(l3);
+  const sky = new THREE.Mesh(new THREE.PlaneGeometry(460, 230), new THREE.MeshBasicMaterial({ map: makeSkyTexture(), fog: false, depthWrite: false, toneMapped: false }));
+  sky.position.set(0, 64, -170); scene.add(sky);
+  kit.addSkyline(scene, { zNear: -58, zFar: -250, xNear: 18, xFar: 118, perSide: 14, minH: 38, maxH: 155, adChance: 0.35, center: true, centerCount: 12 });
+  kit.addSpire(scene, -18, -170, 22, 50, { tiers: 5, neonA: 0xb388ff, neonB: 0x4fe6ff });
+
+  // concourse floor, wet sheen, tracks
+  box(scene, 28, 0.4, 124, 0, -0.2, 22, matStd(0x16142a, 0.36, 0.48), { recv: true });
+  box(scene, 16, 0.03, 118, 0, 0.015, 22, matStd(0x1b1838, 0.2, 0.62), { recv: true });
+  for (const side of [-1, 1]) {
+    box(scene, 0.22, 0.04, 118, side * 8.45, 0.035, 22, matBasic(0xffc857, { transparent: true, opacity: 0.55 }));
+    box(scene, 3.6, 0.1, 118, side * 11.2, -0.06, 22, matStd(0x090b14, 0.8, 0.2));
+    for (const rx of [-0.75, 0.75]) box(scene, 0.08, 0.08, 118, side * 11.2 + rx, 0.02, 22, matStd(0x39435a, 0.35, 0.7));
+    box(scene, 0.35, 0.035, 118, side * 9.05, 0.035, 22, matBasic(0xffb15c, { transparent: true, opacity: 0.45 }));
+  }
+  // hall roof + long side walls
+  box(scene, 29, 0.35, 124, 0, 11.3, 22, matStd(0x0b0a1a, 0.72, 0.28));
+  const wallFac = kit.facade(1, 120, 11);
+  for (const side of [-1, 1]) {
+    box(scene, 0.5, 11.2, 124, side * 14.1, 5.6, 22, wallFac);
+    for (let z = 66; z >= -12; z -= 9) {
+      const panel = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 3.4), kit.shopMats[(Math.abs(Math.round(z)) + (side > 0 ? 2 : 0)) % kit.shopMats.length]);
+      panel.position.set(side * 13.82, 2.0, z); panel.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2; scene.add(panel);
+      if (((z / 9) | 0) % 2 === 0) kit.addAdBoard(scene, side * 13.78, 6.5, z, 4.4, 2.1, side > 0 ? -Math.PI / 2 : Math.PI / 2, (Math.abs(z) + (side > 0 ? 5 : 0)) % kit.adMats.length, true);
+    }
+  }
+  // ceiling ribs, lamp bars, columns along the walls
+  for (let z = 66; z >= -36; z -= 10.2) {
+    box(scene, 28.4, 0.55, 0.55, 0, 10.75, z, kit.steelMat);
+    box(scene, 0.35, 0.35, 0.35, 0, 9.7, z, kit.darkMetal);
+    box(scene, 9.0, 0.08, 0.22, 0, 10.35, z, matBasic(0xffe2b4, { toneMapped: false }));
+  }
+  for (const side of [-1, 1]) {
+    for (let z = 70; z >= -34; z -= 13) {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.42, 11, 10), matStd(0x211c3e, 0.42, 0.58));
+      col.position.set(side * 12.6, 5.5, z); scene.add(col);
+      box(scene, 0.12, 8.8, 0.12, side * 12.2, 5.4, z, kit.neonMat(side < 0 ? 0xff4fd8 : 0x4fe6ff));
+    }
+  }
+
+  // two parked trains carrying the roof spots
+  function metroTrain(cx, cz, len) {
+    const cy = 1.5, bodyH = 3.0;
+    box(scene, 3.2, bodyH, len, cx, cy, cz, matStd(0x1b2542, 0.36, 0.62), { recv: true });
+    box(scene, 3.4, 0.16, len + 0.2, cx, 3.0, cz, matStd(0x2b3454, 0.42, 0.55));
+    for (let z = cz - len / 2 + 1; z <= cz + len / 2 - 0.8; z += 2.2) box(scene, 3.1, 0.06, 0.16, cx, 3.1, z, kit.darkMetal);
+    const faceX = cx < 0 ? cx + 1.63 : cx - 1.63;
+    for (let z = cz - len / 2 + 1.5; z <= cz + len / 2 - 1.2; z += 2.0) {
+      const w = new THREE.Mesh(new THREE.PlaneGeometry(1.35, 0.86), matBasic(0xffdca4, { transparent: true, opacity: 0.85 }));
+      w.position.set(faceX, 2.0, z); w.rotation.y = cx < 0 ? Math.PI / 2 : -Math.PI / 2; scene.add(w);
+    }
+    const stripeSide = cx < 0 ? cx + 1.61 : cx - 1.61;
+    box(scene, 0.04, 0.14, len - 0.5, stripeSide, 0.95, cz, matBasic(cx < 0 ? 0x4fe6ff : 0xff4fd8));
+    for (const dz of [-len * 0.28, len * 0.28]) box(scene, 0.05, 2.3, 1.25, stripeSide, 1.35, cz + dz, matStd(0x0c1020, 0.3, 0.6));
+    box(scene, 1.7, 0.42, 0.14, cx, 0.85, cz + len / 2 + 0.05, matBasic(0xfff0c8));
+  }
+  metroTrain(-10.9, -5, 16);
+  metroTrain(10.9, 0, 16);
+
+  // kiosks under met-kiosk spots
+  box(scene, 2.6, 2.2, 2.4, -8.2, 1.1, 1.0, matStd(0x242044, 0.5, 0.35), { recv: true });
+  box(scene, 2.8, 0.18, 2.6, -8.2, 2.2, 1.0, kit.neonMat(0xff4fd8));
+  const ksL = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 1.3), matBasic(0xffd9a0)); ksL.position.set(-8.2, 1.35, 2.22); scene.add(ksL);
+  box(scene, 2.6, 2.2, 2.4, 7.9, 1.1, -4.8, matStd(0x242044, 0.5, 0.35), { recv: true });
+  box(scene, 2.8, 0.18, 2.6, 7.9, 2.2, -4.8, kit.neonMat(0x4fe6ff));
+  const ksR = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 1.3), matBasic(0x9fe8ff)); ksR.position.set(7.9, 1.35, -3.58); scene.add(ksR);
+
+  // departure board hanging at the far end of the concourse
+  box(scene, 12.6, 2.4, 0.35, 0, 8.2, -13.4, matStd(0x0b0d1a, 0.5, 0.3));
+  const boardFace = new THREE.Mesh(new THREE.PlaneGeometry(11.8, 1.9), kit.marqueeMat('LAST TRAIN 05:15  ·  VESPER CENTRAL', '#ffd166'));
+  boardFace.position.set(0, 8.2, -13.19); scene.add(boardFace);
+  for (const bx of [-4.6, 4.6]) box(scene, 0.08, 2.4, 0.08, bx, 9.9, -13.4, kit.steelMat);
+  for (const [sx, sz, txt, col] of [[-7.2, 6.0, 'PLATFORM 1', '#4fe6ff'], [7.2, 2.0, 'PLATFORM 2', '#ff4fd8']]) {
+    const s = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 0.95), kit.marqueeMat(txt, col));
+    s.position.set(sx, 8.6, sz); scene.add(s);
+    box(scene, 0.06, 0.8, 0.06, sx - 1.6, 9.4, sz, kit.steelMat);
+    box(scene, 0.06, 0.8, 0.06, sx + 1.6, 9.4, sz, kit.steelMat);
+  }
+  // benches along the wall side
+  for (const side of [-1, 1]) for (const bz of [6.4, -7.0, -11.5]) {
+    box(scene, 1.7, 0.42, 0.55, side * 8.2, 0.24, bz, matStd(0x211b3e, 0.6, 0.2));
+    box(scene, 1.7, 0.5, 0.12, side * 8.2, 0.62, bz - 0.24, matStd(0x2a2350, 0.6, 0.2));
+  }
+
+  kit.addWetReflections(scene, { xMin: -8.2, xMax: 8.2, zStart: 10, zEnd: -12.5, count: 16, y: 0.032, widthMin: 0.3, widthMax: 0.9, lenMin: 1.2, lenMax: 4.0 });
+  out.rain = REDUCED ? null : kit.addRain(scene, { count: 480, xHalf: 36, yMax: 65, zNear: -42, zFar: -142, opacity: 0.17 });
+  out.updaters.push(kit.addSkyTraffic(scene, { count: 9, yMin: 20, yMax: 58, xHalf: 50, zNear: -66, zFar: -200, speed: 3.8 }));
+  out.updaters.push(kit.addHoloFish(scene, { x: 0, y: 22, z: -64, scale: 1.6, color: 0x6bf0d0, color2: 0xb388ff, speed: 1.3 }));
+  out.updaters.push(kit.addSearchlight(scene, -28, 17, -82, 0x4fe6ff, { length: 112, spread: 7, opacity: 0.06, tiltX: -0.5, tiltZ: 0.3 }));
+  out.updaters.push(kit.addSearchlight(scene, 28, 17, -90, 0xb388ff, { length: 112, spread: 7, opacity: 0.06, tiltX: -0.5, tiltZ: -0.3 }));
+  kit.addHorizonGlow(scene, -138, 0xb388ff, 0.07, 390, 120);
   return out;
 }
 
@@ -1275,6 +1623,9 @@ export function buildLocation(scene, id) {
   else if (id === 'tower') ref = buildTower(scene);
   else if (id === 'docks') ref = buildDocks(scene);
   else if (id === 'bridge') ref = buildBridge(scene);
+  else if (id === 'skyline') ref = buildSkyline(scene);
+  else if (id === 'bazaar') ref = buildBazaar(scene);
+  else if (id === 'metro') ref = buildMetro(scene);
   else ref = buildAvenue(scene);
   pruneToVantageViews(scene, id);
   return ref;

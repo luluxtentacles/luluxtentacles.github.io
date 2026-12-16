@@ -4,13 +4,13 @@ import {
   WAVES_PER_STAGE, MAX_STRIKES, MAG_SIZE, RELOAD_TIME,
   ZOOM_MIN, ZOOM_MAX, ZOOM_DEFAULT, SHOT_SPEED,
   DANGER_LEAD, FOV_WIDE, TAU, CAM_V, LOOK_V, UP_V,
-  STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE,
+  STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv21';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv21';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv21';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv21';
-import { buildLocation } from './world-builders.js?v=sv21';
+} from './config.js?v=sv22';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv22';
+import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv22';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv22';
+import { buildLocation } from './world-builders.js?v=sv22';
 
 // ---------- state ----------
 const S = {
@@ -86,6 +86,15 @@ const S = {
   crowdGroup: null,
   vantageName: '',
   dangerKey: '',
+  weather: 'clear',
+  weatherInfo: null,
+  rainMesh: null,
+  fogBase: null,
+  lightning: 0,
+  lightningT: 5,
+  hover: null,
+  baseCam: { x: 0, y: 0, z: 0 },
+  baseLook: { x: 0, y: 0, z: 0 },
 };
 
 // ---------- runtime objects ----------
@@ -223,7 +232,7 @@ function syncScopeCamera() {
 function computeRange() {
   let best = null;
   for (const p of S.chars) {
-    if (p.down) continue;
+    if (p.down || p.escaped) continue;
     const ph = p.height || 1.8 * CHAR_SCALE;
     const dx = p.x - CAM_V.x, dy = (p.y || 0) + ph * 0.55 - CAM_V.y, dz = p.z - CAM_V.z;
     const s = dx * S.dir.x + dy * S.dir.y + dz * S.dir.z;
@@ -242,7 +251,7 @@ function computeRange() {
 function aimDepth() {
   let best = null;
   for (const p of S.chars) {
-    if (p.down) continue;
+    if (p.down || p.escaped) continue;
     const ph = p.height || 1.8 * CHAR_SCALE;
     const dx = p.x - CAM_V.x, dy = (p.y || 0) + ph * 0.55 - CAM_V.y, dz = p.z - CAM_V.z;
     const s = dx * S.dir.x + dy * S.dir.y + dz * S.dir.z;
@@ -275,6 +284,27 @@ function applyLocation(locId, wave) {
   worldRef = { decor: entry.decor, updaters: entry.updaters || [] };
   S.location = locId;
   S.vantageName = wave && wave.vantage ? wave.vantage.name : (L.vantages && L.vantages[0] ? L.vantages[0].name : '');
+  S.baseCam = { x: cam.x, y: cam.y, z: cam.z };
+  S.baseLook = { x: look.x, y: look.y, z: look.z };
+  S.hover = L.hover || null;
+  S.rainMesh = entry.rain || null;
+  S.fogBase = scene.fog ? { near: scene.fog.near, far: scene.fog.far } : null;
+}
+
+function applyWeather(name) {
+  const info = WEATHER_INFO[name] || WEATHER_INFO.clear;
+  S.weather = name;
+  S.weatherInfo = info;
+  if (S.rainMesh) {
+    S.rainMesh.visible = !!(info.rain && !REDUCED);
+    if (S.rainMesh.material) S.rainMesh.material.opacity = info.opacity;
+  }
+  if (scene && scene.fog && S.fogBase) {
+    scene.fog.near = S.fogBase.near * info.fogNear;
+    scene.fog.far = S.fogBase.far * info.fogFar;
+  }
+  S.lightning = 0;
+  S.lightningT = info.lightning ? 4 + Math.random() * 5 : 0;
 }
 
 // ---------- game flow ----------
@@ -306,6 +336,7 @@ function loadWave(wave) {
   if (S.crowdGroup) scene.remove(S.crowdGroup);
   if (S.bombGroup) { scene.remove(S.bombGroup); S.bombGroup = null; S.bombGlowMat = null; }
   applyLocation(S.contract.location, wave);
+  applyWeather(wave.weather || 'clear');
   S.crowdGroup = new THREE.Group();
   scene.add(S.crowdGroup);
 
@@ -317,7 +348,7 @@ function loadWave(wave) {
   }
 
   S.chars = wave.chars.map((ch) => {
-    const armed = ch.role === 'enemy' || ch.role === 'boss' || ch.role === 'subboss';
+    const armed = ch.role === 'enemy' || ch.role === 'boss' || ch.role === 'subboss' || ch.role === 'sniper';
     const modelH = ch.height;
     const rig = createPersonRig(ch.cast, modelH, { armed });
     if (rig) {
@@ -328,7 +359,7 @@ function loadWave(wave) {
       else if (ch.pose === 'sit') setAnim(rig, 'SitDown', { freeze: true });
       else setAnim(rig, 'Idle');
     }
-    return Object.assign({}, ch, { height: modelH * CHAR_SCALE, rig, down: false, aimT: 0, inDanger: false, kick: 0 });
+    return Object.assign({}, ch, { height: modelH * CHAR_SCALE, rig, down: false, escaped: false, escaping: false, aimT: 0, inDanger: false, kick: 0 });
   });
   for (const ch of S.chars) {
     if (ch.role === 'contract') ch.aimT = 1e9;
@@ -368,7 +399,8 @@ function loadWave(wave) {
   S.danger = false;
   // Auto-show brief when there's an objective to read up on
   const hasContract = wave.targetsInfo && wave.targetsInfo.some(t => t.contract);
-  if (hasContract || wave.hostageCount || wave.bomb) setBrief(true);
+  const hasSniper = wave.targetsInfo && wave.targetsInfo.some(t => t.sniper);
+  if (hasContract || wave.hostageCount || wave.bomb || hasSniper) setBrief(true);
   for (const e of S.effects) for (const sc of Object.values(WORLD_SCENES)) sc.scene.remove(e.mesh);
   S.effects = [];
   S.popups = [];
@@ -675,9 +707,12 @@ function tryRescueHostage() {
   S.rescues += hostages.length;
   S.timeLeft = Math.min(S.timeMax + 18, S.timeLeft + 5);
   for (const h of hostages) {
-    h.pose = 'stand';
-    h.faceY = 0;
-    if (h.rig) setAnim(h.rig, 'Idle');
+    const len = Math.hypot(CAM_V.x - h.x, CAM_V.z - h.z) || 1;
+    h.pose = 'run';
+    h.escaping = true;
+    h.escapeX = h.x + ((CAM_V.x - h.x) / len) * 26;
+    h.escapeZ = h.z + ((CAM_V.z - h.z) / len) * 26;
+    if (h.rig) setAnim(h.rig, 'Walk', { speed: 3.6 / CHAR_SCALE });
   }
   const lead = hostages[0];
   const sc = worldToScreen(_v.set(lead.x, (lead.y || 0) + lead.height + 0.45, lead.z));
@@ -731,6 +766,31 @@ function defuseBomb() {
   if (S.phase === 'playing') finishWaveIfClear();
 }
 
+function alertNearMiss(shot) {
+  const alerted = [];
+  const prox = 2.6;
+  for (const ch of S.chars) {
+    if (!ch.isTarget || ch.down || ch.escaped || ch.role === 'contract') continue;
+    const cy = (ch.y || 0) + (ch.height || 1.8) * 0.55;
+    const vx = ch.x - CAM_V.x, vy = cy - CAM_V.y, vz = ch.z - CAM_V.z;
+    const along = vx * shot.dir.x + vy * shot.dir.y + vz * shot.dir.z;
+    if (along < 4) continue;
+    const px = CAM_V.x + shot.dir.x * along, py = CAM_V.y + shot.dir.y * along, pz = CAM_V.z + shot.dir.z * along;
+    if (Math.hypot(ch.x - px, cy - py, ch.z - pz) <= prox) {
+      const cap = DANGER_LEAD + 0.45;
+      ch.aimT = Math.min(Number.isFinite(ch.aimT) ? ch.aimT : cap, cap);
+      alerted.push(ch);
+    }
+  }
+  if (alerted.length) {
+    sfxDanger();
+    addPopup(S.pointer.x, S.pointer.y - 36, `NEAR MISS - ${alerted.length} ALERTED`, 'bad', 1.5);
+    S.mark = 1; S.markKind = 'bad';
+    S.banner = { text: 'NEAR MISS', sub: `${alerted.length} target${alerted.length === 1 ? '' : 's'} alerted - taking aim`, t: 0, life: 1.4, kind: 'bad' };
+  }
+  return alerted;
+}
+
 function resolveShot() {
   const shot = S.shot;
   if (!shot) return;
@@ -738,6 +798,7 @@ function resolveShot() {
   const bombT = bombHitDistance(shot);
   if (bombT != null && (!hits.length || bombT < hits[0].s)) { defuseBomb(); return; }
   if (!hits.length) {
+    alertNearMiss(shot);
     S.streak = 0;
     if (shot.dir.y < -0.01) {
       const sg = groundImpactDistance(CAM_V, shot.dir);
@@ -824,7 +885,8 @@ function resolveShot() {
     hitAnyTarget = true;
     const mult = comboMult();
     const isContract = ch.role === 'contract';
-    const basePts = ch.role === 'boss' ? 350 : ch.role === 'subboss' ? 220 : isContract ? 450 : ch.captor ? 160 : 120;
+    const isSniper = ch.role === 'sniper';
+    const basePts = ch.role === 'boss' ? 350 : ch.role === 'subboss' ? 220 : isContract ? 450 : isSniper ? 280 : ch.captor ? 160 : 120;
 
     const rangeBonus = Math.round(range / 2);
     const headMult = hit.head ? 2 : 1;
@@ -843,6 +905,7 @@ function resolveShot() {
       + (S.targetsTotal > 1 ? `  (${S.targetsDown}/${S.targetsTotal})` : '');
     addPopup(sc.x, sc.y - 14 - (penetrateCount - 1) * 22, tag, 'good', 1.6);
     if (isContract) addPopup(sc.x, Math.max(26, sc.y - 40 - (penetrateCount - 1) * 22), `CONTRACT ELIMINATED \u00b7 ${ch.name || 'target'}`, 'good', 2.1);
+    if (isSniper) addPopup(sc.x, Math.max(26, sc.y - 40 - (penetrateCount - 1) * 22), 'SNIPER DOWN', 'good', 2.0);
     S.mark = 1; S.markKind = 'good';
     sfxGood(hit.head);
     playDieSnd();
@@ -1157,6 +1220,14 @@ function renderTargets() {
       + `<span class="ttag">${done ? 'CLEAR' : `${Math.ceil(S.bombT)}s`}</span>`
       + `</li>`;
   }
+  if (wave.targetsInfo && wave.targetsInfo.some((t) => t.sniper)) {
+    const aliveSnipers = S.chars.filter((c) => c.role === 'sniper' && !c.down && !c.escaped).length;
+    html += `<li class="target-chip objective sniper${aliveSnipers ? '' : ' done safe'}">`
+      + `<span class="tnum objective-mark">${aliveSnipers ? '!' : '&#10003;'}</span>`
+      + `<span class="ttext">${aliveSnipers ? 'enemy sniper on high ground' : 'sniper down'}</span>`
+      + `<span class="ttag">${aliveSnipers ? `${aliveSnipers} left` : 'CLEAR'}</span>`
+      + `</li>`;
+  }
   const list = wave.targetsInfo.slice().sort((a, b2) => (a.contract ? 0 : 1) - (b2.contract ? 0 : 1));
   const hasContract = list.some((t) => t.contract);
   for (const t of list) {
@@ -1173,7 +1244,7 @@ function renderTargets() {
         + `</li>`;
       continue;
     }
-    const tagLabel = t.key === 'boss' ? 'boss &middot; armoured' : t.key === 'subboss' ? 'sub-boss &middot; armoured' : t.captor ? 'captor &middot; armed' : 'gunman';
+    const tagLabel = t.key === 'boss' ? 'boss &middot; armoured' : t.key === 'subboss' ? 'sub-boss &middot; armoured' : t.sniper ? 'sniper &middot; priority' : t.captor ? 'captor &middot; armed' : 'gunman';
     const displayLabel = (t.name ? t.name + ' &middot; ' : '') + t.label;
     html += `<li class="target-chip${done ? ' done' : ''}${danger ? ' danger' : ''}${t.captor ? ' captor' : ''}">`
       + `<span class="tnum">${t.tag}</span>`
@@ -1197,7 +1268,7 @@ function updateHud() {
   ui.contractNum.textContent = c
     ? `stage ${S.contractIdx + 1} / ${STAGE_COUNT} \u00b7 wave ${S.waveIdx + 1} / ${waves} \u00b7 ${w ? w.targets.length : 0} targets`
     : `stage 1 / ${STAGE_COUNT}`;
-  if (ui.scenarioLine) ui.scenarioLine.textContent = c ? `${c.tag.toLowerCase()} \u00b7 ${c.title}${w && w.scenarioLabel ? ' \u00b7 ' + w.scenarioLabel : ''} \u00b7 ${vantage} \u00b7 ${rng} m` : '';
+  if (ui.scenarioLine) ui.scenarioLine.textContent = c ? `${c.tag.toLowerCase()} \u00b7 ${c.title}${w && w.scenarioLabel ? ' \u00b7 ' + w.scenarioLabel : ''}${w && w.weatherLabel ? ' \u00b7 ' + w.weatherLabel : ''} \u00b7 ${vantage} \u00b7 ${rng} m` : '';
   renderTargets();
   if (ui.scenarioNote) {
     const note = S.wave ? S.wave.note : '';
@@ -1289,6 +1360,15 @@ function update(dt) {
     S.pointer.y = clamp(S.pointer.y, 2, S.cssH - 2);
   }
 
+  if (S.hover) {
+    const t = S.clock, h = S.hover;
+    const dx = Math.sin(t * h.speed) * h.ax;
+    const dy = Math.sin(t * h.speed * 1.9 + 0.7) * h.ay;
+    const dz = Math.cos(t * h.speed * 0.8) * h.az;
+    CAM_V.set(S.baseCam.x + dx, S.baseCam.y + dy, S.baseCam.z + dz);
+    LOOK_V.set(S.baseLook.x, S.baseLook.y, S.baseLook.z);
+    if (wideCam) { wideCam.position.copy(CAM_V); wideCam.lookAt(LOOK_V); wideCam.updateMatrixWorld(true); }
+  }
   S.dir.copy(aimDir()).normalize();
   S.right.crossVectors(S.dir, UP_V).normalize();
   syncScopeCamera();
@@ -1298,6 +1378,14 @@ function update(dt) {
   S.hurt = Math.max(0, S.hurt - dt * 1.9);
   S.mark = Math.max(0, S.mark - dt * 3.4);
   if (S.banner) S.banner.t += dt;
+  if (S.weatherInfo && S.weatherInfo.lightning && S.phase === 'playing') {
+    S.lightningT -= dt;
+    if (S.lightningT <= 0) {
+      S.lightning = 1;
+      S.lightningT = 5 + Math.random() * 7;
+    }
+  }
+  S.lightning = Math.max(0, S.lightning - dt * 3.8);
 
   if (S.reloadT > 0) {
     S.reloadT -= dt;
@@ -1330,6 +1418,29 @@ function update(dt) {
     if (p.down) {
       if (p.rig && p.rig.animName !== 'Death') setAnim(p.rig, 'Death');
       if (p.rig && p.rig.rifle) p.rig.rifle.visible = false;
+      continue;
+    }
+    if (p.escaped) continue;
+    if (p.escaping) {
+      const ex = p.escapeX - p.x, ez = p.escapeZ - p.z;
+      const ed = Math.hypot(ex, ez);
+      if (ed < 0.45) {
+        p.escaping = false;
+        p.escaped = true;
+        if (p.rig) p.rig.root.visible = false;
+        continue;
+      }
+      const step = Math.min(ed, 3.6 * CHAR_SCALE * dt);
+      p.x += (ex / ed) * step;
+      p.z += (ez / ed) * step;
+      p.faceY = Math.atan2(ex, ez);
+      if (p.rig) {
+        setAnim(p.rig, 'Walk', { speed: 3.6 / CHAR_SCALE });
+        const wa = p.rig.actions.Walk;
+        if (wa) wa.timeScale = clamp(3.6 / (0.95 * CHAR_SCALE), 0.55, 2.0);
+        p.rig.root.position.set(p.x, p.y || 0, p.z);
+        p.rig.root.rotation.y = p.faceY;
+      }
       continue;
     }
     if (p.walk) {
@@ -1438,7 +1549,7 @@ function update(dt) {
       let dangerKey = '';
       let anyDanger = false;
       for (const c of S.chars) {
-        if (!c.isTarget || c.down || c.role === 'contract') { c.inDanger = false; continue; }
+        if (!c.isTarget || c.down || c.escaped || c.role === 'contract') { c.inDanger = false; continue; }
         const d = c.aimT <= DANGER_LEAD;
         if (d && !c.inDanger) sfxDanger();
         c.inDanger = d;
@@ -1643,6 +1754,29 @@ function drawBombMarker(g, x, y, s, secs, done) {
   g.restore();
 }
 
+function drawDangerArrow(g, lx, ly, R, ang, tag, frac) {
+  const pulse = 0.55 + 0.45 * Math.abs(Math.sin(S.clock * 9));
+  const rad = R + 18 + pulse * 5;
+  g.save();
+  g.translate(lx + Math.cos(ang) * rad, ly + Math.sin(ang) * rad);
+  g.rotate(ang);
+  g.shadowColor = 'rgba(0,0,0,0.92)';
+  g.shadowBlur = 6;
+  g.fillStyle = `rgba(255,58,76,${0.72 + 0.28 * pulse})`;
+  g.strokeStyle = 'rgba(255,236,232,0.95)';
+  g.lineWidth = 1.6;
+  g.beginPath();
+  g.moveTo(15, 0); g.lineTo(-7, -9); g.lineTo(-3, 0); g.lineTo(-7, 9); g.closePath();
+  g.fill(); g.stroke();
+  g.shadowBlur = 0;
+  g.rotate(-ang);
+  g.fillStyle = '#fff1ec';
+  g.font = '800 10px ui-monospace, "Courier New", monospace';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(String(tag), -Math.cos(ang) * 14, -Math.sin(ang) * 14);
+  g.restore();
+}
+
 function drawFx() {
   if (!fx) return;
   const w = S.cssW, h = S.cssH;
@@ -1703,11 +1837,32 @@ function drawFx() {
   g.strokeStyle = 'rgba(255,255,255,0.10)';
   g.beginPath(); g.arc(lx, ly, R - 3, Math.PI * 1.05, Math.PI * 1.55); g.stroke();
 
+  // red arrows sit just outside the scope ring pointing at every enemy in DANGER
+  if (S.wave && (S.phase === 'playing' || S.phase === 'paused' || S.phase === 'resolved')) {
+    for (const ch of S.chars) {
+      if (!ch.isTarget || ch.down || ch.escaped || ch.role === 'contract' || ch.aimT > DANGER_LEAD) continue;
+      const cy = (ch.y || 0) + (ch.height || 1.8) * 0.55;
+      _v2.set(ch.x, cy, ch.z).project(wideCam);
+      let sx, sy;
+      if (_v2.z > -1 && _v2.z < 1) {
+        sx = (_v2.x * 0.5 + 0.5) * w;
+        sy = (-_v2.y * 0.5 + 0.5) * h;
+      } else {
+        _v2.set(ch.x, cy, ch.z).project(scopeCam);
+        if (!(_v2.z > -1 && _v2.z < 1)) continue;
+        sx = lx + _v2.x * R;
+        sy = ly - _v2.y * R;
+      }
+      const ang = Math.atan2(sy - ly, sx - lx);
+      drawDangerArrow(g, lx, ly, R, ang, ch.tag, clamp(ch.aimT / DANGER_LEAD, 0, 1));
+    }
+  }
+
   // numbered guard indicators in the wide view and inside the scope;
   // the contract target stays hidden in the crowd until your reticle is on them
   if (S.wave && (S.phase === 'playing' || S.phase === 'paused' || S.phase === 'resolved')) {
     for (const ch of S.chars) {
-      if (!ch.isTarget || ch.down || ch.role === 'contract') continue;
+      if (!ch.isTarget || ch.down || ch.escaped || ch.role === 'contract') continue;
       const hy = (ch.y || 0) + ch.height + 0.16;
       const danger = ch.aimT <= DANGER_LEAD;
       const frac = clamp(ch.aimT / DANGER_LEAD, 0, 1);
@@ -1753,7 +1908,7 @@ function drawFx() {
       }
     }
     for (const ch of S.chars) {
-      if (ch.role !== 'hostage' || ch.down) continue;
+      if (ch.role !== 'hostage' || ch.down || ch.escaped) continue;
       const hy = (ch.y || 0) + ch.height + 0.18;
       let shown = false;
       _v2.set(ch.x, hy, ch.z).project(wideCam);
@@ -1801,7 +1956,7 @@ function drawFx() {
 
   // time-crisis style danger warning when a target is about to fire back
   if (S.phase === 'playing') {
-    const aiming = S.chars.filter((c) => c.isTarget && !c.down && c.aimT <= DANGER_LEAD);
+    const aiming = S.chars.filter((c) => c.isTarget && !c.down && !c.escaped && c.aimT <= DANGER_LEAD);
     if (aiming.length > 0) {
       const pulse = 0.55 + 0.45 * Math.abs(Math.sin(S.clock * 7));
       const bossAiming = aiming.some((c) => c.role === 'boss');
@@ -1892,6 +2047,10 @@ function drawFx() {
 
   if (S.flash > 0) {
     g.fillStyle = `rgba(255,220,170,${S.flash * 0.15})`;
+    g.fillRect(0, 0, w, h);
+  }
+  if (S.lightning > 0) {
+    g.fillStyle = `rgba(185,215,255,${S.lightning * 0.2})`;
     g.fillRect(0, 0, w, h);
   }
   if (S.hurt > 0) {
@@ -2061,7 +2220,7 @@ function init() {
   for (const id of Object.keys(LOCATIONS)) {
     const sc = new THREE.Scene();
     const ref = buildLocation(sc, id);
-    WORLD_SCENES[id] = { scene: sc, decor: ref.decor, updaters: ref.updaters || [] };
+    WORLD_SCENES[id] = { scene: sc, decor: ref.decor, updaters: ref.updaters || [], rain: ref.rain || null };
   }
 
   bindEvents();
@@ -2070,6 +2229,7 @@ function init() {
   const first = makeStageContract(S.seed, 0, 'a');
   S.contract = first;
   applyLocation(first.location, first.waves[0]);
+  applyWeather(first.waves[0].weather || 'clear');
   ui.contractNum.textContent = `stage 1 / ${STAGE_COUNT} \u00b7 wave 1 / ${WAVES_PER_STAGE} \u00b7 ${first.waves[0].targets.length} targets`;
   ui.scenarioLine.textContent = `${first.tag.toLowerCase()} \u00b7 ${first.title} \u00b7 ${first.waves[0].vantage.name} \u00b7 ${first.waves[0].rangeMin}-${first.waves[0].rangeMax} m`;
   ui.startBtn.disabled = true;

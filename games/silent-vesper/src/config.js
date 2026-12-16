@@ -24,8 +24,8 @@ export const SHOT_SPEED = 600;   // metres per second — fast but visible for p
 export const GRAVITY = 0;        // flat arcade trajectory: no bullet drop
 export const WIND_F = 0;       // no wind drift: bullets fly dead straight
 export const CONTRACT_NAMES = ['the Courier', 'the Fixer', 'the Accountant', 'the Lookout', 'the Boatswain', 'the Page', 'the Bagger', 'the Driver', 'the Clerk', 'the Night Porter'];
-export const AIM_FIRST = { enemy: 10, subboss: 12, boss: 14 }; // seconds before a target's first shot
-export const AIM_AGAIN = 5.5;   // re-aim after a target fires
+export const AIM_FIRST = { enemy: 15, subboss: 18, boss: 21, sniper: 18 }; // seconds before a target's first shot (+50% notice time)
+export const AIM_AGAIN = 8.25;   // re-aim after a target fires (+50% from 5.5)
 export const DANGER_LEAD = 4.0;  // seconds of flashing DANGER warning before a shot
 export const TIME_SCALE = 4;    // wave clocks run 4x the original budget
 export const FOV_WIDE = 30;
@@ -61,12 +61,21 @@ export const SUBBOSS_CAST = {
   shirtHex: '#8f8b9c', tieHex: '#7a1f2c',
 };
 
+export const SNIPER_CAST = {
+  id: 'sniper', hair: 'black', hairHex: '#121018', jacket: 'storm', jacketHex: '#39465a',
+  pants: '#141822', skin: '#c99770', model: 'Suit_Male.glb', height: 1.85, garment: 'suit',
+  shirtHex: '#1a2030', tieHex: '#ff4f6a',
+};
+
 export const BOSS_CASTS = [
   { id: 'broker', name: 'the Broker', hair: 'silver', hairHex: '#d6d9de', jacket: 'crimson', jacketHex: '#b31e3a', pants: '#17141c', skin: '#d8a27a', model: 'Suit_Male.glb', height: 1.91, garment: 'suit', shirtHex: '#201c26', tieHex: '#e6c15a' },
   { id: 'warden', name: 'the Warden', hair: 'ash',    hairHex: '#8e93a0', jacket: 'violet',  jacketHex: '#6b45c9', pants: '#17141c', skin: '#c99770', model: 'Suit_Male.glb', height: 1.93, garment: 'suit', shirtHex: '#1c1a26', tieHex: '#c9c9d6' },
   { id: 'monica', name: 'Monica',     hair: 'black',  hairHex: '#141018', jacket: 'gold',    jacketHex: '#d9a52e', pants: '#17141c', skin: '#e6b58e', model: 'Suit_Male.glb', height: 1.86, garment: 'suit', shirtHex: '#231d2a', tieHex: '#3a0f18' },
   { id: 'mako',   name: 'Captain Mako', hair: 'red',  hairHex: '#c94a3a', jacket: 'cobalt',  jacketHex: '#2f4f9e', pants: '#17141c', skin: '#c99770', model: 'Suit_Male.glb', height: 1.92, garment: 'suit', shirtHex: '#1c1a26', tieHex: '#e6c15a' },
   { id: 'baron',  name: 'the Baron',  hair: 'white',  hairHex: '#ece9e1', jacket: 'emerald', jacketHex: '#1f7a55', pants: '#17141c', skin: '#d8a27a', model: 'Suit_Male.glb', height: 1.94, garment: 'suit', shirtHex: '#1c1a26', tieHex: '#b31e3a' },
+  { id: 'pilot',  name: 'the Pilot',  hair: 'brown',  hairHex: '#4a3222', jacket: 'cobalt', jacketHex: '#2c5fa8', pants: '#141822', skin: '#c99770', model: 'Suit_Male.glb', height: 1.90, garment: 'suit', shirtHex: '#1b2538', tieHex: '#ffb15c' },
+  { id: 'lotus',  name: 'Madame Lotus', hair: 'silver', hairHex: '#d0d2dc', jacket: 'crimson', jacketHex: '#9b2547', pants: '#17141c', skin: '#e6b58e', model: 'Suit_Male.glb', height: 1.88, garment: 'suit', shirtHex: '#211a2a', tieHex: '#ffd166' },
+  { id: 'conductor', name: 'the Conductor', hair: 'ash', hairHex: '#8e93a0', jacket: 'violet', jacketHex: '#5a3fa8', pants: '#17141c', skin: '#c99770', model: 'Suit_Male.glb', height: 1.93, garment: 'suit', shirtHex: '#18162a', tieHex: '#4fe6ff' },
 ];
 
 export const HOSTAGE_CAST = {
@@ -84,6 +93,15 @@ export const SCENARIO_INFO = {
   bomb: { label: 'bomb disarm', short: 'Defuse the planted charge before its countdown ends', bonus: '+400 defuse' },
   boss: { label: 'boss takedown', short: 'Take down the armoured boss with a clean headshot', bonus: 'boss bounty' },
   assault: { label: 'open assault', short: 'Clear every armed target', bonus: 'x1.15' },
+  duel: { label: 'sniper duel', short: 'Find the enemy sniper and take them down first', bonus: 'x1.20' },
+  airstrike: { label: 'helicopter raid', short: 'Clear the rooftop gunmen from the helicopter', bonus: 'x1.20' },
+};
+
+export const WEATHER_INFO = {
+  clear:   { label: 'clear night', rain: false, opacity: 0,    fogNear: 1.05, fogFar: 1.12, lightning: false },
+  drizzle: { label: 'drizzle',     rain: true,  opacity: 0.12, fogNear: 0.92, fogFar: 0.96, lightning: false },
+  rain:    { label: 'rain',        rain: true,  opacity: 0.19, fogNear: 0.84, fogFar: 0.9,  lightning: false },
+  storm:   { label: 'storm',       rain: true,  opacity: 0.26, fogNear: 0.74, fogFar: 0.8,  lightning: true },
 };
 
 // ---------- location layouts ----------
@@ -249,6 +267,88 @@ const BRIDGE_ROUTES = [
   { id: 'laneb-far', axis: 'x', z: -16.2, min: -3.4, max: 3.4 },
 ];
 
+// ---------- district 6: Vesper Skyline (helicopter) ----------
+const SKYLINE_SPOTS = [
+  { id: 'sky-deck-l', group: 'deck', place: 'floor', x: -6.2, y: 0, z: 5.4, faceY: 0.35 },
+  { id: 'sky-deck-c', group: 'deck', place: 'floor', x: -0.8, y: 0, z: 4.0, faceY: 0.05 },
+  { id: 'sky-deck-r', group: 'deck', place: 'floor', x: 5.6, y: 0, z: 5.0, faceY: -0.3 },
+  { id: 'sky-pad-l', group: 'helipad', place: 'floor', x: -5.4, y: 0, z: -4.6, faceY: 0.35 },
+  { id: 'sky-pad-r', group: 'helipad', place: 'floor', x: 5.4, y: 0, z: -5.2, faceY: -0.35 },
+  { id: 'sky-vent-1', group: 'vent', place: 'floor', x: -2.2, y: 0, z: 7.4, faceY: 0.15 },
+  { id: 'sky-vent-2', group: 'vent', place: 'floor', x: 3.2, y: 0, z: 8.0, faceY: -0.15 },
+  { id: 'sky-ac-l', group: 'roof', place: 'elevated', x: -9.6, y: 2.4, z: -1.6, faceY: 0.45 },
+  { id: 'sky-ac-r', group: 'roof', place: 'elevated', x: 9.8, y: 2.6, z: -4.6, faceY: -0.45 },
+  { id: 'sky-van', group: 'roof', place: 'elevated', x: -1.6, y: 1.8, z: -9.2, faceY: 0.1 },
+  { id: 'sky-bridge-l', group: 'bridge', place: 'elevated', x: -8.8, y: 1.6, z: -10.2, faceY: 0.4 },
+  { id: 'sky-bridge-r', group: 'bridge', place: 'elevated', x: 8.6, y: 1.6, z: -10.2, faceY: -0.4 },
+];
+const SKYLINE_PAIRS = [
+  { id: 'sky-pair-1', group: 'deck', x: -3.4, y: 0, z: 5.8, faceY: 0.15 },
+  { id: 'sky-pair-2', group: 'helipad', x: 0.8, y: 0, z: -4.8, faceY: 0.05 },
+  { id: 'sky-pair-3', group: 'roof', x: 8.0, y: 2.6, z: -1.4, faceY: -0.35 },
+];
+const SKYLINE_ROUTES = [
+  { id: 'sky-lane-front', axis: 'x', z: 6.8, min: -7.2, max: 7.2 },
+  { id: 'sky-lane-mid', axis: 'x', z: 1.2, min: -7.2, max: 7.2 },
+  { id: 'sky-lane-back', axis: 'x', z: -8.2, min: -6.4, max: 6.4 },
+];
+
+// ---------- district 7: Lotus Bazaar ----------
+const BAZAAR_SPOTS = [
+  { id: 'baz-lantern-l', group: 'lantern', place: 'street', x: -5.8, y: 0, z: 6.0, faceY: 0.4 },
+  { id: 'baz-lantern-r', group: 'lantern', place: 'street', x: 5.6, y: 0, z: 6.6, faceY: -0.4 },
+  { id: 'baz-noodle-l', group: 'noodle', place: 'street', x: -4.4, y: 0, z: -1.0, faceY: 0.3 },
+  { id: 'baz-noodle-r', group: 'noodle', place: 'street', x: 4.6, y: 0, z: -1.6, faceY: -0.3 },
+  { id: 'baz-gate-c', group: 'gate', place: 'street', x: 0.2, y: 0, z: -8.4, faceY: 0.05 },
+  { id: 'baz-gate-l', group: 'gate', place: 'street', x: -5.6, y: 0, z: -9.2, faceY: 0.35 },
+  { id: 'baz-gate-r', group: 'gate', place: 'street', x: 5.6, y: 0, z: -9.4, faceY: -0.35 },
+  { id: 'baz-tea-l', group: 'tea', place: 'street', x: -6.2, y: 0, z: -15.6, faceY: 0.35 },
+  { id: 'baz-tea-r', group: 'tea', place: 'street', x: 6.0, y: 0, z: -15.2, faceY: -0.35 },
+  { id: 'baz-deep-c', group: 'deep', place: 'street', x: -0.4, y: 0, z: -19.8, faceY: 0.05 },
+  { id: 'baz-balcony-l', group: 'balcony', place: 'elevated', x: -8.8, y: 3.0, z: -5.2, faceY: 0.5 },
+  { id: 'baz-balcony-r', group: 'balcony', place: 'elevated', x: 8.7, y: 3.2, z: -12.6, faceY: -0.5 },
+  { id: 'baz-sign-l', group: 'balcony', place: 'elevated', x: -9.0, y: 5.4, z: -11.2, faceY: 0.5 },
+  { id: 'baz-stalltop-r', group: 'stall', place: 'elevated', x: 8.2, y: 2.2, z: 1.2, faceY: -0.4 },
+];
+const BAZAAR_PAIRS = [
+  { id: 'baz-pair-1', group: 'lantern', x: -1.4, y: 0, z: 7.0, faceY: 0.1 },
+  { id: 'baz-pair-2', group: 'gate', x: 1.6, y: 0, z: -5.5, faceY: -0.05 },
+  { id: 'baz-pair-3', group: 'tea', x: -2.2, y: 0, z: -14.2, faceY: 0.1 },
+];
+const BAZAAR_ROUTES = [
+  { id: 'baz-lane-front', axis: 'x', z: 4.0, min: -5.6, max: 5.6 },
+  { id: 'baz-lane-mid', axis: 'x', z: -4.2, min: -5.6, max: 5.6 },
+  { id: 'baz-lane-back', axis: 'x', z: -12.4, min: -5.6, max: 5.6 },
+  { id: 'baz-lane-side', axis: 'z', x: -1.8, min: -18.0, max: -2.0 },
+];
+
+// ---------- district 8: Vesper Central station ----------
+const METRO_SPOTS = [
+  { id: 'met-floor-l', group: 'floor', place: 'floor', x: -5.6, y: 0, z: 4.2, faceY: 0.35 },
+  { id: 'met-floor-c', group: 'floor', place: 'floor', x: 0.0, y: 0, z: 3.0, faceY: 0.05 },
+  { id: 'met-floor-r', group: 'floor', place: 'floor', x: 5.4, y: 0, z: 4.6, faceY: -0.35 },
+  { id: 'met-door-l', group: 'door', place: 'floor', x: -6.2, y: 0, z: -2.8, faceY: 0.35 },
+  { id: 'met-door-r', group: 'door', place: 'floor', x: 6.0, y: 0, z: -3.4, faceY: -0.35 },
+  { id: 'met-board-c', group: 'board', place: 'floor', x: -0.4, y: 0, z: -8.0, faceY: 0.05 },
+  { id: 'met-board-l', group: 'board', place: 'floor', x: -5.0, y: 0, z: -8.6, faceY: 0.3 },
+  { id: 'met-board-r', group: 'board', place: 'floor', x: 4.6, y: 0, z: -8.8, faceY: -0.3 },
+  { id: 'met-kiosk-l', group: 'kiosk', place: 'elevated', x: -8.2, y: 2.2, z: 1.0, faceY: 0.45 },
+  { id: 'met-kiosk-r', group: 'kiosk', place: 'elevated', x: 7.9, y: 2.2, z: -4.8, faceY: -0.45 },
+  { id: 'met-train-l', group: 'train', place: 'elevated', x: -10.4, y: 3.0, z: -10.0, faceY: 0.5 },
+  { id: 'met-train-r', group: 'train', place: 'elevated', x: 10.4, y: 3.0, z: 2.4, faceY: -0.5 },
+];
+const METRO_PAIRS = [
+  { id: 'met-pair-1', group: 'floor', x: -2.6, y: 0, z: 5.2, faceY: 0.1 },
+  { id: 'met-pair-2', group: 'door', x: 1.8, y: 0, z: -2.6, faceY: -0.05 },
+  { id: 'met-pair-3', group: 'board', x: 0.6, y: 0, z: -7.4, faceY: 0.05 },
+];
+const METRO_ROUTES = [
+  { id: 'met-lane-front', axis: 'x', z: 5.8, min: -5.4, max: 5.4 },
+  { id: 'met-lane-mid', axis: 'x', z: -1.6, min: -5.6, max: 5.6 },
+  { id: 'met-lane-back', axis: 'x', z: -7.2, min: -5.2, max: 5.2 },
+  { id: 'met-lane-centre', axis: 'z', x: 0.2, min: -9.0, max: 2.4 },
+];
+
 // Each stage moves the nest across the city after every wave, the way Silent Scope
 // cuts to a fresh vantage after a run of kills. Spot/pair/route ids below were probed
 // for on-screen projection and line of sight from each camera.
@@ -258,6 +358,9 @@ export const GROUP_LABELS = {
   tower: { floor: 'the floor', desk: 'the executive desk', elevator: 'the elevator', console: 'the console bar', stair: 'the stair', mezzanine: 'the mezzanine', gallery: 'the upper gallery', walk: 'on the move' },
   docks: { quay: 'the quay', lane: 'the loading lane', rear: 'the warehouse wall', dock: 'the loading dock', container: 'a container stack', walk: 'on the move' },
   bridge: { front: 'the bridge mouth', walkway: 'the sidewalk', lane: 'the roadway', deep: 'mid-bridge', far: 'the far span', elevated: 'the stalled van', perch: 'a truss perch', walk: 'on the move' },
+  skyline: { deck: 'the heli-deck', helipad: 'the landing pad', vent: 'the vent row', roof: 'a rooftop plant', bridge: 'a skybridge perch', walk: 'on the move' },
+  bazaar: { lantern: 'the lantern gate', noodle: 'the noodle row', gate: 'the jade gate', tea: 'the tea stalls', deep: 'the deep bazaar', balcony: 'a balcony', stall: 'a stall roof', walk: 'on the move' },
+  metro: { floor: 'the concourse', door: 'the platform doors', board: 'the departure board', kiosk: 'a kiosk roof', train: 'a train roof', walk: 'on the move' },
 };
 
 export const LOCATIONS = {
@@ -351,6 +454,43 @@ export const LOCATIONS = {
         routes: ['laneb-mid', 'laneb-deep', 'laneb-far'] },
     ],
   },
+  skyline: {
+    title: 'Vesper Skyline', cam: { x: 0, y: 22, z: 74 }, look: { x: 0, y: 2.0, z: -4 },
+    hover: { ax: 0.5, ay: 0.22, az: 0.32, speed: 0.75 },
+    spots: SKYLINE_SPOTS, pairs: SKYLINE_PAIRS, routes: SKYLINE_ROUTES,
+    vantages: [
+      { name: 'the lead helicopter', cam: { x: -2.5, y: 22, z: 74 }, look: { x: 0, y: 2.0, z: -4 },
+        spots: SKYLINE_SPOTS.map((s) => s.id), pairs: SKYLINE_PAIRS.map((p) => p.id), routes: SKYLINE_ROUTES.map((r) => r.id) },
+      { name: 'the port door', cam: { x: 6.5, y: 20, z: 70 }, look: { x: -1.0, y: 2.0, z: -4 },
+        spots: SKYLINE_SPOTS.map((s) => s.id), pairs: SKYLINE_PAIRS.map((p) => p.id), routes: SKYLINE_ROUTES.map((r) => r.id) },
+      { name: 'the high orbit', cam: { x: 0, y: 27, z: 80 }, look: { x: 0, y: 1.5, z: -4 },
+        spots: SKYLINE_SPOTS.map((s) => s.id), pairs: SKYLINE_PAIRS.map((p) => p.id), routes: SKYLINE_ROUTES.map((r) => r.id) },
+    ],
+  },
+  bazaar: {
+    title: 'Lotus Bazaar', cam: { x: 0, y: 12, z: 80 }, look: { x: 0, y: 1.4, z: -4 },
+    spots: BAZAAR_SPOTS, pairs: BAZAAR_PAIRS, routes: BAZAAR_ROUTES,
+    vantages: [
+      { name: 'the lantern gate', cam: { x: 0, y: 12, z: 80 }, look: { x: 0, y: 1.4, z: -4 },
+        spots: BAZAAR_SPOTS.map((s) => s.id), pairs: BAZAAR_PAIRS.map((p) => p.id), routes: BAZAAR_ROUTES.map((r) => r.id) },
+      { name: 'the west awning', cam: { x: -6, y: 11, z: 76 }, look: { x: 1.5, y: 1.4, z: -6 },
+        spots: BAZAAR_SPOTS.map((s) => s.id), pairs: BAZAAR_PAIRS.map((p) => p.id), routes: BAZAAR_ROUTES.map((r) => r.id) },
+      { name: 'the east awning', cam: { x: 6, y: 11, z: 76 }, look: { x: -1.5, y: 1.4, z: -6 },
+        spots: BAZAAR_SPOTS.map((s) => s.id), pairs: BAZAAR_PAIRS.map((p) => p.id), routes: BAZAAR_ROUTES.map((r) => r.id) },
+    ],
+  },
+  metro: {
+    title: 'Vesper Central', cam: { x: 0, y: 8.5, z: 78 }, look: { x: 0, y: 1.5, z: -6 },
+    spots: METRO_SPOTS, pairs: METRO_PAIRS, routes: METRO_ROUTES,
+    vantages: [
+      { name: 'the main concourse', cam: { x: 0, y: 8.5, z: 78 }, look: { x: 0, y: 1.5, z: -6 },
+        spots: METRO_SPOTS.map((s) => s.id), pairs: METRO_PAIRS.map((p) => p.id), routes: METRO_ROUTES.map((r) => r.id) },
+      { name: 'the west platform', cam: { x: -5, y: 8.0, z: 74 }, look: { x: 1.0, y: 1.5, z: -5 },
+        spots: METRO_SPOTS.map((s) => s.id), pairs: METRO_PAIRS.map((p) => p.id), routes: METRO_ROUTES.map((r) => r.id) },
+      { name: 'the east platform', cam: { x: 5, y: 8.0, z: 74 }, look: { x: -1.0, y: 1.5, z: -5 },
+        spots: METRO_SPOTS.map((s) => s.id), pairs: METRO_PAIRS.map((p) => p.id), routes: METRO_ROUTES.map((r) => r.id) },
+    ],
+  },
 };
 export const SPOTS = AVENUE_SPOTS; // legacy alias
 
@@ -378,6 +518,7 @@ export function scaleAllLocations(factor) {
 export const STAGES = [
   {
     id: 'ambush', location: 'avenue', tag: 'STAGE 1', title: 'the ambush', place: 'Neon Mile',
+    weathers: ['drizzle', 'clear', 'storm'],
     storyIn: '03:00. The Mayor\'s convoy was hit on the Neon Mile. Armed gunmen are moving through the crowd with the First Family. Clear the street, wave by wave, and leave the civilians alone.',
     storyOut: 'The Broker is down and the Mayor\'s daughter is safe. The rest of the kidnappers have holed up on the roof of Hotel Vesper with the Mayor\'s wife.',
     waves: [
@@ -389,6 +530,7 @@ export const STAGES = [
   },
   {
     id: 'standoff', location: 'rooftop', tag: 'STAGE 2', title: 'the rooftop standoff', place: 'Hotel Vesper roof',
+    weathers: ['drizzle', 'rain', 'clear'],
     storyIn: 'Hotel Vesper, rooftop garden. The Warden is holding the Mayor\'s wife hostage beside the pool. Take down his men, then the Warden, and keep the kneeling hostage out of your sights.',
     storyOut: 'The Warden falls and the Mayor\'s wife is freed. The mastermind, Monica, has barricaded herself at the top of Vesper Tower with the Mayor.',
     waves: [
@@ -400,6 +542,7 @@ export const STAGES = [
   },
   {
     id: 'tower', location: 'tower', tag: 'STAGE 3', title: 'the last floor', place: 'Vesper Tower atrium',
+    weathers: ['clear', 'storm', 'rain'],
     storyIn: 'The penthouse atrium of Vesper Tower. Monica\'s guards hold the floor, the mezzanine and the gallery. Work up through the atrium, take her down, and stop the Baron before he slips away.',
     storyOut: 'Monica is down and the Mayor walks free. But the Baron, the money behind the kidnapping, is already running for the harbour with the ransom.',
     waves: [
@@ -411,6 +554,7 @@ export const STAGES = [
   },
   {
     id: 'docks', location: 'docks', tag: 'STAGE 4', title: 'the dry docks', place: 'Vesper Docks',
+    weathers: ['rain', 'clear', 'storm'],
     storyIn: 'Vesper Docks, Pier 9. The Baron\'s crew is loading the ransom onto a freighter and his captain, Mako, holds the container yard. Clear the quay, wave by wave, and stop the shipment.',
     storyOut: 'Mako\'s crew is down and the freighter is pinned to the quay. The Baron slips out along the old bridge with the last of the money.',
     waves: [
@@ -423,13 +567,50 @@ export const STAGES = [
   {
     id: 'crossing', location: 'bridge', tag: 'STAGE 5', title: 'the crossing', place: 'Vesper Bridge',
     storyIn: 'The Baron is in a convoy crossing the Vesper Bridge. Every lane is covered. Cut through his outriders, take the Baron down in his armoured suit, and end the night on the bridge.',
-    storyOut: 'The Baron is down on the bridge and the ransom is recovered. From the Neon Mile to the harbour, the whole city is quiet until morning.',
+    storyOut: 'The Baron is down on the bridge and the ransom is recovered — but his briefcase and pilot lift off from the harbour rooftop before the smoke clears. The trail runs from the skyline into the Lotus Bazaar and down to the last train at Vesper Central.',
+    weathers: ['drizzle', 'storm', 'clear'],
     waves: [
       { gunmen: 4, boss: 0, subboss: 0, civilians: 22, hostage: false, contract: true, scenario: 'contract', time: 96 },
       { gunmen: 4, boss: 0, subboss: 1, civilians: 18, hostage: true, captors: 2, contract: false, scenario: 'rescue', time: 104 },
       { gunmen: 4, boss: 1, subboss: 0, civilians: 17, hostage: false, bomb: true, bombTime: 38, contract: false, scenario: 'bomb', time: 112 },
     ],
     note: 'targets carry rifles. commuters are off limits. a flashing DANGER marker means that target is about to fire - drop them first. armoured bosses drop to a headshot.',
+  },
+  {
+    id: 'skyline', location: 'skyline', tag: 'STAGE 6', title: 'the skyline run', place: 'Vesper Skyline · helicopter',
+    storyIn: '04:10. The Baron\'s briefcase is escaping across the rooftop district by helicopter. You are in the spotter helicopter above the harbour — hover over the heli-decks, scan the rooftop plants and bring the flight down.',
+    storyOut: 'The briefcase is on the ground and the Pilot is down. The money trail dives into the lantern-lit stalls of the Lotus Bazaar.',
+    weathers: ['clear', 'rain', 'storm'],
+    waves: [
+      { gunmen: 5, boss: 0, subboss: 0, sniper: 0, civilians: 22, hostage: false, contract: false, scenario: 'airstrike', time: 98 },
+      { gunmen: 4, boss: 0, subboss: 0, sniper: 1, civilians: 18, hostage: false, contract: false, scenario: 'duel', time: 106 },
+      { gunmen: 4, boss: 1, subboss: 0, sniper: 0, civilians: 18, hostage: false, contract: true, scenario: 'boss', time: 114 },
+    ],
+    note: 'airborne nest: follow the scope across the rooftop decks. the sniper takes longer to line up but warns you with a DANGER marker — drop the sniper first.',
+  },
+  {
+    id: 'bazaar', location: 'bazaar', tag: 'STAGE 7', title: 'the lotus bazaar', place: 'Lotus Bazaar',
+    storyIn: '04:40. The ransom trail runs through Lotus Bazaar, where Madame Lotus is buying silence with the city\'s last cash. Work through the lanterns and night-market stalls and take her down.',
+    storyOut: 'Madame Lotus falls among the lanterns. The last of the money is boarding the midnight train at Vesper Central.',
+    weathers: ['rain', 'storm', 'drizzle'],
+    waves: [
+      { gunmen: 4, boss: 0, subboss: 0, civilians: 28, hostage: false, contract: true, scenario: 'contract', time: 98 },
+      { gunmen: 4, boss: 0, subboss: 1, civilians: 20, hostage: true, captors: 2, contract: false, scenario: 'rescue', time: 106 },
+      { gunmen: 4, boss: 1, subboss: 0, civilians: 22, hostage: false, bomb: true, bombTime: 44, contract: false, scenario: 'boss', time: 114 },
+    ],
+    note: 'lantern light hides faces: read the brief before firing. watch the charge timer while the boss is moving.',
+  },
+  {
+    id: 'metro', location: 'metro', tag: 'STAGE 8', title: 'the last train', place: 'Vesper Central',
+    storyIn: '05:15. Vesper Central, the last train. The Conductor is holding the platform with the ransom on board. End the night under the departure board.',
+    storyOut: 'The Conductor is down on the platform, the station charge is dead and the ransom is recovered. From the Neon Mile to Vesper Central, the city finally exhales.',
+    weathers: ['storm', 'rain', 'clear'],
+    waves: [
+      { gunmen: 4, boss: 0, subboss: 0, sniper: 0, civilians: 22, hostage: true, captors: 2, contract: true, scenario: 'rescue', time: 98 },
+      { gunmen: 4, boss: 0, subboss: 1, sniper: 1, civilians: 18, hostage: false, contract: false, scenario: 'duel', time: 106 },
+      { gunmen: 5, boss: 1, subboss: 0, sniper: 0, civilians: 16, hostage: false, bomb: true, bombTime: 40, contract: false, scenario: 'boss', time: 116 },
+    ],
+    note: 'the last platform: protect the hostage, out-duel the train-roof sniper, then stop the Conductor and kill the charge.',
   },
 ];
 export const STAGE_COUNT = STAGES.length;
