@@ -7,15 +7,24 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute,
   clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv27';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv27';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv27';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv27';
-import { buildLocation } from './world-builders.js?v=sv27';
+} from './config.js?v=sv28';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv28';
+import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv28';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv28';
+import { buildLocation } from './world-builders.js?v=sv28';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+// Automatic area-to-area rail transfer: the player pivots away from one set,
+// the district swaps while the camera is turned away, then the camera walks and
+// turns onto the next vantage. No player movement input is involved.
+const RAIL_TURN = 1.95;        // radians (~112 deg) turned away at the swap
+const RAIL_INTRO_TURN = 1.35;  // starting turn-in for a stage's first area
+const RAIL_SWAP_AT = 0.46;     // normalized moment of the district swap
+const RAIL_WALK_BACK = 1.05;   // metres walked in from behind the new vantage
+const RAIL_WALK_SIDE = 0.45;   // metres lateral step during the turn-in
 
 // ---------- state ----------
 const S = {
@@ -438,6 +447,57 @@ function buildMedkitProp(m) {
   return { group: g, glowMat };
 }
 
+// Remove the medkit from the scene for good: hidden, untraced and disposed so
+// a collected kit can never linger in front of the camera.
+function removeMedkit(dispose) {
+  const g = S.medkitGroup;
+  if (g) {
+    g.visible = false;
+    g.traverse((o) => { o.visible = false; });
+    if (scene) scene.remove(g);
+    if (dispose) {
+      g.traverse((o) => {
+        if (o.geometry) o.geometry.dispose();
+        if (o.material) {
+          if (Array.isArray(o.material)) o.material.forEach((m) => m.dispose());
+          else o.material.dispose();
+        }
+      });
+    }
+  }
+  S.medkitGroup = null;
+  S.medkitGlowMat = null;
+}
+
+// Strip the current area's actors and shootables while keeping the scene itself
+// visible for the turn-away half of a district transfer.
+function clearAreaProps() {
+  if (scene) {
+    if (S.crowdGroup) scene.remove(S.crowdGroup);
+    if (S.bombGroup) scene.remove(S.bombGroup);
+  }
+  S.crowdGroup = null;
+  S.bombGroup = null; S.bombGlowMat = null;
+  removeMedkit(true);
+  S.chars = [];
+  S.wave = null;
+  S.bombActive = false; S.bombDone = false;
+  S.medkitActive = false; S.medkitDone = false;
+}
+
+// Camera start offset for the walk-in half of a rail transfer: a small step
+// back and to the side of the vantage, easing to zero as the camera settles.
+function walkInPos(base, fwd, sign, amt) {
+  const flat = fwd.clone(); flat.y = 0;
+  if (flat.lengthSq() < 1e-6) flat.set(0, 0, -1); else flat.normalize();
+  const side = new THREE.Vector3(-flat.z, 0, flat.x);
+  const p = base.clone();
+  p.addScaledVector(flat, -RAIL_WALK_BACK * amt);
+  p.addScaledVector(side, sign * RAIL_WALK_SIDE * amt);
+  p.y += Math.sin(amt * Math.PI * 2.5) * 0.035 * amt;
+  return p;
+}
+
 function loadWave(wave, opts) {
   if (!scene) return;
   const keepClock = !!(opts && opts.keepClock);
@@ -445,7 +505,7 @@ function loadWave(wave, opts) {
   S.waveT = 0;
   if (S.crowdGroup) scene.remove(S.crowdGroup);
   if (S.bombGroup) { scene.remove(S.bombGroup); S.bombGroup = null; S.bombGlowMat = null; }
-  if (S.medkitGroup) { scene.remove(S.medkitGroup); S.medkitGroup = null; S.medkitGlowMat = null; }
+  removeMedkit(true);
   applyLocation(wave.location || S.contract.location, wave);
   applyWeather(wave.weather || 'clear');
   S.crowdGroup = new THREE.Group();
@@ -570,14 +630,10 @@ function startStage(i) {
   S.medkitDone = false;
   S.medkitActive = false;
   const w0 = c.waves[0];
-  // Coherent rail-shooter opening: start from the district's last vantage (a
-  // known-clear observation point in the same scene) and glide along the same
-  // validated arc formula used between areas. The area's group is already live.
-  const fromWave = c.waves[c.waves.length - 1];
-  const fromCam = new THREE.Vector3(fromWave.vantage.cam.x, fromWave.vantage.cam.y, fromWave.vantage.cam.z);
-  const fromLook = new THREE.Vector3(fromWave.vantage.look.x, fromWave.vantage.look.y, fromWave.vantage.look.z);
+  // Automatic stage opening: the first area is loaded and the camera starts
+  // turned away, then walks and turns onto the vantage by itself.
   startRail(0, {
-    intro: true, fromCam, fromLook, dur: RAIL_INTRO_TIME, keepClock: false,
+    intro: true, dur: RAIL_INTRO_TIME, keepClock: false,
     title: `STAGE ${i + 1} \u00b7 ${c.title.toUpperCase()}`,
     sub: `${w0.locationTitle} \u00b7 ${w0.vantage.name} \u00b7 area 1 of ${c.waves.length}`,
   });
@@ -626,12 +682,12 @@ function openRouteChoice() {
   const poolIdx = order[S.pendingStage];
   const roadA = stageRoute(S.seed, poolIdx, nextDef.location, 'a');
   const roadB = stageRoute(S.seed, poolIdx, nextDef.location, 'b');
-  const rA = roadA.vantages.join(' \u2192 ');
-  const rB = roadB.vantages.join(' \u2192 ');
+  const rA = roadA.titles.join(' \u2192 ');
+  const rB = roadB.titles.join(' \u2192 ');
   ui.routeEyebrow.textContent = `stage ${S.contractIdx + 1} clear \u00b7 ${S.score} pts`;
   ui.routeTitle.textContent = `next: stage ${S.pendingStage + 1} \u00b7 ${nextDef.title}`;
   if (ui.routeStory) ui.routeStory.textContent = `${cur.storyOut} ${nextDef.storyIn}`;
-  ui.routeLine.textContent = `two approaches through ${nextDef.place.split(' \u00b7 ')[0]} - choose your road:`;
+  ui.routeLine.textContent = `two roads across the city - each runs three different districts, turning automatically between areas:`;
   if (ui.routeABtn) ui.routeABtn.innerHTML = `<span>low road</span><small>${rA} &middot; x1.00</small>`;
   if (ui.routeBBtn) ui.routeBBtn.innerHTML = `<span>high road</span><small>${rB} &middot; +1 gunman each area &middot; x1.35</small>`;
   updateHud();
@@ -685,44 +741,61 @@ function advanceAfterResolve() {
 function startRail(nextIdx, opts) {
   opts = opts || {};
   const nextWave = S.contract.waves[nextIdx];
-  // Camera starts where the player currently is; the next area's group is
-  // spawned immediately so enemies are visible and shootable DURING the ride.
-  const prevCam = CAM_V.clone();
-  const prevLook = LOOK_V.clone();
-  const fromCam = opts.fromCam || prevCam;
-  const fromLook = opts.fromLook || prevLook;
-  S.waveIdx = nextIdx;
-  loadWave(nextWave, { keepClock: opts.keepClock !== false });
   const toCam = new THREE.Vector3(nextWave.vantage.cam.x, nextWave.vantage.cam.y, nextWave.vantage.cam.z);
   const toLook = new THREE.Vector3(nextWave.vantage.look.x, nextWave.vantage.look.y, nextWave.vantage.look.z);
-  // A clear lifted arc between vantage points: vantages already sit in open air
-  // over the set and the control point stays high/behind, so the camera never
-  // cuts through a wall. Same district = same scene throughout the mission.
-  const dist = Math.hypot(toCam.x - fromCam.x, toCam.y - fromCam.y, toCam.z - fromCam.z);
-  const lift = clamp(dist * 0.22, 2.2, 6.5);
-  const ctrl = fromCam.clone().lerp(toCam, 0.5);
-  ctrl.y += lift;
-  ctrl.z += clamp(dist * 0.10, 0.4, 2.5);
+  const turnSign = opts.intro ? ((S.seed + S.stage) % 2 ? 1 : -1) : (nextIdx % 2 ? 1 : -1);
+  if (opts.intro) {
+    // One-phase stage opening: load the first area, start turned away from its
+    // set, then turn and step automatically onto the vantage.
+    S.waveIdx = nextIdx;
+    loadWave(nextWave, { keepClock: opts.keepClock !== false });
+    const dur = opts.dur || RAIL_INTRO_TIME;
+    S.rail = {
+      mode: 'intro', t: 0, dur, nextIdx, turnSign, turnAngle: RAIL_INTRO_TURN,
+      toCam, toLook, swapped: true, blip: 0,
+    };
+    S.transition = 0;
+    S.banner = {
+      text: opts.title || `STAGE ${S.contractIdx + 1} \u00b7 ${S.contract.title.toUpperCase()}`,
+      sub: opts.sub || `${nextWave.locationTitle} \u00b7 ${nextWave.vantage.name} \u00b7 area 1 of ${S.contract.waves.length}`,
+      t: 0, life: dur + 0.1, kind: 'good',
+    };
+    setPhase('playing');
+    sfxRail();
+    updateHud();
+    return;
+  }
+  // Two-phase district transfer. Phase 1 keeps the old scene and turns the
+  // camera away from the old set; at the turn apex the new district is loaded
+  // while the camera is facing away; phase 2 turns and walks onto the vantage.
+  const fromCam = CAM_V.clone();
+  const fromLook = LOOK_V.clone();
+  clearAreaProps();
   const dur = opts.dur || RAIL_TRANSIT_TIME;
   S.rail = {
-    t: 0, dur, fromCam, fromLook, toCam, toLook, ctrl,
-    nextIdx, intro: !!opts.intro,
+    mode: 'walk', t: 0, dur, nextIdx, turnSign, turnAngle: RAIL_TURN,
+    fromCam, fromLook, toCam, toLook, swapAt: RAIL_SWAP_AT, swapped: false, blip: 0,
   };
   S.transition = 0;
   S.banner = {
-    text: opts.title || 'RAIL SECTION',
-    sub: opts.sub || `moving through ${nextWave.locationTitle || ''} \u00b7 ${nextWave.vantage.name} \u00b7 area ${nextIdx + 1} of ${S.contract.waves.length}`,
+    text: opts.title || 'MOVING UP',
+    sub: opts.sub || `turning toward ${nextWave.locationTitle || ''} \u00b7 ${nextWave.vantage.name} \u00b7 area ${nextIdx + 1} of ${S.contract.waves.length}`,
     t: 0, life: dur + 0.1, kind: 'good',
   };
-  // keep the lens on the journey for this frame instead of snapping to the new baseCam
-  CAM_V.copy(fromCam); LOOK_V.copy(fromLook);
-  if (wideCam) {
-    wideCam.up.set(0, 1, 0);
-    wideCam.position.copy(CAM_V);
-    wideCam.lookAt(LOOK_V);
-    wideCam.updateMatrixWorld(true);
-  }
   setPhase('playing');
+  sfxRail();
+  updateHud();
+}
+
+// Called at the apex of a district transfer, while the camera faces away from
+// both sets: loadWave switches the scene/weather/wave without a visible cut.
+function swapRailArea(r) {
+  S.waveIdx = r.nextIdx;
+  loadWave(S.contract.waves[r.nextIdx], { keepClock: true });
+  S.rail = r;
+  r.swapped = true;
+  r.blip = 1;
+  S.waveT = 0;
   sfxRail();
   updateHud();
 }
@@ -731,18 +804,31 @@ function finishRail() {
   const r = S.rail;
   if (!r) return;
   S.rail = null;
+  S.camRoll = 0;
   const ni = r.nextIdx;
   S.waveIdx = ni;
   const nextWave = S.contract.waves[ni];
+  // settle the camera exactly on the vantage so the held view starts clean
+  if (nextWave && nextWave.vantage) {
+    S.baseCam = { x: nextWave.vantage.cam.x, y: nextWave.vantage.cam.y, z: nextWave.vantage.cam.z };
+    S.baseLook = { x: nextWave.vantage.look.x, y: nextWave.vantage.look.y, z: nextWave.vantage.look.z };
+    CAM_V.set(S.baseCam.x, S.baseCam.y, S.baseCam.z);
+    LOOK_V.set(S.baseLook.x, S.baseLook.y, S.baseLook.z);
+    if (wideCam) {
+      wideCam.up.set(0, 1, 0);
+      wideCam.position.copy(CAM_V);
+      wideCam.lookAt(LOOK_V);
+      wideCam.updateMatrixWorld(true);
+    }
+  }
   S.banner = {
     text: `AREA ${ni + 1} \u00b7 ${(nextWave.scenarioLabel || 'watch').toUpperCase()}`,
-    sub: `${nextWave.vantage.name} \u00b7 ${nextWave.objectiveShort || ''}`,
-    t: 0, life: 2.4, kind: 'good',
+    sub: `${nextWave.locationTitle || ''} \u00b7 ${nextWave.vantage.name} \u00b7 ${nextWave.objectiveShort || ''}`,
+    t: 0, life: 2.6, kind: 'good',
   };
-  S.camRoll = 0;
   setPhase('playing');
   updateHud();
-  // a sharpshooter can clear the group mid-ride - settle the transition at arrival
+  // a sharpshooter can clear the group during the turn-in - settle at arrival
   finishWaveIfClear();
   sfxBolt();
 }
@@ -881,7 +967,7 @@ function enrageArmoured(ch) {
 
 function medkitHitDistance(shot) {
   const m = S.wave && S.wave.medkit;
-  if (!m || S.medkitDone) return null;
+  if (!m || S.medkitDone || m.taken) return null;
   const ox = CAM_V.x - m.x, oy = CAM_V.y - m.y, oz = CAM_V.z - m.z;
   const mq = ox * shot.dir.x + oy * shot.dir.y + oz * shot.dir.z;
   const cq = ox * ox + oy * oy + oz * oz - m.r * m.r;
@@ -893,11 +979,11 @@ function medkitHitDistance(shot) {
 
 function collectMedkit() {
   const wave = S.wave;
-  if (!wave || !wave.medkit || S.medkitDone) return;
+  if (!wave || !wave.medkit || S.medkitDone || wave.medkit.taken) return;
   S.medkitDone = true;
   wave.medkit.taken = true;
   S.medkitActive = false;
-  if (S.medkitGroup) S.medkitGroup.visible = false;
+  removeMedkit(true);
   const healed = S.strikes > 0;
   const m = wave.medkit;
   let sub;
@@ -1531,7 +1617,7 @@ function previewStage(idx) {
   const poolIdx = order[i];
   const def = STAGES[poolIdx];
   if (!def || !ui.contractNum) return;
-  const road = stageRoute(S.seed, poolIdx, def.location, 'a').vantages.join(' \u2192 ');
+  const road = stageRoute(S.seed, poolIdx, def.location, 'a').titles.join(' \u2192 ');
   ui.contractNum.textContent = `stage ${i + 1} / ${STAGE_COUNT} \u00b7 ${road}`;
   if (ui.scenarioLine) ui.scenarioLine.textContent = `stage ${i + 1} \u00b7 ${def.title} \u00b7 ${def.place}`;
   if (ui.contractLine) ui.contractLine.innerHTML = `<span class="ttext dim">${def.title} &middot; ${def.place.split(' \u00b7 ')[0]}</span>`;
@@ -1682,13 +1768,39 @@ function update(dt) {
     const r = S.rail;
     r.t += dt;
     const k = clamp(r.t / r.dur, 0, 1);
-    const e = k * k * (3 - 2 * k);
-    const u = 1 - e;
-    CAM_V.copy(r.fromCam).multiplyScalar(u * u)
-      .addScaledVector(r.ctrl, 2 * u * e)
-      .addScaledVector(r.toCam, e * e);
-    LOOK_V.copy(r.fromLook).lerp(r.toLook, e);
-    roll = Math.sin(k * Math.PI) * RAIL_BANK * (r.nextIdx % 2 ? 1 : -1);
+    if (r.blip > 0) r.blip = Math.max(0, r.blip - dt * 5.5);
+    let camPos, yawDir;
+    if (r.mode === 'intro') {
+      // Stage opening: start turned away from the first set and turn/walk in.
+      const e = k * k * (3 - 2 * k);
+      const fwd = r.toLook.clone().sub(r.toCam).normalize();
+      camPos = walkInPos(r.toCam, fwd, r.turnSign, 1 - e);
+      yawDir = fwd.clone().applyAxisAngle(UP_V, -r.turnSign * r.turnAngle * (1 - e));
+      roll = r.turnSign * Math.sin(k * Math.PI) * 0.045;
+    } else {
+      if (!r.swapped && k >= r.swapAt) swapRailArea(r);
+      if (!r.swapped) {
+        // Phase 1 (old district): pivot away from the cleared set.
+        const p = clamp(k / r.swapAt, 0, 1);
+        const e = p * p * (3 - 2 * p);
+        const fwd = r.fromLook.clone().sub(r.fromCam).normalize();
+        camPos = r.fromCam.clone();
+        camPos.y += Math.sin(p * Math.PI * 3) * 0.03;
+        yawDir = fwd.clone().applyAxisAngle(UP_V, r.turnSign * r.turnAngle * e);
+        roll = r.turnSign * Math.sin(p * Math.PI) * 0.055;
+      } else {
+        // Phase 2 (new district): keep turning the same way and walk onto the
+        // new vantage, so the district swap is hidden behind the pivot.
+        const q = clamp((k - r.swapAt) / (1 - r.swapAt), 0, 1);
+        const e = q * q * (3 - 2 * q);
+        const fwd = r.toLook.clone().sub(r.toCam).normalize();
+        camPos = walkInPos(r.toCam, fwd, r.turnSign, 1 - e);
+        yawDir = fwd.clone().applyAxisAngle(UP_V, -r.turnSign * r.turnAngle * (1 - e));
+        roll = r.turnSign * Math.sin(q * Math.PI) * 0.05;
+      }
+    }
+    CAM_V.copy(camPos);
+    LOOK_V.copy(CAM_V).add(yawDir);
     S.camRoll = roll;
     if (wideCam) {
       wideCam.up.set(Math.sin(roll), Math.cos(roll), 0);
@@ -1787,7 +1899,7 @@ function update(dt) {
     }
   }
 
-  if (S.medkitGroup && S.medkitActive) {
+  if (S.medkitGroup && S.medkitActive && !S.medkitDone) {
     S.medkitGroup.rotation.y += dt * 1.1;
     S.medkitGroup.position.y = S.medkitBaseY + Math.sin(S.clock * 2.4) * 0.08;
   }
@@ -2294,7 +2406,8 @@ function drawFx() {
   g.strokeStyle = 'rgba(255,255,255,0.10)';
   g.beginPath(); g.arc(lx, ly, R - 3, Math.PI * 1.05, Math.PI * 1.55); g.stroke();
 
-  // rail transit: speed streaks and a progress bar while gliding to the next nest
+  // rail transit: speed streaks, turn flash and a progress bar while the
+  // camera turns/walks automatically toward the next district
   if (S.rail) {
     const rk = clamp(S.rail.t / S.rail.dur, 0, 1);
     const ra = Math.sin(rk * Math.PI);
@@ -2314,6 +2427,12 @@ function drawFx() {
     g.fillRect(w / 2 - 110, h * 0.2 + 46, 220 * rk, 2);
     g.strokeStyle = 'rgba(160,236,186,0.28)';
     g.strokeRect(w / 2 - 110, h * 0.2 + 46, 220, 2);
+    if (S.rail.blip > 0) {
+      g.fillStyle = `rgba(8,10,20,${0.46 * S.rail.blip})`;
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = `rgba(190,230,255,${0.38 * S.rail.blip})`;
+      g.fillRect(0, h * 0.5 - 1, w, 2);
+    }
     g.restore();
   }
 
@@ -2446,7 +2565,7 @@ function drawFx() {
         }
       }
     }
-    if (S.wave.medkit && !S.medkitDone) {
+    if (S.wave.medkit && !S.medkitDone && !S.wave.medkit.taken) {
       const mk = S.wave.medkit;
       let shown = false;
       _v2.set(mk.x, mk.y, mk.z).project(wideCam);

@@ -710,25 +710,22 @@ export function runStageOrder(seed) {
   shuffle(idx, r);
   return idx.slice(0, RUN_STAGES);
 }
-// Each mission is one coherent three-area route through its district: all three
-// areas share the district's scene (no jump-cut to unrelated streets), and each
-// area uses a different vantage. The low and high roads take different orders
-// through the district's three vantages, so the branch is a genuinely different
-// path through the same place rather than the same path with extra enemies.
+// Each mission is a big three-area route across the city: the stage's home
+// district plus two other districts, each with its own scene and vantage. The
+// low and high roads take two disjoint pairs of districts after the shared
+// opening area; the camera turns and walks automatically between areas.
 export function stageRoute(seed, poolIndex, homeLoc, road) {
-  const loc = LOCATIONS[homeLoc] || LOCATIONS.avenue;
-  const n = loc.vantages.length;
+  const home = LOCATIONS[homeLoc] ? homeLoc : 'avenue';
+  const others = Object.keys(LOCATIONS).filter((id) => id !== home);
   const r = mulberry32((((seed >>> 0) ^ Math.imul(poolIndex + 1, 0x85ebca6b) ^ 0x2f6e2b1)) >>> 0);
-  const shift = Math.floor(r() * n);
-  const order = [];
-  for (let i = 0; i < n; i++) order.push((shift + i) % n);
-  if (road === 'b') order.reverse();
+  shuffle(others, r);
+  const pair = road === 'b' ? [others[2], others[3]] : [others[0], others[1]];
+  const locs = [home, pair[0], pair[1]];
   return {
-    location: homeLoc,
-    title: loc.title,
-    vantageOrder: order,
-    vantages: order.map((i) => loc.vantages[i].name),
-    districts: order.map(() => loc.title),
+    location: home,
+    locations: locs,
+    titles: locs.map((id) => LOCATIONS[id].title),
+    districts: locs.map((id) => LOCATIONS[id].title),
   };
 }
 
