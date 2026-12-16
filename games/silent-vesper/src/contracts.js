@@ -1,9 +1,9 @@
 // ---------- contracts: stages of waves (pure, seeded) ----------
 import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SNIPER_CAST, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES,
-  GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, AIM_FIRST, AIM_AGAIN, SCENARIO_INFO, WEATHER_INFO,
+  GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SCENARIO_INFO, WEATHER_INFO,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel,
-} from './config.js?v=sv30';
+} from './config.js?v=sv31';
 
 function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mode) {
   const chars = [];
@@ -302,12 +302,20 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
     && (!bomb || Math.hypot(s.x - bomb.x, s.z - bomb.z) > 2.0)
     && (!medkit || Math.hypot(s.x - medkit.x, s.z - medkit.z) > 1.6)
     && armedRoutes.every((rt) => !routeNearPoint(rt, s.x, s.z, 1.6));
+  // Time Crisis areas need every gunman behind a fixed barricade; this relaxed
+  // fallback keeps them posted when the strict spot filter runs dry.
+  const crisisPostAt = (s) => farFromChars(s, 1.6)
+    && (!bomb || Math.hypot(s.x - bomb.x, s.z - bomb.z) > 1.6)
+    && (!medkit || Math.hypot(s.x - medkit.x, s.z - medkit.z) > 1.6);
 
   // boss / sub-boss: sometimes hold a posted spot, sometimes roam the lanes
+  // (always posted in a Time Crisis area so they get a barricade to duck behind)
   let bossCast = null;
   if (wcfg.boss) {
     bossCast = BOSS_CASTS[stageIndex % BOSS_CASTS.length];
-    const sp = r() < 0.5 ? takeSpots(1, canPostAt, true)[0] : null;
+    let sp = null;
+    if (areaMode !== 'sniper') sp = takeSpots(1, canPostAt, true)[0] || takeSpots(1, crisisPostAt, true)[0];
+    else if (r() < 0.5) sp = takeSpots(1, canPostAt, true)[0];
     if (sp) spotChar(bossCast, sp, { role: 'boss', isTarget: true, armor: 1, boss: true });
     else {
       const slot = nextArmedRoute();
@@ -316,7 +324,9 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
     }
   }
   if (wcfg.subboss) {
-    const sp = r() < 0.5 ? takeSpots(1, canPostAt, true)[0] : null;
+    let sp = null;
+    if (areaMode !== 'sniper') sp = takeSpots(1, canPostAt, true)[0] || takeSpots(1, crisisPostAt, true)[0];
+    else if (r() < 0.5) sp = takeSpots(1, canPostAt, true)[0];
     if (sp) spotChar(SUBBOSS_CAST, sp, { role: 'subboss', isTarget: true, armor: 1 });
     else {
       const slot = nextArmedRoute();
@@ -326,10 +336,13 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
   }
 
   // gunmen first, so the contract target and civilians can keep clear of their
-  // lanes: a seeded mix of posted sentries and lane walkers
+  // lanes: a seeded mix of posted sentries and lane walkers (all posted in a
+  // Time Crisis area so each one has a barricade to duck behind)
   for (let i = 0; i < gunmen; i++) {
     const cast = nextEnemyCast();
-    const sp = r() < 0.42 ? takeSpots(1, canPostAt, true)[0] : null;
+    let sp = null;
+    if (areaMode !== 'sniper') sp = takeSpots(1, canPostAt, true)[0] || takeSpots(1, crisisPostAt, true)[0];
+    else if (r() < 0.42) sp = takeSpots(1, canPostAt, true)[0];
     if (sp) { spotChar(cast, sp, { role: 'enemy', isTarget: true }); continue; }
     const slot = nextArmedRoute();
     if (slot) {
@@ -411,10 +424,10 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
   else if (scenario === 'contract' && contractName) objectiveShort = `Find and eliminate ${contractName}`;
   const modeLabel = areaMode === 'crisis' ? 'TIME CRISIS' : areaMode === 'vcop' ? 'VIRTUA COP' : 'SNIPER';
   if (areaMode === 'crisis') objectiveShort = `TIME CRISIS - pop-up cover: ${objectiveShort}`;
-  else if (areaMode === 'vcop') objectiveShort = `VIRTUA COP - fast raid: ${objectiveShort}`;
+  else if (areaMode === 'vcop') objectiveShort = `VIRTUA COP - road advance: ${objectiveShort}`;
   const objectives = [];
-  if (areaMode === 'crisis') objectives.push({ kind: 'mode', text: 'Time Crisis area - drop gunmen while they are popped up from cover' });
-  else if (areaMode === 'vcop') objectives.push({ kind: 'mode', text: 'Virtua Cop area - raiders enter in staggered groups; close calls pay x1.5' });
+  if (areaMode === 'crisis') objectives.push({ kind: 'mode', text: 'Time Crisis area - drop gunmen while they rise up to aim' });
+  else if (areaMode === 'vcop') objectives.push({ kind: 'mode', text: 'Virtua Cop area - advance barricade to barricade; raiders aim fast, close calls pay x1.5' });
   if (wantHostage) objectives.push({ kind: 'rescue', text: `Hostage rescue - drop ${captorCount} captors` });
   if (bomb) objectives.push({ kind: 'bomb', text: `Disarm the charge - ${bomb.timer}s` });
   if (sniperCount) objectives.push({ kind: 'sniper', text: `Enemy sniper${sniperCount === 1 ? '' : 's'} - take down first` });
@@ -426,8 +439,8 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
     + (bomb ? ' a planted charge is ticking down - put a round through the pulsing device before the timer ends.' : '')
     + (medkit ? ' a green medkit floats in the scene - shoot it to recover a strike.' : '')
     + (wcfg.contract ? ' a high-value target is hiding among the civilians - find them by description.' : '')
-    + (areaMode === 'crisis' ? ' Time Crisis area: gunmen pop up from cover and duck back; they are only marked once they start aiming at you.' : '')
-    + (areaMode === 'vcop' ? ' Virtua Cop area: raiders enter in staggered groups and aim fast; dropping one while it is aiming pays a close-call bonus.' : '');
+    + (areaMode === 'crisis' ? ' Time Crisis area: gunmen crouch behind barricades and rise to aim on staggered cycles, lowering the rifle while down; they are only marked once they start aiming at you.' : '')
+    + (areaMode === 'vcop' ? ' Virtua Cop area: the camera walks you from barricade to barricade as you clear each group; raiders aim fast, and dropping one while it is aiming pays a close-call bonus.' : '');
   return {
     chars, walkGroups, targets, targetsInfo, time: wcfg.time, note,
     mode: areaMode, modeLabel, modeShort: areaMode,
@@ -435,7 +448,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
     objectives, hostageCount: hostages.length, hostageGroup: hostagePair ? hostagePair.group : null,
     hostageTime: wantHostage ? (wcfg.hostageTime || 32) : 0,
     bomb, bombTimer: bomb ? bomb.timer : 0, medkit,
-    vantage: { name: vp.name, cam: vp.cam, look: vp.look },
+    vantage: { name: vp.name, cam: vp.cam, look: vp.look, roadStops: vp.roadStops || null, road: !!vp.road },
   };
 }
 
@@ -461,9 +474,19 @@ export function makeStageContract(seed, index, route) {
   const waves = def.waves.map((wcfg, wi) => {
     const waveLocId = routeLocs[wi % routeLocs.length];
     const waveLoc = LOCATIONS[waveLocId] || LOCATIONS.avenue;
-    const vpIdx = Math.floor(r() * waveLoc.vantages.length);
-    const vp = waveLoc.vantages[vpIdx];
     const waveMode = modeOrder[wi % modeOrder.length];
+    let vpIdx = -1, vp;
+    if (waveMode === 'vcop' && waveLoc.road) {
+      const rd = waveLoc.road;
+      vp = {
+        name: rd.name, cam: rd.stops[0], look: rd.look || waveLoc.look,
+        spots: rd.spots, pairs: rd.pairs, routes: rd.routes,
+        roadStops: rd.stops, road: true,
+      };
+    } else {
+      vpIdx = Math.floor(r() * waveLoc.vantages.length);
+      vp = waveLoc.vantages[vpIdx];
+    }
     const w = makeWave(def, waveLoc, waveLocId, poolIndex, wi, wcfg, r, routeB, vp, waveMode);
     const cam = vp.cam;
     let wmin = Infinity, wmax = 0;
@@ -511,7 +534,7 @@ export function makeAllContracts(seed) {
 // ---------- enemy aim / shoot-back (pure, testable) ----------
 export function initialAimT(role, tag, slot) {
   const base = AIM_FIRST[role] || AIM_FIRST.enemy;
-  return base + 1.2 + (slot || 0) * 3.4 + Math.random() * 2.0;
+  return (base + 1.2 + (slot || 0) * 3.4 + Math.random() * 2.0) * AIM_TIME_MULT;
 }
 
 // Steps every living target's aim clock; returns the targets that just fired.

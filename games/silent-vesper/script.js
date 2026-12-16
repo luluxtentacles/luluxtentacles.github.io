@@ -1,10 +1,10 @@
 // silent vesper - thin entry point. All game code lives in ./src/.
-import './src/game.js?v=sv30';
+import './src/game.js?v=sv31';
 
 // Re-export the public API so any existing importer of script.js keeps working.
-export * from './src/config.js?v=sv30';
-export * from './src/contracts.js?v=sv30';
-export * from './src/ballistics.js?v=sv30';
-export * from './src/characters.js?v=sv30';
-export * from './src/world-builders.js?v=sv30';
-export * from './src/game.js?v=sv30';
+export * from './src/config.js?v=sv31';
+export * from './src/contracts.js?v=sv31';
+export * from './src/ballistics.js?v=sv31';
+export * from './src/characters.js?v=sv31';
+export * from './src/world-builders.js?v=sv31';
+export * from './src/game.js?v=sv31';

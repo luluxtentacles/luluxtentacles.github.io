@@ -25,9 +25,10 @@ export const SHOT_SPEED = 600;   // metres per second — fast but visible for p
 export const GRAVITY = 0;        // flat arcade trajectory: no bullet drop
 export const WIND_F = 0;       // no wind drift: bullets fly dead straight
 export const CONTRACT_NAMES = ['the Courier', 'the Fixer', 'the Accountant', 'the Lookout', 'the Boatswain', 'the Page', 'the Bagger', 'the Driver', 'the Clerk', 'the Night Porter'];
-export const AIM_FIRST = { enemy: 15, subboss: 18, boss: 21, sniper: 18 }; // seconds before a target's first shot (+50% notice time)
-export const AIM_AGAIN = 8.25;   // re-aim after a target fires (+50% from 5.5)
-export const DANGER_LEAD = 4.0;  // seconds of flashing DANGER warning before a shot
+export const AIM_TIME_MULT = 1.5; // every enemy aiming timer and DANGER warning is stretched by 50%
+export const AIM_FIRST = { enemy: 15, subboss: 18, boss: 21, sniper: 18 }; // base seconds before a target's first shot (scaled by AIM_TIME_MULT)
+export const AIM_AGAIN = 8.25 * AIM_TIME_MULT;   // re-aim after a target fires (+50%)
+export const DANGER_LEAD = 4.0 * AIM_TIME_MULT;  // seconds of flashing DANGER warning before a shot (+50%)
 export const TIME_SCALE = 4;    // wave clocks run 4x the original budget
 export const FOV_WIDE = 30;
 // ---------- scope recoil ----------
@@ -531,6 +532,72 @@ export const LOCATIONS = {
     ],
   },
 };
+
+// Virtua Cop style cover-to-cover road advance: three eye-level camera stops
+// down the district's approach road, plus the ground spots/pairs/routes that
+// stay on-screen and unblocked from every stop (measured against the built
+// scenes by check-sv31).
+const LOCATION_ROADS = {
+  avenue: {
+    name: 'Neon Mile street',
+    stops: [{ x: 0, y: 1.7, z: 80.4 }, { x: 0, y: 1.7, z: 60.7 }, { x: 0, y: 1.7, z: 41.0 }],
+    spots: ['corner-l', 'corner-r', 'arcade-l', 'arcade-r', 'cross-1', 'cross-2', 'hotel-l', 'hotel-r', 'plaza-1', 'plaza-2', 'plaza-3', 'market-l', 'market-r'],
+    pairs: ['pair-corner', 'pair-arcade', 'pair-hotel', 'pair-plaza', 'pair-market'],
+    routes: ['lane-cross', 'lane-front', 'lane-centre', 'lane-plaza', 'lane-market'],
+  },
+  rooftop: {
+    name: 'the Hotel Vesper roof',
+    stops: [{ x: 0, y: 1.7, z: 61.1 }, { x: 0, y: 1.7, z: 43.3 }, { x: 0, y: 1.7, z: 25.5 }],
+    spots: ['roof-pool-w', 'roof-pool-e', 'roof-pool-s', 'roof-pool-n', 'roof-bar-1', 'roof-bar-2', 'roof-cab-1', 'roof-cab-2', 'roof-cab-3', 'roof-lounge-1', 'roof-lounge-2', 'roof-lounge-3', 'roof-rear-1', 'roof-rear-2', 'roof-rear-3', 'roof-vip-1', 'roof-vip-2'],
+    pairs: ['roof-pair-pool', 'roof-pair-bar', 'roof-pair-lounge'],
+    routes: ['lane-front', 'lane-pool-east', 'lane-rear', 'lane-pool-south'],
+  },
+  tower: {
+    name: 'the atrium floor',
+    stops: [{ x: 0, y: 1.7, z: 65.5 }, { x: 0, y: 1.7, z: 46.9 }, { x: 0, y: 1.7, z: 28.3 }],
+    spots: ['tower-floor-l', 'tower-floor-c', 'tower-floor-r', 'tower-front-r', 'tower-desk-side', 'tower-desk-back', 'tower-elev', 'tower-console', 'tower-stair'],
+    pairs: ['tower-pair-1', 'tower-pair-2', 'tower-pair-3'],
+    routes: ['lane-front', 'lane-mid'],
+  },
+  docks: {
+    name: 'the quay road',
+    stops: [{ x: 0, y: 1.7, z: 68.0 }, { x: 0, y: 1.7, z: 53.6 }, { x: 0, y: 1.7, z: 39.2 }],
+    spots: ['dock-quay-l', 'dock-quay-c', 'dock-quay-r', 'dock-front-r', 'dock-lane-l', 'dock-lane-lm', 'dock-lane-c', 'dock-lane-r', 'dock-rear-l', 'dock-rear-c', 'dock-rear-r'],
+    pairs: ['dock-pair-1', 'dock-pair-2', 'dock-pair-3'],
+    routes: ['lane-quay-front', 'lane-quay-mid', 'lane-yard', 'lane-rear'],
+  },
+  bridge: {
+    name: 'the bridge deck',
+    stops: [{ x: 0, y: 1.7, z: 61.1 }, { x: 0, y: 1.7, z: 41.9 }, { x: 0, y: 1.7, z: 22.7 }],
+    spots: ['bridge-front-l', 'bridge-front-c', 'bridge-front-r', 'bridge-walk-l', 'bridge-walk-r', 'bridge-lane-l', 'bridge-lane-r', 'bridge-deep-l', 'bridge-deep-c', 'bridge-deep-r', 'bridge-end-l', 'bridge-end-r', 'bridge-gate'],
+    pairs: ['bridge-pair-1', 'bridge-pair-2', 'bridge-pair-3'],
+    routes: ['laneb-front', 'laneb-mid', 'laneb-deep', 'laneb-far'],
+  },
+  skyline: {
+    name: 'the helipad deck',
+    stops: [{ x: 0, y: 10.0, z: 56.8 }, { x: 0, y: 10.0, z: 41.2 }, { x: 0, y: 10.0, z: 25.6 }],
+    spots: ['sky-deck-l', 'sky-deck-c', 'sky-deck-r', 'sky-pad-l', 'sky-pad-r', 'sky-vent-1', 'sky-vent-2', 'sky-van', 'sky-bridge-l', 'sky-bridge-r'],
+    pairs: ['sky-pair-1', 'sky-pair-2'],
+    routes: ['sky-lane-front', 'sky-lane-mid', 'sky-lane-back'],
+  },
+  bazaar: {
+    name: 'the bazaar lane',
+    stops: [{ x: 0, y: 1.7, z: 56.5 }, { x: 0, y: 1.7, z: 39.7 }, { x: 0, y: 1.7, z: 22.9 }],
+    spots: ['baz-lantern-l', 'baz-lantern-r', 'baz-noodle-l', 'baz-noodle-r', 'baz-gate-c', 'baz-gate-l', 'baz-gate-r', 'baz-tea-l', 'baz-tea-r', 'baz-deep-c', 'baz-stalltop-r'],
+    pairs: ['baz-pair-1', 'baz-pair-2', 'baz-pair-3'],
+    routes: ['baz-lane-front', 'baz-lane-mid', 'baz-lane-back', 'baz-lane-side'],
+  },
+  metro: {
+    name: 'the concourse floor',
+    stops: [{ x: 0, y: 1.7, z: 54.5 }, { x: 0, y: 1.7, z: 37.7 }, { x: 0, y: 1.7, z: 20.9 }],
+    spots: ['met-floor-l', 'met-floor-c', 'met-floor-r', 'met-door-l', 'met-door-r', 'met-board-c', 'met-board-l', 'met-board-r', 'met-kiosk-l', 'met-kiosk-r'],
+    pairs: ['met-pair-1', 'met-pair-2', 'met-pair-3'],
+    routes: ['met-lane-front', 'met-lane-mid', 'met-lane-back', 'met-lane-centre'],
+  },
+};
+for (const id of Object.keys(LOCATION_ROADS)) {
+  if (LOCATIONS[id]) LOCATIONS[id].road = Object.assign({ look: LOCATIONS[id].look }, LOCATION_ROADS[id]);
+}
 export const SPOTS = AVENUE_SPOTS; // legacy alias
 
 // ---------- world scaling (all locations 4.5x so targets are 100m+) ----------
@@ -549,6 +616,9 @@ export function scaleAllLocations(factor) {
     for (const v of loc.vantages) {
       v.cam.x *= factor; v.cam.y *= factor; v.cam.z *= factor;
       v.look.x *= factor; v.look.y *= factor; v.look.z *= factor;
+    }
+    if (loc.road) {
+      for (const st of loc.road.stops) { st.x *= factor; st.y *= factor; st.z *= factor; }
     }
   }
 }
