@@ -1,7 +1,7 @@
 // ---------- textures ----------
 import * as THREE from 'three';
-import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv22';
-import { makeCityKit } from './city-kit.js?v=sv22';
+import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv24';
+import { makeCityKit } from './city-kit.js?v=sv24';
 
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');
@@ -723,8 +723,8 @@ export function buildTower(scene) {
   // executive desk
   box(scene, 3.2, 1.0, 1.3, -1.6, 0.5, -5.8, matStd(0x281b4a, 0.4, 0.4));
   box(scene, 3.4, 0.08, 1.5, -1.6, 1.02, -5.8, matStd(0x3b2860, 0.35, 0.5));
-  box(scene, 1.2, 0.6, 0.06, -1.6, 1.42, -5.8, matBasic(0x6bf0d0, { transparent: true, opacity: 0.75 }));
-  box(scene, 0.06, 0.42, 0.06, -1.6, 1.2, -5.8, matStd(0x1a1030, 0.4, 0.5));
+  box(scene, 1.0, 0.5, 0.06, -2.65, 1.36, -5.8, matBasic(0x6bf0d0, { transparent: true, opacity: 0.75 }));
+  box(scene, 0.06, 0.42, 0.06, -2.65, 1.2, -5.8, matStd(0x1a1030, 0.4, 0.5));
 
   // elevator door (left wall)
   box(scene, 0.1, 2.6, 2.0, -13.95, 1.35, 0.2, matBasic(0xffd9a0));
@@ -1594,7 +1594,7 @@ function pruneToVantageViews(scene, id) {
   const loc = LOCATIONS[id];
   if (!loc || !loc.vantages || !loc.vantages.length) return;
   const frustums = loc.vantages.map((v) => {
-    const cam = new THREE.PerspectiveCamera((FOV_WIDE || 30) * 1.15, 2.2, 0.3, 1500);
+    const cam = new THREE.PerspectiveCamera((FOV_WIDE || 30) * 1.3, 2.4, 0.3, 1500);
     cam.position.set(v.cam.x, v.cam.y, v.cam.z);
     cam.lookAt(v.look.x, v.look.y, v.look.z);
     cam.updateMatrixWorld(true);
@@ -1628,5 +1628,18 @@ export function buildLocation(scene, id) {
   else if (id === 'metro') ref = buildMetro(scene);
   else ref = buildAvenue(scene);
   pruneToVantageViews(scene, id);
+  if (ref && ref.rain && ref.rain.userData && typeof ref.rain.userData.tick === 'function') {
+    ref.updaters.push(ref.rain.userData.tick);
+  }
+  // breathing neon: point lights drift a few percent so the street feels alive
+  if (ref && ref.updaters) {
+    const lights = [];
+    scene.traverse((o) => { if (o.isPointLight) lights.push({ l: o, base: o.intensity, ph: lights.length * 1.73 }); });
+    if (lights.length) {
+      ref.updaters.push((dt, t) => {
+        for (const e of lights) e.l.intensity = e.base * (0.9 + 0.1 * Math.sin(t * 1.55 + e.ph));
+      });
+    }
+  }
   return ref;
 }

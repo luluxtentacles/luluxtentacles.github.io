@@ -5,12 +5,17 @@ import {
   ZOOM_MIN, ZOOM_MAX, ZOOM_DEFAULT, SHOT_SPEED,
   DANGER_LEAD, FOV_WIDE, TAU, CAM_V, LOOK_V, UP_V,
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
+  RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_WAVE_DRIFT, runStageOrder,
   clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv22';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv22';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv22';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv22';
-import { buildLocation } from './world-builders.js?v=sv22';
+} from './config.js?v=sv24';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv24';
+import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv24';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv24';
+import { buildLocation } from './world-builders.js?v=sv24';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 // ---------- state ----------
 const S = {
@@ -95,14 +100,28 @@ const S = {
   hover: null,
   baseCam: { x: 0, y: 0, z: 0 },
   baseLook: { x: 0, y: 0, z: 0 },
+  // rail-shooter mission state
+  runOrder: [],
+  rail: null,
+  waveT: 0,
+  // scope recoil (offset from the mouse pointer, in css px)
+  recoil: { x: 0, y: 0, vx: 0, vy: 0 },
+  recoilHeat: 0,
+  // Time Crisis style cover: hold Space / cover button to duck and reload
+  cover: false,
+  coverKey: false,
+  coverVis: 0,
+  flashLight: null,
+  fogColorBase: null,
 };
 
 // ---------- runtime objects ----------
 let stageEl, canvasEl, lensEl, fx;
 let rendererW, rendererL, scene = null, wideCam, scopeCam, worldRef;
+let composerW = null, composerL = null, renderPassW = null, renderPassL = null, bloomW = null, bloomL = null;
 let WORLD_SCENES = {};
 let ui = {};
-let music = null, shotSnd = null, dieSnd = null;
+let music = null, shotSnd = null, dieSnd = null, reloadSnd = null;
 let briefOpen = false;
 let AC = null, master = null;
 let lastTs = 0;
@@ -195,6 +214,26 @@ function stopMusic() {
   if (!music) return;
   try { music.pause(); } catch (e) { /* ignore */ }
 }
+function playReloadSnd() {
+  if (!reloadSnd || S.muted) return;
+  try { reloadSnd.currentTime = 0; reloadSnd.play().catch(() => {}); } catch (e) { /* ignore */ }
+}
+function startReload() {
+  if (S.reloadT > 0 || S.mag >= MAG_SIZE) return;
+  S.reloadT = RELOAD_TIME;
+  playReloadSnd();
+  updateHud();
+}
+function setCover(on) {
+  on = !!on && (S.phase === 'playing' || S.phase === 'resolved') && !S.rail;
+  if (on) {
+    if (!S.cover && S.phase === 'playing' && S.mag < MAG_SIZE && S.reloadT <= 0) startReload();
+    S.cover = true;
+  } else {
+    S.cover = false;
+  }
+  if (stageEl) stageEl.classList.toggle('cover', S.cover);
+}
 
 // ---------- aiming helpers ----------
 export function pointerDir(px, py, cssW, cssH, camera) {
@@ -203,9 +242,18 @@ export function pointerDir(px, py, cssW, cssH, camera) {
   return new THREE.Vector3(nx, ny, 0.5).unproject(camera).sub(camera.position).normalize();
 }
 
+function aimPoint() {
+  const r = S.recoil;
+  return {
+    x: clamp(S.pointer.x + r.x, 1, S.cssW - 1),
+    y: clamp(S.pointer.y + r.y, 1, S.cssH - 1),
+  };
+}
+
 function aimDir() {
   if (S.cssW < 4 || S.cssH < 4 || !wideCam) return _v.copy(S.dir);
-  return pointerDir(S.pointer.x, S.pointer.y, S.cssW, S.cssH, wideCam);
+  const a = aimPoint();
+  return pointerDir(a.x, a.y, S.cssW, S.cssH, wideCam);
 }
 
 function worldToScreen(v) {
@@ -282,6 +330,18 @@ function applyLocation(locId, wave) {
   const entry = WORLD_SCENES[locId] || WORLD_SCENES.avenue;
   scene = entry.scene;
   worldRef = { decor: entry.decor, updaters: entry.updaters || [] };
+  if (renderPassW) renderPassW.scene = scene;
+  if (renderPassL) renderPassL.scene = scene;
+  let fl = scene.userData.flashLight;
+  if (!fl) {
+    fl = new THREE.DirectionalLight(0xbfd6ff, 0);
+    fl.position.set(-30, 90, 40);
+    scene.add(fl);
+    scene.userData.flashLight = fl;
+  }
+  fl.intensity = 0;
+  S.flashLight = fl;
+  S.fogColorBase = scene.fog ? scene.fog.color.clone() : null;
   S.location = locId;
   S.vantageName = wave && wave.vantage ? wave.vantage.name : (L.vantages && L.vantages[0] ? L.vantages[0].name : '');
   S.baseCam = { x: cam.x, y: cam.y, z: cam.z };
@@ -333,6 +393,8 @@ function buildBombProp(b) {
 
 function loadWave(wave) {
   if (!scene) return;
+  S.rail = null;
+  S.waveT = 0;
   if (S.crowdGroup) scene.remove(S.crowdGroup);
   if (S.bombGroup) { scene.remove(S.bombGroup); S.bombGroup = null; S.bombGlowMat = null; }
   applyLocation(S.contract.location, wave);
@@ -393,6 +455,8 @@ function loadWave(wave) {
   S.timeMax = wave.time;
   S.mag = MAG_SIZE;
   S.reloadT = 0;
+  S.recoil.x = 0; S.recoil.y = 0; S.recoil.vx = 0; S.recoil.vy = 0;
+  S.recoilHeat = 0;
   S.shot = null;
   S.hurt = 0;
   S.dangerKey = '';
@@ -435,6 +499,11 @@ function startStage(i) {
   S.stage = i;
   S.waveIdx = 0;
   S.wind = c.wind;
+  S.rail = null;
+  S.waveT = 0;
+  S.cover = false;
+  S.coverKey = false;
+  if (stageEl) stageEl.classList.remove('cover');
   loadWave(c.waves[0]);
   const w0 = c.waves[0];
   S.banner = { text: `WAVE 1 \u00b7 ${(w0.scenarioLabel || 'watch').toUpperCase()}`, sub: w0.objectiveShort || '', t: 0, life: 2.4, kind: 'good' };
@@ -448,6 +517,7 @@ function beginRun(seedStr, startAt) {
   ensureAudio();
   S.seedStr = String(seedStr).toUpperCase();
   S.seed = hashSeed(S.seedStr);
+  S.runOrder = runStageOrder(S.seed);
   S.score = 0; S.strikes = 0; S.cleared = 0; S.shots = 0; S.hits = 0; S.heads = 0; S.bestShot = 0;
   S.rescues = 0; S.bombs = 0; S.waveRescues = 0; S.waveBombs = 0; S.captorsTotal = 0; S.captorsDown = 0;
   S.bombDone = false; S.bombActive = false; S.waveRescued = false;
@@ -456,6 +526,11 @@ function beginRun(seedStr, startAt) {
   S.routeMult = 1;
   S.zoom = ZOOM_DEFAULT;
   S.flash = 0; S.mark = 0;
+  S.recoil.x = 0; S.recoil.y = 0; S.recoil.vx = 0; S.recoil.vy = 0;
+  S.recoilHeat = 0;
+  S.rail = null;
+  S.cover = false;
+  S.coverKey = false;
   S.popups = [];
   S.transition = 0; S.transitionAction = null;
   for (const el of ui.seedShows) el.textContent = S.seedStr;
@@ -469,9 +544,11 @@ function comboMult() {
 
 function openRouteChoice() {
   const cur = S.contract;
-  const nextDef = STAGES[S.pendingStage];
+  const order = S.runOrder && S.runOrder.length ? S.runOrder : runStageOrder(S.seed);
+  S.runOrder = order;
+  const nextDef = STAGES[order[S.pendingStage]];
   ui.routeEyebrow.textContent = `stage ${S.contractIdx + 1} clear \u00b7 ${S.score} pts`;
-  ui.routeTitle.textContent = `next: ${nextDef.tag.toLowerCase()} \u00b7 ${nextDef.place}`;
+  ui.routeTitle.textContent = `next: stage ${S.pendingStage + 1} \u00b7 ${nextDef.place}`;
   if (ui.routeStory) ui.routeStory.textContent = `${cur.storyOut} ${nextDef.storyIn}`;
   ui.routeLine.textContent = `choose the road for ${nextDef.title}:`;
   if (ui.routeABtn) ui.routeABtn.innerHTML = '<span>low road</span><small>standard route &middot; x1.00</small>';
@@ -511,17 +588,9 @@ function advanceAfterResolve() {
     return;
   }
   if (act === 'wave') {
-    S.waveIdx++;
-    if (S.waveIdx >= S.contract.waves.length) { endRun(); return; }
-    const nextWave = S.contract.waves[S.waveIdx];
-    loadWave(nextWave);
-    S.banner = {
-      text: `WAVE ${S.waveIdx + 1} \u00b7 ${(nextWave.scenarioLabel || 'watch').toUpperCase()}`,
-      sub: `${nextWave.vantage.name} \u00b7 ${nextWave.objectiveShort || ''}`,
-      t: 0, life: 2.4, kind: 'good',
-    };
-    setPhase('playing');
-    sfxBolt();
+    const nextIdx = S.waveIdx + 1;
+    if (nextIdx >= S.contract.waves.length) { endRun(); return; }
+    startRail(nextIdx);
     return;
   }
   if (act === 'stage') {
@@ -530,6 +599,47 @@ function advanceAfterResolve() {
     S.pendingStage = next;
     openRouteChoice();
   }
+}
+
+function startRail(nextIdx) {
+  const nextWave = S.contract.waves[nextIdx];
+  const fromCam = CAM_V.clone(), fromLook = LOOK_V.clone();
+  const toCam = new THREE.Vector3(nextWave.vantage.cam.x, nextWave.vantage.cam.y, nextWave.vantage.cam.z);
+  const toLook = new THREE.Vector3(nextWave.vantage.look.x, nextWave.vantage.look.y, nextWave.vantage.look.z);
+  const ctrl = fromCam.clone().lerp(toCam, 0.5);
+  ctrl.y += 3.8;
+  ctrl.x += (nextIdx % 2 ? 1 : -1) * 4.5;
+  S.rail = {
+    t: 0, dur: RAIL_TRANSIT_TIME, fromCam, fromLook, toCam, toLook, ctrl,
+    nextIdx,
+  };
+  S.transition = 0;
+  S.cover = false;
+  if (stageEl) stageEl.classList.remove('cover');
+  S.banner = {
+    text: 'RAILING',
+    sub: `advancing to ${nextWave.vantage.name} \u00b7 wave ${nextIdx + 1} of ${S.contract.waves.length}`,
+    t: 0, life: RAIL_TRANSIT_TIME + 0.1, kind: 'good',
+  };
+  setPhase('resolved');
+  updateHud();
+}
+
+function finishRail() {
+  const r = S.rail;
+  if (!r) return;
+  S.rail = null;
+  const ni = r.nextIdx;
+  S.waveIdx = ni;
+  const nextWave = S.contract.waves[ni];
+  loadWave(nextWave);
+  S.banner = {
+    text: `WAVE ${ni + 1} \u00b7 ${(nextWave.scenarioLabel || 'watch').toUpperCase()}`,
+    sub: `${nextWave.vantage.name} \u00b7 ${nextWave.objectiveShort || ''}`,
+    t: 0, life: 2.4, kind: 'good',
+  };
+  setPhase('playing');
+  sfxBolt();
 }
 
 function endRun() {
@@ -547,9 +657,11 @@ function endRun() {
   ui.overEyebrow.textContent = eyebrow;
   ui.overTitle.textContent = title;
   if (ui.overStory) {
+    const ord = S.runOrder && S.runOrder.length ? S.runOrder : runStageOrder(S.seed);
+    const lastDef = STAGES[ord[Math.min(STAGE_COUNT, ord.length) - 1]] || STAGES[STAGES.length - 1];
     ui.overStory.textContent = S.strikes >= MAX_STRIKES
       ? 'The gunmen got the upper hand tonight. The family is still out there, and the avenue is still waiting.'
-      : (STAGES[STAGES.length - 1].storyOut || '');
+      : (lastDef.storyOut || '');
   }
   const rows = [
     ['rank', `${rank.rank} \u00b7 ${rank.comment}`],
@@ -643,11 +755,10 @@ function enemyShoot(ch) {
 
 // ---------- firing (unlimited shots, 5-round mag + auto reload) ----------
 function fire() {
-  if (S.phase !== 'playing' || S.shot || S.reloadT > 0 || S.mag <= 0) return;
+  if (S.phase !== 'playing' || S.shot || S.reloadT > 0 || S.mag <= 0 || S.cover || S.rail) return;
   ensureAudio();
   S.mag--;
   S.shots++;
-  if (S.mag <= 0) S.reloadT = RELOAD_TIME;
   const dir = aimDir().clone();
   const right = new THREE.Vector3().crossVectors(dir, UP_V).normalize();
   const depth = aimDepth();
@@ -657,9 +768,13 @@ function fire() {
   S.dir.copy(dir);
   syncScopeCamera();
   _v2.copy(endPt).project(scopeCam);
-  const lens = { x: S.pointer.x, y: S.pointer.y };
+  const lens = aimPoint();
   const endScreen = { x: lens.x + _v2.x * S.lensR, y: lens.y - _v2.y * S.lensR };
   S.shot = { t: 0, travel, dir, right, resolved: false, endScreen, origin: lens, lensR: S.lensR };
+  // scope recoil: kick after the round is on its way; rapid shots stack heat
+  recoilKick(S.recoil, S.zoom, S.recoilHeat);
+  S.recoilHeat = Math.min(RECOIL.heatMax, S.recoilHeat + RECOIL.heatStep);
+  if (S.mag <= 0) startReload();
   S.flash = REDUCED ? 0.3 : 1;
   S.mark = 0;
   try { if (shotSnd && !S.muted) { shotSnd.currentTime = 0; shotSnd.play().catch(() => {}); } } catch (e) { /* ignore */ }
@@ -676,7 +791,7 @@ function finishWaveIfClear() {
     S.transitionAction = 'wave';
     S.banner = {
       text: `WAVE ${S.waveIdx + 1} CLEAR`,
-      sub: `${S.score} pts \u00b7 next wave incoming`,
+      sub: `${S.score} pts \u00b7 railing to the next nest`,
       t: 0, life: 1.4, kind: 'good',
     };
   } else {
@@ -784,7 +899,8 @@ function alertNearMiss(shot) {
   }
   if (alerted.length) {
     sfxDanger();
-    addPopup(S.pointer.x, S.pointer.y - 36, `NEAR MISS - ${alerted.length} ALERTED`, 'bad', 1.5);
+    const ap = aimPoint();
+    addPopup(ap.x, ap.y - 36, `NEAR MISS - ${alerted.length} ALERTED`, 'bad', 1.5);
     S.mark = 1; S.markKind = 'bad';
     S.banner = { text: 'NEAR MISS', sub: `${alerted.length} target${alerted.length === 1 ? '' : 's'} alerted - taking aim`, t: 0, life: 1.4, kind: 'bad' };
   }
@@ -800,6 +916,7 @@ function resolveShot() {
   if (!hits.length) {
     alertNearMiss(shot);
     S.streak = 0;
+    const ap = aimPoint();
     if (shot.dir.y < -0.01) {
       const sg = groundImpactDistance(CAM_V, shot.dir);
       if (sg) {
@@ -809,10 +926,10 @@ function resolveShot() {
         const sc = worldToScreen(pt);
         addPopup(sc.x, sc.y, 'miss', 'miss', 0.95);
       } else {
-        addPopup(S.pointer.x, S.pointer.y - 18, 'miss', 'miss', 0.95);
+        addPopup(ap.x, ap.y - 18, 'miss', 'miss', 0.95);
       }
     } else {
-      addPopup(S.pointer.x, S.pointer.y - 18, 'miss', 'miss', 0.95);
+      addPopup(ap.x, ap.y - 18, 'miss', 'miss', 0.95);
     }
     sfxMiss();
     updateHud();
@@ -1098,11 +1215,17 @@ function bindEvents() {
     }
     if (k === 'r' || k === 'R') {
       if (S.phase === 'playing' && S.reloadT <= 0 && S.mag < MAG_SIZE) {
-        S.reloadT = RELOAD_TIME;
-        updateHud();
+        ensureAudio();
+        startReload();
       }
       return;
 
+    }
+    if ((k === ' ' || k === 'Spacebar' || k === 'c' || k === 'C') && S.phase === 'playing' && !S.rail) {
+      if (k === ' ' || k === 'Spacebar') e.preventDefault();
+      S.coverKey = true;
+      setCover(true);
+      return;
     }
     if (k === '+' || k === '=') { setZoom(S.zoom * 1.12); return; }
     if (k === '-' || k === '_') { setZoom(S.zoom / 1.12); return; }
@@ -1114,8 +1237,16 @@ function bindEvents() {
   });
   window.addEventListener('keyup', (e) => {
     if (S.keys[e.key] !== undefined) S.keys[e.key] = false;
+    if ((e.key === ' ' || e.key === 'Spacebar' || e.key === 'c' || e.key === 'C') && S.cover) {
+      S.coverKey = false;
+      setCover(false);
+    }
   });
-  window.addEventListener('blur', () => { S.keys = Object.create(null); });
+  window.addEventListener('blur', () => {
+    S.keys = Object.create(null);
+    S.coverKey = false;
+    if (S.cover) setCover(false);
+  });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && S.phase === 'playing') togglePause();
   });
@@ -1163,9 +1294,12 @@ function bindEvents() {
     const old = S.seedStr;
     let ns = randomSeed();
     while (ns === old) ns = randomSeed();
+    const keep = pickedStage();
     S.seedStr = ns;
     for (const el of ui.seedShows) el.textContent = ns;
-    beginRun(ns, pickedStage());
+    S.seed = hashSeed(ns);
+    syncStageSelect(ns, keep);
+    beginRun(ns, keep);
   });
   ui.resumeBtn.addEventListener('click', () => togglePause());
   if (ui.routeABtn) ui.routeABtn.addEventListener('click', () => chooseRoute('a'));
@@ -1191,6 +1325,37 @@ function bindEvents() {
     ui.fireBtn.addEventListener('click', (e) => e.preventDefault());
   } else {
     ui.fireBtn.addEventListener('click', firePad);
+  }
+  const coverDown = (e) => {
+    if (e) { e.preventDefault(); e.stopPropagation(); }
+    ensureAudio();
+    S.coverKey = true;
+    setCover(true);
+  };
+  const coverUp = (e) => {
+    if (e) { e.preventDefault(); e.stopPropagation(); }
+    S.coverKey = false;
+    setCover(false);
+  };
+  for (const btn of [ui.coverBtn, ui.stageCoverBtn]) {
+    if (!btn) continue;
+    for (const evt of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'touchstart', 'touchmove', 'touchend', 'click', 'contextmenu']) {
+      btn.addEventListener(evt, (e) => e.stopPropagation(), { passive: false });
+    }
+    if (window.PointerEvent) {
+      btn.addEventListener('pointerdown', (e) => {
+        try { btn.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+        coverDown(e);
+      });
+      btn.addEventListener('pointerup', coverUp);
+      btn.addEventListener('pointercancel', coverUp);
+      btn.addEventListener('lostpointercapture', coverUp);
+    } else {
+      btn.addEventListener('touchstart', (e) => { e.preventDefault(); coverDown(e); }, { passive: false });
+      btn.addEventListener('touchend', coverUp);
+      btn.addEventListener('touchcancel', coverUp);
+    }
+    btn.addEventListener('click', (e) => e.preventDefault());
   }
   if (ui.zoomInBtn) ui.zoomInBtn.addEventListener('click', () => { ensureAudio(); setZoom(S.zoom * 1.15); });
   if (ui.zoomOutBtn) ui.zoomOutBtn.addEventListener('click', () => { ensureAudio(); setZoom(S.zoom / 1.15); });
@@ -1256,6 +1421,29 @@ function renderTargets() {
       + '</li>';
   }
   ui.targetList.innerHTML = html;
+}
+
+function previewStage(idx) {
+  const i = clamp(idx || 0, 0, STAGE_COUNT - 1);
+  const def = STAGES[(S.runOrder && S.runOrder.length ? S.runOrder : runStageOrder(S.seed))[i]];
+  if (!def || !ui.scenarioLine) return;
+  ui.scenarioLine.textContent = `stage ${i + 1} \u00b7 ${def.title} \u00b7 ${def.place}`;
+  if (ui.contractNum) ui.contractNum.textContent = `stage ${i + 1} / ${STAGE_COUNT} \u00b7 wave 1 / ${WAVES_PER_STAGE}`;
+}
+
+function syncStageSelect(seed, keepIdx) {
+  const order = runStageOrder(seed);
+  S.runOrder = order;
+  const idx = clamp(keepIdx || 0, 0, STAGE_COUNT - 1);
+  if (!ui.stageSelect) return;
+  let html = '';
+  for (let i = 0; i < STAGE_COUNT; i++) {
+    const d = STAGES[order[i]];
+    html += `<option value="${i}">stage ${i + 1} \u00b7 ${d.title} \u2014 ${d.place.split(' \u00b7 ')[0]}</option>`;
+  }
+  ui.stageSelect.innerHTML = html;
+  ui.stageSelect.value = String(idx);
+  previewStage(idx);
 }
 
 function updateHud() {
@@ -1335,6 +1523,14 @@ function resize() {
   const size = Math.round(S.lensR * 2);
   rendererL.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   rendererL.setSize(size, size, false);
+  if (composerW) {
+    composerW.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    composerW.setSize(S.cssW, S.cssH);
+  }
+  if (composerL) {
+    composerL.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
+    composerL.setSize(size, size);
+  }
   lensEl.style.width = size + 'px';
   lensEl.style.height = size + 'px';
   scopeCam.aspect = 1;
@@ -1360,14 +1556,64 @@ function update(dt) {
     S.pointer.y = clamp(S.pointer.y, 2, S.cssH - 2);
   }
 
-  if (S.hover) {
-    const t = S.clock, h = S.hover;
-    const dx = Math.sin(t * h.speed) * h.ax;
-    const dy = Math.sin(t * h.speed * 1.9 + 0.7) * h.ay;
-    const dz = Math.cos(t * h.speed * 0.8) * h.az;
-    CAM_V.set(S.baseCam.x + dx, S.baseCam.y + dy, S.baseCam.z + dz);
+  if (S.rail) {
+    const r = S.rail;
+    r.t += dt;
+    const k = clamp(r.t / r.dur, 0, 1);
+    const e = k * k * (3 - 2 * k);
+    const u = 1 - e;
+    CAM_V.copy(r.fromCam).multiplyScalar(u * u)
+      .addScaledVector(r.ctrl, 2 * u * e)
+      .addScaledVector(r.toCam, e * e);
+    LOOK_V.copy(r.fromLook).lerp(r.toLook, e);
+    if (wideCam) {
+      wideCam.position.copy(CAM_V);
+      wideCam.lookAt(LOOK_V);
+      wideCam.updateMatrixWorld(true);
+    }
+    if (k >= 1) finishRail();
+  } else {
+    if (S.hover) {
+      const t = S.clock, h = S.hover;
+      CAM_V.set(
+        S.baseCam.x + Math.sin(t * h.speed) * h.ax,
+        S.baseCam.y + Math.sin(t * h.speed * 1.9 + 0.7) * h.ay,
+        S.baseCam.z + Math.cos(t * h.speed * 0.8) * h.az
+      );
+    } else {
+      CAM_V.set(S.baseCam.x, S.baseCam.y, S.baseCam.z);
+    }
     LOOK_V.set(S.baseLook.x, S.baseLook.y, S.baseLook.z);
-    if (wideCam) { wideCam.position.copy(CAM_V); wideCam.lookAt(LOOK_V); wideCam.updateMatrixWorld(true); }
+    // slow on-rail push-in toward the sight line over the course of a wave
+    if (S.phase === 'playing' && S.wave) {
+      const dk = clamp(S.waveT / Math.max(1, S.wave.time), 0, 1);
+      const drift = RAIL_WAVE_DRIFT * dk;
+      const fx = LOOK_V.x - CAM_V.x, fy = LOOK_V.y - CAM_V.y, fz = LOOK_V.z - CAM_V.z;
+      const fl = Math.hypot(fx, fy, fz) || 1;
+      CAM_V.x += (fx / fl) * drift;
+      CAM_V.y += (fy / fl) * drift;
+      CAM_V.z += (fz / fl) * drift;
+    }
+    // Time Crisis cover: duck the camera behind the parapet while reloading
+    const coverTarget = S.cover && (S.phase === 'playing' || S.phase === 'resolved') ? 1 : 0;
+    S.coverVis += (coverTarget - S.coverVis) * Math.min(1, dt * 9);
+    const dip = S.coverVis * Math.min(2.4, 0.9 + Math.abs(S.baseCam.y) * 0.07);
+    CAM_V.y -= dip;
+    if (wideCam) {
+      wideCam.position.copy(CAM_V);
+      wideCam.lookAt(LOOK_V);
+      wideCam.updateMatrixWorld(true);
+    }
+  }
+  // recoil spring + heat cooldown
+  stepRecoil(S.recoil, dt);
+  S.recoilHeat = Math.max(0, S.recoilHeat - dt * RECOIL.heatDecay);
+  const maxKick = Math.min(S.cssW, S.cssH) * 0.22;
+  const kickLen = Math.hypot(S.recoil.x, S.recoil.y);
+  if (kickLen > maxKick) {
+    const f = maxKick / kickLen;
+    S.recoil.x *= f; S.recoil.y *= f;
+    S.recoil.vx *= 0.4; S.recoil.vy *= 0.4;
   }
   S.dir.copy(aimDir()).normalize();
   S.right.crossVectors(S.dir, UP_V).normalize();
@@ -1386,9 +1632,21 @@ function update(dt) {
     }
   }
   S.lightning = Math.max(0, S.lightning - dt * 3.8);
+  if (S.flashLight) S.flashLight.intensity = S.lightning * 2.6;
+  if (scene && scene.fog && S.fogColorBase) {
+    const l = S.lightning;
+    scene.fog.color.setRGB(
+      Math.min(1, S.fogColorBase.r + 0.18 * l),
+      Math.min(1, S.fogColorBase.g + 0.22 * l),
+      Math.min(1, S.fogColorBase.b + 0.28 * l)
+    );
+  }
+  if (S.rainMesh && S.rainMesh.visible && S.weatherInfo && S.rainMesh.material) {
+    S.rainMesh.material.opacity = S.weatherInfo.opacity * (1 + S.lightning * 1.8);
+  }
 
   if (S.reloadT > 0) {
-    S.reloadT -= dt;
+    S.reloadT -= dt * (S.cover ? 1.55 : 1);
     if (S.reloadT <= 0) {
       S.reloadT = 0;
       S.mag = MAG_SIZE;
@@ -1508,6 +1766,7 @@ function update(dt) {
   }
 
   if (S.phase === 'playing') {
+    S.waveT += dt;
     if (S.bombActive && !S.bombDone) {
       S.bombT = Math.max(0, S.bombT - dt);
       if (S.bombGlowMat) {
@@ -1538,8 +1797,9 @@ function update(dt) {
       }
       updateTimeBar();
     }
-    // enemies take aim on their own clocks; when one fires it costs a strike
-    const fired = stepAims(S.chars, dt);
+    // enemies take aim on their own clocks; when one fires it costs a strike.
+    // While you are in cover they hold fire (Time Crisis pedal rule).
+    const fired = S.cover ? [] : stepAims(S.chars, dt);
     for (const ch of fired) {
       if (S.phase !== 'playing') break;
       enemyShoot(ch);
@@ -1575,8 +1835,10 @@ function update(dt) {
       }
     }
   } else if (S.phase === 'resolved') {
-    S.transition -= dt;
-    if (S.transition <= 0) advanceAfterResolve();
+    if (!S.rail) {
+      S.transition -= dt;
+      if (S.transition <= 0) advanceAfterResolve();
+    }
   }
 }
 
@@ -1787,7 +2049,8 @@ function drawFx() {
   const g = fx;
   g.setTransform(S.dpr, 0, 0, S.dpr, 0, 0);
   g.clearRect(0, 0, w, h);
-  const lx = S.pointer.x, ly = S.pointer.y;
+  const ap = aimPoint();
+  const lx = ap.x, ly = ap.y;
   const R = S.lensR;
 
   g.save();
@@ -1829,6 +2092,20 @@ function drawFx() {
     g.moveTo(lx + d, ly + d); g.lineTo(lx + d * 0.45, ly + d * 0.45);
     g.stroke();
   }
+  if (S.coverVis > 0.02) {
+    g.fillStyle = `rgba(3,5,11,${0.55 * S.coverVis})`;
+    g.fillRect(lx - R, ly - R, R * 2, R * 2);
+    g.globalAlpha = S.coverVis;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = 'rgba(238,224,180,0.95)';
+    g.font = `700 ${Math.max(13, Math.round(R * 0.115))}px ui-monospace, "Courier New", monospace`;
+    g.fillText('IN COVER', lx, ly - R * 0.08);
+    g.font = `600 ${Math.max(9, Math.round(R * 0.058))}px ui-monospace, "Courier New", monospace`;
+    g.fillStyle = 'rgba(190,220,240,0.82)';
+    g.fillText(S.mag >= MAG_SIZE ? 'RELEASE TO POP UP' : 'RELOADING - HOLD STEADY', lx, ly + R * 0.12);
+    g.globalAlpha = 1;
+  }
   g.restore();
 
   g.lineWidth = 7;
@@ -1840,6 +2117,29 @@ function drawFx() {
   g.lineWidth = 1.5;
   g.strokeStyle = 'rgba(255,255,255,0.10)';
   g.beginPath(); g.arc(lx, ly, R - 3, Math.PI * 1.05, Math.PI * 1.55); g.stroke();
+
+  // rail transit: speed streaks and a progress bar while gliding to the next nest
+  if (S.rail) {
+    const rk = clamp(S.rail.t / S.rail.dur, 0, 1);
+    const ra = Math.sin(rk * Math.PI);
+    g.save();
+    g.strokeStyle = `rgba(160,220,255,${0.2 * ra})`;
+    g.lineWidth = 1.4;
+    for (let i = 0; i < 14; i++) {
+      const yy = ((i + 0.5) / 14) * h;
+      const len = (40 + (i % 4) * 26) * (0.45 + ra);
+      const off = ((S.clock * (280 + i * 37)) % (w + 260)) - 130;
+      g.beginPath();
+      g.moveTo(w - off, yy);
+      g.lineTo(w - off - len, yy);
+      g.stroke();
+    }
+    g.fillStyle = 'rgba(160,236,186,0.78)';
+    g.fillRect(w / 2 - 110, h * 0.2 + 46, 220 * rk, 2);
+    g.strokeStyle = 'rgba(160,236,186,0.28)';
+    g.strokeRect(w / 2 - 110, h * 0.2 + 46, 220, 2);
+    g.restore();
+  }
 
   // red arrows sit just outside the scope ring pointing at every enemy in DANGER.
   // Off-lens targets get an outward arrow along the wide-screen vector from the lens.
@@ -1911,7 +2211,7 @@ function drawFx() {
         const sx = (_v2.x * 0.5 + 0.5) * w;
         const sy = (-_v2.y * 0.5 + 0.5) * h;
         const inLens = Math.hypot(sx - lx, sy - ly) < R + 10;
-        if (!inLens && sx > 16 && sx < w - 16 && sy > 40 && sy < h - 10 && Math.hypot(sx - S.pointer.x, sy - S.pointer.y) < 86) {
+        if (!inLens && sx > 16 && sx < w - 16 && sy > 40 && sy < h - 10 && Math.hypot(sx - lx, sy - ly) < 86) {
           drawContractReveal(g, sx, sy, 1, ch);
           shown = true;
         }
@@ -2003,9 +2303,10 @@ function drawFx() {
   if (S.shot && S.shot.endScreen) {
     // bullet trail starts at the scope lens centre and stays clipped inside the lens
     const p = clamp(S.shot.t / S.shot.travel, 0, 1);
-    const x0 = S.shot.origin ? S.shot.origin.x : lx;
-    const y0 = S.shot.origin ? S.shot.origin.y : ly;
-    const x1 = S.shot.endScreen.x, y1 = S.shot.endScreen.y;
+    const ox = S.shot.origin ? S.shot.origin.x : lx;
+    const oy = S.shot.origin ? S.shot.origin.y : ly;
+    const x0 = lx, y0 = ly;
+    const x1 = S.shot.endScreen.x + (lx - ox), y1 = S.shot.endScreen.y + (ly - oy);
     const cx = x0 + (x1 - x0) * p;
     const cy = y0 + (y1 - y0) * p;
     g.save();
@@ -2080,12 +2381,14 @@ function drawFx() {
     g.fillRect(0, 0, w, h);
   }
 
-  const magLine = S.reloadT > 0 ? 'MAG -- RELOADING' : `MAG ${S.mag}/${MAG_SIZE}`;
+  const kickPx = Math.hypot(S.recoil.x, S.recoil.y);
+  const magLine = S.cover ? 'MAG -- IN COVER' : (S.reloadT > 0 ? 'MAG -- RELOADING' : `MAG ${S.mag}/${MAG_SIZE}`);
   const lines = [
     `RNG ${S.rangeNow ? Math.round(S.rangeNow) + ' m' : '---'}`,
     `ZOOM ${S.zoom.toFixed(1)}x`,
     magLine,
   ];
+  if (kickPx > 2) lines.push(`RECOIL ${Math.min(99, Math.round(kickPx / 2.4))}%`);
   g.save();
   g.font = '600 12px ui-monospace, "Courier New", monospace';
   g.textAlign = 'left';
@@ -2094,7 +2397,8 @@ function drawFx() {
   g.shadowBlur = 5;
   let ty = h - 14 - (lines.length - 1) * 16;
   for (const line of lines) {
-    g.fillStyle = line.indexOf('RELOADING') >= 0 ? 'rgba(255,190,120,0.92)' : 'rgba(236,229,205,0.86)';
+    const warn = line.indexOf('RELOADING') >= 0 || line.indexOf('COVER') >= 0 || line.indexOf('RECOIL') >= 0;
+    g.fillStyle = warn ? 'rgba(255,190,120,0.92)' : 'rgba(236,229,205,0.86)';
     g.fillText(line, 16, ty);
     ty += 16;
   }
@@ -2103,11 +2407,18 @@ function drawFx() {
 
 // ---------- render loop ----------
 function render() {
-  if (rendererW && scene) rendererW.render(scene, wideCam);
-  if (rendererL && scene) rendererL.render(scene, scopeCam);
+  if (rendererW && scene) {
+    if (composerW) composerW.render();
+    else rendererW.render(scene, wideCam);
+  }
+  if (rendererL && scene) {
+    if (composerL) composerL.render();
+    else rendererL.render(scene, scopeCam);
+  }
   if (lensEl) {
     const R = S.lensR;
-    lensEl.style.transform = `translate3d(${(S.pointer.x - R).toFixed(1)}px, ${(S.pointer.y - R).toFixed(1)}px, 0)`;
+    const a = aimPoint();
+    lensEl.style.transform = `translate3d(${(a.x - R).toFixed(1)}px, ${(a.y - R).toFixed(1)}px, 0)`;
   }
   drawFx();
 }
@@ -2166,6 +2477,8 @@ function init() {
     routeLine: document.getElementById('route-line'),
     fireBtn: document.getElementById('fire-btn'),
     fsFireBtn: document.getElementById('fs-fire-btn'),
+    coverBtn: document.getElementById('cover-btn'),
+    stageCoverBtn: document.getElementById('stage-cover-btn'),
     stageSelect: document.getElementById('stage-select'),
     zoomInBtn: document.getElementById('zoom-in-btn'),
     zoomOutBtn: document.getElementById('zoom-out-btn'),
@@ -2189,6 +2502,9 @@ function init() {
   dieSnd = new Audio('assets/audio/oof.mp3');
   dieSnd.preload = 'auto';
   dieSnd.volume = 0.72;
+  reloadSnd = new Audio('assets/audio/reload.ogg');
+  reloadSnd.preload = 'auto';
+  reloadSnd.volume = 0.8;
   setBrief(false);
   syncFullscreenLabels();
 
@@ -2234,6 +2550,26 @@ function init() {
   wideCam = new THREE.PerspectiveCamera(FOV_WIDE, 16 / 9, 0.5, 1200);
   scopeCam = new THREE.PerspectiveCamera(15, 1, 0.5, 1200);
 
+  // neon-zenith style post: HDR bloom on the neon before the ACES output pass
+  try {
+    renderPassW = new RenderPass(new THREE.Scene(), wideCam);
+    composerW = new EffectComposer(rendererW);
+    composerW.addPass(renderPassW);
+    bloomW = new UnrealBloomPass(new THREE.Vector2(S.cssW || 1280, S.cssH || 720), 0.55, 0.5, 0.68);
+    composerW.addPass(bloomW);
+    composerW.addPass(new OutputPass());
+
+    renderPassL = new RenderPass(new THREE.Scene(), scopeCam);
+    composerL = new EffectComposer(rendererL);
+    composerL.addPass(renderPassL);
+    bloomL = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.45, 0.46, 0.72);
+    composerL.addPass(bloomL);
+    composerL.addPass(new OutputPass());
+  } catch (err) {
+    console.warn('post-processing unavailable, rendering directly', err);
+    composerW = null; composerL = null; renderPassW = null; renderPassL = null; bloomW = null; bloomL = null;
+  }
+
   WORLD_SCENES = {};
   for (const id of Object.keys(LOCATIONS)) {
     const sc = new THREE.Scene();
@@ -2244,12 +2580,13 @@ function init() {
   bindEvents();
   resize();
 
-  const first = makeStageContract(S.seed, 0, 'a');
+  const first = makeStageContract(S.seed, startAt, 'a');
   S.contract = first;
   applyLocation(first.location, first.waves[0]);
   applyWeather(first.waves[0].weather || 'clear');
-  ui.contractNum.textContent = `stage 1 / ${STAGE_COUNT} \u00b7 wave 1 / ${WAVES_PER_STAGE} \u00b7 ${first.waves[0].targets.length} targets`;
-  ui.scenarioLine.textContent = `${first.tag.toLowerCase()} \u00b7 ${first.title} \u00b7 ${first.waves[0].vantage.name} \u00b7 ${first.waves[0].rangeMin}-${first.waves[0].rangeMax} m`;
+  syncStageSelect(S.seedStr, startAt);
+  ui.contractNum.textContent = `stage ${startAt + 1} / ${STAGE_COUNT} \u00b7 wave 1 / ${WAVES_PER_STAGE} \u00b7 ${first.waves[0].targets.length} targets`;
+  ui.scenarioLine.textContent = `stage ${startAt + 1} \u00b7 ${first.title} \u00b7 ${first.waves[0].vantage.name} \u00b7 ${first.waves[0].rangeMin}-${first.waves[0].rangeMax} m`;
   ui.startBtn.disabled = true;
   ui.startBtn.textContent = 'loading the cast...';
   updateOverlay();
@@ -2257,10 +2594,7 @@ function init() {
   if (ui.stageSelect) {
     ui.stageSelect.value = String(startAt);
     ui.stageSelect.addEventListener('change', () => {
-      const idx = clamp(parseInt(ui.stageSelect.value, 10) || 0, 0, STAGE_COUNT - 1);
-      const def = STAGES[idx];
-      ui.scenarioLine.textContent = `${def.tag.toLowerCase()} \u00b7 ${def.title}`;
-      ui.contractNum.textContent = `stage ${idx + 1} / ${STAGE_COUNT} \u00b7 wave 1 / ${WAVES_PER_STAGE}`;
+      previewStage(clamp(parseInt(ui.stageSelect.value, 10) || 0, 0, STAGE_COUNT - 1));
     });
   }
 

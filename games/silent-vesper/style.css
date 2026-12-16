@@ -493,6 +493,8 @@ header .rite { color: var(--dim); font-style: italic; margin: 0 0 1.3rem; max-wi
 }
 .padbtn:hover { border-color: var(--amber); color: var(--amber); }
 .padbtn:active { background: #16203a; }
+.padbtn-cover { border-color: #3b5a7a; color: #b9d8ee; }
+.padbtn-cover:active { background: #17304a; }
 .padbtn:focus-visible, .mute:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 .hint { margin: 0; flex: 1 1 260px; color: var(--dim); font-family: var(--mono); font-size: .7rem; line-height: 1.5; }
 
@@ -525,6 +527,36 @@ header .rite { color: var(--dim); font-style: italic; margin: 0 0 1.3rem; max-wi
 .stage[data-phase="over"] .stage-fire,
 .stage[data-phase="paused"] .stage-fire,
 .stage[data-phase="route"] .stage-fire { display: none !important; }
+
+/* in-stage cover button, shown during full-screen / touch play */
+.stage-cover {
+  display: none;
+  position: absolute;
+  left: 1.1rem;
+  bottom: 1.1rem;
+  z-index: 7;
+  width: 4.1rem;
+  height: 4.1rem;
+  border-radius: 50%;
+  border: 2px solid rgba(160, 215, 245, .65);
+  background: rgba(12, 28, 46, .82);
+  color: #bfe0f5;
+  font: 700 .68rem/1 var(--mono);
+  letter-spacing: .06em;
+  text-transform: lowercase;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: none;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, .5);
+}
+.stage-cover:active { background: rgba(30, 68, 104, .95); transform: scale(.96); }
+.stage:fullscreen .stage-cover, .stage:-webkit-full-screen .stage-cover,
+.stage.touch-mode .stage-cover { display: grid; place-items: center; }
+.stage[data-phase="intro"] .stage-cover,
+.stage[data-phase="loading"] .stage-cover,
+.stage[data-phase="over"] .stage-cover,
+.stage[data-phase="paused"] .stage-cover,
+.stage[data-phase="route"] .stage-cover { display: none !important; }
 .mute {
   font: 600 .7rem/1 var(--mono);
   letter-spacing: .06em;
@@ -589,6 +621,7 @@ header .rite { color: var(--dim); font-style: italic; margin: 0 0 1.3rem; max-wi
   .hud-right { gap: .45rem; }
   .hud-mid { flex-basis: 15%; min-width: 40px; }
   .stage-fire { width: 5rem; height: 5rem; right: 1rem; bottom: calc(1rem + env(safe-area-inset-bottom)); font-size: .82rem; }
+  .stage-cover { width: 4.4rem; height: 4.4rem; left: 1rem; bottom: calc(1rem + env(safe-area-inset-bottom)); font-size: .72rem; }
   .overlay {
     position: fixed;
     inset: 0;

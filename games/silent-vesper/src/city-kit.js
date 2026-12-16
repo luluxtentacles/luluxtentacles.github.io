@@ -3,7 +3,7 @@
 // districts: seeded facade atlases, sign/board catalogues, building grammar,
 // rooftop clutter, wet-street reflections, rain and sky-life.
 import * as THREE from 'three';
-import { mulberry32, clamp } from './config.js?v=sv22';
+import { mulberry32, clamp } from './config.js?v=sv24';
 
 export const NEON = [0xff4fd8, 0x4fe6ff, 0xffd166, 0xb388ff, 0xff6a5a, 0x6bf0d0];
 
@@ -506,22 +506,56 @@ export function makeCityKit(seed, themeName) {
     }
   }
 
-  // ---------- rain: additive line streaks ----------
+  // ---------- rain: additive line streaks (animated, wind-slanted) ----------
   function addRain(scene, opts) {
-    const o = Object.assign({ count: 700, xHalf: 32, yMax: 95, zNear: 64, zFar: -150, opacity: 0.22, len: 1.4 }, opts || {});
-    const pts = [];
+    const o = Object.assign({ count: 700, xHalf: 32, yMax: 95, zNear: 64, zFar: -150, opacity: 0.22, len: 1.4, wind: 2.4, speedMin: 27, speedMax: 44 }, opts || {});
+    const drops = [];
+    const pos = new Float32Array(o.count * 6);
     for (let i = 0; i < o.count; i++) {
-      const x = (rand() - 0.5) * o.xHalf * 2;
-      const y = rand() * o.yMax;
-      const z = o.zFar + rand() * (o.zNear - o.zFar);
-      pts.push(new THREE.Vector3(x, y, z), new THREE.Vector3(x - 0.13, y + o.len + rand() * 0.4, z + 0.12));
+      drops.push({
+        x: (rand() - 0.5) * o.xHalf * 2,
+        y: rand() * o.yMax,
+        z: o.zFar + rand() * (o.zNear - o.zFar),
+        speed: o.speedMin + rand() * (o.speedMax - o.speedMin),
+        len: o.len * (0.62 + rand() * 0.85),
+        bright: 0.55 + rand() * 0.5,
+      });
     }
-    const geo = new THREE.BufferGeometry().setFromPoints(pts);
+    const geo = new THREE.BufferGeometry();
+    const attr = new THREE.BufferAttribute(pos, 3);
+    attr.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('position', attr);
     const mat = new THREE.LineBasicMaterial({
       color: 0xcfe8ff, transparent: true, opacity: o.opacity,
       blending: THREE.AdditiveBlending, depthWrite: false,
     });
     const rain = new THREE.LineSegments(geo, mat);
+    rain.frustumCulled = false;
+    function write() {
+      for (let i = 0; i < drops.length; i++) {
+        const d = drops[i];
+        const j = i * 6;
+        // top of streak trails opposite the fall velocity (wind + gravity)
+        const k = d.len / d.speed;
+        pos[j] = d.x; pos[j + 1] = d.y; pos[j + 2] = d.z;
+        pos[j + 3] = d.x - o.wind * k; pos[j + 4] = d.y + d.len; pos[j + 5] = d.z;
+      }
+      attr.needsUpdate = true;
+    }
+    function tick(dt) {
+      const step = Math.min(dt || 0.016, 0.06);
+      for (let i = 0; i < drops.length; i++) {
+        const d = drops[i];
+        d.y -= d.speed * step;
+        d.x += o.wind * step;
+        if (d.y < 0) d.y += o.yMax;
+        if (d.x > o.xHalf) d.x -= o.xHalf * 2;
+        else if (d.x < -o.xHalf) d.x += o.xHalf * 2;
+      }
+      write();
+    }
+    write();
+    rain.userData.tick = tick;
     scene.add(rain);
     return rain;
   }

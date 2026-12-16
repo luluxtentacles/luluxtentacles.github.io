@@ -29,6 +29,37 @@ export const AIM_AGAIN = 8.25;   // re-aim after a target fires (+50% from 5.5)
 export const DANGER_LEAD = 4.0;  // seconds of flashing DANGER warning before a shot
 export const TIME_SCALE = 4;    // wave clocks run 4x the original budget
 export const FOV_WIDE = 30;
+// ---------- scope recoil ----------
+// Every shot kicks the scope off the pointer. Quick follow-up shots land before
+// the spring settles, so the offset accumulates and the shooter has to steer
+// the reticle back on target (or let the glass settle).
+export const RECOIL = {
+  kickY: 13, kickX: 4.5,       // immediate displacement (css px) per shot
+  velY: 165, velX: 70,         // spring impulse (css px/s)
+  heatStep: 0.55, heatMax: 2.4,
+  heatDecay: 1.15,             // heat lost per second
+  springK: 165, damp: 19,
+};
+export function recoilKick(state, zoom, heat) {
+  const h = clamp(heat || 0, 0, RECOIL.heatMax);
+  const mult = 1 + h * 0.65;
+  const zf = 0.75 + (zoom || 3) * 0.12;
+  state.y -= RECOIL.kickY * mult * zf;
+  state.x += (Math.random() - 0.5) * 2 * RECOIL.kickX * mult * zf;
+  state.vy -= RECOIL.velY * mult * zf;
+  state.vx += (Math.random() - 0.5) * 2 * RECOIL.velX * mult * zf;
+}
+export function stepRecoil(state, dt) {
+  const k = RECOIL.springK, c = RECOIL.damp;
+  state.vx += (-k * state.x - c * state.vx) * dt;
+  state.vy += (-k * state.y - c * state.vy) * dt;
+  state.x += state.vx * dt;
+  state.y += state.vy * dt;
+}
+// ---------- rail shooter mission ----------
+export const RUN_STAGES = 10;       // stages drawn per run from the pool below
+export const RAIL_TRANSIT_TIME = 2.5;
+export const RAIL_WAVE_DRIFT = 1.7;  // metres of slow on-rail push-in during a wave
 export const TAU = Math.PI * 2;
 export const CAM_V = new THREE.Vector3(0, 15.5, 27);
 export const LOOK_V = new THREE.Vector3(0, 1.2, -9);
@@ -76,6 +107,10 @@ export const BOSS_CASTS = [
   { id: 'pilot',  name: 'the Pilot',  hair: 'brown',  hairHex: '#4a3222', jacket: 'cobalt', jacketHex: '#2c5fa8', pants: '#141822', skin: '#c99770', model: 'Suit_Male.glb', height: 1.90, garment: 'suit', shirtHex: '#1b2538', tieHex: '#ffb15c' },
   { id: 'lotus',  name: 'Madame Lotus', hair: 'silver', hairHex: '#d0d2dc', jacket: 'crimson', jacketHex: '#9b2547', pants: '#17141c', skin: '#e6b58e', model: 'Suit_Male.glb', height: 1.88, garment: 'suit', shirtHex: '#211a2a', tieHex: '#ffd166' },
   { id: 'conductor', name: 'the Conductor', hair: 'ash', hairHex: '#8e93a0', jacket: 'violet', jacketHex: '#5a3fa8', pants: '#17141c', skin: '#c99770', model: 'Suit_Male.glb', height: 1.93, garment: 'suit', shirtHex: '#18162a', tieHex: '#4fe6ff' },
+  { id: 'curator', name: 'the Curator', hair: 'silver', hairHex: '#cfd3dc', jacket: 'jade', jacketHex: '#2b7a6a', pants: '#17141c', skin: '#d8a27a', model: 'Suit_Male.glb', height: 1.90, garment: 'suit', shirtHex: '#1b2226', tieHex: '#ecb96d' },
+  { id: 'matron', name: 'the Matron', hair: 'black', hairHex: '#19141c', jacket: 'burgundy', jacketHex: '#7c2138', pants: '#17141c', skin: '#e6b58e', model: 'Suit_Male.glb', height: 1.87, garment: 'suit', shirtHex: '#201a22', tieHex: '#e8c23a' },
+  { id: 'magician', name: 'the Magician', hair: 'white', hairHex: '#e6e2d8', jacket: 'indigo', jacketHex: '#3b3a96', pants: '#17141c', skin: '#c99770', model: 'Suit_Male.glb', height: 1.92, garment: 'suit', shirtHex: '#1a1830', tieHex: '#ff5fa2' },
+  { id: 'inspector', name: 'the Inspector', hair: 'brown', hairHex: '#4a3222', jacket: 'slate', jacketHex: '#465066', pants: '#17141c', skin: '#d8a27a', model: 'Suit_Male.glb', height: 1.89, garment: 'suit', shirtHex: '#1d222c', tieHex: '#3fe8ff' },
 ];
 
 export const HOSTAGE_CAST = {
@@ -612,8 +647,65 @@ export const STAGES = [
     ],
     note: 'the last platform: protect the hostage, out-duel the train-roof sniper, then stop the Conductor and kill the charge.',
   },
+  {
+    id: 'violet-hour', location: 'avenue', tag: 'STAGE 9', title: 'the violet hour', place: 'Neon Mile · after the rain',
+    storyIn: '03:40. The Neon Mile has gone quiet under a second wave of gunmen. Someone is cleaning up the witnesses — hold the street and pull the last of them out of the neon.',
+    storyOut: 'The violet hour breaks over an empty avenue. The Curator\'s ledger points across town to a locked ballroom on the top floor.',
+    weathers: ['clear', 'rain', 'drizzle'],
+    waves: [
+      { gunmen: 4, boss: 0, subboss: 0, civilians: 24, hostage: true, captors: 2, contract: false, scenario: 'rescue', time: 98 },
+      { gunmen: 4, boss: 0, subboss: 1, sniper: 1, civilians: 19, hostage: false, contract: false, scenario: 'duel', time: 106 },
+      { gunmen: 4, boss: 1, subboss: 0, civilians: 20, hostage: false, bomb: true, bombTime: 40, contract: true, scenario: 'boss', time: 114 },
+    ],
+    note: 'hold the avenue: free the hostage, drop the balcony sniper and the sub-boss, then take the Curator and kill the charge.',
+  },
+  {
+    id: 'blackout', location: 'rooftop', tag: 'STAGE 10', title: 'blackout on the roof', place: 'Hotel Vesper roof · lights out',
+    storyIn: 'A power cut swallows the Hotel Vesper rooftop garden. The pool is dark, the bar is darker, and the Warden\'s second crew is using the blackout to move a charge into place.',
+    storyOut: 'The lights stutter back on over a quiet pool. The Matron is down and the charge is cold; a skybridge signal blinks from the tower next door.',
+    weathers: ['storm', 'clear', 'rain'],
+    waves: [
+      { gunmen: 4, boss: 0, subboss: 0, civilians: 16, hostage: false, bomb: true, bombTime: 38, contract: false, scenario: 'bomb', time: 98 },
+      { gunmen: 4, boss: 0, subboss: 1, sniper: 1, civilians: 15, hostage: false, contract: false, scenario: 'duel', time: 106 },
+      { gunmen: 3, boss: 1, subboss: 0, civilians: 14, hostage: true, captors: 2, contract: false, scenario: 'boss', time: 114 },
+    ],
+    note: 'the rooftop is dark: kill the charge, out-duel the sniper and sub-boss, then take the Matron without hitting the hostage.',
+  },
+  {
+    id: 'gala', location: 'tower', tag: 'STAGE 11', title: 'the gala', place: 'Vesper Tower · the gala',
+    storyIn: 'The penthouse atrium is dressed for a gala that never started. The Magician\'s people hold the gallery and the mezzanine, with a guest kneeling on the marble and a charge under the bar.',
+    storyOut: 'The gala ends in glass and neon. The Magician is down; a ledger on the bar names the Inspector waiting at the last platform.',
+    weathers: ['rain', 'storm', 'clear'],
+    waves: [
+      { gunmen: 4, boss: 0, subboss: 0, civilians: 22, hostage: true, captors: 2, contract: false, scenario: 'rescue', time: 98 },
+      { gunmen: 4, boss: 0, subboss: 1, civilians: 19, hostage: false, contract: true, scenario: 'contract', time: 106 },
+      { gunmen: 4, boss: 1, subboss: 0, civilians: 17, hostage: false, bomb: true, bombTime: 42, contract: false, scenario: 'boss', time: 114 },
+    ],
+    note: 'the gala floor: protect the hostage, find the hidden contract among the guests, then drop the Magician and kill the charge.',
+  },
+  {
+    id: 'last-call', location: 'metro', tag: 'STAGE 12', title: 'last call', place: 'Vesper Central · last call',
+    storyIn: 'The departure board has gone blank. The Inspector is sweeping Vesper Central for the last witnesses, and a second charge is ticking somewhere under the platform.',
+    storyOut: 'The Inspector falls under the empty departure board. The last train pulls out with nobody on it, and the night finally lets go.',
+    weathers: ['drizzle', 'rain', 'storm'],
+    waves: [
+      { gunmen: 4, boss: 0, subboss: 0, civilians: 24, hostage: false, contract: true, scenario: 'contract', time: 98 },
+      { gunmen: 4, boss: 0, subboss: 1, sniper: 1, civilians: 18, hostage: false, contract: false, scenario: 'duel', time: 106 },
+      { gunmen: 4, boss: 1, subboss: 0, civilians: 16, hostage: true, captors: 2, bomb: true, bombTime: 40, contract: false, scenario: 'boss', time: 116 },
+    ],
+    note: 'last call: find the hidden contract, drop the train-roof sniper, then take the Inspector while protecting the hostage and killing the charge.',
+  },
 ];
-export const STAGE_COUNT = STAGES.length;
+// The full mission pool. A run draws RUN_STAGES of these in a seed-shuffled
+// order, so the city route and which missions show up change every watch.
+export const STAGE_POOL = STAGES;
+export const STAGE_COUNT = RUN_STAGES;
+export function runStageOrder(seed) {
+  const r = mulberry32(((seed >>> 0) ^ 0x51a6e5c3) >>> 0);
+  const idx = STAGES.map((_, i) => i);
+  shuffle(idx, r);
+  return idx.slice(0, RUN_STAGES);
+}
 
 export const REDUCED = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
