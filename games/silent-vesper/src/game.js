@@ -7,11 +7,11 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute,
   clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv28';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv28';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv28';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv28';
-import { buildLocation } from './world-builders.js?v=sv28';
+} from './config.js?v=sv29';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv29';
+import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv29';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv29';
+import { buildLocation } from './world-builders.js?v=sv29';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -1206,10 +1206,9 @@ function resolveShot() {
   }
 
   // ---- bullet penetration: round passes through every target in line ----
-  // Process all hits front to back. Civilians/hostages still cost 1 health and
-  // end the shot (you cannot shoot through a person without consequence), but
-  // armed targets in line all take the round — just like Silent Scope's
-  // signature penetration mechanic.
+  // Process all hits front to back. Civilians/hostages cost 1 health, but armed
+  // targets in line still take the round — just like Silent Scope's signature
+  // penetration mechanic.
   let hitAnyTarget = false;
   let hitCivilian = false;
   let penetrateCount = 0;
@@ -1302,7 +1301,9 @@ function resolveShot() {
   }
 
   if (S.wave && S.wave.hostageCount) tryRescueHostage();
-  if (hitCivilian) { updateHud(); return; }
+  // A civilian hit costs health, but it must never swallow a cleared area: the
+  // same shot can drop a civilian and the last target in line (for example the
+  // contract), and finishWaveIfClear() is the only thing that advances the area.
   if (!finishWaveIfClear()) updateHud();
 }
 
