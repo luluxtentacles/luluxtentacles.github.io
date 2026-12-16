@@ -3,15 +3,16 @@ import * as THREE from 'three';
 import {
   WAVES_PER_STAGE, MAX_HP, MAG_SIZE, RELOAD_TIME,
   ZOOM_MIN, ZOOM_MAX, ZOOM_DEFAULT, SHOT_SPEED,
-  DANGER_LEAD, FOV_WIDE, TAU, CAM_V, LOOK_V, UP_V,
+  DANGER_LEAD, FOV_WIDE, VCOP_FOV, TAU, CAM_V, LOOK_V, UP_V,
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv31';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv31';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv31';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv31';
-import { buildLocation } from './world-builders.js?v=sv31';
+} from './config.js?v=sv32';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv32';
+import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv32';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv32';
+import { buildLocation } from './world-builders.js?v=sv32';
+import { buildVcopStage } from './vcop-stage.js?v=sv32';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -121,6 +122,7 @@ const S = {
   runOrder: [],
   rail: null,
   road: null,
+  arcadeView: false,
   waveT: 0,
   // scope recoil (offset from the mouse pointer, in css px)
   recoil: { x: 0, y: 0, vx: 0, vy: 0 },
@@ -146,6 +148,7 @@ let stageEl, canvasEl, lensEl, fx;
 let rendererW, rendererL, scene = null, wideCam, scopeCam, worldRef;
 let composerW = null, composerL = null, renderPassW = null, renderPassL = null, bloomW = null, bloomL = null;
 let WORLD_SCENES = {};
+let VCOP_SCENES = {};
 let ui = {};
 let music = null, shotSnd = null, dieSnd = null, reloadSnd = null;
 let briefOpen = false;
@@ -367,10 +370,23 @@ function aimDepth() {
   return 40;
 }
 
+function setArcadeView(on) {
+  S.arcadeView = !!on;
+  if (stageEl) stageEl.dataset.view = on ? 'arcade' : 'scope';
+  if (wideCam) {
+    const fov = on ? VCOP_FOV : FOV_WIDE;
+    if (Math.abs(wideCam.fov - fov) > 0.01) {
+      wideCam.fov = fov;
+      wideCam.updateProjectionMatrix();
+    }
+  }
+}
+
 function applyLocation(locId, wave) {
   const L = LOCATIONS[locId] || LOCATIONS.avenue;
   const cam = wave && wave.vantage ? wave.vantage.cam : L.cam;
   const look = wave && wave.vantage ? wave.vantage.look : L.look;
+  setArcadeView(!!(wave && (wave.mode === 'vcop' || wave.arcade || (wave.vantage && wave.vantage.arcade))));
   CAM_V.set(cam.x, cam.y, cam.z);
   LOOK_V.set(look.x, look.y, look.z);
   wideCam.position.copy(CAM_V);
@@ -379,7 +395,7 @@ function applyLocation(locId, wave) {
   scopeCam.position.copy(CAM_V);
   scopeCam.lookAt(LOOK_V);
   scopeCam.updateMatrixWorld(true);
-  const entry = WORLD_SCENES[locId] || WORLD_SCENES.avenue;
+  const entry = (S.arcadeView && VCOP_SCENES[locId]) ? VCOP_SCENES[locId] : (WORLD_SCENES[locId] || WORLD_SCENES.avenue);
   scene = entry.scene;
   worldRef = { decor: entry.decor, updaters: entry.updaters || [] };
   if (renderPassW) renderPassW.scene = scene;
@@ -603,14 +619,17 @@ function loadWave(wave, opts) {
       }
     }
     if (areaMode === 'vcop' && wave.vantage && Array.isArray(wave.vantage.roadStops) && wave.vantage.roadStops.length > 1) {
-      // Virtua Cop road advance: 3 cover stops down the approach road. Group 0
-      // is up at the first barricade; later groups wait crouched behind their
-      // own barricades and rise when the camera walks up to them.
+      // Virtua Cop arcade stage: 3 scripted camera sections along a dedicated
+      // street. Armed targets crouch behind the real cover props, grouped by
+      // distance from the entrance, and only pop up (one by one) once their
+      // section's camera arrives.
       const stops = wave.vantage.roadStops;
-      const rdLook = wave.vantage.look;
+      const looks = wave.vantage.roadLooks || stops.map(() => wave.vantage.look);
+      const ctrl = wave.vantage.roadCtrl || [];
       S.road = {
-        stops, look: { x: rdLook.x, y: rdLook.y, z: rdLook.z }, idx: 0, moving: false, t: 0, dur: 1.4,
-        fromCam: new THREE.Vector3(), fromLook: new THREE.Vector3(), toIdx: 0,
+        stops, looks, ctrl, idx: 0, moving: false, t: 0, dur: 2.0, readyT: 0, toIdx: 0,
+        fromCam: new THREE.Vector3(), fromLook: new THREE.Vector3(),
+        p0: new THREE.Vector3(), p1: new THREE.Vector3(), p2: new THREE.Vector3(),
       };
       const stop0 = stops[0];
       const sorted = aimTargets.slice().sort((a, b) => {
@@ -621,21 +640,27 @@ function loadWave(wave, opts) {
       const n = sorted.length, groups = stops.length;
       sorted.forEach((ch, i) => {
         let g = Math.min(groups - 1, Math.floor((i * groups) / Math.max(1, n)));
-        if (ch.captor) g = 0; // keep hostage captors reachable from the first barricade
+        if (typeof ch.arcadeScene === 'number') g = Math.max(0, Math.min(groups - 1, ch.arcadeScene));
+        if (ch.captor) g = 0; // hostage captors belong to the entrance section
         ch.roadGroup = g;
-        if (ch.walk || ch.captor) { ch.popUp = true; ch.hidden = false; return; }
-        const isFirst = g === 0;
+        ch.sceneReady = false;
+        if (ch.walk || ch.captor) {
+          ch.popUp = true; ch.hidden = false;
+          return;
+        }
+        // Stay physically crouched behind the cover piece until the section
+        // is activated; no blinking out of existence, no sniper barricades.
         ch.popCycle = true;
-        ch.popUp = isFirst;
-        ch.coverK = isFirst ? 0 : 1;
-        ch.hidden = !isFirst;
-        if (!isFirst && ch.rig && ch.rig.root) {
+        ch.popUp = false;
+        ch.coverK = 1;
+        ch.hidden = true;
+        ch.popT = 0;
+        if (ch.rig && ch.rig.root) {
           ch.rig.root.position.y = (ch.y || 0) - COVER_DUCK;
           setAnim(ch.rig, 'SitDown');
         }
-        const barrier = buildCoverBarrier(ch, wave.vantage.cam);
-        if (S.crowdGroup) S.crowdGroup.add(barrier);
       });
+      activateRoadGroup(0);
     }
   }
   S.wave = wave;
@@ -683,7 +708,7 @@ function loadWave(wave, opts) {
   const hasContract = wave.targetsInfo && wave.targetsInfo.some(t => t.contract);
   const hasSniper = wave.targetsInfo && wave.targetsInfo.some(t => t.sniper);
   if (hasContract || wave.hostageCount || wave.bomb || hasSniper || areaMode !== 'sniper') setBrief(true);
-  for (const e of S.effects) for (const sc of Object.values(WORLD_SCENES)) sc.scene.remove(e.mesh);
+  for (const e of S.effects) for (const sc of Object.values(WORLD_SCENES).concat(Object.values(VCOP_SCENES))) sc.scene.remove(e.mesh);
   S.effects = [];
   S.popups = [];
   S.banner = null;
@@ -701,72 +726,113 @@ function setCharHidden(ch, hidden) {
 
 // Drives the automatic enemy-side arcade behaviours. The player never moves or
 // ducks; this only animates the opposition. A ducked enemy stays physically in
-// the scene (crouched behind its barricade) - never hidden from view.
+// the scene (crouched behind its cover) and pops up in staggered cycles.
 function stepAreaMode(dt) {
   const w = S.wave;
-  if (!w || w.mode !== 'crisis') return;
+  if (!w || (w.mode !== 'crisis' && w.mode !== 'vcop')) return;
   for (const ch of S.chars) {
     if (!ch.isTarget || ch.down || ch.escaped || !ch.popCycle) continue;
+    if (w.mode === 'vcop' && (typeof ch.roadGroup !== 'number' || !ch.sceneReady)) continue;
     ch.popT -= dt;
     if (ch.popT <= 0) {
       ch.popUp = !ch.popUp;
       setCharHidden(ch, !ch.popUp);
-      ch.popT = ch.popUp ? 2.7 + Math.random() * 1.1 : 1.0 + Math.random() * 1.2;
+      if (w.mode === 'vcop') {
+        ch.popT = ch.popUp ? 2.9 + Math.random() * 1.2 : 0.85 + Math.random() * 0.65;
+      } else {
+        ch.popT = ch.popUp ? 2.7 + Math.random() * 1.1 : 1.0 + Math.random() * 1.2;
+      }
       if (ch.popUp) { ch.kick = 0; ch.inDanger = false; }
     }
   }
 }
 
 function activateRoadGroup(g) {
+  let order = 0;
   for (const ch of S.chars) {
     if (!ch.isTarget || ch.down || ch.escaped || ch.roadGroup !== g) continue;
-    ch.popUp = true;
-    setCharHidden(ch, false);
-    ch.kick = 0;
+    if (!ch.popCycle || ch.walk || ch.captor) {
+      ch.popUp = true;
+      setCharHidden(ch, false);
+      ch.kick = 0;
+      continue;
+    }
+    // Virtua Cop pop-up: each gunman stays crouched behind the cover prop for
+    // a beat, then pops up in sequence when the camera reaches the section.
+    ch.sceneReady = true;
+    ch.popUp = false;
+    ch.coverK = 1;
+    setCharHidden(ch, true);
+    ch.popT = 0.28 + (order++) * 0.26 + Math.random() * 0.12;
+    if (ch.rig && ch.rig.root) {
+      ch.rig.root.position.y = (ch.y || 0) - COVER_DUCK;
+      setAnim(ch.rig, 'SitDown');
+    }
   }
 }
 
-// Virtua Cop cover-to-cover advance: the camera holds at the current barricade
-// and walks up the road to the next one by itself once that group is down.
+// Virtua Cop scripted rail: after a section is cleared the camera rides a bent
+// bezier rail to the next section, sweeping the look toward the next cover set
+// before the next group pops up.
 function stepRoadCamera(dt) {
   const r = S.road;
   if (!r) return null;
   if (!r.moving && S.phase === 'playing' && S.wave) {
     const aliveHere = S.chars.some((c) => c.isTarget && !c.down && !c.escaped && c.roadGroup === r.idx);
     if (!aliveHere) {
-      let next = r.idx + 1;
-      while (next < r.stops.length && !S.chars.some((c) => c.isTarget && !c.down && !c.escaped && c.roadGroup === next)) next++;
-      if (next < r.stops.length) {
-        r.moving = true; r.t = 0; r.toIdx = next;
-        r.fromCam.copy(CAM_V); r.fromLook.copy(LOOK_V);
-        r.dur = 1.15 + 0.45 * (next - r.idx);
+      r.readyT = (r.readyT || 0) + dt;
+      if (r.readyT >= 0.55) {
+        let next = r.idx + 1;
+        while (next < r.stops.length && !S.chars.some((c) => c.isTarget && !c.down && !c.escaped && c.roadGroup === next)) next++;
+        if (next < r.stops.length) {
+          r.moving = true; r.t = 0; r.toIdx = next; r.readyT = 0;
+          const from = r.stops[r.idx], to = r.stops[next];
+          r.p0.set(from.x, from.y, from.z);
+          r.p2.set(to.x, to.y, to.z);
+          const cc = r.ctrl && r.ctrl[r.idx] ? r.ctrl[r.idx] : null;
+          if (cc) r.p1.set(cc.x, cc.y, cc.z);
+          else r.p1.set((from.x + to.x) * 0.5, Math.max(from.y, to.y) + 0.2, (from.z + to.z) * 0.5);
+          const fromL = r.looks[r.idx] || r.looks[0];
+          r.fromLook.set(fromL.x, fromL.y, fromL.z);
+          const seg = Math.hypot(to.x - from.x, to.z - from.z);
+          r.dur = clamp(seg / 8.6, 1.55, 2.75);
+        }
       }
-    }
+    } else r.readyT = 0;
   }
   let cam, look, roll = 0;
   if (!r.moving) {
     const stop = r.stops[r.idx];
+    const lk = r.looks[r.idx] || r.looks[0];
     const t = S.clock;
-    cam = _roadCam.set(stop.x + Math.sin(t * 0.8) * 0.06, stop.y + Math.sin(t * 1.7) * 0.025, stop.z);
-    look = _roadLook.set(r.look.x, r.look.y, r.look.z);
+    cam = _roadCam.set(stop.x + Math.sin(t * 0.7) * 0.045, stop.y + Math.sin(t * 1.6) * 0.022, stop.z);
+    look = _roadLook.set(lk.x, lk.y, lk.z);
   } else {
     r.t += dt;
     const k = clamp(r.t / r.dur, 0, 1);
-    const e = k * k * (3 - 2 * k);
-    const to = r.stops[r.toIdx];
-    cam = _roadCam.copy(r.fromCam).lerp(_roadTo.set(to.x, to.y, to.z), e);
-    cam.y += Math.sin(k * Math.PI * 3) * 0.055 * (1 - e) + Math.sin(k * Math.PI) * 0.035;
-    look = _roadLook.copy(r.fromLook).lerp(_roadLook2.set(r.look.x, r.look.y, r.look.z), e);
-    roll = Math.sin(k * Math.PI) * 0.025;
+    const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+    const u = 1 - e;
+    cam = _roadCam.set(
+      u * u * r.p0.x + 2 * u * e * r.p1.x + e * e * r.p2.x,
+      u * u * r.p0.y + 2 * u * e * r.p1.y + e * e * r.p2.y,
+      u * u * r.p0.z + 2 * u * e * r.p1.z + e * e * r.p2.z
+    );
+    cam.y += Math.sin(k * Math.PI * 3) * 0.045 * (1 - e) + Math.sin(k * Math.PI) * 0.03;
+    const toL = r.looks[r.toIdx] || r.fromLook;
+    const le = clamp(e * 1.06, 0, 1);
+    look = _roadLook.copy(r.fromLook).lerp(_roadLook2.set(toL.x, toL.y, toL.z), le);
+    roll = Math.sin(k * Math.PI) * 0.032;
     if (k >= 1) {
-      r.moving = false; r.idx = r.toIdx; r.t = 0;
+      r.moving = false; r.idx = r.toIdx; r.t = 0; r.readyT = 0;
+      const to = r.stops[r.idx];
+      const lk = r.looks[r.idx] || r.looks[0];
       S.baseCam = { x: to.x, y: to.y, z: to.z };
-      S.baseLook = { x: r.look.x, y: r.look.y, z: r.look.z };
+      S.baseLook = { x: lk.x, y: lk.y, z: lk.z };
       cam.set(to.x, to.y, to.z);
-      look.set(r.look.x, r.look.y, r.look.z);
+      look.set(lk.x, lk.y, lk.z);
       activateRoadGroup(r.idx);
       const w = S.wave;
-      if (w) S.banner = { text: `BARRICADE ${r.idx + 1} / ${r.stops.length}`, sub: `${w.modeLabel || 'VIRTUA COP'} \u00b7 moving up the road`, t: 0, life: 1.5, kind: 'good' };
+      if (w) S.banner = { text: `SECTION ${r.idx + 1} / ${r.stops.length}`, sub: `${w.modeLabel || 'VIRTUA COP'} \u00b7 moving up the street`, t: 0, life: 1.5, kind: 'good' };
       updateHud();
     }
   }
@@ -1194,20 +1260,28 @@ function fire() {
   const depth = aimDepth();
   const travel = clamp(depth / SHOT_SPEED, 0.07, 1.0);
   const endPt = bulletAt(CAM_V, dir, right, Math.min(depth, 95), S.wind);
-  // trail lives in the scope lens, so project the impact through the scope camera
+  // Scope areas project the trail through the lens; Virtua Cop areas draw it
+  // across the full wide view from the crosshair to the impact point.
   S.dir.copy(dir);
   syncScopeCamera();
-  _v2.copy(endPt).project(scopeCam);
   const lens = aimPoint();
-  const endScreen = { x: lens.x + _v2.x * S.lensR, y: lens.y - _v2.y * S.lensR };
-  S.shot = { t: 0, travel, dir, right, resolved: false, endScreen, origin: lens, lensR: S.lensR };
+  let endScreen;
+  if (S.arcadeView) {
+    _v2.copy(endPt).project(wideCam);
+    endScreen = { x: (_v2.x * 0.5 + 0.5) * S.cssW, y: (-_v2.y * 0.5 + 0.5) * S.cssH };
+  } else {
+    _v2.copy(endPt).project(scopeCam);
+    endScreen = { x: lens.x + _v2.x * S.lensR, y: lens.y - _v2.y * S.lensR };
+  }
+  S.shot = { t: 0, travel, dir, right, resolved: false, endScreen, origin: lens, lensR: S.lensR, arcade: !!S.arcadeView };
   // scope recoil: kick after the round is on its way; rapid shots stack heat
   recoilKick(S.recoil, S.zoom, S.recoilHeat);
   S.recoilHeat = Math.min(RECOIL.heatMax, S.recoilHeat + RECOIL.heatStep);
   // eject a brass casing from the scope lens (pure 2D arcade juice)
   const sAng = -Math.PI * 0.5 + (Math.random() - 0.5) * 1.1;
+  const shellR = S.arcadeView ? 14 : S.lensR;
   S.shells.push({
-    x: lens.x + Math.cos(sAng) * S.lensR * 0.22, y: lens.y + Math.sin(sAng) * S.lensR * 0.22,
+    x: lens.x + Math.cos(sAng) * shellR * 0.22, y: lens.y + Math.sin(sAng) * shellR * 0.22,
     vx: Math.cos(sAng) * (90 + Math.random() * 80) + 46, vy: Math.sin(sAng) * (90 + Math.random() * 60) - 26,
     rot: Math.random() * 6, spin: (Math.random() - 0.5) * 20, t: 0, life: 0.72,
   });
@@ -1488,6 +1562,7 @@ function resolveShot() {
 
 // ---------- input ----------
 function setZoom(z) {
+  if (S.arcadeView) return; // Virtua Cop sections are fixed-view crosshair play
   const nz = clamp(z, ZOOM_MIN, ZOOM_MAX);
   if (Math.abs(nz - S.zoom) < 0.001) return;
   S.zoom = nz;
@@ -1562,7 +1637,7 @@ function bindEvents() {
     const r = stageEl.getBoundingClientRect();
     const touch = forceTouch === true || isTouchPointer(e);
     // keep the whole scope above the finger, with a thumb-sized gap below the lens
-    const lift = touch ? S.lensR + 44 : 0;
+    const lift = touch && !S.arcadeView ? S.lensR + 44 : 0;
     S.pointer.x = clamp(e.clientX - r.left, 2, r.width - 2);
     S.pointer.y = clamp(e.clientY - r.top - lift, 2, r.height - 2);
   };
@@ -1881,7 +1956,7 @@ function updateTimeBar() {
       if (aliveSnipers) obj = (obj ? obj + ' \u00b7 ' : '') + `SNIPER \u00d7${aliveSnipers}`;
     }
     if (S.wave.mode && S.wave.mode !== 'sniper') {
-      const hint = S.wave.mode === 'crisis' ? 'TIME CRISIS \u00b7 drop them while they are up' : `VIRTUA COP \u00b7 barricade ${(S.road ? S.road.idx : 0) + 1}/${S.road ? S.road.stops.length : 3} \u00b7 close calls x1.5`;
+      const hint = S.wave.mode === 'crisis' ? 'TIME CRISIS \u00b7 drop them while they are up' : `VIRTUA COP \u00b7 section ${(S.road ? S.road.idx : 0) + 1}/${S.road ? S.road.stops.length : 3} \u00b7 crosshair \u00b7 close calls x1.5`;
       obj = obj ? hint + ' \u00b7 ' + obj : hint;
     }
     ui.objectiveLine.textContent = obj;
@@ -2552,6 +2627,50 @@ function drawDangerArrow(g, lx, ly, R, ang, tag, frac, inward) {
   g.restore();
 }
 
+function drawArcadeCrosshair(g, x, y) {
+  const pulse = 0.82 + 0.18 * Math.sin(S.clock * 6.5);
+  const gap = 7, len = 15;
+  const arms = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  g.save();
+  g.lineCap = 'butt';
+  g.strokeStyle = 'rgba(4,6,14,0.86)';
+  g.lineWidth = 5;
+  for (const [dx, dy] of arms) {
+    g.beginPath();
+    g.moveTo(x + dx * gap, y + dy * gap);
+    g.lineTo(x + dx * (gap + len), y + dy * (gap + len));
+    g.stroke();
+  }
+  g.strokeStyle = `rgba(255,244,214,${pulse})`;
+  g.lineWidth = 2;
+  for (const [dx, dy] of arms) {
+    g.beginPath();
+    g.moveTo(x + dx * gap, y + dy * gap);
+    g.lineTo(x + dx * (gap + len), y + dy * (gap + len));
+    g.stroke();
+  }
+  g.strokeStyle = 'rgba(255,255,255,0.14)';
+  g.lineWidth = 1;
+  g.beginPath(); g.arc(x, y, 27, 0, TAU); g.stroke();
+  g.fillStyle = 'rgba(4,6,14,0.92)';
+  g.beginPath(); g.arc(x, y, 3.2, 0, TAU); g.fill();
+  g.fillStyle = `rgba(255,86,96,${0.86 + 0.14 * pulse})`;
+  g.beginPath(); g.arc(x, y, 1.9, 0, TAU); g.fill();
+  if (S.mark > 0) {
+    const a = S.mark;
+    g.strokeStyle = S.markKind === 'good' ? `rgba(160,236,186,${a})` : `rgba(255,122,122,${a})`;
+    g.lineWidth = 2.5;
+    const d = 12;
+    g.beginPath();
+    g.moveTo(x - d, y - d); g.lineTo(x - d * 0.45, y - d * 0.45);
+    g.moveTo(x + d, y - d); g.lineTo(x + d * 0.45, y - d * 0.45);
+    g.moveTo(x - d, y + d); g.lineTo(x - d * 0.45, y + d * 0.45);
+    g.moveTo(x + d, y + d); g.lineTo(x + d * 0.45, y + d * 0.45);
+    g.stroke();
+  }
+  g.restore();
+}
+
 function drawFx() {
   if (!fx) return;
   const w = S.cssW, h = S.cssH;
@@ -2562,56 +2681,60 @@ function drawFx() {
   const lx = ap.x, ly = ap.y;
   const R = S.lensR;
 
-  g.save();
-  g.beginPath();
-  g.rect(0, 0, w, h);
-  g.arc(lx, ly, R, 0, TAU, true);
-  g.fillStyle = 'rgba(3,5,11,0.72)';
-  g.fill('evenodd');
-  g.restore();
-
-  const ring = g.createRadialGradient(lx, ly, R * 0.95, lx, ly, R * 1.18);
-  ring.addColorStop(0, 'rgba(0,0,0,0)');
-  ring.addColorStop(0.5, 'rgba(0,0,0,0.42)');
-  ring.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = ring;
-  g.beginPath();
-  g.arc(lx, ly, R * 1.18, 0, TAU);
-  g.fill();
-
-  g.save();
-  g.beginPath();
-  g.arc(lx, ly, R, 0, TAU);
-  g.clip();
-  const vg = g.createRadialGradient(lx, ly, R * 0.62, lx, ly, R);
-  vg.addColorStop(0, 'rgba(0,0,0,0)');
-  vg.addColorStop(1, 'rgba(0,0,0,0.5)');
-  g.fillStyle = vg;
-  g.fillRect(lx - R, ly - R, R * 2, R * 2);
-  drawReticle(g, lx, ly, R);
-  if (S.mark > 0) {
-    const a = S.mark;
-    g.strokeStyle = S.markKind === 'good' ? `rgba(160,236,186,${a})` : `rgba(255,122,122,${a})`;
-    g.lineWidth = 2.5;
-    const d = 11;
+  if (S.arcadeView) {
+    drawArcadeCrosshair(g, lx, ly);
+  } else {
+    g.save();
     g.beginPath();
-    g.moveTo(lx - d, ly - d); g.lineTo(lx - d * 0.45, ly - d * 0.45);
-    g.moveTo(lx + d, ly - d); g.lineTo(lx + d * 0.45, ly - d * 0.45);
-    g.moveTo(lx - d, ly + d); g.lineTo(lx - d * 0.45, ly + d * 0.45);
-    g.moveTo(lx + d, ly + d); g.lineTo(lx + d * 0.45, ly + d * 0.45);
-    g.stroke();
-  }
-  g.restore();
+    g.rect(0, 0, w, h);
+    g.arc(lx, ly, R, 0, TAU, true);
+    g.fillStyle = 'rgba(3,5,11,0.72)';
+    g.fill('evenodd');
+    g.restore();
 
-  g.lineWidth = 7;
-  g.strokeStyle = 'rgba(2,3,6,0.95)';
-  g.beginPath(); g.arc(lx, ly, R + 3, 0, TAU); g.stroke();
-  g.lineWidth = 1.2;
-  g.strokeStyle = 'rgba(150,170,200,0.42)';
-  g.beginPath(); g.arc(lx, ly, R + 0.6, 0, TAU); g.stroke();
-  g.lineWidth = 1.5;
-  g.strokeStyle = 'rgba(255,255,255,0.10)';
-  g.beginPath(); g.arc(lx, ly, R - 3, Math.PI * 1.05, Math.PI * 1.55); g.stroke();
+    const ring = g.createRadialGradient(lx, ly, R * 0.95, lx, ly, R * 1.18);
+    ring.addColorStop(0, 'rgba(0,0,0,0)');
+    ring.addColorStop(0.5, 'rgba(0,0,0,0.42)');
+    ring.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = ring;
+    g.beginPath();
+    g.arc(lx, ly, R * 1.18, 0, TAU);
+    g.fill();
+
+    g.save();
+    g.beginPath();
+    g.arc(lx, ly, R, 0, TAU);
+    g.clip();
+    const vg = g.createRadialGradient(lx, ly, R * 0.62, lx, ly, R);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, 'rgba(0,0,0,0.5)');
+    g.fillStyle = vg;
+    g.fillRect(lx - R, ly - R, R * 2, R * 2);
+    drawReticle(g, lx, ly, R);
+    if (S.mark > 0) {
+      const a = S.mark;
+      g.strokeStyle = S.markKind === 'good' ? `rgba(160,236,186,${a})` : `rgba(255,122,122,${a})`;
+      g.lineWidth = 2.5;
+      const d = 11;
+      g.beginPath();
+      g.moveTo(lx - d, ly - d); g.lineTo(lx - d * 0.45, ly - d * 0.45);
+      g.moveTo(lx + d, ly - d); g.lineTo(lx + d * 0.45, ly - d * 0.45);
+      g.moveTo(lx - d, ly + d); g.lineTo(lx - d * 0.45, ly + d * 0.45);
+      g.moveTo(lx + d, ly + d); g.lineTo(lx + d * 0.45, ly + d * 0.45);
+      g.stroke();
+    }
+    g.restore();
+
+    g.lineWidth = 7;
+    g.strokeStyle = 'rgba(2,3,6,0.95)';
+    g.beginPath(); g.arc(lx, ly, R + 3, 0, TAU); g.stroke();
+    g.lineWidth = 1.2;
+    g.strokeStyle = 'rgba(150,170,200,0.42)';
+    g.beginPath(); g.arc(lx, ly, R + 0.6, 0, TAU); g.stroke();
+    g.lineWidth = 1.5;
+    g.strokeStyle = 'rgba(255,255,255,0.10)';
+    g.beginPath(); g.arc(lx, ly, R - 3, Math.PI * 1.05, Math.PI * 1.55); g.stroke();
+  }
 
   // rail transit: speed streaks, turn flash and a progress bar while the
   // camera turns/walks automatically toward the next district
@@ -2643,11 +2766,9 @@ function drawFx() {
     g.restore();
   }
 
-  // red arrows sit just outside the scope ring pointing at every enemy in DANGER.
-  // Off-lens targets get an outward arrow along the wide-screen vector from the lens.
-  // In-scope targets use scope-space offset and get an inward arrow toward their
-  // actual position; dead-centre uses a fixed top fallback instead of atan2(0, 0).
-  if (S.wave && (S.phase === 'playing' || S.phase === 'paused' || S.phase === 'resolved')) {
+  // Scope areas: red arrows outside the scope ring point at every enemy in DANGER.
+  // Virtua Cop areas show the numbered DANGER ring directly on each target instead.
+  if (!S.arcadeView && S.wave && (S.phase === 'playing' || S.phase === 'paused' || S.phase === 'resolved')) {
     for (const ch of S.chars) {
       if (!ch.isTarget || ch.down || ch.escaped || ch.hidden || ch.role === 'contract' || ch.aimT > DANGER_LEAD) continue;
       const cy = (ch.y || 0) + (ch.height || 1.8) * 0.55;
@@ -2693,17 +2814,19 @@ function drawFx() {
       if (_v2.z > -1 && _v2.z < 1) {
         const sx = (_v2.x * 0.5 + 0.5) * w;
         const sy = (-_v2.y * 0.5 + 0.5) * h;
-        const insideLens = Math.hypot(sx - lx, sy - ly) < R + 10;
+        const insideLens = !S.arcadeView && Math.hypot(sx - lx, sy - ly) < R + 10;
         if (!insideLens && sx > 8 && sx < w - 8 && sy > 12 && sy < h - 8) {
-          drawTargetMarker(g, sx, sy, ch.tag, danger, frac, 1);
+          drawTargetMarker(g, sx, sy, ch.tag, danger, frac, S.arcadeView ? 1.15 : 1);
         }
       }
-      _v2.set(ch.x, hy, ch.z).project(scopeCam);
-      if (_v2.z > -1 && _v2.z < 1) {
-        const dx = _v2.x * R;
-        const dy = -_v2.y * R;
-        if (Math.hypot(dx, dy) < R - 20) {
-          drawTargetMarker(g, lx + dx, ly + dy, ch.tag, danger, frac, 1.25);
+      if (!S.arcadeView) {
+        _v2.set(ch.x, hy, ch.z).project(scopeCam);
+        if (_v2.z > -1 && _v2.z < 1) {
+          const dx = _v2.x * R;
+          const dy = -_v2.y * R;
+          if (Math.hypot(dx, dy) < R - 20) {
+            drawTargetMarker(g, lx + dx, ly + dy, ch.tag, danger, frac, 1.25);
+          }
         }
       }
     }
@@ -2738,13 +2861,13 @@ function drawFx() {
       if (_v2.z > -1 && _v2.z < 1) {
         const sx = (_v2.x * 0.5 + 0.5) * w;
         const sy = (-_v2.y * 0.5 + 0.5) * h;
-        const inLens = Math.hypot(sx - lx, sy - ly) < R + 10;
+        const inLens = !S.arcadeView && Math.hypot(sx - lx, sy - ly) < R + 10;
         if (!inLens && sx > 20 && sx < w - 20 && sy > 34 && sy < h - 12) {
           drawHostageMarker(g, sx, sy, 1, S.waveRescued);
           shown = true;
         }
       }
-      if (!shown) {
+      if (!S.arcadeView && !shown) {
         _v2.set(ch.x, hy, ch.z).project(scopeCam);
         if (_v2.z > -1 && _v2.z < 1) {
           const dx = _v2.x * R;
@@ -2760,13 +2883,13 @@ function drawFx() {
       if (_v2.z > -1 && _v2.z < 1) {
         const sx = (_v2.x * 0.5 + 0.5) * w;
         const sy = (-_v2.y * 0.5 + 0.5) * h;
-        const inLens = Math.hypot(sx - lx, sy - ly) < R + 10;
+        const inLens = !S.arcadeView && Math.hypot(sx - lx, sy - ly) < R + 10;
         if (!inLens && sx > 20 && sx < w - 20 && sy > 34 && sy < h - 12) {
           drawBombMarker(g, sx, sy, 1, S.bombT, S.bombDone);
           shown = true;
         }
       }
-      if (!shown) {
+      if (!S.arcadeView && !shown) {
         _v2.set(bp.x, bp.y + 0.65, bp.z).project(scopeCam);
         if (_v2.z > -1 && _v2.z < 1) {
           const dx = _v2.x * R;
@@ -2782,13 +2905,13 @@ function drawFx() {
       if (_v2.z > -1 && _v2.z < 1) {
         const sx = (_v2.x * 0.5 + 0.5) * w;
         const sy = (-_v2.y * 0.5 + 0.5) * h;
-        const inLens = Math.hypot(sx - lx, sy - ly) < R + 10;
+        const inLens = !S.arcadeView && Math.hypot(sx - lx, sy - ly) < R + 10;
         if (!inLens && sx > 20 && sx < w - 20 && sy > 34 && sy < h - 12) {
           drawMedkitMarker(g, sx, sy, 1);
           shown = true;
         }
       }
-      if (!shown) {
+      if (!S.arcadeView && !shown) {
         _v2.set(mk.x, mk.y, mk.z).project(scopeCam);
         if (_v2.z > -1 && _v2.z < 1) {
           const dx = _v2.x * R;
@@ -2828,29 +2951,40 @@ function drawFx() {
   }
 
   if (S.shot && S.shot.endScreen) {
-    // bullet trail starts at the scope lens centre and stays clipped inside the lens
     const p = clamp(S.shot.t / S.shot.travel, 0, 1);
     const ox = S.shot.origin ? S.shot.origin.x : lx;
     const oy = S.shot.origin ? S.shot.origin.y : ly;
-    const x0 = lx, y0 = ly;
-    const x1 = S.shot.endScreen.x + (lx - ox), y1 = S.shot.endScreen.y + (ly - oy);
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    let x0, y0, x1, y1;
+    if (S.shot.arcade) {
+      // full-screen crosshair tracer from the crosshair to the impact point
+      x0 = ox; y0 = oy;
+      x1 = S.shot.endScreen.x; y1 = S.shot.endScreen.y;
+    } else {
+      // scope: trail starts at the lens centre and stays clipped inside the lens
+      x0 = lx; y0 = ly;
+      x1 = S.shot.endScreen.x + (lx - ox); y1 = S.shot.endScreen.y + (ly - oy);
+      g.beginPath();
+      g.arc(x0, y0, S.shot.lensR || R, 0, TAU);
+      g.clip();
+    }
     const cx = x0 + (x1 - x0) * p;
     const cy = y0 + (y1 - y0) * p;
-    g.save();
-    g.beginPath();
-    g.arc(x0, y0, S.shot.lensR || R, 0, TAU);
-    g.clip();
-    g.globalCompositeOperation = 'lighter';
     const grad = g.createLinearGradient(x0, y0, cx, cy);
-    grad.addColorStop(0, 'rgba(255,220,150,0)');
+    grad.addColorStop(0, S.shot.arcade ? 'rgba(255,220,150,0.15)' : 'rgba(255,220,150,0)');
     grad.addColorStop(0.7, 'rgba(255,220,150,0.35)');
     grad.addColorStop(1, 'rgba(255,240,200,0.9)');
     g.strokeStyle = grad;
-    g.lineWidth = 2;
+    g.lineWidth = S.shot.arcade ? 2.4 : 2;
     g.beginPath();
     g.moveTo(x0, y0);
     g.lineTo(cx, cy);
     g.stroke();
+    if (S.shot.arcade && p > 0.86) {
+      g.fillStyle = `rgba(255,236,190,${(1 - p) * 4})`;
+      g.beginPath(); g.arc(x1, y1, 4 + (p - 0.86) * 40, 0, TAU); g.fill();
+    }
     g.restore();
   }
 
@@ -2948,7 +3082,7 @@ function drawFx() {
   const magLine = S.reloadT > 0 ? 'MAG -- RELOADING' : `MAG ${S.mag}/${MAG_SIZE}`;
   const lines = [
     `RNG ${S.rangeNow ? Math.round(S.rangeNow) + ' m' : '---'}`,
-    `ZOOM ${S.zoom.toFixed(1)}x`,
+    S.arcadeView ? 'CROSSHAIR \u00b7 NO SCOPE' : `ZOOM ${S.zoom.toFixed(1)}x`,
     magLine,
   ];
   if (kickPx > 2) lines.push(`RECOIL ${Math.min(99, Math.round(kickPx / 2.4))}%`);
@@ -2974,11 +3108,11 @@ function render() {
     if (composerW) composerW.render();
     else rendererW.render(scene, wideCam);
   }
-  if (rendererL && scene) {
+  if (!S.arcadeView && rendererL && scene) {
     if (composerL) composerL.render();
     else rendererL.render(scene, scopeCam);
   }
-  if (lensEl) {
+  if (lensEl && !S.arcadeView) {
     const R = S.lensR;
     const a = aimPoint();
     lensEl.style.transform = `translate3d(${(a.x - R).toFixed(1)}px, ${(a.y - R).toFixed(1)}px, 0)`;
@@ -3134,10 +3268,14 @@ function init() {
   }
 
   WORLD_SCENES = {};
+  VCOP_SCENES = {};
   for (const id of Object.keys(LOCATIONS)) {
     const sc = new THREE.Scene();
     const ref = buildLocation(sc, id);
     WORLD_SCENES[id] = { scene: sc, decor: ref.decor, updaters: ref.updaters || [], rain: ref.rain || null };
+    const vsc = new THREE.Scene();
+    const vref = buildVcopStage(vsc, id);
+    VCOP_SCENES[id] = { scene: vsc, decor: vref.decor || [], updaters: vref.updaters || [], rain: vref.rain || null };
   }
 
   bindEvents();

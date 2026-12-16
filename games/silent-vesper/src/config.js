@@ -31,6 +31,9 @@ export const AIM_AGAIN = 8.25 * AIM_TIME_MULT;   // re-aim after a target fires 
 export const DANGER_LEAD = 4.0 * AIM_TIME_MULT;  // seconds of flashing DANGER warning before a shot (+50%)
 export const TIME_SCALE = 4;    // wave clocks run 4x the original budget
 export const FOV_WIDE = 30;
+// Virtua Cop sections render without the scope: a normal 50-degree arcade view
+// with a crosshair over the full canvas.
+export const VCOP_FOV = 50;
 // ---------- scope recoil ----------
 // Every shot kicks the scope off the pointer. Quick follow-up shots land before
 // the spring settles, so the offset accumulates and the shooter has to steer
@@ -536,7 +539,7 @@ export const LOCATIONS = {
 // Virtua Cop style cover-to-cover road advance: three eye-level camera stops
 // down the district's approach road, plus the ground spots/pairs/routes that
 // stay on-screen and unblocked from every stop (measured against the built
-// scenes by check-sv31).
+// scenes by check-sv32).
 const LOCATION_ROADS = {
   avenue: {
     name: 'Neon Mile street',
@@ -598,6 +601,83 @@ const LOCATION_ROADS = {
 for (const id of Object.keys(LOCATION_ROADS)) {
   if (LOCATIONS[id]) LOCATIONS[id].road = Object.assign({ look: LOCATIONS[id].look }, LOCATION_ROADS[id]);
 }
+
+// ---------- Virtua Cop arcade stage layout ----------
+// A dedicated street stage, not the sniper districts: a road with storefronts
+// on both sides, real cover props (cars, crates, barriers, skips), three rail
+// camera scenes, and enemies authored to pop up from behind the cover pieces.
+const VCOP_SCENES = [
+  { cam: { x: 0.0, y: 1.65, z: 30.0 }, look: { x: 0.0, y: 1.45, z: 8.0 } },
+  { cam: { x: 2.4, y: 1.62, z: 12.0 }, look: { x: -1.4, y: 1.45, z: -8.0 } },
+  { cam: { x: -2.0, y: 1.62, z: -5.0 }, look: { x: 1.0, y: 1.45, z: -24.0 } },
+];
+const VCOP_RAIL_CTRL = [
+  { x: 1.9, y: 1.9, z: 21.5 },
+  { x: -0.6, y: 1.9, z: 3.5 },
+];
+const VCOP_COVERS = [
+  // section 0
+  { scene: 0, kind: 'car', x: -3.2, z: 16.2, rot: 0.12, group: 'vc-car' },
+  { scene: 0, kind: 'crates', x: 3.1, z: 13.2, rot: -0.15, group: 'vc-crates' },
+  { scene: 0, kind: 'barrier', x: 0.4, z: 8.8, rot: 0.05, group: 'vc-barrier' },
+  { scene: 0, kind: 'dumpster', x: -4.4, z: 7.2, rot: 0.1, group: 'vc-skip' },
+  // section 1
+  { scene: 1, kind: 'car', x: -3.3, z: 0.0, rot: 0.1, group: 'vc-car' },
+  { scene: 1, kind: 'crates', x: 1.2, z: -3.8, rot: 0.2, group: 'vc-crates' },
+  { scene: 1, kind: 'barrier', x: -0.8, z: -8.8, rot: -0.05, group: 'vc-barrier' },
+  { scene: 1, kind: 'dumpster', x: 4.0, z: -7.0, rot: -0.15, group: 'vc-skip' },
+  // section 2
+  { scene: 2, kind: 'car', x: 2.0, z: -14.2, rot: 0.06, group: 'vc-car' },
+  { scene: 2, kind: 'crates', x: -3.2, z: -17.8, rot: -0.12, group: 'vc-crates' },
+  { scene: 2, kind: 'barrier', x: 3.4, z: -20.4, rot: 0.04, group: 'vc-barrier' },
+  { scene: 2, kind: 'dumpster', x: -0.4, z: -23.8, rot: 0.08, group: 'vc-skip' },
+];
+const VCOP_CIV_POS = [
+  { scene: 0, x: -7.9, z: 19.5 }, { scene: 0, x: 7.8, z: 17.0 }, { scene: 0, x: -8.1, z: 12.0 }, { scene: 0, x: 8.2, z: 9.5 }, { scene: 0, x: -7.2, z: 4.2 }, { scene: 0, x: 7.4, z: 2.0 },
+  { scene: 1, x: -8.0, z: 2.5 }, { scene: 1, x: 8.1, z: -0.5 }, { scene: 1, x: -7.6, z: -4.5 }, { scene: 1, x: 7.9, z: -6.5 }, { scene: 1, x: -8.2, z: -11.0 }, { scene: 1, x: 7.2, z: -11.5 },
+  { scene: 2, x: -6.9, z: -14.6 }, { scene: 2, x: 8.1, z: -15.5 }, { scene: 2, x: -7.5, z: -20.5 }, { scene: 2, x: 7.8, z: -22.0 }, { scene: 2, x: -8.0, z: -26.0 }, { scene: 2, x: 7.6, z: -27.5 },
+];
+const VCOP_PAIRS = [
+  { id: 'vc-pair-1', x: -5.9, z: 19.3, faceY: 0.25, group: 'vc-open' },
+  { id: 'vc-pair-2', x: 6.0, z: 18.2, faceY: -0.25, group: 'vc-open' },
+  { id: 'vc-pair-3', x: -6.4, z: 14.0, faceY: 0.2, group: 'vc-open' },
+];
+const VCOP_LABELS = {
+  'vc-car': 'behind a car', 'vc-crates': 'behind crates', 'vc-barrier': 'behind a barrier',
+  'vc-skip': 'behind a skip', 'vc-sidewalk': 'on the sidewalk', 'vc-open': 'in the open street',
+};
+function makeVcopLayout() {
+  const enemySpots = VCOP_COVERS.map((c, i) => {
+    const sc = VCOP_SCENES[c.scene];
+    const dx = c.x - sc.cam.x, dz = c.z - sc.cam.z;
+    const len = Math.hypot(dx, dz) || 1;
+    const back = c.kind === 'car' ? 2.05 : c.kind === 'dumpster' ? 1.55 : 1.45;
+    const ex = c.x + (dx / len) * back;
+    const ez = c.z + (dz / len) * back;
+    return {
+      id: `vc-enemy-${i + 1}`, group: c.group, place: VCOP_LABELS[c.group], x: ex, y: 0, z: ez,
+      faceY: Math.atan2(sc.cam.x - ex, sc.cam.z - ez), scene: c.scene,
+    };
+  });
+  const civSpots = VCOP_CIV_POS.map((p, i) => {
+    const sc = VCOP_SCENES[p.scene];
+    return {
+      id: `vc-civ-${i + 1}`, group: 'vc-sidewalk', place: VCOP_LABELS['vc-sidewalk'],
+      x: p.x, y: 0, z: p.z, faceY: Math.atan2(sc.cam.x - p.x, sc.cam.z - p.z), scene: p.scene,
+    };
+  });
+  const pairs = VCOP_PAIRS.map((p) => ({ id: p.id, group: p.group, place: VCOP_LABELS[p.group], x: p.x, y: 0, z: p.z, faceY: p.faceY }));
+  return {
+    name: 'the arcade street', fov: VCOP_FOV,
+    scenes: VCOP_SCENES.map((s) => ({ cam: { ...s.cam }, look: { ...s.look } })),
+    railCtrl: VCOP_RAIL_CTRL.map((c) => ({ ...c })),
+    covers: VCOP_COVERS.map((c) => ({ ...c })),
+    enemySpots, civSpots, spots: enemySpots.concat(civSpots),
+    pairs, routes: [], labels: VCOP_LABELS,
+    roadHalf: 5.2, sidewalkEdge: 10.2, zNear: 42, zFar: -36,
+  };
+}
+export const VCOP_LAYOUT = makeVcopLayout();
 export const SPOTS = AVENUE_SPOTS; // legacy alias
 
 // ---------- world scaling (all locations 4.5x so targets are 100m+) ----------

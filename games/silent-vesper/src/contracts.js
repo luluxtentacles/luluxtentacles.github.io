@@ -1,9 +1,9 @@
 // ---------- contracts: stages of waves (pure, seeded) ----------
 import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SNIPER_CAST, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES,
-  GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SCENARIO_INFO, WEATHER_INFO,
+  GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel,
-} from './config.js?v=sv31';
+} from './config.js?v=sv32';
 
 function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mode) {
   const chars = [];
@@ -24,7 +24,9 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
   const vSpots = loc.spots.filter((s) => vp.spots.indexOf(s.id) >= 0);
   const vPairs = loc.pairs.filter((p) => vp.pairs.indexOf(p.id) >= 0);
   const vRoutes = loc.routes.filter((rt) => vp.routes.indexOf(rt.id) >= 0);
-  const labels = GROUP_LABELS[locId] || {};
+  const labels = Object.assign({}, GROUP_LABELS[locId] || {}, (vp && vp.labels) || {});
+  const armedPool = (vp && vp.armedSpots && vp.armedSpots.length) ? vSpots.filter((s) => vp.armedSpots.indexOf(s.id) >= 0) : vSpots;
+  const civPool = (vp && vp.civSpots && vp.civSpots.length) ? vSpots.filter((s) => vp.civSpots.indexOf(s.id) >= 0) : vSpots;
   const ARMED_GAP = 2.8;   // metres civilians keep away from armed targets
   const CROWD_GAP = 1.4;   // metres between crowd members
   const isArmedRole = (role) => role === 'enemy' || role === 'boss' || role === 'subboss' || role === 'sniper';
@@ -122,8 +124,9 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
     }
     return true;
   }
-  function takeSpots(count, filter, spread) {
-    const cands = vSpots.filter((s) => !usedSpots.has(s.id) && farFromChars(s, CROWD_GAP) && (!filter || filter(s)));
+  function takeSpots(count, filter, spread, pool) {
+    const src = pool || vSpots;
+    const cands = src.filter((s) => !usedSpots.has(s.id) && farFromChars(s, CROWD_GAP) && (!filter || filter(s)));
     shuffle(cands, r);
     const out = [];
     if (spread !== false) {
@@ -153,6 +156,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
     return addChar(cast, Object.assign({
       x: spot.x, y: spot.y, z: spot.z, homeX: spot.x, homeZ: spot.z,
       faceY: spot.faceY + (r() - 0.5) * 0.3, place: spot.place, spotGroup: spot.group,
+      arcadeScene: spot.scene,
     }, extra || {}));
   }
   function walkChar(cast, route, opts) {
@@ -307,6 +311,24 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
   const crisisPostAt = (s) => farFromChars(s, 1.6)
     && (!bomb || Math.hypot(s.x - bomb.x, s.z - bomb.z) > 1.6)
     && (!medkit || Math.hypot(s.x - medkit.x, s.z - medkit.z) > 1.6);
+  // Virtua Cop areas: every armed target takes a real cover spot, rotating
+  // through the three camera sections so each section has gunmen to pop up.
+  let arcadeSceneCursor = 0;
+  function pickArmedSpot() {
+    if (vp && vp.arcade) {
+      for (let attempt = 0; attempt < armedPool.length + 2; attempt++) {
+        const want = arcadeSceneCursor % 3;
+        arcadeSceneCursor = (arcadeSceneCursor + 1) % 3;
+        const hit = armedPool.find((s) => (s.scene == null || s.scene === want) && !usedSpots.has(s.id) && farFromChars(s, CROWD_GAP));
+        if (hit) { usedSpots.add(hit.id); usedGroups.add(hit.group); return hit; }
+      }
+      return takeSpots(1, null, true, armedPool)[0] || null;
+    }
+    return takeSpots(1, canPostAt, true, armedPool)[0]
+      || takeSpots(1, crisisPostAt, true, armedPool)[0]
+      || takeSpots(1, null, true, armedPool)[0]
+      || null;
+  }
 
   // boss / sub-boss: sometimes hold a posted spot, sometimes roam the lanes
   // (always posted in a Time Crisis area so they get a barricade to duck behind)
@@ -314,8 +336,8 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
   if (wcfg.boss) {
     bossCast = BOSS_CASTS[stageIndex % BOSS_CASTS.length];
     let sp = null;
-    if (areaMode !== 'sniper') sp = takeSpots(1, canPostAt, true)[0] || takeSpots(1, crisisPostAt, true)[0];
-    else if (r() < 0.5) sp = takeSpots(1, canPostAt, true)[0];
+    if (areaMode !== 'sniper') sp = pickArmedSpot();
+    else if (r() < 0.5) sp = takeSpots(1, canPostAt, true, armedPool)[0];
     if (sp) spotChar(bossCast, sp, { role: 'boss', isTarget: true, armor: 1, boss: true });
     else {
       const slot = nextArmedRoute();
@@ -325,8 +347,8 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
   }
   if (wcfg.subboss) {
     let sp = null;
-    if (areaMode !== 'sniper') sp = takeSpots(1, canPostAt, true)[0] || takeSpots(1, crisisPostAt, true)[0];
-    else if (r() < 0.5) sp = takeSpots(1, canPostAt, true)[0];
+    if (areaMode !== 'sniper') sp = pickArmedSpot();
+    else if (r() < 0.5) sp = takeSpots(1, canPostAt, true, armedPool)[0];
     if (sp) spotChar(SUBBOSS_CAST, sp, { role: 'subboss', isTarget: true, armor: 1 });
     else {
       const slot = nextArmedRoute();
@@ -341,8 +363,8 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
   for (let i = 0; i < gunmen; i++) {
     const cast = nextEnemyCast();
     let sp = null;
-    if (areaMode !== 'sniper') sp = takeSpots(1, canPostAt, true)[0] || takeSpots(1, crisisPostAt, true)[0];
-    else if (r() < 0.42) sp = takeSpots(1, canPostAt, true)[0];
+    if (areaMode !== 'sniper') sp = pickArmedSpot();
+    else if (r() < 0.42) sp = takeSpots(1, canPostAt, true, armedPool)[0];
     if (sp) { spotChar(cast, sp, { role: 'enemy', isTarget: true }); continue; }
     const slot = nextArmedRoute();
     if (slot) {
@@ -371,8 +393,8 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
       const safeRoute = freeCivilianRoute();
       if (safeRoute) { walkChar(cast, safeRoute, { speed: 0.45 + r() * 0.45, extra: { role: 'civilian' } }); continue; }
     }
-    let sp = takeSpots(1, spotClearOfArmed, true)[0];
-    if (!sp) sp = takeSpots(1, (s) => farFromChars(s, 1.1) && distToArmed(s.x, s.z, s.y) >= 2.3, true)[0];
+    let sp = takeSpots(1, spotClearOfArmed, true, civPool)[0];
+    if (!sp) sp = takeSpots(1, (s) => farFromChars(s, 1.1) && distToArmed(s.x, s.z, s.y) >= 2.3, true, civPool)[0];
     if (sp) { spotChar(cast, sp, { role: 'civilian' }); continue; }
     const safeRoute = freeCivilianRoute();
     if (safeRoute) walkChar(cast, safeRoute, { speed: 0.45 + r() * 0.45, extra: { role: 'civilian' } });
@@ -448,7 +470,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
     objectives, hostageCount: hostages.length, hostageGroup: hostagePair ? hostagePair.group : null,
     hostageTime: wantHostage ? (wcfg.hostageTime || 32) : 0,
     bomb, bombTimer: bomb ? bomb.timer : 0, medkit,
-    vantage: { name: vp.name, cam: vp.cam, look: vp.look, roadStops: vp.roadStops || null, road: !!vp.road },
+    vantage: { name: vp.name, cam: vp.cam, look: vp.look, roadStops: vp.roadStops || null, road: !!vp.road, roadLooks: vp.roadLooks || null, roadCtrl: vp.roadCtrl || null, arcade: !!vp.arcade },
   };
 }
 
@@ -473,21 +495,28 @@ export function makeStageContract(seed, index, route) {
   const weatherShift = Math.floor(r() * 3);
   const waves = def.waves.map((wcfg, wi) => {
     const waveLocId = routeLocs[wi % routeLocs.length];
-    const waveLoc = LOCATIONS[waveLocId] || LOCATIONS.avenue;
+    let waveLoc = LOCATIONS[waveLocId] || LOCATIONS.avenue;
     const waveMode = modeOrder[wi % modeOrder.length];
     let vpIdx = -1, vp;
-    if (waveMode === 'vcop' && waveLoc.road) {
-      const rd = waveLoc.road;
+    if (waveMode === 'vcop') {
+      const arc = VCOP_LAYOUT;
       vp = {
-        name: rd.name, cam: rd.stops[0], look: rd.look || waveLoc.look,
-        spots: rd.spots, pairs: rd.pairs, routes: rd.routes,
-        roadStops: rd.stops, road: true,
+        name: arc.name, cam: arc.scenes[0].cam, look: arc.scenes[0].look,
+        spots: arc.spots.map((s) => s.id),
+        armedSpots: arc.enemySpots.map((s) => s.id),
+        civSpots: arc.civSpots.map((s) => s.id),
+        pairs: arc.pairs.map((p) => p.id),
+        routes: [], labels: arc.labels,
+        roadStops: arc.scenes.map((sc) => sc.cam), roadLooks: arc.scenes.map((sc) => sc.look),
+        roadCtrl: arc.railCtrl, road: true, arcade: true,
       };
+      waveLoc = Object.assign({}, waveLoc, { spots: arc.spots, pairs: arc.pairs, routes: [] });
     } else {
       vpIdx = Math.floor(r() * waveLoc.vantages.length);
       vp = waveLoc.vantages[vpIdx];
     }
     const w = makeWave(def, waveLoc, waveLocId, poolIndex, wi, wcfg, r, routeB, vp, waveMode);
+    w.arcade = !!(vp && vp.arcade);
     const cam = vp.cam;
     let wmin = Infinity, wmax = 0;
     for (const ch of w.chars) {
