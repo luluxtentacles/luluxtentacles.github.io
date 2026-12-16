@@ -3,7 +3,7 @@ import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SNIPER_CAST, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, AIM_FIRST, AIM_AGAIN, SCENARIO_INFO, WEATHER_INFO,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel,
-} from './config.js?v=sv26';
+} from './config.js?v=sv27';
 
 function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp) {
   const chars = [];

@@ -7,11 +7,11 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute,
   clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv26';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv26';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv26';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv26';
-import { buildLocation } from './world-builders.js?v=sv26';
+} from './config.js?v=sv27';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv27';
+import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv27';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv27';
+import { buildLocation } from './world-builders.js?v=sv27';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -901,6 +901,7 @@ function collectMedkit() {
   const healed = S.strikes > 0;
   const m = wave.medkit;
   let sub;
+  let pts = 0;
   if (healed) {
     S.strikes--;
     sub = '+1 HP restored';
@@ -909,7 +910,7 @@ function collectMedkit() {
     const range = Math.hypot(m.x - CAM_V.x, m.y - CAM_V.y, m.z - CAM_V.z);
     const rangeBonus = Math.round(range / 2);
     const scenarioMult = S.wave && S.wave.scenarioMult ? S.wave.scenarioMult : 1;
-    const pts = Math.round((120 + rangeBonus) * comboMult() * S.routeMult * scenarioMult);
+    pts = Math.round((120 + rangeBonus) * comboMult() * S.routeMult * scenarioMult);
     S.score += pts;
     sub = `full health \u00b7 kill-value bonus +${pts} pts`;
   }
