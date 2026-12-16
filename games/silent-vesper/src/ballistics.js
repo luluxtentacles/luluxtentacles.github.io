@@ -1,6 +1,6 @@
 // ---------- ballistics (pure) ----------
 import * as THREE from 'three';
-import { SHOT_SPEED, GRAVITY, WIND_F } from './config.js?v=sv24';
+import { SHOT_SPEED, GRAVITY, WIND_F } from './config.js?v=sv25';
 
 export function bulletAt(cam, dir, right, s, wind) {
   // Dead-straight arcade round: no gravity, no wind drift.
@@ -28,16 +28,17 @@ export function hitTestPerson(person, point) {
   const rr = Math.hypot(dx, dz);
   const baseY = person.y || 0;
   const h = person.height || 1.8;
-  // The rigs' visible face sits lower than the hair crown (Suit_Male face is
-  // ~0.76-0.86 h); the head ellipsoid reaches down over jaw and neck so face
-  // shots cannot fall into the torso capsule.
-  const headY = baseY + h * 0.88;
-  const headRx = 0.17 * h;
-  const headRy = 0.155 * h;
+  // Measured on the Quaternius Suit_Male rig: face spans ~0.77-0.86 H, the
+  // head+hair cap runs to ~1.0 H and the head bone sits at ~0.83 H. Centre the
+  // head ellipsoid there and keep it wide enough that aiming at the visible
+  // head/hair always reads as a headshot; the torso capsule ends below it.
+  const headY = baseY + h * 0.85;
+  const headRx = 0.19 * h;
+  const headRy = 0.17 * h;
   const dyH = point.y - headY;
   if ((rr * rr) / (headRx * headRx) + (dyH * dyH) / (headRy * headRy) <= 1) return 'head';
   const bodyR = 0.15 * h;
-  if (point.y > baseY + 0.015 * h && point.y < baseY + h * 0.79 && rr <= bodyR) return 'body';
+  if (point.y > baseY + h * 0.015 && point.y < baseY + h * 0.79 && rr <= bodyR) return 'body';
   return null;
 }
 

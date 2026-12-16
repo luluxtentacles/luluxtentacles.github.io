@@ -58,8 +58,11 @@ export function stepRecoil(state, dt) {
 }
 // ---------- rail shooter mission ----------
 export const RUN_STAGES = 10;       // stages drawn per run from the pool below
-export const RAIL_TRANSIT_TIME = 2.5;
-export const RAIL_WAVE_DRIFT = 1.7;  // metres of slow on-rail push-in during a wave
+export const RAIL_TRANSIT_TIME = 3.0;
+export const RAIL_INTRO_TIME = 2.6;   // rail-in glide at the start of every stage
+export const RAIL_WAVE_DRIFT = 4.0;    // metres of visible on-rails push-in during an area
+export const RAIL_BANK = 0.055;        // camera roll (rad) at the peak of a rail move
+export const STAGE_TIME_BONUS = 12;    // points per second left when a stage clears
 export const TAU = Math.PI * 2;
 export const CAM_V = new THREE.Vector3(0, 15.5, 27);
 export const LOOK_V = new THREE.Vector3(0, 1.2, -9);
@@ -408,11 +411,11 @@ export const LOCATIONS = {
         pairs: ['pair-arcade', 'pair-hotel', 'pair-plaza', 'pair-market'],
         routes: ['lane-cross', 'lane-front', 'lane-centre', 'lane-plaza', 'lane-market'] },
       { name: 'the arcade roof', cam: { x: -7.5, y: 18, z: 100 }, look: { x: 2.0, y: 1.2, z: -16 },
-        spots: ['arcade-r', 'cross-1', 'cross-2', 'hotel-r', 'plaza-1', 'plaza-2', 'plaza-3', 'market-l', 'market-r', 'balc-l1', 'balc-r1', 'balc-l2', 'balc-r2', 'win-r1', 'win-r2', 'bridge-1', 'bridge-2'],
-        pairs: ['pair-arcade', 'pair-plaza', 'pair-market'],
+        spots: ['arcade-r', 'cross-1', 'cross-2', 'hotel-r', 'plaza-1', 'plaza-2', 'plaza-3', 'market-r', 'balc-l1', 'balc-r1', 'balc-l2', 'balc-r2', 'win-r1', 'win-r2', 'bridge-1', 'bridge-2'],
+        pairs: ['pair-arcade', 'pair-plaza'],
         routes: ['lane-cross', 'lane-centre', 'lane-plaza', 'lane-market'] },
       { name: 'the hotel ledge', cam: { x: 7.5, y: 18, z: 96 }, look: { x: -2.0, y: 1.2, z: -18 },
-        spots: ['cross-1', 'cross-2', 'hotel-l', 'plaza-1', 'plaza-2', 'plaza-3', 'market-l', 'market-r', 'balc-r1', 'balc-l2', 'balc-r2', 'win-l1', 'win-r1', 'win-l2', 'bridge-1', 'bridge-2'],
+        spots: ['cross-1', 'cross-2', 'hotel-l', 'plaza-1', 'plaza-2', 'plaza-3', 'market-l', 'balc-r1', 'balc-l2', 'balc-r2', 'win-l1', 'win-r1', 'win-l2', 'bridge-1', 'bridge-2'],
         pairs: ['pair-hotel', 'pair-plaza', 'pair-market'],
         routes: ['lane-plaza', 'lane-market'] },
     ],
@@ -458,11 +461,11 @@ export const LOCATIONS = {
     spots: DOCK_SPOTS, pairs: DOCK_PAIRS, routes: DOCK_ROUTES,
     vantages: [
       { name: "the harbour master's roof", cam: { x: 0, y: 14, z: 86 }, look: { x: 0, y: 1.2, z: -4 },
-        spots: ['dock-quay-l', 'dock-quay-c', 'dock-quay-r', 'dock-front-r', 'dock-lane-l', 'dock-lane-lm', 'dock-lane-c', 'dock-lane-r', 'dock-lane-rr', 'dock-rear-l', 'dock-rear-c', 'dock-rear-r', 'dock-top-lr', 'dock-top-rr', 'dock-top-lm', 'dock-top-rm'],
+        spots: ['dock-quay-l', 'dock-quay-c', 'dock-quay-r', 'dock-front-r', 'dock-lane-l', 'dock-lane-lm', 'dock-lane-c', 'dock-lane-r', 'dock-rear-l', 'dock-rear-c', 'dock-rear-r', 'dock-top-lr', 'dock-top-rr', 'dock-top-lm', 'dock-top-rm'],
         pairs: ['dock-pair-1', 'dock-pair-2', 'dock-pair-3'],
         routes: ['lane-quay-front', 'lane-quay-mid', 'lane-yard', 'lane-rear'] },
       { name: 'the pilot boat', cam: { x: -9, y: 11, z: 78 }, look: { x: 2.5, y: 1.2, z: -7 },
-        spots: ['dock-quay-r', 'dock-front-r', 'dock-lane-c', 'dock-lane-r', 'dock-lane-rr', 'dock-rear-l', 'dock-rear-c', 'dock-rear-r', 'dock-top-lr', 'dock-top-rr', 'dock-top-lm', 'dock-top-rm'],
+        spots: ['dock-quay-r', 'dock-front-r', 'dock-lane-c', 'dock-lane-r', 'dock-rear-l', 'dock-rear-c', 'dock-rear-r', 'dock-top-lr', 'dock-top-rr', 'dock-top-lm', 'dock-top-rm'],
         pairs: ['dock-pair-2', 'dock-pair-3'],
         routes: ['lane-yard', 'lane-rear'] },
       { name: 'the crane gantry', cam: { x: 9, y: 12, z: 80 }, look: { x: -2.5, y: 1.2, z: -7 },
@@ -476,15 +479,15 @@ export const LOCATIONS = {
     spots: BRIDGE_SPOTS, pairs: BRIDGE_PAIRS, routes: BRIDGE_ROUTES,
     vantages: [
       { name: 'the bridge house', cam: { x: 0, y: 8.2, z: 88 }, look: { x: 0, y: 1.5, z: -8 },
-        spots: ['bridge-front-l', 'bridge-front-c', 'bridge-front-r', 'bridge-walk-l', 'bridge-walk-r', 'bridge-lane-l', 'bridge-lane-r', 'bridge-deep-l', 'bridge-deep-c', 'bridge-deep-r', 'bridge-end-l', 'bridge-end-r', 'bridge-gate', 'bridge-van', 'bridge-perch-l', 'bridge-perch-r'],
+        spots: ['bridge-front-l', 'bridge-front-c', 'bridge-front-r', 'bridge-walk-l', 'bridge-walk-r', 'bridge-lane-l', 'bridge-lane-r', 'bridge-deep-l', 'bridge-deep-c', 'bridge-deep-r', 'bridge-end-l', 'bridge-end-r', 'bridge-gate', 'bridge-van'],
         pairs: ['bridge-pair-1', 'bridge-pair-2', 'bridge-pair-3'],
         routes: ['laneb-front', 'laneb-deep', 'laneb-far'] },
       { name: 'the west walk', cam: { x: -4.0, y: 7.8, z: 82 }, look: { x: 1.4, y: 1.5, z: -10 },
-        spots: ['bridge-walk-l', 'bridge-walk-r', 'bridge-lane-l', 'bridge-lane-r', 'bridge-deep-l', 'bridge-deep-c', 'bridge-deep-r', 'bridge-end-l', 'bridge-end-r', 'bridge-gate', 'bridge-van', 'bridge-perch-r'],
+        spots: ['bridge-walk-l', 'bridge-walk-r', 'bridge-lane-l', 'bridge-lane-r', 'bridge-deep-l', 'bridge-deep-c', 'bridge-deep-r', 'bridge-end-r', 'bridge-gate', 'bridge-van'],
         pairs: ['bridge-pair-1', 'bridge-pair-2', 'bridge-pair-3'],
         routes: ['laneb-deep', 'laneb-far'] },
       { name: 'the east walk', cam: { x: 4.0, y: 7.8, z: 82 }, look: { x: -1.4, y: 1.5, z: -10 },
-        spots: ['bridge-walk-l', 'bridge-walk-r', 'bridge-lane-l', 'bridge-lane-r', 'bridge-deep-l', 'bridge-deep-c', 'bridge-deep-r', 'bridge-end-l', 'bridge-end-r', 'bridge-gate', 'bridge-van', 'bridge-perch-l'],
+        spots: ['bridge-walk-l', 'bridge-walk-r', 'bridge-lane-l', 'bridge-lane-r', 'bridge-deep-l', 'bridge-deep-c', 'bridge-deep-r', 'bridge-end-l', 'bridge-end-r', 'bridge-gate', 'bridge-van'],
         pairs: ['bridge-pair-1', 'bridge-pair-2', 'bridge-pair-3'],
         routes: ['laneb-mid', 'laneb-deep', 'laneb-far'] },
     ],
@@ -507,11 +510,11 @@ export const LOCATIONS = {
     spots: BAZAAR_SPOTS, pairs: BAZAAR_PAIRS, routes: BAZAAR_ROUTES,
     vantages: [
       { name: 'the lantern gate', cam: { x: 0, y: 12, z: 80 }, look: { x: 0, y: 1.4, z: -4 },
-        spots: BAZAAR_SPOTS.map((s) => s.id), pairs: BAZAAR_PAIRS.map((p) => p.id), routes: BAZAAR_ROUTES.map((r) => r.id) },
+        spots: ['baz-lantern-l', 'baz-lantern-r', 'baz-noodle-l', 'baz-noodle-r', 'baz-gate-c', 'baz-gate-l', 'baz-gate-r', 'baz-tea-l', 'baz-tea-r', 'baz-deep-c', 'baz-balcony-l', 'baz-stalltop-r'], pairs: BAZAAR_PAIRS.map((p) => p.id), routes: BAZAAR_ROUTES.map((r) => r.id) },
       { name: 'the west awning', cam: { x: -6, y: 11, z: 76 }, look: { x: 1.5, y: 1.4, z: -6 },
-        spots: BAZAAR_SPOTS.map((s) => s.id), pairs: BAZAAR_PAIRS.map((p) => p.id), routes: BAZAAR_ROUTES.map((r) => r.id) },
+        spots: ['baz-lantern-l', 'baz-lantern-r', 'baz-noodle-l', 'baz-noodle-r', 'baz-gate-c', 'baz-gate-l', 'baz-gate-r', 'baz-tea-l', 'baz-tea-r', 'baz-deep-c', 'baz-balcony-l', 'baz-stalltop-r'], pairs: BAZAAR_PAIRS.map((p) => p.id), routes: BAZAAR_ROUTES.map((r) => r.id) },
       { name: 'the east awning', cam: { x: 6, y: 11, z: 76 }, look: { x: -1.5, y: 1.4, z: -6 },
-        spots: BAZAAR_SPOTS.map((s) => s.id), pairs: BAZAAR_PAIRS.map((p) => p.id), routes: BAZAAR_ROUTES.map((r) => r.id) },
+        spots: ['baz-lantern-l', 'baz-lantern-r', 'baz-noodle-l', 'baz-noodle-r', 'baz-gate-c', 'baz-gate-l', 'baz-gate-r', 'baz-tea-l', 'baz-tea-r', 'baz-deep-c', 'baz-balcony-l', 'baz-sign-l', 'baz-stalltop-r'], pairs: BAZAAR_PAIRS.map((p) => p.id), routes: BAZAAR_ROUTES.map((r) => r.id) },
     ],
   },
   metro: {
@@ -705,6 +708,16 @@ export function runStageOrder(seed) {
   const idx = STAGES.map((_, i) => i);
   shuffle(idx, r);
   return idx.slice(0, RUN_STAGES);
+}
+// Each mission is a three-area run through different districts: its home
+// district, then two others. The low and high roads take genuinely different
+// pairs of districts, so the branch changes the scenes you fight through.
+export function stageRoute(seed, poolIndex, homeLoc, road) {
+  const others = Object.keys(LOCATIONS).filter((id) => id !== homeLoc);
+  const r = mulberry32((((seed >>> 0) ^ Math.imul(poolIndex + 1, 0x85ebca6b) ^ 0x2f6e2b1)) >>> 0);
+  shuffle(others, r);
+  const pair = road === 'b' ? [others[2], others[3]] : [others[0], others[1]];
+  return [homeLoc, pair[0], pair[1]];
 }
 
 export const REDUCED = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;

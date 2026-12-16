@@ -5,13 +5,13 @@ import {
   ZOOM_MIN, ZOOM_MAX, ZOOM_DEFAULT, SHOT_SPEED,
   DANGER_LEAD, FOV_WIDE, TAU, CAM_V, LOOK_V, UP_V,
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
-  RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_WAVE_DRIFT, runStageOrder,
+  RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute,
   clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv24';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv24';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv24';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv24';
-import { buildLocation } from './world-builders.js?v=sv24';
+} from './config.js?v=sv25';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv25';
+import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv25';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv25';
+import { buildLocation } from './world-builders.js?v=sv25';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -107,12 +107,20 @@ const S = {
   // scope recoil (offset from the mouse pointer, in css px)
   recoil: { x: 0, y: 0, vx: 0, vy: 0 },
   recoilHeat: 0,
-  // Time Crisis style cover: hold Space / cover button to duck and reload
-  cover: false,
-  coverKey: false,
-  coverVis: 0,
   flashLight: null,
   fogColorBase: null,
+  // arcade pass: tracers, shell casings, rail banking, time bonus, health drops
+  tracers: [],
+  shells: [],
+  camRoll: 0,
+  timeBonus: 0,
+  medkitGroup: null,
+  medkitGlowMat: null,
+  medkitBaseY: 0,
+  medkitDone: false,
+  medkitActive: false,
+  hostageT: 0,
+  hostageWarned: false,
 };
 
 // ---------- runtime objects ----------
@@ -206,6 +214,26 @@ function sfxEnemyShot() {
   tone(150, 0.22, 'sawtooth', 0.15, 70);
   tone(900, 0.05, 'square', 0.05, 300);
 }
+function noiseBurst(dur, gain, f0, f1) {
+  if (!AC || S.muted) return;
+  const t0 = AC.currentTime;
+  const len = Math.max(1, Math.floor(AC.sampleRate * dur));
+  const buf = AC.createBuffer(1, len, AC.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  const src = AC.createBufferSource(); src.buffer = buf;
+  const flt = AC.createBiquadFilter();
+  flt.type = 'bandpass';
+  flt.frequency.setValueAtTime(f0, t0);
+  flt.frequency.exponentialRampToValueAtTime(Math.max(40, f1), t0 + dur);
+  flt.Q.value = 0.9;
+  const g = AC.createGain();
+  g.gain.setValueAtTime(gain, t0);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  src.connect(flt); flt.connect(g); g.connect(master);
+  src.start(t0); src.stop(t0 + dur + 0.02);
+}
+function sfxRail() { noiseBurst(1.5, 0.16, 150, 760); tone(68, 1.1, 'sine', 0.05, 118); }
 function startMusic() {
   if (S.muted || !music) return;
   try { music.play().catch(() => {}); } catch (e) { /* ignore */ }
@@ -223,16 +251,6 @@ function startReload() {
   S.reloadT = RELOAD_TIME;
   playReloadSnd();
   updateHud();
-}
-function setCover(on) {
-  on = !!on && (S.phase === 'playing' || S.phase === 'resolved') && !S.rail;
-  if (on) {
-    if (!S.cover && S.phase === 'playing' && S.mag < MAG_SIZE && S.reloadT <= 0) startReload();
-    S.cover = true;
-  } else {
-    S.cover = false;
-  }
-  if (stageEl) stageEl.classList.toggle('cover', S.cover);
 }
 
 // ---------- aiming helpers ----------
@@ -271,7 +289,7 @@ function syncScopeCamera() {
   scopeCam.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.max(0.01, tanHalf)));
   scopeCam.aspect = 1;
   scopeCam.position.copy(CAM_V);
-  scopeCam.up.set(0, 1, 0);
+  scopeCam.up.set(Math.sin(S.camRoll || 0), Math.cos(S.camRoll || 0), 0);
   scopeCam.lookAt(_v.copy(CAM_V).add(S.dir));
   scopeCam.updateProjectionMatrix();
   scopeCam.updateMatrixWorld(true);
@@ -391,13 +409,32 @@ function buildBombProp(b) {
   return { group: g, glowMat };
 }
 
-function loadWave(wave) {
+function buildMedkitProp(m) {
+  const g = new THREE.Group();
+  const caseMat = new THREE.MeshStandardMaterial({ color: 0xe8f4ef, roughness: 0.42, metalness: 0.1 });
+  const glowMat = new THREE.MeshBasicMaterial({ color: 0x3dff9a, toneMapped: false, transparent: true, opacity: 0.95 });
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0x3dff9a, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
+  const core = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.42, 0.34), caseMat);
+  g.add(core);
+  const crossA = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.11, 0.37), glowMat);
+  g.add(crossA);
+  const crossB = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.34, 0.37), glowMat);
+  g.add(crossB);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.035, 8, 26), ringMat);
+  ring.rotation.x = Math.PI / 2; ring.position.y = -0.72; g.add(ring);
+  g.position.set(m.x, m.y, m.z);
+  return { group: g, glowMat };
+}
+
+function loadWave(wave, opts) {
   if (!scene) return;
+  const keepClock = !!(opts && opts.keepClock);
   S.rail = null;
   S.waveT = 0;
   if (S.crowdGroup) scene.remove(S.crowdGroup);
   if (S.bombGroup) { scene.remove(S.bombGroup); S.bombGroup = null; S.bombGlowMat = null; }
-  applyLocation(S.contract.location, wave);
+  if (S.medkitGroup) { scene.remove(S.medkitGroup); S.medkitGroup = null; S.medkitGlowMat = null; }
+  applyLocation(wave.location || S.contract.location, wave);
   applyWeather(wave.weather || 'clear');
   S.crowdGroup = new THREE.Group();
   scene.add(S.crowdGroup);
@@ -441,6 +478,15 @@ function loadWave(wave) {
     S.bombGlowMat = bp.glowMat;
     scene.add(S.bombGroup);
   }
+  S.medkitDone = false;
+  S.medkitActive = !!(wave.medkit);
+  if (wave.medkit) {
+    const mp = buildMedkitProp(wave.medkit);
+    S.medkitGroup = mp.group;
+    S.medkitGlowMat = mp.glowMat;
+    S.medkitBaseY = wave.medkit.y;
+    scene.add(S.medkitGroup);
+  }
   S.targetsTotal = wave.targets.length;
   S.targetsDown = 0;
   S.captorsTotal = S.chars.filter((c) => c.captor).length;
@@ -451,8 +497,13 @@ function loadWave(wave) {
   S.waveRescued = false;
   S.waveRescues = 0;
   S.waveBombs = 0;
-  S.timeLeft = wave.time;
-  S.timeMax = wave.time;
+  S.hostageT = wave.hostageCount ? (wave.hostageTime || 32) : 0;
+  S.hostageWarned = false;
+  // the stage clock is continuous across waves: only a fresh stage resets it
+  if (!keepClock) {
+    S.timeLeft = wave.time;
+    S.timeMax = wave.time;
+  }
   S.mag = MAG_SIZE;
   S.reloadT = 0;
   S.recoil.x = 0; S.recoil.y = 0; S.recoil.vx = 0; S.recoil.vy = 0;
@@ -500,14 +551,26 @@ function startStage(i) {
   S.waveIdx = 0;
   S.wind = c.wind;
   S.rail = null;
+  S.wave = null;
   S.waveT = 0;
-  S.cover = false;
-  S.coverKey = false;
-  if (stageEl) stageEl.classList.remove('cover');
-  loadWave(c.waves[0]);
+  // one continuous mission clock: it does not reset between areas
+  S.timeLeft = c.waves[0].time;
+  S.timeMax = c.waves[0].time;
+  S.medkitDone = false;
+  S.medkitActive = false;
   const w0 = c.waves[0];
-  S.banner = { text: `WAVE 1 \u00b7 ${(w0.scenarioLabel || 'watch').toUpperCase()}`, sub: w0.objectiveShort || '', t: 0, life: 2.4, kind: 'good' };
-  setPhase('playing');
+  // rail-shooter opening: fly the camera in from behind the first area. No
+  // enemies exist yet - the first group appears only when the player arrives.
+  const toCam = new THREE.Vector3(w0.vantage.cam.x, w0.vantage.cam.y, w0.vantage.cam.z);
+  const toLook = new THREE.Vector3(w0.vantage.look.x, w0.vantage.look.y, w0.vantage.look.z);
+  const fwd = toLook.clone().sub(toCam).normalize();
+  const side = Math.floor(S.seed / 7 + i) % 2 ? 1 : -1;
+  const fromCam = toCam.clone().addScaledVector(fwd, -24).add(new THREE.Vector3(side * 8.0, 7.0, 0));
+  startRail(0, {
+    fromCam, fromLook: toLook.clone(), dur: RAIL_INTRO_TIME,
+    title: `STAGE ${i + 1} \u00b7 ${c.title.toUpperCase()}`,
+    sub: `rail section \u00b7 ${w0.locationTitle} \u00b7 ${w0.vantage.name}`,
+  });
   startMusic();
   sfxBolt();
   if (canvasEl && canvasEl.focus) canvasEl.focus({ preventScroll: true });
@@ -529,8 +592,11 @@ function beginRun(seedStr, startAt) {
   S.recoil.x = 0; S.recoil.y = 0; S.recoil.vx = 0; S.recoil.vy = 0;
   S.recoilHeat = 0;
   S.rail = null;
-  S.cover = false;
-  S.coverKey = false;
+  S.timeBonus = 0;
+  S.tracers = [];
+  S.shells = [];
+  S.camRoll = 0;
+  S.medkitGroup = null;
   S.popups = [];
   S.transition = 0; S.transitionAction = null;
   for (const el of ui.seedShows) el.textContent = S.seedStr;
@@ -547,12 +613,15 @@ function openRouteChoice() {
   const order = S.runOrder && S.runOrder.length ? S.runOrder : runStageOrder(S.seed);
   S.runOrder = order;
   const nextDef = STAGES[order[S.pendingStage]];
+  const poolIdx = order[S.pendingStage];
+  const rA = stageRoute(S.seed, poolIdx, nextDef.location, 'a').map((id) => LOCATIONS[id].title).join(' \u2192 ');
+  const rB = stageRoute(S.seed, poolIdx, nextDef.location, 'b').map((id) => LOCATIONS[id].title).join(' \u2192 ');
   ui.routeEyebrow.textContent = `stage ${S.contractIdx + 1} clear \u00b7 ${S.score} pts`;
-  ui.routeTitle.textContent = `next: stage ${S.pendingStage + 1} \u00b7 ${nextDef.place}`;
+  ui.routeTitle.textContent = `next: stage ${S.pendingStage + 1} \u00b7 ${nextDef.title}`;
   if (ui.routeStory) ui.routeStory.textContent = `${cur.storyOut} ${nextDef.storyIn}`;
-  ui.routeLine.textContent = `choose the road for ${nextDef.title}:`;
-  if (ui.routeABtn) ui.routeABtn.innerHTML = '<span>low road</span><small>standard route &middot; x1.00</small>';
-  if (ui.routeBBtn) ui.routeBBtn.innerHTML = '<span>high road</span><small>extra gunman each wave &middot; x1.35</small>';
+  ui.routeLine.textContent = `two different paths through the city - choose your road:`;
+  if (ui.routeABtn) ui.routeABtn.innerHTML = `<span>low road</span><small>${rA} &middot; x1.00</small>`;
+  if (ui.routeBBtn) ui.routeBBtn.innerHTML = `<span>high road</span><small>${rB} &middot; +1 gunman each area &middot; x1.35</small>`;
   updateHud();
   setPhase('route');
 }
@@ -582,7 +651,7 @@ function advanceAfterResolve() {
   S.transitionAction = null;
   if (act === 'retry') {
     if (S.strikes >= MAX_STRIKES) { endRun(); return; }
-    loadWave(S.contract.waves[S.waveIdx]);
+    loadWave(S.contract.waves[S.waveIdx], { keepClock: true });
     setPhase('playing');
     sfxBolt();
     return;
@@ -601,27 +670,48 @@ function advanceAfterResolve() {
   }
 }
 
-function startRail(nextIdx) {
+function startRail(nextIdx, opts) {
+  opts = opts || {};
   const nextWave = S.contract.waves[nextIdx];
-  const fromCam = CAM_V.clone(), fromLook = LOOK_V.clone();
+  // rail-shooter travel section: fly through the destination district with no
+  // enemies on screen; the next group is spawned only when the player arrives.
+  if (scene) {
+    if (S.crowdGroup) scene.remove(S.crowdGroup);
+    if (S.bombGroup) scene.remove(S.bombGroup);
+    if (S.medkitGroup) scene.remove(S.medkitGroup);
+  }
+  S.crowdGroup = null;
+  S.bombGroup = null; S.bombGlowMat = null;
+  S.medkitGroup = null; S.medkitGlowMat = null;
+  S.chars = [];
+  S.wave = null;
+  applyLocation(nextWave.location || S.contract.location, nextWave);
+  applyWeather(nextWave.weather || 'clear');
   const toCam = new THREE.Vector3(nextWave.vantage.cam.x, nextWave.vantage.cam.y, nextWave.vantage.cam.z);
   const toLook = new THREE.Vector3(nextWave.vantage.look.x, nextWave.vantage.look.y, nextWave.vantage.look.z);
+  let fromCam = opts.fromCam, fromLook = opts.fromLook;
+  if (!fromCam) {
+    const fwd = toLook.clone().sub(toCam).normalize();
+    const side = (nextIdx % 2 ? 1 : -1) * (7 + (S.seed % 4));
+    fromCam = toCam.clone().addScaledVector(fwd, -22).add(new THREE.Vector3(side, 6.5, 0));
+    fromLook = toLook.clone();
+  }
   const ctrl = fromCam.clone().lerp(toCam, 0.5);
-  ctrl.y += 3.8;
-  ctrl.x += (nextIdx % 2 ? 1 : -1) * 4.5;
+  ctrl.y += 4.2;
+  ctrl.x += (nextIdx % 2 ? 1 : -1) * 5.5;
+  const dur = opts.dur || RAIL_TRANSIT_TIME;
   S.rail = {
-    t: 0, dur: RAIL_TRANSIT_TIME, fromCam, fromLook, toCam, toLook, ctrl,
+    t: 0, dur, fromCam, fromLook, toCam, toLook, ctrl,
     nextIdx,
   };
   S.transition = 0;
-  S.cover = false;
-  if (stageEl) stageEl.classList.remove('cover');
   S.banner = {
-    text: 'RAILING',
-    sub: `advancing to ${nextWave.vantage.name} \u00b7 wave ${nextIdx + 1} of ${S.contract.waves.length}`,
-    t: 0, life: RAIL_TRANSIT_TIME + 0.1, kind: 'good',
+    text: opts.title || 'RAIL SECTION',
+    sub: opts.sub || `moving through ${nextWave.locationTitle ? nextWave.locationTitle + ' \u00b7 ' : ''}${nextWave.vantage.name} \u00b7 area ${nextIdx + 1} of ${S.contract.waves.length}`,
+    t: 0, life: dur + 0.1, kind: 'good',
   };
   setPhase('resolved');
+  sfxRail();
   updateHud();
 }
 
@@ -632,10 +722,10 @@ function finishRail() {
   const ni = r.nextIdx;
   S.waveIdx = ni;
   const nextWave = S.contract.waves[ni];
-  loadWave(nextWave);
+  loadWave(nextWave, { keepClock: true });
   S.banner = {
-    text: `WAVE ${ni + 1} \u00b7 ${(nextWave.scenarioLabel || 'watch').toUpperCase()}`,
-    sub: `${nextWave.vantage.name} \u00b7 ${nextWave.objectiveShort || ''}`,
+    text: `AREA ${ni + 1} \u00b7 ${(nextWave.scenarioLabel || 'watch').toUpperCase()}`,
+    sub: `${nextWave.locationTitle ? nextWave.locationTitle + ' \u00b7 ' : ''}${nextWave.vantage.name} \u00b7 ${nextWave.objectiveShort || ''}`,
     t: 0, life: 2.4, kind: 'good',
   };
   setPhase('playing');
@@ -671,6 +761,7 @@ function endRun() {
     ['headshots', String(S.heads)],
     ['hostages rescued', String(S.rescues)],
     ['charges defused', String(S.bombs)],
+    ['time bonus', String(S.timeBonus || 0)],
     ['longest shot', S.bestShot ? `${Math.round(S.bestShot)} m` : 'none'],
     ['best watch', String(S.best)],
   ];
@@ -740,6 +831,8 @@ function enemyShoot(ch) {
   sfxEnemyShot();
   sfxBad();
   const sc = worldToScreen(_v.set(ch.x, (ch.y || 0) + ch.height + 0.25, ch.z));
+  const ap = aimPoint();
+  S.tracers.push({ x0: sc.x, y0: sc.y, x1: ap.x, y1: ap.y, t: 0, life: 0.3, kind: 'hit' });
   addPopup(sc.x, sc.y - 14, 'DANGER! YOU WERE SHOT  - STRIKE', 'bad', 1.7);
   spawnImpactFx(new THREE.Vector3(ch.x, (ch.y || 0) + ch.height * 0.72, ch.z + 0.22 * CHAR_SCALE), 'bad');
   if (S.strikes >= MAX_STRIKES) {
@@ -753,9 +846,67 @@ function enemyShoot(ch) {
   updateHud();
 }
 
+// A body hit on an armoured target does not kill it: it breaks armour and
+// immediately turns its aim clock on the shooter (the boss starts aiming back).
+function enrageArmoured(ch) {
+  if (!ch || ch.down || ch.role === 'contract') return;
+  const lead = ch.role === 'boss' ? 1.5 : 2.2;
+  const prev = Number.isFinite(ch.aimT) ? ch.aimT : lead;
+  ch.aimT = Math.min(prev, lead);
+  ch.inDanger = false;
+  S.dangerKey = '';
+  const sc = worldToScreen(_v.set(ch.x, (ch.y || 0) + ch.height + 0.25, ch.z));
+  addPopup(sc.x, sc.y - 26, ch.role === 'boss' ? 'BOSS ENRAGED - TAKING AIM' : 'ARMOUR BROKEN - TAKING AIM', 'bad', 2.0);
+  S.banner = {
+    text: ch.role === 'boss' ? 'BOSS ENRAGED' : 'ARMOUR BROKEN',
+    sub: 'you did not headshot - it is aiming at you now',
+    t: 0, life: 2.0, kind: 'bad',
+  };
+}
+
+function medkitHitDistance(shot) {
+  const m = S.wave && S.wave.medkit;
+  if (!m || S.medkitDone) return null;
+  const ox = CAM_V.x - m.x, oy = CAM_V.y - m.y, oz = CAM_V.z - m.z;
+  const mq = ox * shot.dir.x + oy * shot.dir.y + oz * shot.dir.z;
+  const cq = ox * ox + oy * oy + oz * oz - m.r * m.r;
+  const disc = mq * mq - cq;
+  if (disc < 0) return null;
+  const t = -mq - Math.sqrt(disc);
+  return t > 1 ? t : null;
+}
+
+function collectMedkit() {
+  const wave = S.wave;
+  if (!wave || !wave.medkit || S.medkitDone) return;
+  S.medkitDone = true;
+  wave.medkit.taken = true;
+  S.medkitActive = false;
+  if (S.medkitGroup) S.medkitGroup.visible = false;
+  const healed = S.strikes > 0;
+  let sub;
+  if (healed) {
+    S.strikes--;
+    sub = '+1 HP restored - a strike taken off the board';
+  } else {
+    const pts = Math.round(250 * S.routeMult);
+    S.score += pts;
+    S.timeLeft = Math.min(S.timeMax * 2, S.timeLeft + 5);
+    sub = `already at full health \u00b7 +${pts} pts \u00b7 +5.0s`;
+  }
+  const m = wave.medkit;
+  const sc = worldToScreen(_v.set(m.x, m.y + 0.35, m.z));
+  addPopup(sc.x, sc.y - 18, healed ? 'MEDKIT  +1 HP' : 'MEDKIT BONUS', 'good', 2.2);
+  S.banner = { text: healed ? 'HEALTH RECOVERED' : 'MEDKIT BONUS', sub, t: 0, life: 1.7, kind: 'good' };
+  S.mark = 1; S.markKind = 'good';
+  sfxRescue();
+  updateHud();
+  if (S.phase === 'playing') finishWaveIfClear();
+}
+
 // ---------- firing (unlimited shots, 5-round mag + auto reload) ----------
 function fire() {
-  if (S.phase !== 'playing' || S.shot || S.reloadT > 0 || S.mag <= 0 || S.cover || S.rail) return;
+  if (S.phase !== 'playing' || S.shot || S.reloadT > 0 || S.mag <= 0 || S.rail) return;
   ensureAudio();
   S.mag--;
   S.shots++;
@@ -774,6 +925,13 @@ function fire() {
   // scope recoil: kick after the round is on its way; rapid shots stack heat
   recoilKick(S.recoil, S.zoom, S.recoilHeat);
   S.recoilHeat = Math.min(RECOIL.heatMax, S.recoilHeat + RECOIL.heatStep);
+  // eject a brass casing from the scope lens (pure 2D arcade juice)
+  const sAng = -Math.PI * 0.5 + (Math.random() - 0.5) * 1.1;
+  S.shells.push({
+    x: lens.x + Math.cos(sAng) * S.lensR * 0.22, y: lens.y + Math.sin(sAng) * S.lensR * 0.22,
+    vx: Math.cos(sAng) * (90 + Math.random() * 80) + 46, vy: Math.sin(sAng) * (90 + Math.random() * 60) - 26,
+    rot: Math.random() * 6, spin: (Math.random() - 0.5) * 20, t: 0, life: 0.72,
+  });
   if (S.mag <= 0) startReload();
   S.flash = REDUCED ? 0.3 : 1;
   S.mark = 0;
@@ -790,17 +948,20 @@ function finishWaveIfClear() {
     S.transition = 1.4;
     S.transitionAction = 'wave';
     S.banner = {
-      text: `WAVE ${S.waveIdx + 1} CLEAR`,
-      sub: `${S.score} pts \u00b7 railing to the next nest`,
+      text: `AREA ${S.waveIdx + 1} CLEAR`,
+      sub: `${S.score} pts \u00b7 moving to the next area`,
       t: 0, life: 1.4, kind: 'good',
     };
   } else {
     S.cleared++;
+    const tb = Math.round(Math.max(0, S.timeLeft) * STAGE_TIME_BONUS * S.routeMult);
+    S.score += tb;
+    S.timeBonus = (S.timeBonus || 0) + tb;
     S.transition = 1.7;
     S.transitionAction = 'stage';
     S.banner = {
       text: `${S.contract.tag} CLEAR`,
-      sub: `${S.score} pts \u00b7 ${Math.max(0, Math.ceil(S.timeLeft))}s left`,
+      sub: `+${tb} time bonus \u00b7 ${S.score} pts \u00b7 ${Math.max(0, Math.ceil(S.timeLeft))}s left`,
       t: 0, life: 1.7, kind: 'good',
     };
   }
@@ -820,7 +981,7 @@ function tryRescueHostage() {
   S.score += bonus;
   S.waveRescues += hostages.length;
   S.rescues += hostages.length;
-  S.timeLeft = Math.min(S.timeMax + 18, S.timeLeft + 5);
+  S.timeLeft = Math.min(S.timeMax * 2, S.timeLeft + 5);
   for (const h of hostages) {
     const len = Math.hypot(CAM_V.x - h.x, CAM_V.z - h.z) || 1;
     h.pose = 'run';
@@ -872,7 +1033,7 @@ function defuseBomb() {
   const sc = worldToScreen(_v.set(b.x, b.y + 0.45, b.z));
   const pts = Math.round(400 * S.routeMult * (wave.scenarioMult || 1));
   S.score += pts;
-  S.timeLeft = Math.min(S.timeMax + 18, S.timeLeft + 4);
+  S.timeLeft = Math.min(S.timeMax * 2, S.timeLeft + 4);
   addPopup(sc.x, sc.y - 18, `CHARGE DEFUSED  +${pts}  +4.0s`, 'good', 2.2);
   S.banner = { text: 'CHARGE DEFUSED', sub: `the charge is dead \u00b7 +${pts} pts \u00b7 +4.0s`, t: 0, life: 1.8, kind: 'good' };
   S.mark = 1; S.markKind = 'good';
@@ -911,7 +1072,9 @@ function resolveShot() {
   const shot = S.shot;
   if (!shot) return;
   const hits = findAllHits(CAM_V, shot.dir, shot.right, S.wind, S.chars);
+  const medT = medkitHitDistance(shot);
   const bombT = bombHitDistance(shot);
+  if (medT != null && (!hits.length || medT < hits[0].s) && (bombT == null || medT < bombT)) { collectMedkit(); return; }
   if (bombT != null && (!hits.length || bombT < hits[0].s)) { defuseBomb(); return; }
   if (!hits.length) {
     alertNearMiss(shot);
@@ -980,13 +1143,17 @@ function resolveShot() {
     }
 
     // ---- armed targets: bullet passes through all of them ----
-    if (ch.armor > 0 && !hit.head) {
-      ch.armor--;
+    // Armoured bosses/subbosses only drop to a headshot; a body hit breaks
+    // armour (first time) and immediately makes them start aiming back.
+    if ((ch.armor > 0 || ch.role === 'boss' || ch.role === 'subboss') && !hit.head) {
+      const broke = ch.armor > 0;
+      if (broke) ch.armor--;
       spawnImpactFx(hit.point, 'armor');
-      addPopup(sc.x, sc.y - 14, 'ARMOURED - GO FOR THE HEAD', 'bad', 1.5);
+      addPopup(sc.x, sc.y - 14, broke ? 'ARMOUR BROKEN - HEADSHOT TO DROP' : 'HEADSHOT ONLY - GO FOR THE HEAD', 'bad', 1.8);
       S.mark = 1; S.markKind = 'bad';
-      sfxMiss();
       S.streak = 0;
+      sfxMiss();
+      enrageArmoured(ch);
       continue;
     }
     ch.down = true;
@@ -1012,8 +1179,8 @@ function resolveShot() {
     const scenarioMult = S.wave && S.wave.scenarioMult ? S.wave.scenarioMult : 1;
     const pts = Math.round((basePts + rangeBonus) * headMult * mult * S.routeMult * penMult * scenarioMult);
     S.score += pts;
-    const bonusT = isContract ? 4.0 : 2.0;
-    S.timeLeft = Math.min(S.timeMax + 12, S.timeLeft + bonusT);
+    const bonusT = 10.0;
+    S.timeLeft = Math.min(S.timeMax * 2, S.timeLeft + bonusT);
     const zone = hit.head ? 'HEADSHOT' : 'BODY HIT';
     const penTag = penetrateCount > 1 ? ` \u00b7 PEN x${penetrateCount}` : '';
     const tag = `${zone}  +${pts}  +${bonusT.toFixed(1)}s`
@@ -1028,8 +1195,8 @@ function resolveShot() {
     playDieSnd();
   }
 
-  if (hitCivilian) { updateHud(); return; }
   if (S.wave && S.wave.hostageCount) tryRescueHostage();
+  if (hitCivilian) { updateHud(); return; }
   if (!finishWaveIfClear()) updateHud();
 }
 
@@ -1221,12 +1388,6 @@ function bindEvents() {
       return;
 
     }
-    if ((k === ' ' || k === 'Spacebar' || k === 'c' || k === 'C') && S.phase === 'playing' && !S.rail) {
-      if (k === ' ' || k === 'Spacebar') e.preventDefault();
-      S.coverKey = true;
-      setCover(true);
-      return;
-    }
     if (k === '+' || k === '=') { setZoom(S.zoom * 1.12); return; }
     if (k === '-' || k === '_') { setZoom(S.zoom / 1.12); return; }
     if (k === 'p' || k === 'P' || k === 'Escape') {
@@ -1237,15 +1398,9 @@ function bindEvents() {
   });
   window.addEventListener('keyup', (e) => {
     if (S.keys[e.key] !== undefined) S.keys[e.key] = false;
-    if ((e.key === ' ' || e.key === 'Spacebar' || e.key === 'c' || e.key === 'C') && S.cover) {
-      S.coverKey = false;
-      setCover(false);
-    }
   });
   window.addEventListener('blur', () => {
     S.keys = Object.create(null);
-    S.coverKey = false;
-    if (S.cover) setCover(false);
   });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && S.phase === 'playing') togglePause();
@@ -1326,37 +1481,6 @@ function bindEvents() {
   } else {
     ui.fireBtn.addEventListener('click', firePad);
   }
-  const coverDown = (e) => {
-    if (e) { e.preventDefault(); e.stopPropagation(); }
-    ensureAudio();
-    S.coverKey = true;
-    setCover(true);
-  };
-  const coverUp = (e) => {
-    if (e) { e.preventDefault(); e.stopPropagation(); }
-    S.coverKey = false;
-    setCover(false);
-  };
-  for (const btn of [ui.coverBtn, ui.stageCoverBtn]) {
-    if (!btn) continue;
-    for (const evt of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'touchstart', 'touchmove', 'touchend', 'click', 'contextmenu']) {
-      btn.addEventListener(evt, (e) => e.stopPropagation(), { passive: false });
-    }
-    if (window.PointerEvent) {
-      btn.addEventListener('pointerdown', (e) => {
-        try { btn.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
-        coverDown(e);
-      });
-      btn.addEventListener('pointerup', coverUp);
-      btn.addEventListener('pointercancel', coverUp);
-      btn.addEventListener('lostpointercapture', coverUp);
-    } else {
-      btn.addEventListener('touchstart', (e) => { e.preventDefault(); coverDown(e); }, { passive: false });
-      btn.addEventListener('touchend', coverUp);
-      btn.addEventListener('touchcancel', coverUp);
-    }
-    btn.addEventListener('click', (e) => e.preventDefault());
-  }
   if (ui.zoomInBtn) ui.zoomInBtn.addEventListener('click', () => { ensureAudio(); setZoom(S.zoom * 1.15); });
   if (ui.zoomOutBtn) ui.zoomOutBtn.addEventListener('click', () => { ensureAudio(); setZoom(S.zoom / 1.15); });
   ui.muteBtn.addEventListener('click', () => { ensureAudio(); toggleMute(); });
@@ -1425,10 +1549,13 @@ function renderTargets() {
 
 function previewStage(idx) {
   const i = clamp(idx || 0, 0, STAGE_COUNT - 1);
-  const def = STAGES[(S.runOrder && S.runOrder.length ? S.runOrder : runStageOrder(S.seed))[i]];
+  const order = S.runOrder && S.runOrder.length ? S.runOrder : runStageOrder(S.seed);
+  const poolIdx = order[i];
+  const def = STAGES[poolIdx];
   if (!def || !ui.scenarioLine) return;
-  ui.scenarioLine.textContent = `stage ${i + 1} \u00b7 ${def.title} \u00b7 ${def.place}`;
-  if (ui.contractNum) ui.contractNum.textContent = `stage ${i + 1} / ${STAGE_COUNT} \u00b7 wave 1 / ${WAVES_PER_STAGE}`;
+  const road = stageRoute(S.seed, poolIdx, def.location, 'a').map((id) => LOCATIONS[id].title).join(' \u2192 ');
+  ui.scenarioLine.textContent = `stage ${i + 1} \u00b7 ${def.title} \u00b7 ${road}`;
+  if (ui.contractNum) ui.contractNum.textContent = `stage ${i + 1} / ${STAGE_COUNT} \u00b7 3 areas across 3 districts`;
 }
 
 function syncStageSelect(seed, keepIdx) {
@@ -1454,9 +1581,9 @@ function updateHud() {
   const vantage = w && w.vantage ? w.vantage.name : S.vantageName;
   const rng = w && w.rangeMin != null ? `${w.rangeMin}-${w.rangeMax}` : (c ? `${c.rangeMin}-${c.rangeMax}` : '');
   ui.contractNum.textContent = c
-    ? `stage ${S.contractIdx + 1} / ${STAGE_COUNT} \u00b7 wave ${S.waveIdx + 1} / ${waves} \u00b7 ${w ? w.targets.length : 0} targets`
+    ? `stage ${S.contractIdx + 1} / ${STAGE_COUNT} \u00b7 area ${(S.rail ? S.rail.nextIdx : S.waveIdx) + 1} / ${waves} \u00b7 ${w ? w.targets.length : 0} targets`
     : `stage 1 / ${STAGE_COUNT}`;
-  if (ui.scenarioLine) ui.scenarioLine.textContent = c ? `${c.tag.toLowerCase()} \u00b7 ${c.title}${w && w.scenarioLabel ? ' \u00b7 ' + w.scenarioLabel : ''}${w && w.weatherLabel ? ' \u00b7 ' + w.weatherLabel : ''} \u00b7 ${vantage} \u00b7 ${rng} m` : '';
+  if (ui.scenarioLine) ui.scenarioLine.textContent = c ? `${c.tag.toLowerCase()} \u00b7 ${c.title}${w && w.scenarioLabel ? ' \u00b7 ' + w.scenarioLabel : ''}${w && w.weatherLabel ? ' \u00b7 ' + w.weatherLabel : ''}${w && w.locationTitle ? ' \u00b7 ' + w.locationTitle : ''} \u00b7 ${vantage} \u00b7 ${rng} m` : '';
   renderTargets();
   if (ui.scenarioNote) {
     const note = S.wave ? S.wave.note : '';
@@ -1473,6 +1600,18 @@ function updateHud() {
   let strikeHtml = '';
   for (let i = 0; i < MAX_STRIKES; i++) strikeHtml += `<i class="mk strike${i < S.strikes ? ' spent' : ''}"></i>`;
   ui.strikes.innerHTML = strikeHtml;
+  if (ui.railStrip && c) {
+    const at = S.rail ? S.rail.nextIdx : S.waveIdx;
+    let h = '<span class="rail-k">areas</span>';
+    for (let i = 0; i < waves; i++) {
+      const cls = i < at ? 'done' : (i === at ? 'now' : '');
+      h += `<i class="rail-node ${cls}"></i>`;
+    }
+    const nw = S.rail ? c.waves[S.rail.nextIdx] : (S.waveIdx + 1 < waves ? c.waves[S.waveIdx + 1] : null);
+    const nextName = nw ? `${nw.locationTitle ? nw.locationTitle + ' \u00b7 ' : ''}${nw.vantage.name}` : 'mission clear';
+    h += `<span class="rail-next">${S.rail ? '\u2192 ' + nextName : 'next ' + nextName}</span>`;
+    ui.railStrip.innerHTML = h;
+  }
   updateTimeBar();
 }
 
@@ -1487,13 +1626,13 @@ function updateTimeBar() {
     let obj = '';
     if (S.wave.hostageCount) {
       const left = S.chars.filter((c) => c.captor && !c.down).length;
-      obj = S.waveRescued ? 'HOSTAGE SAFE' : `RESCUE \u00b7 ${left} captor${left === 1 ? '' : 's'} left`;
+      obj = S.waveRescued ? 'HOSTAGE SAFE' : `RESCUE \u00b7 ${left} captor${left === 1 ? '' : 's'} left \u00b7 EXECUTE ${Math.ceil(S.hostageT)}s`;
     }
     if (S.wave.bomb) obj = (obj ? obj + ' \u00b7 ' : '') + (S.bombDone ? 'CHARGE CLEAR' : `CHARGE ${Math.ceil(S.bombT)}s`);
     if (!obj) obj = S.wave.objectiveShort || S.wave.objective || '';
     ui.objectiveLine.textContent = obj;
     if (ui.objectiveLine.classList) {
-      ui.objectiveLine.classList.toggle('danger', !!(S.wave.bomb && !S.bombDone && S.bombT <= 12));
+      ui.objectiveLine.classList.toggle('danger', !!(S.wave.bomb && !S.bombDone && S.bombT <= 12) || !!(S.wave.hostageCount && !S.waveRescued && S.hostageT <= 10));
       ui.objectiveLine.classList.toggle('safe', !!((S.waveRescued && S.wave.hostageCount) || S.bombDone));
     }
   }
@@ -1556,6 +1695,7 @@ function update(dt) {
     S.pointer.y = clamp(S.pointer.y, 2, S.cssH - 2);
   }
 
+  let roll = 0;
   if (S.rail) {
     const r = S.rail;
     r.t += dt;
@@ -1566,7 +1706,10 @@ function update(dt) {
       .addScaledVector(r.ctrl, 2 * u * e)
       .addScaledVector(r.toCam, e * e);
     LOOK_V.copy(r.fromLook).lerp(r.toLook, e);
+    roll = Math.sin(k * Math.PI) * RAIL_BANK * (r.nextIdx % 2 ? 1 : -1);
+    S.camRoll = roll;
     if (wideCam) {
+      wideCam.up.set(Math.sin(roll), Math.cos(roll), 0);
       wideCam.position.copy(CAM_V);
       wideCam.lookAt(LOOK_V);
       wideCam.updateMatrixWorld(true);
@@ -1584,22 +1727,19 @@ function update(dt) {
       CAM_V.set(S.baseCam.x, S.baseCam.y, S.baseCam.z);
     }
     LOOK_V.set(S.baseLook.x, S.baseLook.y, S.baseLook.z);
-    // slow on-rail push-in toward the sight line over the course of a wave
+    // visible on-rail push-in along the sight line over the wave (ease-out)
     if (S.phase === 'playing' && S.wave) {
       const dk = clamp(S.waveT / Math.max(1, S.wave.time), 0, 1);
-      const drift = RAIL_WAVE_DRIFT * dk;
+      const drift = RAIL_WAVE_DRIFT * (1 - Math.pow(1 - dk, 2));
       const fx = LOOK_V.x - CAM_V.x, fy = LOOK_V.y - CAM_V.y, fz = LOOK_V.z - CAM_V.z;
       const fl = Math.hypot(fx, fy, fz) || 1;
       CAM_V.x += (fx / fl) * drift;
       CAM_V.y += (fy / fl) * drift;
       CAM_V.z += (fz / fl) * drift;
     }
-    // Time Crisis cover: duck the camera behind the parapet while reloading
-    const coverTarget = S.cover && (S.phase === 'playing' || S.phase === 'resolved') ? 1 : 0;
-    S.coverVis += (coverTarget - S.coverVis) * Math.min(1, dt * 9);
-    const dip = S.coverVis * Math.min(2.4, 0.9 + Math.abs(S.baseCam.y) * 0.07);
-    CAM_V.y -= dip;
+    S.camRoll = 0;
     if (wideCam) {
+      wideCam.up.set(0, 1, 0);
       wideCam.position.copy(CAM_V);
       wideCam.lookAt(LOOK_V);
       wideCam.updateMatrixWorld(true);
@@ -1646,7 +1786,7 @@ function update(dt) {
   }
 
   if (S.reloadT > 0) {
-    S.reloadT -= dt * (S.cover ? 1.55 : 1);
+    S.reloadT -= dt;
     if (S.reloadT <= 0) {
       S.reloadT = 0;
       S.mag = MAG_SIZE;
@@ -1665,6 +1805,10 @@ function update(dt) {
     }
   }
 
+  if (S.medkitGroup && S.medkitActive) {
+    S.medkitGroup.rotation.y += dt * 1.1;
+    S.medkitGroup.position.y = S.medkitBaseY + Math.sin(S.clock * 2.4) * 0.08;
+  }
   for (const g of Object.values(S.walkGroups)) {
     g.pos += g.speed * g.dir * dt;
     if (g.pos < g.min) { g.pos = g.min; g.dir = 1; }
@@ -1755,6 +1899,16 @@ function update(dt) {
   });
   for (const p of S.popups) p.t += dt;
   S.popups = S.popups.filter((p) => p.t < p.life);
+  for (const tr of S.tracers) tr.t += dt;
+  S.tracers = S.tracers.filter((tr) => tr.t < tr.life);
+  for (const sh of S.shells) {
+    sh.t += dt;
+    sh.vy += 640 * dt;
+    sh.x += sh.vx * dt;
+    sh.y += sh.vy * dt;
+    sh.rot += sh.spin * dt;
+  }
+  S.shells = S.shells.filter((sh) => sh.t < sh.life && sh.y < S.cssH + 40);
 
   if (S.shot) {
     S.shot.t += dt;
@@ -1767,6 +1921,37 @@ function update(dt) {
 
   if (S.phase === 'playing') {
     S.waveT += dt;
+    // safety net: if every captor is down but the rescue did not fire on the
+    // killing shot (e.g. the round also clipped a bystander), free the hostage now
+    if (S.wave && S.wave.hostageCount && !S.waveRescued) tryRescueHostage();
+    // captors count down to executing the hostage; drop them before it ends
+    if (S.wave && S.wave.hostageCount && !S.waveRescued) {
+      S.hostageT = Math.max(0, S.hostageT - dt);
+      if (S.hostageT <= 10 && !S.hostageWarned && S.hostageT > 0) {
+        S.hostageWarned = true;
+        sfxDanger();
+        const hg = S.chars.find((c) => c.role === 'hostage' && !c.down);
+        if (hg) {
+          const sc = worldToScreen(_v.set(hg.x, (hg.y || 0) + hg.height + 0.5, hg.z));
+          addPopup(sc.x, sc.y - 20, 'CAPTORS ARE ABOUT TO EXECUTE - 10s', 'bad', 2.2);
+        }
+        S.banner = { text: 'EXECUTION IN 10s', sub: 'drop every captor before the countdown ends', t: 0, life: 2.0, kind: 'bad' };
+      }
+      if (S.hostageT <= 0) {
+        S.strikes++;
+        S.streak = 0;
+        sfxBad();
+        if (S.strikes >= MAX_STRIKES) {
+          S.strikes = MAX_STRIKES;
+          S.banner = { text: 'HOSTAGE EXECUTED', sub: 'the captors ran out of patience', t: 0, life: 1.6, kind: 'bad' };
+          updateHud();
+          endRun();
+        } else {
+          resetWave('HOSTAGE EXECUTED', 'the captors ran out of patience - strike, free them faster');
+        }
+        return;
+      }
+    }
     if (S.bombActive && !S.bombDone) {
       S.bombT = Math.max(0, S.bombT - dt);
       if (S.bombGlowMat) {
@@ -1797,13 +1982,10 @@ function update(dt) {
       }
       updateTimeBar();
     }
-    // enemies take aim on their own clocks; when one fires it costs a strike.
-    // While you are in cover they hold fire (Time Crisis pedal rule).
-    const fired = S.cover ? [] : stepAims(S.chars, dt);
+    const fired = stepAims(S.chars, dt);
     for (const ch of fired) {
       if (S.phase !== 'playing') break;
       enemyShoot(ch);
-
     }
     if (S.phase === 'playing') {
       let dangerKey = '';
@@ -1826,11 +2008,12 @@ function update(dt) {
         sfxBad();
         if (S.strikes >= MAX_STRIKES) {
           S.strikes = MAX_STRIKES;
-          S.banner = { text: 'TIME UP', sub: 'the wave clock ran out', t: 0, life: 1.5, kind: 'bad' };
+          S.banner = { text: 'TIME UP', sub: 'the mission clock ran out', t: 0, life: 1.5, kind: 'bad' };
           updateHud();
           endRun();
         } else {
-          resetWave('TIME UP', 'the wave clock ran out - strike');
+          S.timeLeft = Math.max(35, Math.round(S.timeMax * 0.45));
+          resetWave('TIME UP', 'the mission clock ran out - strike, clock topped up');
         }
       }
     }
@@ -2016,6 +2199,31 @@ function drawBombMarker(g, x, y, s, secs, done) {
   g.restore();
 }
 
+function drawMedkitMarker(g, x, y, s) {
+  g.save();
+  g.translate(x, y - 26 * s);
+  const pulse = 0.72 + 0.28 * Math.sin(S.clock * 5);
+  const col = `rgba(96,255,170,${pulse})`;
+  g.strokeStyle = col;
+  g.fillStyle = 'rgba(4,18,12,0.84)';
+  g.lineWidth = 2;
+  const b = 12 * s;
+  g.beginPath();
+  g.moveTo(0, -b); g.lineTo(b, 0); g.lineTo(0, b); g.lineTo(-b, 0); g.closePath();
+  g.fill(); g.stroke();
+  g.strokeStyle = '#9dffc9';
+  g.lineWidth = 3.2 * s;
+  g.beginPath();
+  g.moveTo(-5 * s, 0); g.lineTo(5 * s, 0);
+  g.moveTo(0, -5 * s); g.lineTo(0, 5 * s);
+  g.stroke();
+  g.fillStyle = '#c2ffdd';
+  g.font = `700 ${7 * s}px ui-monospace, "Courier New", monospace`;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('MEDKIT', 0, -19 * s);
+  g.restore();
+}
+
 function drawDangerArrow(g, lx, ly, R, ang, tag, frac, inward) {
   const pulse = 0.55 + 0.45 * Math.abs(Math.sin(S.clock * 9));
   const rad = R + 20 + pulse * 5;
@@ -2091,20 +2299,6 @@ function drawFx() {
     g.moveTo(lx - d, ly + d); g.lineTo(lx - d * 0.45, ly + d * 0.45);
     g.moveTo(lx + d, ly + d); g.lineTo(lx + d * 0.45, ly + d * 0.45);
     g.stroke();
-  }
-  if (S.coverVis > 0.02) {
-    g.fillStyle = `rgba(3,5,11,${0.55 * S.coverVis})`;
-    g.fillRect(lx - R, ly - R, R * 2, R * 2);
-    g.globalAlpha = S.coverVis;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillStyle = 'rgba(238,224,180,0.95)';
-    g.font = `700 ${Math.max(13, Math.round(R * 0.115))}px ui-monospace, "Courier New", monospace`;
-    g.fillText('IN COVER', lx, ly - R * 0.08);
-    g.font = `600 ${Math.max(9, Math.round(R * 0.058))}px ui-monospace, "Courier New", monospace`;
-    g.fillStyle = 'rgba(190,220,240,0.82)';
-    g.fillText(S.mag >= MAG_SIZE ? 'RELEASE TO POP UP' : 'RELOADING - HOLD STEADY', lx, ly + R * 0.12);
-    g.globalAlpha = 1;
   }
   g.restore();
 
@@ -2270,6 +2464,28 @@ function drawFx() {
         }
       }
     }
+    if (S.wave.medkit && !S.medkitDone) {
+      const mk = S.wave.medkit;
+      let shown = false;
+      _v2.set(mk.x, mk.y, mk.z).project(wideCam);
+      if (_v2.z > -1 && _v2.z < 1) {
+        const sx = (_v2.x * 0.5 + 0.5) * w;
+        const sy = (-_v2.y * 0.5 + 0.5) * h;
+        const inLens = Math.hypot(sx - lx, sy - ly) < R + 10;
+        if (!inLens && sx > 20 && sx < w - 20 && sy > 34 && sy < h - 12) {
+          drawMedkitMarker(g, sx, sy, 1);
+          shown = true;
+        }
+      }
+      if (!shown) {
+        _v2.set(mk.x, mk.y, mk.z).project(scopeCam);
+        if (_v2.z > -1 && _v2.z < 1) {
+          const dx = _v2.x * R;
+          const dy = -_v2.y * R;
+          if (Math.hypot(dx, dy) < R - 12) drawMedkitMarker(g, lx + dx, ly + dy, 1.25);
+        }
+      }
+    }
   }
 
   // time-crisis style danger warning when a target is about to fire back
@@ -2324,6 +2540,42 @@ function drawFx() {
     g.moveTo(x0, y0);
     g.lineTo(cx, cy);
     g.stroke();
+    g.restore();
+  }
+
+  // enemy tracers + brass casings (arcade feedback, drawn over the scene)
+  for (const tr of S.tracers) {
+    const p = clamp(tr.t / tr.life, 0, 1);
+    const a = 1 - p * p;
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    g.strokeStyle = tr.kind === 'blocked' ? `rgba(140,220,255,${a})` : `rgba(255,120,90,${a})`;
+    g.lineWidth = 2.2;
+    const lead = Math.min(1, p * 3.5);
+    g.beginPath();
+    g.moveTo(tr.x0, tr.y0);
+    g.lineTo(tr.x0 + (tr.x1 - tr.x0) * lead, tr.y0 + (tr.y1 - tr.y0) * lead);
+    g.stroke();
+    if (p > 0.6) {
+      g.fillStyle = tr.kind === 'blocked'
+        ? `rgba(160,230,255,${(1 - p) * 2})`
+        : `rgba(255,220,180,${(1 - p) * 2})`;
+      g.beginPath();
+      g.arc(tr.x1, tr.y1, 4 + (p - 0.6) * 26, 0, TAU);
+      g.fill();
+    }
+    g.restore();
+  }
+  for (const sh of S.shells) {
+    const a = clamp(1 - Math.pow(sh.t / sh.life, 2), 0, 1);
+    g.save();
+    g.translate(sh.x, sh.y);
+    g.rotate(sh.rot);
+    g.globalAlpha = a;
+    g.fillStyle = '#e8bd6a';
+    g.fillRect(-4, -1.5, 8, 3);
+    g.fillStyle = 'rgba(255,245,215,0.8)';
+    g.fillRect(2, -1.5, 2, 3);
     g.restore();
   }
 
@@ -2382,7 +2634,7 @@ function drawFx() {
   }
 
   const kickPx = Math.hypot(S.recoil.x, S.recoil.y);
-  const magLine = S.cover ? 'MAG -- IN COVER' : (S.reloadT > 0 ? 'MAG -- RELOADING' : `MAG ${S.mag}/${MAG_SIZE}`);
+  const magLine = S.reloadT > 0 ? 'MAG -- RELOADING' : `MAG ${S.mag}/${MAG_SIZE}`;
   const lines = [
     `RNG ${S.rangeNow ? Math.round(S.rangeNow) + ' m' : '---'}`,
     `ZOOM ${S.zoom.toFixed(1)}x`,
@@ -2454,6 +2706,7 @@ function init() {
     strikes: document.getElementById('strikes'),
     timebar: document.getElementById('timebar'),
     timeNum: document.getElementById('time-num'),
+    railStrip: document.getElementById('rail-strip'),
     hudLeft: document.getElementById('hud-left'),
     briefBtn: document.getElementById('brief-btn'),
     hudBrief: document.getElementById('hud-brief'),
@@ -2477,8 +2730,6 @@ function init() {
     routeLine: document.getElementById('route-line'),
     fireBtn: document.getElementById('fire-btn'),
     fsFireBtn: document.getElementById('fs-fire-btn'),
-    coverBtn: document.getElementById('cover-btn'),
-    stageCoverBtn: document.getElementById('stage-cover-btn'),
     stageSelect: document.getElementById('stage-select'),
     zoomInBtn: document.getElementById('zoom-in-btn'),
     zoomOutBtn: document.getElementById('zoom-out-btn'),
@@ -2585,7 +2836,7 @@ function init() {
   applyLocation(first.location, first.waves[0]);
   applyWeather(first.waves[0].weather || 'clear');
   syncStageSelect(S.seedStr, startAt);
-  ui.contractNum.textContent = `stage ${startAt + 1} / ${STAGE_COUNT} \u00b7 wave 1 / ${WAVES_PER_STAGE} \u00b7 ${first.waves[0].targets.length} targets`;
+  ui.contractNum.textContent = `stage ${startAt + 1} / ${STAGE_COUNT} \u00b7 area 1 / ${WAVES_PER_STAGE} \u00b7 ${first.waves[0].targets.length} targets`;
   ui.scenarioLine.textContent = `stage ${startAt + 1} \u00b7 ${first.title} \u00b7 ${first.waves[0].vantage.name} \u00b7 ${first.waves[0].rangeMin}-${first.waves[0].rangeMax} m`;
   ui.startBtn.disabled = true;
   ui.startBtn.textContent = 'loading the cast...';

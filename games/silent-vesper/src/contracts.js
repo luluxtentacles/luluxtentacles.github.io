@@ -2,8 +2,8 @@
 import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SNIPER_CAST, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, AIM_FIRST, AIM_AGAIN, SCENARIO_INFO, WEATHER_INFO,
-  clamp, mulberry32, round1, shuffle, runStageOrder, targetLabel,
-} from './config.js?v=sv24';
+  clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel,
+} from './config.js?v=sv25';
 
 function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp) {
   const chars = [];
@@ -191,7 +191,19 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp) {
     x: bombPair.x, y: (bombPair.y || 0) + 0.42, z: bombPair.z, r: 0.85,
     timer: wcfg.bombTime || 42, done: false, spotGroup: bombPair.group,
   } : null;
-  const clearArmedRoutes = vRoutes.filter((rt) => (!bomb || !routeNearPoint(rt, bomb.x, bomb.z, 2.0)) && (!hostagePair || !routeNearPoint(rt, hostagePair.x, hostagePair.z, 2.0)));
+  // Shootable health drop: a floating medkit on a free pair, clear of the
+  // hostage pair / charge and kept off the armed lanes. If every pair is in use,
+  // fall back to any pair, and finally to a free spot after the crowd is placed.
+  let medPairPool = pairPool.filter((p) => p !== hostagePair && p !== bombPair
+    && (!hostagePair || Math.hypot(p.x - hostagePair.x, p.z - hostagePair.z) > 1.8)
+    && (!bombPair || Math.hypot(p.x - bombPair.x, p.z - bombPair.z) > 1.8));
+  if (!medPairPool.length) medPairPool = pairPool.filter((p) => p !== hostagePair && p !== bombPair);
+  if (!medPairPool.length) medPairPool = vPairs.filter((p) => p !== hostagePair && p !== bombPair);
+  const medPair = medPairPool.length ? medPairPool[Math.floor(r() * medPairPool.length)] : null;
+  let medkit = medPair ? {
+    x: medPair.x, y: (medPair.y || 0) + 1.15, z: medPair.z, r: 0.62, taken: false, spotGroup: medPair.group,
+  } : null;
+  const clearArmedRoutes = vRoutes.filter((rt) => (!bomb || !routeNearPoint(rt, bomb.x, bomb.z, 2.0)) && (!hostagePair || !routeNearPoint(rt, hostagePair.x, hostagePair.z, 2.0)) && (!medkit || !routeNearPoint(rt, medkit.x, medkit.z, 1.6)));
   const routeBase = clearArmedRoutes.length ? clearArmedRoutes : vRoutes;
   // Do not mix crossing lanes in one wave: perpendicular routes meet at an
   // intersection, which is where spaced cohorts would walk through each other.
@@ -310,6 +322,14 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp) {
       if (safeRoute) walkChar(cast, safeRoute, { extra: { role: 'civilian' } });
     }
   }
+  // last-resort medkit: a leftover visible spot when hostage + bomb consumed
+  // every pair in a two-pair vantage
+  if (!medkit) {
+    const fs = takeSpots(1, (s) => farFromChars(s, 1.2) && distToArmed(s.x, s.z, s.y) >= 2.0, true)[0]
+      || takeSpots(1, (s) => farFromChars(s, 0.8), true)[0]
+      || takeSpots(1, null, true)[0];
+    if (fs) medkit = { x: fs.x, y: (fs.y || 0) + 1.15, z: fs.z, r: 0.62, taken: false, spotGroup: fs.group };
+  }
 
   const targets = [];
   chars.forEach((ch, i) => { if (ch.isTarget) targets.push(i); });
@@ -354,14 +374,16 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp) {
   if (wcfg.boss && bossCast) objectives.push({ kind: 'boss', text: `Boss - ${bossCast.name || 'target'}` });
   if (wcfg.subboss) objectives.push({ kind: 'subboss', text: 'Armoured sub-boss - headshot' });
 
-  const note = def.note + (wantHostage ? ' the kneeling hostage must not be hit; drop every captor flanking them to secure the rescue.' : '')
+  const note = def.note + (wantHostage ? ` the kneeling hostage must not be hit; captors are counting down to executing them, so drop every captor before the timer runs out.` : '')
     + (bomb ? ' a planted charge is ticking down - put a round through the pulsing device before the timer ends.' : '')
+    + (medkit ? ' a green medkit floats in the scene - shoot it to recover a strike.' : '')
     + (wcfg.contract ? ' a high-value target is hiding among the civilians - find them by description.' : '');
   return {
     chars, walkGroups, targets, targetsInfo, time: wcfg.time, note,
     scenario, scenarioLabel: sinfo.label, scenarioMult, objective: sinfo.short, objectiveShort,
     objectives, hostageCount: hostages.length, hostageGroup: hostagePair ? hostagePair.group : null,
-    bomb, bombTimer: bomb ? bomb.timer : 0,
+    hostageTime: wantHostage ? (wcfg.hostageTime || 32) : 0,
+    bomb, bombTimer: bomb ? bomb.timer : 0, medkit,
     vantage: { name: vp.name, cam: vp.cam, look: vp.look },
   };
 }
@@ -371,18 +393,21 @@ export function makeStageContract(seed, index, route) {
   const order = runStageOrder(seed);
   const poolIndex = order[si];
   const def = STAGES[poolIndex];
-  const loc = LOCATIONS[def.location];
   const routeB = route === 'b';
   const r = mulberry32(((seed ^ Math.imul(si + 1, 0x9e3779b1)) ^ (routeB ? 0x5bd1e995 : 0)) >>> 0);
 
   const wind = 0;   // arcade rounds fly dead straight: no wind drift
 
-  // a new vantage across the city for every wave; which nest opens the stage
-  // is drawn from the run seed, so the route through the city is randomised per seed
-  const orderV = Math.floor(r() * loc.vantages.length);
+  // A mission transverses three different districts: its home district, then
+  // the two districts chosen for this road. Each area is a fresh place with its
+  // own randomised vantage, so the camera moves the player across the city.
+  const routeLocs = stageRoute(seed, poolIndex, def.location, routeB ? 'b' : 'a');
+  const weatherShift = Math.floor(r() * 3);
   const waves = def.waves.map((wcfg, wi) => {
-    const vp = loc.vantages[(wi + orderV) % loc.vantages.length];
-    const w = makeWave(def, loc, def.location, poolIndex, wi, wcfg, r, routeB, vp);
+    const waveLocId = routeLocs[wi % routeLocs.length];
+    const waveLoc = LOCATIONS[waveLocId];
+    const vp = waveLoc.vantages[Math.floor(r() * waveLoc.vantages.length)];
+    const w = makeWave(def, waveLoc, waveLocId, poolIndex, wi, wcfg, r, routeB, vp);
     const cam = vp.cam;
     let wmin = Infinity, wmax = 0;
     for (const ch of w.chars) {
@@ -390,7 +415,9 @@ export function makeStageContract(seed, index, route) {
       if (d < wmin) wmin = d;
       if (d > wmax) wmax = d;
     }
-    w.weather = (def.weathers && def.weathers[(wi + orderV) % def.weathers.length]) || wcfg.weather || 'clear';
+    w.location = waveLocId;
+    w.locationTitle = waveLoc.title;
+    w.weather = (def.weathers && def.weathers[(wi + weatherShift) % def.weathers.length]) || wcfg.weather || 'clear';
     const winfo = WEATHER_INFO[w.weather] || WEATHER_INFO.clear;
     w.weatherLabel = winfo.label;
     w.weatherRain = !!winfo.rain;
@@ -408,6 +435,7 @@ export function makeStageContract(seed, index, route) {
   return {
     stage: si, id: def.id, title: def.title, tag: 'STAGE ' + (si + 1), location: def.location,
     place: def.place, storyIn: def.storyIn, storyOut: def.storyOut, def,
+    routeLocations: routeLocs, routeTitles: routeLocs.map((id) => LOCATIONS[id].title),
     wind, waves, route: routeB ? 'b' : 'a',
     rangeMin: Math.round(rmin), rangeMax: Math.round(rmax),
   };
