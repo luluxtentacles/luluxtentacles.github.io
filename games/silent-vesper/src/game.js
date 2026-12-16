@@ -1,17 +1,17 @@
 // ---------- game state, audio, aiming, loop and entry point ----------
 import * as THREE from 'three';
 import {
-  WAVES_PER_STAGE, MAX_STRIKES, MAG_SIZE, RELOAD_TIME,
+  WAVES_PER_STAGE, MAX_HP, MAG_SIZE, RELOAD_TIME,
   ZOOM_MIN, ZOOM_MAX, ZOOM_DEFAULT, SHOT_SPEED,
   DANGER_LEAD, FOV_WIDE, TAU, CAM_V, LOOK_V, UP_V,
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute,
   clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv25';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv25';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv25';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv25';
-import { buildLocation } from './world-builders.js?v=sv25';
+} from './config.js?v=sv26';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv26';
+import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv26';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv26';
+import { buildLocation } from './world-builders.js?v=sv26';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -158,6 +158,18 @@ function ensureAudio() {
         // running oof.mp3 through it would halve the lift. 0.72 x 2.0 = 1.44 (+100%).
         boost.connect(AC.destination);
         dieSnd._boosted = true;
+      } catch (e) { /* ignore */ }
+    }
+    // Route the rifle report through the master bus with a trim so it sits at
+    // the same level as the synth cues instead of blasting straight to output.
+    if (shotSnd && !shotSnd._routed && AC.createMediaElementSource) {
+      try {
+        const src = AC.createMediaElementSource(shotSnd);
+        const trim = AC.createGain();
+        trim.gain.value = 0.45;
+        src.connect(trim);
+        trim.connect(master);
+        shotSnd._routed = true;
       } catch (e) { /* ignore */ }
     }
   } catch (e) { AC = null; }
@@ -520,8 +532,10 @@ function loadWave(wave, opts) {
   S.effects = [];
   S.popups = [];
   S.banner = null;
-  S.pointer.x = S.cssW * 0.5;
-  S.pointer.y = S.cssH * 0.52;
+  if (!keepClock) {
+    S.pointer.x = S.cssW * 0.5;
+    S.pointer.y = S.cssH * 0.52;
+  }
   updateHud();
 }
 
@@ -553,23 +567,19 @@ function startStage(i) {
   S.rail = null;
   S.wave = null;
   S.waveT = 0;
-  // one continuous mission clock: it does not reset between areas
-  S.timeLeft = c.waves[0].time;
-  S.timeMax = c.waves[0].time;
   S.medkitDone = false;
   S.medkitActive = false;
   const w0 = c.waves[0];
-  // rail-shooter opening: fly the camera in from behind the first area. No
-  // enemies exist yet - the first group appears only when the player arrives.
-  const toCam = new THREE.Vector3(w0.vantage.cam.x, w0.vantage.cam.y, w0.vantage.cam.z);
-  const toLook = new THREE.Vector3(w0.vantage.look.x, w0.vantage.look.y, w0.vantage.look.z);
-  const fwd = toLook.clone().sub(toCam).normalize();
-  const side = Math.floor(S.seed / 7 + i) % 2 ? 1 : -1;
-  const fromCam = toCam.clone().addScaledVector(fwd, -24).add(new THREE.Vector3(side * 8.0, 7.0, 0));
+  // Coherent rail-shooter opening: start from the district's last vantage (a
+  // known-clear observation point in the same scene) and glide along the same
+  // validated arc formula used between areas. The area's group is already live.
+  const fromWave = c.waves[c.waves.length - 1];
+  const fromCam = new THREE.Vector3(fromWave.vantage.cam.x, fromWave.vantage.cam.y, fromWave.vantage.cam.z);
+  const fromLook = new THREE.Vector3(fromWave.vantage.look.x, fromWave.vantage.look.y, fromWave.vantage.look.z);
   startRail(0, {
-    fromCam, fromLook: toLook.clone(), dur: RAIL_INTRO_TIME,
+    intro: true, fromCam, fromLook, dur: RAIL_INTRO_TIME, keepClock: false,
     title: `STAGE ${i + 1} \u00b7 ${c.title.toUpperCase()}`,
-    sub: `rail section \u00b7 ${w0.locationTitle} \u00b7 ${w0.vantage.name}`,
+    sub: `${w0.locationTitle} \u00b7 ${w0.vantage.name} \u00b7 area 1 of ${c.waves.length}`,
   });
   startMusic();
   sfxBolt();
@@ -614,12 +624,14 @@ function openRouteChoice() {
   S.runOrder = order;
   const nextDef = STAGES[order[S.pendingStage]];
   const poolIdx = order[S.pendingStage];
-  const rA = stageRoute(S.seed, poolIdx, nextDef.location, 'a').map((id) => LOCATIONS[id].title).join(' \u2192 ');
-  const rB = stageRoute(S.seed, poolIdx, nextDef.location, 'b').map((id) => LOCATIONS[id].title).join(' \u2192 ');
+  const roadA = stageRoute(S.seed, poolIdx, nextDef.location, 'a');
+  const roadB = stageRoute(S.seed, poolIdx, nextDef.location, 'b');
+  const rA = roadA.vantages.join(' \u2192 ');
+  const rB = roadB.vantages.join(' \u2192 ');
   ui.routeEyebrow.textContent = `stage ${S.contractIdx + 1} clear \u00b7 ${S.score} pts`;
   ui.routeTitle.textContent = `next: stage ${S.pendingStage + 1} \u00b7 ${nextDef.title}`;
   if (ui.routeStory) ui.routeStory.textContent = `${cur.storyOut} ${nextDef.storyIn}`;
-  ui.routeLine.textContent = `two different paths through the city - choose your road:`;
+  ui.routeLine.textContent = `two approaches through ${nextDef.place.split(' \u00b7 ')[0]} - choose your road:`;
   if (ui.routeABtn) ui.routeABtn.innerHTML = `<span>low road</span><small>${rA} &middot; x1.00</small>`;
   if (ui.routeBBtn) ui.routeBBtn.innerHTML = `<span>high road</span><small>${rB} &middot; +1 gunman each area &middot; x1.35</small>`;
   updateHud();
@@ -650,7 +662,7 @@ function advanceAfterResolve() {
   const act = S.transitionAction;
   S.transitionAction = null;
   if (act === 'retry') {
-    if (S.strikes >= MAX_STRIKES) { endRun(); return; }
+    if (S.strikes >= MAX_HP) { endRun(); return; }
     loadWave(S.contract.waves[S.waveIdx], { keepClock: true });
     setPhase('playing');
     sfxBolt();
@@ -673,44 +685,44 @@ function advanceAfterResolve() {
 function startRail(nextIdx, opts) {
   opts = opts || {};
   const nextWave = S.contract.waves[nextIdx];
-  // rail-shooter travel section: fly through the destination district with no
-  // enemies on screen; the next group is spawned only when the player arrives.
-  if (scene) {
-    if (S.crowdGroup) scene.remove(S.crowdGroup);
-    if (S.bombGroup) scene.remove(S.bombGroup);
-    if (S.medkitGroup) scene.remove(S.medkitGroup);
-  }
-  S.crowdGroup = null;
-  S.bombGroup = null; S.bombGlowMat = null;
-  S.medkitGroup = null; S.medkitGlowMat = null;
-  S.chars = [];
-  S.wave = null;
-  applyLocation(nextWave.location || S.contract.location, nextWave);
-  applyWeather(nextWave.weather || 'clear');
+  // Camera starts where the player currently is; the next area's group is
+  // spawned immediately so enemies are visible and shootable DURING the ride.
+  const prevCam = CAM_V.clone();
+  const prevLook = LOOK_V.clone();
+  const fromCam = opts.fromCam || prevCam;
+  const fromLook = opts.fromLook || prevLook;
+  S.waveIdx = nextIdx;
+  loadWave(nextWave, { keepClock: opts.keepClock !== false });
   const toCam = new THREE.Vector3(nextWave.vantage.cam.x, nextWave.vantage.cam.y, nextWave.vantage.cam.z);
   const toLook = new THREE.Vector3(nextWave.vantage.look.x, nextWave.vantage.look.y, nextWave.vantage.look.z);
-  let fromCam = opts.fromCam, fromLook = opts.fromLook;
-  if (!fromCam) {
-    const fwd = toLook.clone().sub(toCam).normalize();
-    const side = (nextIdx % 2 ? 1 : -1) * (7 + (S.seed % 4));
-    fromCam = toCam.clone().addScaledVector(fwd, -22).add(new THREE.Vector3(side, 6.5, 0));
-    fromLook = toLook.clone();
-  }
+  // A clear lifted arc between vantage points: vantages already sit in open air
+  // over the set and the control point stays high/behind, so the camera never
+  // cuts through a wall. Same district = same scene throughout the mission.
+  const dist = Math.hypot(toCam.x - fromCam.x, toCam.y - fromCam.y, toCam.z - fromCam.z);
+  const lift = clamp(dist * 0.22, 2.2, 6.5);
   const ctrl = fromCam.clone().lerp(toCam, 0.5);
-  ctrl.y += 4.2;
-  ctrl.x += (nextIdx % 2 ? 1 : -1) * 5.5;
+  ctrl.y += lift;
+  ctrl.z += clamp(dist * 0.10, 0.4, 2.5);
   const dur = opts.dur || RAIL_TRANSIT_TIME;
   S.rail = {
     t: 0, dur, fromCam, fromLook, toCam, toLook, ctrl,
-    nextIdx,
+    nextIdx, intro: !!opts.intro,
   };
   S.transition = 0;
   S.banner = {
     text: opts.title || 'RAIL SECTION',
-    sub: opts.sub || `moving through ${nextWave.locationTitle ? nextWave.locationTitle + ' \u00b7 ' : ''}${nextWave.vantage.name} \u00b7 area ${nextIdx + 1} of ${S.contract.waves.length}`,
+    sub: opts.sub || `moving through ${nextWave.locationTitle || ''} \u00b7 ${nextWave.vantage.name} \u00b7 area ${nextIdx + 1} of ${S.contract.waves.length}`,
     t: 0, life: dur + 0.1, kind: 'good',
   };
-  setPhase('resolved');
+  // keep the lens on the journey for this frame instead of snapping to the new baseCam
+  CAM_V.copy(fromCam); LOOK_V.copy(fromLook);
+  if (wideCam) {
+    wideCam.up.set(0, 1, 0);
+    wideCam.position.copy(CAM_V);
+    wideCam.lookAt(LOOK_V);
+    wideCam.updateMatrixWorld(true);
+  }
+  setPhase('playing');
   sfxRail();
   updateHud();
 }
@@ -722,13 +734,16 @@ function finishRail() {
   const ni = r.nextIdx;
   S.waveIdx = ni;
   const nextWave = S.contract.waves[ni];
-  loadWave(nextWave, { keepClock: true });
   S.banner = {
     text: `AREA ${ni + 1} \u00b7 ${(nextWave.scenarioLabel || 'watch').toUpperCase()}`,
-    sub: `${nextWave.locationTitle ? nextWave.locationTitle + ' \u00b7 ' : ''}${nextWave.vantage.name} \u00b7 ${nextWave.objectiveShort || ''}`,
+    sub: `${nextWave.vantage.name} \u00b7 ${nextWave.objectiveShort || ''}`,
     t: 0, life: 2.4, kind: 'good',
   };
+  S.camRoll = 0;
   setPhase('playing');
+  updateHud();
+  // a sharpshooter can clear the group mid-ride - settle the transition at arrival
+  finishWaveIfClear();
   sfxBolt();
 }
 
@@ -741,7 +756,7 @@ function endRun() {
   const acc = S.shots ? Math.round((S.hits / S.shots) * 100) : 0;
   const rank = rankForScore(S.score);
   let eyebrow, title;
-  if (S.strikes >= MAX_STRIKES) { eyebrow = 'three strikes'; title = 'the watch is broken'; }
+  if (S.strikes >= MAX_HP) { eyebrow = 'no health left'; title = 'the watch is broken'; }
   else if (S.cleared >= STAGE_COUNT) { eyebrow = 'watch complete'; title = 'the avenue is quiet until morning'; }
   else { eyebrow = 'the night got away'; title = 'dawn came early'; }
   ui.overEyebrow.textContent = eyebrow;
@@ -749,7 +764,7 @@ function endRun() {
   if (ui.overStory) {
     const ord = S.runOrder && S.runOrder.length ? S.runOrder : runStageOrder(S.seed);
     const lastDef = STAGES[ord[Math.min(STAGE_COUNT, ord.length) - 1]] || STAGES[STAGES.length - 1];
-    ui.overStory.textContent = S.strikes >= MAX_STRIKES
+    ui.overStory.textContent = S.strikes >= MAX_HP
       ? 'The gunmen got the upper hand tonight. The family is still out there, and the avenue is still waiting.'
       : (lastDef.storyOut || '');
   }
@@ -772,7 +787,7 @@ function endRun() {
     ui.report.append(dt, dd);
   }
   S.copyText = `silent vesper - seed ${S.seedStr} - rank ${rank.rank} - score ${S.score} - ${S.cleared}/${STAGE_COUNT} stages - ${acc}% accuracy - ${S.heads} headshots - ${S.rescues} hostages rescued - ${S.bombs} charges defused - longest ${Math.round(S.bestShot || 0)} m - best ${S.best}`;
-  ui.overLine.textContent = `seed ${S.seedStr} \u00b7 ${S.cleared === STAGE_COUNT && S.strikes < MAX_STRIKES ? 'the avenue is quiet until morning' : 'the avenue keeps its secrets'}`;
+  ui.overLine.textContent = `seed ${S.seedStr} \u00b7 ${S.cleared === STAGE_COUNT && S.strikes < MAX_HP ? 'the avenue is quiet until morning' : 'the avenue keeps its secrets'}`;
   ui.copyBtn.textContent = 'copy report';
   setPhase('over');
 }
@@ -833,16 +848,16 @@ function enemyShoot(ch) {
   const sc = worldToScreen(_v.set(ch.x, (ch.y || 0) + ch.height + 0.25, ch.z));
   const ap = aimPoint();
   S.tracers.push({ x0: sc.x, y0: sc.y, x1: ap.x, y1: ap.y, t: 0, life: 0.3, kind: 'hit' });
-  addPopup(sc.x, sc.y - 14, 'DANGER! YOU WERE SHOT  - STRIKE', 'bad', 1.7);
+  addPopup(sc.x, sc.y - 14, 'DANGER! YOU WERE SHOT  -1 HP', 'bad', 1.7);
   spawnImpactFx(new THREE.Vector3(ch.x, (ch.y || 0) + ch.height * 0.72, ch.z + 0.22 * CHAR_SCALE), 'bad');
-  if (S.strikes >= MAX_STRIKES) {
-    S.strikes = MAX_STRIKES;
+  if (S.strikes >= MAX_HP) {
+    S.strikes = MAX_HP;
     S.banner = { text: 'YOU WERE SHOT', sub: `${ch.role === 'boss' ? 'the boss' : ch.role === 'subboss' ? 'the sub-boss' : 'a gunman'} fired before you dropped them`, t: 0, life: 1.6, kind: 'bad' };
     updateHud();
     endRun();
     return;
   }
-  S.banner = { text: 'YOU WERE SHOT', sub: 'a target fired first - strike - drop the blinking one next time', t: 0, life: 1.5, kind: 'bad' };
+  S.banner = { text: 'YOU WERE SHOT', sub: 'a target fired first -1 HP - drop the blinking one next time', t: 0, life: 1.5, kind: 'bad' };
   updateHud();
 }
 
@@ -884,19 +899,22 @@ function collectMedkit() {
   S.medkitActive = false;
   if (S.medkitGroup) S.medkitGroup.visible = false;
   const healed = S.strikes > 0;
+  const m = wave.medkit;
   let sub;
   if (healed) {
     S.strikes--;
-    sub = '+1 HP restored - a strike taken off the board';
+    sub = '+1 HP restored';
   } else {
-    const pts = Math.round(250 * S.routeMult);
+    // full health: the medkit pays a standard kill's worth of points
+    const range = Math.hypot(m.x - CAM_V.x, m.y - CAM_V.y, m.z - CAM_V.z);
+    const rangeBonus = Math.round(range / 2);
+    const scenarioMult = S.wave && S.wave.scenarioMult ? S.wave.scenarioMult : 1;
+    const pts = Math.round((120 + rangeBonus) * comboMult() * S.routeMult * scenarioMult);
     S.score += pts;
-    S.timeLeft = Math.min(S.timeMax * 2, S.timeLeft + 5);
-    sub = `already at full health \u00b7 +${pts} pts \u00b7 +5.0s`;
+    sub = `full health \u00b7 kill-value bonus +${pts} pts`;
   }
-  const m = wave.medkit;
   const sc = worldToScreen(_v.set(m.x, m.y + 0.35, m.z));
-  addPopup(sc.x, sc.y - 18, healed ? 'MEDKIT  +1 HP' : 'MEDKIT BONUS', 'good', 2.2);
+  addPopup(sc.x, sc.y - 18, healed ? 'MEDKIT  +1 HP' : `MEDKIT KILL-VALUE  +${pts}`, 'good', 2.2);
   S.banner = { text: healed ? 'HEALTH RECOVERED' : 'MEDKIT BONUS', sub, t: 0, life: 1.7, kind: 'good' };
   S.mark = 1; S.markKind = 'good';
   sfxRescue();
@@ -906,7 +924,7 @@ function collectMedkit() {
 
 // ---------- firing (unlimited shots, 5-round mag + auto reload) ----------
 function fire() {
-  if (S.phase !== 'playing' || S.shot || S.reloadT > 0 || S.mag <= 0 || S.rail) return;
+  if (S.phase !== 'playing' || S.shot || S.reloadT > 0 || S.mag <= 0) return;
   ensureAudio();
   S.mag--;
   S.shots++;
@@ -941,6 +959,7 @@ function fire() {
 
 function finishWaveIfClear() {
   if (!S.wave || S.phase !== 'playing') return false;
+  if (S.rail) return false;
   if (S.targetsDown < S.targetsTotal) return false;
   if (S.wave.bomb && !S.bombDone) return false;
   const lastWave = S.waveIdx + 1 >= S.contract.waves.length;
@@ -1100,7 +1119,7 @@ function resolveShot() {
   }
 
   // ---- bullet penetration: round passes through every target in line ----
-  // Process all hits front to back. Civilians/hostages still cost a strike and
+  // Process all hits front to back. Civilians/hostages still cost 1 health and
   // end the shot (you cannot shoot through a person without consequence), but
   // armed targets in line all take the round — just like Silent Scope's
   // signature penetration mechanic.
@@ -1113,7 +1132,7 @@ function resolveShot() {
     const baseY = ch.y || 0;
     const sc = worldToScreen(_v.set(ch.x, baseY + ch.height + 0.25, ch.z));
 
-    // ---- civilians / hostage: one strike, shot stops here ----
+    // ---- civilians / hostage: lose 1 HP, shot stops here ----
     if (ch.role === 'civilian' || ch.role === 'hostage') {
       if (hitCivilian) continue; // already penalised this shot
       ch.down = true;
@@ -1121,23 +1140,23 @@ function resolveShot() {
       S.strikes++;
       spawnImpactFx(hit.point, 'bad');
       const label = ch.role === 'hostage' ? 'HOSTAGE HIT' : 'CIVILIAN HIT';
-      addPopup(sc.x, sc.y - 14, label + '  - STRIKE', 'bad', 1.5);
+      addPopup(sc.x, sc.y - 14, label + '  -1 HP', 'bad', 1.5);
       S.mark = 1; S.markKind = 'bad';
       S.flash = Math.max(S.flash, 0.4);
       sfxBad();
       hitCivilian = true;
-      if (S.strikes >= MAX_STRIKES) {
-        S.strikes = MAX_STRIKES;
-        S.banner = { text: label, sub: 'that is the third strike', t: 0, life: 1.5, kind: 'bad' };
+      if (S.strikes >= MAX_HP) {
+        S.strikes = MAX_HP;
+        S.banner = { text: label, sub: 'that was your last health', t: 0, life: 1.5, kind: 'bad' };
         updateHud();
         endRun();
         return;
       }
       if (ch.role === 'hostage') {
-        resetWave('HOSTAGE HIT', 'the kneeling hostage is down - strike');
+        resetWave('HOSTAGE HIT', 'the kneeling hostage is down -1 HP');
         return;
       }
-      S.banner = { text: 'CIVILIAN HIT', sub: 'strike - watch your backdrop', t: 0, life: 1.3, kind: 'bad' };
+      S.banner = { text: 'CIVILIAN HIT', sub: '-1 HP - watch your backdrop', t: 0, life: 1.3, kind: 'bad' };
       updateHud();
       continue;
     }
@@ -1487,64 +1506,22 @@ function bindEvents() {
 }
 
 // ---------- HUD ----------
+// Top-left carries ONLY the contract kill: a swatch-led description of the
+// hidden contract target for this area (nothing else clutters the corner).
 function renderTargets() {
-  if (!ui.targetList || !S.wave) return;
-  let html = '';
+  if (!ui.contractLine || !S.wave) return;
   const wave = S.wave;
-  // scenario objective chips stay pinned above the target list
-  if (wave.hostageCount) {
-    const left = S.chars.filter((c) => c.captor && !c.down).length;
-    const safe = S.waveRescued;
-    html += `<li class="target-chip objective rescue${safe ? ' done safe' : ''}">`
-      + `<span class="tnum objective-mark">${safe ? '&#10003;' : '!'}</span>`
-      + `<span class="ttext">${safe ? 'hostage secured' : 'rescue the hostage'}</span>`
-      + `<span class="ttag">${safe ? 'SAFE' : `${left} captor${left === 1 ? '' : 's'} left`}</span>`
-      + `</li>`;
+  const t = (wave.targetsInfo || []).find((x) => x.contract);
+  if (!t) {
+    ui.contractLine.innerHTML = '<span class="ttext dim">no contract this area &mdash; clear the zone</span>';
+    return;
   }
-  if (wave.bomb) {
-    const done = S.bombDone;
-    html += `<li class="target-chip objective bomb${done ? ' done safe' : ''}">`
-      + `<span class="tnum objective-mark">${done ? '&#10003;' : '!'}</span>`
-      + `<span class="ttext">${done ? 'charge defused' : 'disarm the charge'}</span>`
-      + `<span class="ttag">${done ? 'CLEAR' : `${Math.ceil(S.bombT)}s`}</span>`
-      + `</li>`;
-  }
-  if (wave.targetsInfo && wave.targetsInfo.some((t) => t.sniper)) {
-    const aliveSnipers = S.chars.filter((c) => c.role === 'sniper' && !c.down && !c.escaped).length;
-    html += `<li class="target-chip objective sniper${aliveSnipers ? '' : ' done safe'}">`
-      + `<span class="tnum objective-mark">${aliveSnipers ? '!' : '&#10003;'}</span>`
-      + `<span class="ttext">${aliveSnipers ? 'enemy sniper on high ground' : 'sniper down'}</span>`
-      + `<span class="ttag">${aliveSnipers ? `${aliveSnipers} left` : 'CLEAR'}</span>`
-      + `</li>`;
-  }
-  const list = wave.targetsInfo.slice().sort((a, b2) => (a.contract ? 0 : 1) - (b2.contract ? 0 : 1));
-  const hasContract = list.some((t) => t.contract);
-  for (const t of list) {
-    const ch = S.chars.find((c) => c.tag === t.tag);
-    const done = !ch || ch.down;
-    const danger = !done && !t.contract && ch.aimT <= DANGER_LEAD;
-    const isC = t.key === 'contract';
-    if (hasContract) {
-      // contract waves: the brief only names the unknown target
-      if (!isC) continue;
-      html += `<li class="target-chip contract${done ? ' done' : ''}">`
-        + `<i class="swatch" style="background:${t.cast.hairHex}"></i><i class="swatch" style="background:${t.cast.jacketHex}"></i>`
-        + `<span class="ttext">${done ? 'contract eliminated' : 'unknown target'} &middot; ${t.label}</span>`
-        + `</li>`;
-      continue;
-    }
-    const tagLabel = t.key === 'boss' ? 'boss &middot; armoured' : t.key === 'subboss' ? 'sub-boss &middot; armoured' : t.sniper ? 'sniper &middot; priority' : t.captor ? 'captor &middot; armed' : 'gunman';
-    const displayLabel = (t.name ? t.name + ' &middot; ' : '') + t.label;
-    html += `<li class="target-chip${done ? ' done' : ''}${danger ? ' danger' : ''}${t.captor ? ' captor' : ''}">`
-      + `<span class="tnum">${t.tag}</span>`
-      + `<i class="swatch" style="background:${t.cast.hairHex}"></i><i class="swatch" style="background:${t.cast.jacketHex}"></i>`
-      + `<span class="ttext">${displayLabel}</span>`
-      + `<span class="ttag">${tagLabel}</span>`
-      + `<span class="tplace">${t.place}</span>`
-      + (danger ? '<span class="tdanger">DANGER</span>' : '')
-      + '</li>';
-  }
-  ui.targetList.innerHTML = html;
+  const ch = S.chars.find((c) => c.tag === t.tag);
+  const done = !ch || ch.down;
+  const title = done ? 'contract eliminated' : (t.name || 'unknown target');
+  ui.contractLine.innerHTML = `<i class="swatch" style="background:${t.cast.hairHex}"></i><i class="swatch" style="background:${t.cast.jacketHex}"></i>`
+    + `<span class="ttext">${title} &middot; ${t.label}</span>`
+    + `<span class="tplace">${t.place}</span>`;
 }
 
 function previewStage(idx) {
@@ -1552,10 +1529,11 @@ function previewStage(idx) {
   const order = S.runOrder && S.runOrder.length ? S.runOrder : runStageOrder(S.seed);
   const poolIdx = order[i];
   const def = STAGES[poolIdx];
-  if (!def || !ui.scenarioLine) return;
-  const road = stageRoute(S.seed, poolIdx, def.location, 'a').map((id) => LOCATIONS[id].title).join(' \u2192 ');
-  ui.scenarioLine.textContent = `stage ${i + 1} \u00b7 ${def.title} \u00b7 ${road}`;
-  if (ui.contractNum) ui.contractNum.textContent = `stage ${i + 1} / ${STAGE_COUNT} \u00b7 3 areas across 3 districts`;
+  if (!def || !ui.contractNum) return;
+  const road = stageRoute(S.seed, poolIdx, def.location, 'a').vantages.join(' \u2192 ');
+  ui.contractNum.textContent = `stage ${i + 1} / ${STAGE_COUNT} \u00b7 ${road}`;
+  if (ui.scenarioLine) ui.scenarioLine.textContent = `stage ${i + 1} \u00b7 ${def.title} \u00b7 ${def.place}`;
+  if (ui.contractLine) ui.contractLine.innerHTML = `<span class="ttext dim">${def.title} &middot; ${def.place.split(' \u00b7 ')[0]}</span>`;
 }
 
 function syncStageSelect(seed, keepIdx) {
@@ -1581,9 +1559,9 @@ function updateHud() {
   const vantage = w && w.vantage ? w.vantage.name : S.vantageName;
   const rng = w && w.rangeMin != null ? `${w.rangeMin}-${w.rangeMax}` : (c ? `${c.rangeMin}-${c.rangeMax}` : '');
   ui.contractNum.textContent = c
-    ? `stage ${S.contractIdx + 1} / ${STAGE_COUNT} \u00b7 area ${(S.rail ? S.rail.nextIdx : S.waveIdx) + 1} / ${waves} \u00b7 ${w ? w.targets.length : 0} targets`
+    ? `stage ${S.contractIdx + 1} / ${STAGE_COUNT} \u00b7 area ${(S.rail ? S.rail.nextIdx : S.waveIdx) + 1} / ${waves}`
     : `stage 1 / ${STAGE_COUNT}`;
-  if (ui.scenarioLine) ui.scenarioLine.textContent = c ? `${c.tag.toLowerCase()} \u00b7 ${c.title}${w && w.scenarioLabel ? ' \u00b7 ' + w.scenarioLabel : ''}${w && w.weatherLabel ? ' \u00b7 ' + w.weatherLabel : ''}${w && w.locationTitle ? ' \u00b7 ' + w.locationTitle : ''} \u00b7 ${vantage} \u00b7 ${rng} m` : '';
+  if (ui.scenarioLine) ui.scenarioLine.textContent = c ? `${c.title}${w ? ' \u00b7 ' + w.vantage.name : ''} \u00b7 ${rng} m` : '';
   renderTargets();
   if (ui.scenarioNote) {
     const note = S.wave ? S.wave.note : '';
@@ -1598,7 +1576,7 @@ function updateHud() {
   ui.ammo.innerHTML = ammoHtml;
   if (ui.ammo.classList) ui.ammo.classList.toggle('reloading', S.reloadT > 0);
   let strikeHtml = '';
-  for (let i = 0; i < MAX_STRIKES; i++) strikeHtml += `<i class="mk strike${i < S.strikes ? ' spent' : ''}"></i>`;
+  for (let i = 0; i < MAX_HP; i++) strikeHtml += `<i class="mk strike${i < MAX_HP - S.strikes ? '' : ' spent'}"></i>`;
   ui.strikes.innerHTML = strikeHtml;
   if (ui.railStrip && c) {
     const at = S.rail ? S.rail.nextIdx : S.waveIdx;
@@ -1608,7 +1586,7 @@ function updateHud() {
       h += `<i class="rail-node ${cls}"></i>`;
     }
     const nw = S.rail ? c.waves[S.rail.nextIdx] : (S.waveIdx + 1 < waves ? c.waves[S.waveIdx + 1] : null);
-    const nextName = nw ? `${nw.locationTitle ? nw.locationTitle + ' \u00b7 ' : ''}${nw.vantage.name}` : 'mission clear';
+    const nextName = nw ? nw.vantage.name : 'mission clear';
     h += `<span class="rail-next">${S.rail ? '\u2192 ' + nextName : 'next ' + nextName}</span>`;
     ui.railStrip.innerHTML = h;
   }
@@ -1629,7 +1607,10 @@ function updateTimeBar() {
       obj = S.waveRescued ? 'HOSTAGE SAFE' : `RESCUE \u00b7 ${left} captor${left === 1 ? '' : 's'} left \u00b7 EXECUTE ${Math.ceil(S.hostageT)}s`;
     }
     if (S.wave.bomb) obj = (obj ? obj + ' \u00b7 ' : '') + (S.bombDone ? 'CHARGE CLEAR' : `CHARGE ${Math.ceil(S.bombT)}s`);
-    if (!obj) obj = S.wave.objectiveShort || S.wave.objective || '';
+    if (S.wave.targetsInfo && S.wave.targetsInfo.some((t) => t.sniper)) {
+      const aliveSnipers = S.chars.filter((c) => c.role === 'sniper' && !c.down && !c.escaped).length;
+      if (aliveSnipers) obj = (obj ? obj + ' \u00b7 ' : '') + `SNIPER \u00d7${aliveSnipers}`;
+    }
     ui.objectiveLine.textContent = obj;
     if (ui.objectiveLine.classList) {
       ui.objectiveLine.classList.toggle('danger', !!(S.wave.bomb && !S.bombDone && S.bombT <= 12) || !!(S.wave.hostageCount && !S.waveRescued && S.hostageT <= 10));
@@ -1941,13 +1922,13 @@ function update(dt) {
         S.strikes++;
         S.streak = 0;
         sfxBad();
-        if (S.strikes >= MAX_STRIKES) {
-          S.strikes = MAX_STRIKES;
+        if (S.strikes >= MAX_HP) {
+          S.strikes = MAX_HP;
           S.banner = { text: 'HOSTAGE EXECUTED', sub: 'the captors ran out of patience', t: 0, life: 1.6, kind: 'bad' };
           updateHud();
           endRun();
         } else {
-          resetWave('HOSTAGE EXECUTED', 'the captors ran out of patience - strike, free them faster');
+          resetWave('HOSTAGE EXECUTED', 'the captors ran out of patience -1 HP, free them faster');
         }
         return;
       }
@@ -1969,14 +1950,14 @@ function update(dt) {
         const b = S.wave.bomb;
         spawnImpactFx(new THREE.Vector3(b.x, b.y, b.z), 'bad');
         const sc = worldToScreen(_v.set(b.x, b.y + 0.4, b.z));
-        addPopup(sc.x, sc.y - 18, 'CHARGE DETONATED  - STRIKE', 'bad', 1.8);
-        if (S.strikes >= MAX_STRIKES) {
-          S.strikes = MAX_STRIKES;
-          S.banner = { text: 'CHARGE DETONATED', sub: 'the wave ended in fire - third strike', t: 0, life: 1.7, kind: 'bad' };
+        addPopup(sc.x, sc.y - 18, 'CHARGE DETONATED  -1 HP', 'bad', 1.8);
+        if (S.strikes >= MAX_HP) {
+          S.strikes = MAX_HP;
+          S.banner = { text: 'CHARGE DETONATED', sub: 'the charge went off - that was your last health', t: 0, life: 1.7, kind: 'bad' };
           updateHud();
           endRun();
         } else {
-          resetWave('CHARGE DETONATED', 'the planted charge went off - strike');
+          resetWave('CHARGE DETONATED', 'the planted charge went off -1 HP');
         }
         return;
       }
@@ -2006,14 +1987,14 @@ function update(dt) {
         S.strikes++;
         S.streak = 0;
         sfxBad();
-        if (S.strikes >= MAX_STRIKES) {
-          S.strikes = MAX_STRIKES;
+        if (S.strikes >= MAX_HP) {
+          S.strikes = MAX_HP;
           S.banner = { text: 'TIME UP', sub: 'the mission clock ran out', t: 0, life: 1.5, kind: 'bad' };
           updateHud();
           endRun();
         } else {
           S.timeLeft = Math.max(35, Math.round(S.timeMax * 0.45));
-          resetWave('TIME UP', 'the mission clock ran out - strike, clock topped up');
+          resetWave('TIME UP', 'the mission clock ran out -1 HP, clock topped up');
         }
       }
     }
@@ -2696,6 +2677,7 @@ function init() {
   if (stageEl && S.touchMode) stageEl.classList.add('touch-mode');
   ui = {
     contractNum: document.getElementById('contract-num'),
+    contractLine: document.getElementById('contract-line'),
     scenarioLine: document.getElementById('scenario-line'),
     objectiveLine: document.getElementById('objective-line'),
     targetList: document.getElementById('target-list'),
@@ -2749,7 +2731,7 @@ function init() {
   music.volume = 0.04;
   shotSnd = new Audio('assets/audio/shot.ogg');
   shotSnd.preload = 'auto';
-  shotSnd.volume = 0.85;
+  shotSnd.volume = 0.6;
   dieSnd = new Audio('assets/audio/oof.mp3');
   dieSnd.preload = 'auto';
   dieSnd.volume = 0.72;
@@ -2836,8 +2818,8 @@ function init() {
   applyLocation(first.location, first.waves[0]);
   applyWeather(first.waves[0].weather || 'clear');
   syncStageSelect(S.seedStr, startAt);
-  ui.contractNum.textContent = `stage ${startAt + 1} / ${STAGE_COUNT} \u00b7 area 1 / ${WAVES_PER_STAGE} \u00b7 ${first.waves[0].targets.length} targets`;
-  ui.scenarioLine.textContent = `stage ${startAt + 1} \u00b7 ${first.title} \u00b7 ${first.waves[0].vantage.name} \u00b7 ${first.waves[0].rangeMin}-${first.waves[0].rangeMax} m`;
+  ui.contractNum.textContent = `stage ${startAt + 1} / ${STAGE_COUNT} \u00b7 area 1 / ${WAVES_PER_STAGE}`;
+  if (ui.scenarioLine) ui.scenarioLine.textContent = `stage ${startAt + 1} \u00b7 ${first.title} \u00b7 ${first.waves[0].vantage.name}`;
   ui.startBtn.disabled = true;
   ui.startBtn.textContent = 'loading the cast...';
   updateOverlay();

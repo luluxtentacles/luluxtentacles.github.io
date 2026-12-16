@@ -14,7 +14,8 @@ import * as THREE from 'three';
 
 // ---------- constants ----------
 export const WAVES_PER_STAGE = 3;
-export const MAX_STRIKES = 3;
+export const MAX_HP = 5;
+export const MAX_STRIKES = MAX_HP;
 export const MAG_SIZE = 5;
 export const RELOAD_TIME = 0.95;
 export const ZOOM_MIN = 1.8, ZOOM_MAX = 7.0, ZOOM_DEFAULT = 3.0;
@@ -709,15 +710,26 @@ export function runStageOrder(seed) {
   shuffle(idx, r);
   return idx.slice(0, RUN_STAGES);
 }
-// Each mission is a three-area run through different districts: its home
-// district, then two others. The low and high roads take genuinely different
-// pairs of districts, so the branch changes the scenes you fight through.
+// Each mission is one coherent three-area route through its district: all three
+// areas share the district's scene (no jump-cut to unrelated streets), and each
+// area uses a different vantage. The low and high roads take different orders
+// through the district's three vantages, so the branch is a genuinely different
+// path through the same place rather than the same path with extra enemies.
 export function stageRoute(seed, poolIndex, homeLoc, road) {
-  const others = Object.keys(LOCATIONS).filter((id) => id !== homeLoc);
+  const loc = LOCATIONS[homeLoc] || LOCATIONS.avenue;
+  const n = loc.vantages.length;
   const r = mulberry32((((seed >>> 0) ^ Math.imul(poolIndex + 1, 0x85ebca6b) ^ 0x2f6e2b1)) >>> 0);
-  shuffle(others, r);
-  const pair = road === 'b' ? [others[2], others[3]] : [others[0], others[1]];
-  return [homeLoc, pair[0], pair[1]];
+  const shift = Math.floor(r() * n);
+  const order = [];
+  for (let i = 0; i < n; i++) order.push((shift + i) % n);
+  if (road === 'b') order.reverse();
+  return {
+    location: homeLoc,
+    title: loc.title,
+    vantageOrder: order,
+    vantages: order.map((i) => loc.vantages[i].name),
+    districts: order.map(() => loc.title),
+  };
 }
 
 export const REDUCED = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;

@@ -3,7 +3,7 @@ import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SNIPER_CAST, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, AIM_FIRST, AIM_AGAIN, SCENARIO_INFO, WEATHER_INFO,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel,
-} from './config.js?v=sv25';
+} from './config.js?v=sv26';
 
 function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp) {
   const chars = [];
@@ -398,15 +398,18 @@ export function makeStageContract(seed, index, route) {
 
   const wind = 0;   // arcade rounds fly dead straight: no wind drift
 
-  // A mission transverses three different districts: its home district, then
-  // the two districts chosen for this road. Each area is a fresh place with its
-  // own randomised vantage, so the camera moves the player across the city.
-  const routeLocs = stageRoute(seed, poolIndex, def.location, routeB ? 'b' : 'a');
+  // One mission = one district, three areas, three different vantages of that
+  // same scene. The road only changes the ORDER through those vantages (plus
+  // the high-road score/gunman bonus), never jump-cuts to an unrelated place.
+  const routeInfo = stageRoute(seed, poolIndex, def.location, routeB ? 'b' : 'a');
+  const loc = LOCATIONS[def.location];
+  const routeLocs = routeInfo.vantageOrder.map(() => def.location);
   const weatherShift = Math.floor(r() * 3);
   const waves = def.waves.map((wcfg, wi) => {
-    const waveLocId = routeLocs[wi % routeLocs.length];
-    const waveLoc = LOCATIONS[waveLocId];
-    const vp = waveLoc.vantages[Math.floor(r() * waveLoc.vantages.length)];
+    const waveLocId = routeInfo.location;
+    const waveLoc = loc;
+    const vpIdx = routeInfo.vantageOrder[wi % routeInfo.vantageOrder.length];
+    const vp = waveLoc.vantages[vpIdx];
     const w = makeWave(def, waveLoc, waveLocId, poolIndex, wi, wcfg, r, routeB, vp);
     const cam = vp.cam;
     let wmin = Infinity, wmax = 0;
@@ -417,6 +420,8 @@ export function makeStageContract(seed, index, route) {
     }
     w.location = waveLocId;
     w.locationTitle = waveLoc.title;
+    w.vantageOrderIndex = vpIdx;
+    w.stageAreaLabel = `area ${wi + 1}`;
     w.weather = (def.weathers && def.weathers[(wi + weatherShift) % def.weathers.length]) || wcfg.weather || 'clear';
     const winfo = WEATHER_INFO[w.weather] || WEATHER_INFO.clear;
     w.weatherLabel = winfo.label;
@@ -435,7 +440,8 @@ export function makeStageContract(seed, index, route) {
   return {
     stage: si, id: def.id, title: def.title, tag: 'STAGE ' + (si + 1), location: def.location,
     place: def.place, storyIn: def.storyIn, storyOut: def.storyOut, def,
-    routeLocations: routeLocs, routeTitles: routeLocs.map((id) => LOCATIONS[id].title),
+    routeLocations: routeLocs, routeTitles: routeLocs.map(() => loc.title),
+    routeVantages: routeInfo.vantages, routeVantageOrder: routeInfo.vantageOrder,
     wind, waves, route: routeB ? 'b' : 'a',
     rangeMin: Math.round(rmin), rangeMax: Math.round(rmax),
   };
