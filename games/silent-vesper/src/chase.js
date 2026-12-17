@@ -1,7 +1,7 @@
 // ---------- car chase section: CC0 car mesh + enemy cars ----------
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { CHAR_SCALE } from './config.js?v=sv53';
+import { CHAR_SCALE } from './config.js?v=sv54';
 
 let carTemplate = null;
 let carLoading = null;

@@ -9,13 +9,13 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv53';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv53';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv53';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv53';
-import { buildLocation } from './world-builders.js?v=sv53';
-import { buildVcopStage } from './vcop-stage.js?v=sv53';
-import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv53';
+} from './config.js?v=sv54';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv54';
+import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv54';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv54';
+import { buildLocation } from './world-builders.js?v=sv54';
+import { buildVcopStage } from './vcop-stage.js?v=sv54';
+import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv54';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -2793,7 +2793,11 @@ function fire() {
 function finishWaveIfClear() {
   if (!S.wave || S.phase !== 'playing') return false;
   if (S.rail) return false;
-  if (S.targetsDown + (S.targetsEscaped || 0) < S.targetsTotal) return false;
+  if (S.wave.seekTarget) {
+    // Only the hidden target matters: armed guards can be dropped (or avoided)
+    // but they never gate a clear.
+    if (!S.chars.some((c) => c.role === 'contract' && c.down && !c.escaped)) return false;
+  } else if (S.targetsDown + (S.targetsEscaped || 0) < S.targetsTotal) return false;
   if (S.wave.bomb && !S.bombDone) return false;
   S.roundCallout = null;
   const lastWave = S.waveIdx + 1 >= S.contract.waves.length;

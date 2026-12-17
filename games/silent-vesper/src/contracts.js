@@ -3,8 +3,8 @@ import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SNIPER_CAST, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES, BOSS_HP,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SNIPER_LOOK_DROP, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel,
-} from './config.js?v=sv53';
-import { generateVcopLayout } from './vcop-gen.js?v=sv53';
+} from './config.js?v=sv54';
+import { generateVcopLayout } from './vcop-gen.js?v=sv54';
 
 function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mode) {
   const chars = [];
@@ -214,7 +214,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
     }
   }
 
-  let gunmen = (bossBattle || isChase) ? 0 : wcfg.gunmen + gunmanExtra;
+  let gunmen = (bossBattle || isChase) ? 0 : wcfg.seekTarget ? 2 : wcfg.gunmen + gunmanExtra;
   const wantHostage = !!wcfg.hostage && !isVcop;
   const captorCount = wantHostage ? Math.max(1, Math.min(3, wcfg.captors || 2)) : 0;
   // Virtua Cop sections are dense: fill five cover spots per camera area
@@ -449,7 +449,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
   }
   // Virtua Cop street: keep the sidewalk crowd light so raiders stay readable
   // and few bystanders ever share a lane with the action.
-  const civCount = isChase ? 0 : (wcfg.seekTarget ? 19
+  const civCount = isChase ? 0 : (wcfg.seekTarget ? 17
     : isVcop ? Math.min(7, Math.max(4, Math.round(wcfg.civilians * 0.3))) : wcfg.civilians);
   const restCasts = shuffle(CAST.filter((c) => c.id !== contractCast.id && c.id !== decoyCast.id), r);
   for (let i = 0; i < civCount; i++) {
@@ -469,9 +469,15 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
   // pack the overflow onto clear walking lanes with staggered offsets so the
   // crowd is genuinely dense without stacking bodies on top of each other.
   if (wcfg.seekTarget) {
-    const overflowRoutes = vRoutes.filter((rt) => routeClearOfArmed(rt, 0.5));
-    const offsets = [-2.0, -0.65, 0.65, 2.0];
-    for (let k = 0; k < 32 && chars.filter((c) => c.role === 'civilian').length < civCount && overflowRoutes.length; k++) {
+    const contractChar = chars.find((c) => c.role === 'contract');
+    const contractWalk = contractChar && contractChar.walk && walkGroups[contractChar.walk];
+    const contractRouteId = contractWalk ? contractWalk.routeId : null;
+    const targetClear = (rt) => !contractChar
+      || (rt.id !== contractRouteId && !routeNearPoint(rt, contractChar.x, contractChar.z, 1.2));
+    const safeRoutes = vRoutes.filter((rt) => targetClear(rt) && routeClearOfArmed(rt, 0.5));
+    const overflowRoutes = safeRoutes.concat(vRoutes.filter((rt) => targetClear(rt) && !safeRoutes.includes(rt)));
+    const offsets = [-2.6, -1.5, -0.5, 0.5, 1.5, 2.6];
+    for (let k = 0; k < 48 && chars.filter((c) => c.role === 'civilian').length < civCount && overflowRoutes.length; k++) {
       const rt = overflowRoutes[k % overflowRoutes.length];
       const off = offsets[Math.floor(k / overflowRoutes.length) % offsets.length];
       const cast = restCasts[(k + 1) % restCasts.length];
@@ -606,8 +612,8 @@ export function makeStageContract(seed, index, route) {
       // Dense hidden-target hunt: only the target is a valid objective and
       // the briefing/dossier carries no appearance or position clue.
       wcfg = Object.assign({}, wcfg, {
-        contract: true, seekTarget: true, gunmen: 0, sniper: 0, boss: false, bossBattle: false,
-        subboss: false, bomb: false, hostage: false, captors: 0, civilians: 19,
+        contract: true, seekTarget: true, gunmen: 2, sniper: 0, boss: false, bossBattle: false,
+        subboss: false, bomb: false, hostage: false, captors: 0, civilians: 17,
         scenario: 'contract', time: Math.max(wcfg.time || 60, 80),
       });
     }
