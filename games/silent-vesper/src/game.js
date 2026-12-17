@@ -8,12 +8,12 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv48';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv48';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv48';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv48';
-import { buildLocation } from './world-builders.js?v=sv48';
-import { buildVcopStage } from './vcop-stage.js?v=sv48';
+} from './config.js?v=sv49';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv49';
+import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv49';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv49';
+import { buildLocation } from './world-builders.js?v=sv49';
+import { buildVcopStage } from './vcop-stage.js?v=sv49';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -122,7 +122,8 @@ function popFromCover(ch) {
   chooseCoverPeek(ch);
   ch.coverState = 'cover';
   ch.popUp = true;
-  ch.coverK = 0;
+  // Leave coverK to the pose tick so pillars/side-peeks slide out of cover
+  // smoothly instead of snapping to the peek point on the first frame.
   ch.x = ch.peekX; ch.z = ch.peekZ;
   setCharHidden(ch, false);
   ch.kick = 0;
