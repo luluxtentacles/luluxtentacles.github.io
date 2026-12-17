@@ -4,25 +4,25 @@
 // has three rail sections, 4-5 cover props per section (each with a gunman spot
 // behind it), civilians kept out of firing lanes, and scene-0 pairs for
 // hostage / charge / medkit placement.
-import { VCOP_FOV, mulberry32 } from './config.js?v=sv38';
+import { VCOP_FOV, mulberry32 } from './config.js?v=sv39';
 
 export const VCOP_LABELS = {
   'vc-car': 'behind a car', 'vc-crates': 'behind crates', 'vc-barrier': 'behind a barrier',
   'vc-skip': 'behind a skip', 'vc-desk': 'behind a desk', 'vc-counter': 'behind a counter',
-  'vc-sofa': 'behind a sofa', 'vc-shelf': 'behind a shelf',
+  'vc-sofa': 'behind a sofa', 'vc-shelf': 'behind a shelf', 'vc-pillar': 'behind a pillar',
   'vc-sidewalk': 'on the pavement', 'vc-floor': 'in the room', 'vc-open': 'in the open',
 };
 const GROUP_OF = {
   car: 'vc-car', crates: 'vc-crates', barrier: 'vc-barrier', dumpster: 'vc-skip',
-  desk: 'vc-desk', counter: 'vc-counter', sofa: 'vc-sofa', shelf: 'vc-shelf',
+  desk: 'vc-desk', counter: 'vc-counter', sofa: 'vc-sofa', shelf: 'vc-shelf', pillar: 'vc-pillar',
 };
 // How far behind the cover centre the gunman stands, along the camera ray.
 const BACK_OF = {
   car: 2.05, dumpster: 1.55, crates: 1.45, barrier: 1.45,
-  desk: 1.35, counter: 1.45, sofa: 1.35, shelf: 1.5,
+  desk: 1.35, counter: 1.45, sofa: 1.35, shelf: 1.5, pillar: 0.95,
 };
-const STREET_KINDS = ['car', 'crates', 'barrier', 'dumpster'];
-const ROOM_KINDS = ['desk', 'counter', 'sofa', 'shelf', 'crates', 'barrier'];
+const STREET_KINDS = ['car', 'crates', 'barrier', 'dumpster', 'pillar'];
+const ROOM_KINDS = ['desk', 'counter', 'sofa', 'shelf', 'crates', 'barrier', 'pillar'];
 const STREET_NAMES = [
   'the neon arcade street', 'the lantern market lane', 'the rain-slick promenade',
   'the harbour boardwalk', 'the night bazaar',
@@ -76,6 +76,26 @@ function lineClear(cam, p, x, z, margin) {
     if (along < 0.7 || along > vl - 0.6) continue;
     const lat = Math.abs(cx * uz - cz * ux);
     if (lat < margin) return false;
+  }
+  return true;
+}
+
+// Rough exposed half-widths of each cover kind, used when a pair of flanking
+// captors has to see past a prop.
+const COVER_R = {
+  car: 1.05, crates: 0.86, barrier: 1.16, dumpster: 1.0, desk: 1.05, counter: 1.2,
+  sofa: 1.05, shelf: 0.9, pillar: 0.66,
+};
+function coverClear(cam, covers, x, z, pad) {
+  const vx = x - cam.x, vz = z - cam.z;
+  const vl = Math.hypot(vx, vz) || 1;
+  const ux = vx / vl, uz = vz / vl;
+  for (const c of covers) {
+    const cx = c.x - cam.x, cz = c.z - cam.z;
+    const along = cx * ux + cz * uz;
+    if (along < 0.7 || along > vl - 0.4) continue;
+    const lat = Math.abs(cx * uz - cz * ux);
+    if (lat < (COVER_R[c.kind] || 0.95) + pad) return false;
   }
   return true;
 }
@@ -199,9 +219,26 @@ export function generateVcopLayout(opts = {}) {
           if (sceneCovers.some((c) => Math.abs(c.x - x) < 1.75 && Math.abs(c.z - z) < 1.55)) break x;
           if (!screenOk(sc.cam, sc.look, ex, ez, 1.3, 0.86)) break x;
           if (!lineClear(sc.cam, sceneCovers, ex, ez, 0.78)) break x;
-          if (!sceneEnemies.every((e) => lineClear(sc.cam, [{ x, z }], e.x, e.z, 0.68))) break x;
+          if (kind === 'pillar' && scenes.some((o, oi) => oi !== s && Math.hypot(x - o.cam.x, z - o.cam.z) < 4.0)) break x;
+          if (!sceneEnemies.every((e) => lineClear(sc.cam, [{ x, z }], Number.isFinite(e.peekX) ? e.peekX : e.x, Number.isFinite(e.peekZ) ? e.peekZ : e.z, kind === 'pillar' ? 1.0 : 0.68))) break x;
           if (indoor && (ez <= rooms[s].z0 + 0.55 || Math.abs(ex) > roomHalf - 0.85)) break x;
+          let peek = null;
+          if (kind === 'pillar') {
+            const fx = ex - sc.cam.x, fz = ez - sc.cam.z, fl = Math.hypot(fx, fz) || 1;
+            const rx = -fz / fl, rz = fx / fl;
+            for (const side of [x >= sc.cam.x ? -1 : 1, x >= sc.cam.x ? 1 : -1]) {
+              const px = ex + rx * side * 1.08, pz = ez + rz * side * 1.08;
+              if (indoor && (Math.abs(px) > roomHalf - 0.6 || pz <= rooms[s].z0 + 0.45)) continue;
+              if (!screenOk(sc.cam, sc.look, px, pz, 1.25, 0.86)) continue;
+              if (!lineClear(sc.cam, sceneCovers, px, pz, 0.72)) continue;
+              if (!sceneEnemies.every((e) => lineClear(sc.cam, [{ x: px, z: pz }], e.x, e.z, 0.62))) continue;
+              peek = { side, x: r2(px), z: r2(pz) };
+              break;
+            }
+            if (!peek) break x;
+          }
           placed = { scene: s, kind, x: r2(x), z: r2(z), rot: r2((rand() - 0.5) * 0.24), group };
+          if (peek) Object.assign(placed, { peekX: peek.x, peekZ: peek.z, peekSide: peek.side });
         }
       }
       if (!placed) continue;
@@ -215,6 +252,9 @@ export function generateVcopLayout(opts = {}) {
       };
       if (indoor) eSp.z = r2(Math.max(rooms[s].z0 + 0.62, placed.z - back));
       else eSp.z = r2(placed.z + ((placed.z - sc.cam.z) / (Math.hypot(placed.x - sc.cam.x, placed.z - sc.cam.z) || 1)) * back);
+      eSp.peekX = placed.peekX != null ? placed.peekX : eSp.x;
+      eSp.peekZ = placed.peekZ != null ? placed.peekZ : eSp.z;
+      eSp.peekSide = placed.peekSide || 1;
       eSp.faceY = Math.atan2(sc.cam.x - eSp.x, sc.cam.z - eSp.z);
       sceneEnemies.push(eSp);
     }
@@ -222,9 +262,10 @@ export function generateVcopLayout(opts = {}) {
     let guard = 0;
     while (sceneCovers.length < 4 && guard++ < 8) {
       const k = sceneCovers.length;
-      const kind = kinds[k % kinds.length];
+      let kind = kinds[k % kinds.length];
       const x = clampN(lanes[k % lanes.length], -4.35, 4.35);
       const z = r2(area.zMin + ((k + 0.5) / 4) * (area.zMax - area.zMin));
+      if (kind === 'pillar' && scenes.some((o, oi) => oi !== s && Math.hypot(x - o.cam.x, z - o.cam.z) < 4.0)) kind = indoor ? 'crates' : 'barrier';
       const back = BACK_OF[kind];
       const c = { scene: s, kind, x, z, rot: 0.05, group: GROUP_OF[kind] };
       let ez, ex = x;
@@ -234,6 +275,14 @@ export function generateVcopLayout(opts = {}) {
         ex = x + (dx / l) * back; ez = z + (dz / l) * back;
       }
       const eSp = { id: `vc-enemy-${++enemySeq}`, group: c.group, place: VCOP_LABELS[c.group], x: r2(ex), y: 0, z: r2(ez), faceY: Math.atan2(sc.cam.x - ex, sc.cam.z - ez), scene: s };
+      if (kind === 'pillar') {
+        const fx = ex - sc.cam.x, fz = ez - sc.cam.z, l2 = Math.hypot(fx, fz) || 1;
+        const rx = -fz / l2, rz = fx / l2, side = x >= sc.cam.x ? -1 : 1;
+        Object.assign(c, { peekX: r2(ex + rx * side * 1.08), peekZ: r2(ez + rz * side * 1.08), peekSide: side });
+      }
+      eSp.peekX = c.peekX != null ? c.peekX : eSp.x;
+      eSp.peekZ = c.peekZ != null ? c.peekZ : eSp.z;
+      eSp.peekSide = c.peekSide || 1;
       sceneCovers.push(c); sceneEnemies.push(eSp);
     }
     covers.push(...sceneCovers);
@@ -320,7 +369,7 @@ export function generateVcopLayout(opts = {}) {
     if (!pairVisible(x, z, 0.83)) continue;
     if (e0.some((e) => Math.hypot(e.x - x, e.z - z) < 1.55)) continue;
     if (c0.some((cv) => Math.hypot(cv.x - x, cv.z - z) < 1.35)) continue;
-    if (!lineClear(sc0.cam, c0, x, z, 0.85)) continue;
+    if (![0, -0.78, 0.78].every((ox) => coverClear(sc0.cam, c0, x + ox, z, 0.3))) continue;
     if (civSpots.some((cv) => cv.scene === 0 && Math.hypot(cv.x - x, cv.z - z) < 0.95)) continue;
     if (pairs.some((p) => Math.hypot(p.x - x, p.z - z) < 1.75)) continue;
     pairs.push({
@@ -338,12 +387,40 @@ export function generateVcopLayout(opts = {}) {
       if (!pairVisible(x, z, 0.85)) continue;
       const cw = 1.15 + pass * 0.1;
       if (c0.some((cv) => Math.hypot(cv.x - x, cv.z - z) < cw)) continue;
-      if (!lineClear(sc0.cam, c0, x, z, 0.72)) continue;
+      if (![0, -0.78, 0.78].every((ox) => coverClear(sc0.cam, c0, x + ox, z, 0.22))) continue;
+      if (civSpots.some((cv) => cv.scene === 0 && Math.hypot(cv.x - x, cv.z - z) < 0.85)) continue;
       if (pairs.some((p) => Math.hypot(p.x - x, p.z - z) < 1.1)) continue;
       pairs.push({
         id: `vc-pair-${pairs.length + 1}`, x: r2(x), y: 0, z: r2(z),
         faceY: Math.atan2(sc0.cam.x - x, sc0.cam.z - z), group: 'vc-open', place: VCOP_LABELS['vc-open'], scene: 0,
       });
+    }
+  }
+  // Final safety net: scan a finer grid if the coarse candidates are crowded out.
+  if (pairs.length < 3) {
+    const fineXs = [];
+    for (let fx = -6.4; fx <= 6.4; fx += 0.65) fineXs.push(indoor ? clampN(fx, -roomHalf + 1.18, roomHalf - 1.18) : fx);
+    const fineZs = [];
+    for (let zo = 6.7; zo <= 15.6; zo += 0.6) fineZs.push(sc0.cam.z - zo);
+    for (const pad of [0.24, 0.16, 0.1]) {
+      for (const z of fineZs) {
+        for (const x of fineXs) {
+          if (pairs.length >= 3) break;
+          if (indoor && (z <= room0.z0 + 0.85 || z >= room0.z1 - 0.85 || z > sc0.cam.z - 5.2)) continue;
+          if (!pairVisible(x, z, 0.85)) continue;
+          if (e0.some((e) => Math.hypot(e.x - x, e.z - z) < 1.15)) continue;
+          if (c0.some((cv) => Math.hypot(cv.x - x, cv.z - z) < 1.2)) continue;
+          if (![0, -0.78, 0.78].every((ox) => coverClear(sc0.cam, c0, x + ox, z, pad))) continue;
+          if (civSpots.some((cv) => cv.scene === 0 && Math.hypot(cv.x - x, cv.z - z) < 0.75)) continue;
+          if (pairs.some((p) => Math.hypot(p.x - x, p.z - z) < 0.95)) continue;
+          pairs.push({
+            id: `vc-pair-${pairs.length + 1}`, x: r2(x), y: 0, z: r2(z),
+            faceY: Math.atan2(sc0.cam.x - x, sc0.cam.z - z), group: 'vc-open', place: VCOP_LABELS['vc-open'], scene: 0,
+          });
+        }
+        if (pairs.length >= 3) break;
+      }
+      if (pairs.length >= 3) break;
     }
   }
 

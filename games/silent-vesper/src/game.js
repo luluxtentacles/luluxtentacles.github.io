@@ -6,13 +6,13 @@ import {
   DANGER_LEAD, FOV_WIDE, VCOP_FOV, TAU, CAM_V, LOOK_V, UP_V,
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
-  VCOP_LAYOUT, VCOP_AIM_MULT, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv38';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv38';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv38';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv38';
-import { buildLocation } from './world-builders.js?v=sv38';
-import { buildVcopStage } from './vcop-stage.js?v=sv38';
+  VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, clamp, hashSeed, randomSeed, rankForScore,
+} from './config.js?v=sv39';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv39';
+import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv39';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv39';
+import { buildLocation } from './world-builders.js?v=sv39';
+import { buildVcopStage } from './vcop-stage.js?v=sv39';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -29,7 +29,7 @@ const RAIL_WALK_SIDE = 0.45;   // metres lateral step during the turn-in
 
 // Cover crouch: the enemy stays in the scene and drops behind a low cover
 // piece (SitDown pose + a short vertical drop); no mesh visibility toggles.
-const COVER_DUCK = 0.45;       // extra metres below the spot while crouched
+const COVER_DUCK = 0.6;        // extra metres below the spot while crouched
 const COVER_BODY_GEO = new THREE.BoxGeometry(1.65, 1.0, 0.42);
 const COVER_TOP_GEO = new THREE.BoxGeometry(1.74, 0.08, 0.5);
 const COVER_BODY_MAT = new THREE.MeshStandardMaterial({ color: 0x232c36, roughness: 0.8, metalness: 0.32 });
@@ -620,7 +620,7 @@ function loadWave(wave, opts) {
       else if (ch.pose === 'sit') setAnim(rig, 'SitDown', { freeze: true });
       else setAnim(rig, 'Idle');
     }
-    return Object.assign({}, ch, { height: modelH * CHAR_SCALE, rig, down: false, escaped: false, escaping: false, aimT: 0, inDanger: false, kick: 0, hidden: false, popCycle: false, popUp: false, popT: 0, coverK: 0, hasCover: false, coverState: 'exposed', coverX: ch.x, coverY: ch.y || 0, coverZ: ch.z, reactT: 0, runT: 0, runDur: 0, runFromX: ch.x, runFromY: ch.y || 0, runFromZ: ch.z, panicT: 0, panicKind: null, fleeX: ch.x, fleeZ: ch.z, fleeSpeed: 0, fleeDirX: 0, fleeDirZ: 0, flinch: 0, flinchSide: 1 });
+    return Object.assign({}, ch, { height: modelH * CHAR_SCALE, rig, down: false, escaped: false, escaping: false, aimT: 0, inDanger: false, kick: 0, hidden: false, popCycle: false, popUp: false, popT: 0, coverK: 0, hasCover: false, coverState: 'exposed', coverX: ch.x, coverY: ch.y || 0, coverZ: ch.z, reactT: 0, runT: 0, runDur: 0, runFromX: ch.x, runFromY: ch.y || 0, runFromZ: ch.z, panicT: 0, panicKind: null, fleeX: ch.x, fleeZ: ch.z, fleeSpeed: 0, fleeDirX: 0, fleeDirZ: 0, fleeMode: null, coverGroup: ch.spotGroup || null, peekX: Number.isFinite(ch.peekX) ? ch.peekX : ch.x, peekZ: Number.isFinite(ch.peekZ) ? ch.peekZ : ch.z, peekSide: ch.peekSide || 1, flinch: 0, flinchSide: 1 });
   });
   for (const ch of S.chars) {
     if (ch.role === 'contract') ch.aimT = 1e9;
@@ -657,17 +657,9 @@ function loadWave(wave, opts) {
       ch.maxHp = hp;
       ch.hp = hp;
     }
-    const order = aimTargets.map((ch, i) => ({ ch, slot: aimSlots[i] })).sort((a, b) => a.slot - b.slot);
-    let oi = 0;
-    for (const { ch } of order) {
-      if (ch.captor) {
-        ch.aimT = Math.max(DANGER_LEAD + 0.5, 1.8 + (oi++ % 3) * 0.3 + Math.random() * 0.9) * VCOP_AIM_MULT;
-        ch.aimAgain = AIM_AGAIN * 0.36 * VCOP_AIM_MULT;
-        continue;
-      }
-      const heavy = ch.role === 'boss' || ch.role === 'subboss';
-      ch.aimT = ((heavy ? 3.4 : 2.2) + Math.random() * (heavy ? 2.1 : 2.2) + (oi++ % 3) * 0.2) * VCOP_AIM_MULT;
-      ch.aimAgain = AIM_AGAIN * 0.30 * VCOP_AIM_MULT;
+    for (const ch of aimTargets) {
+      ch.aimT = VCOP_SHOOT_TIME;
+      ch.aimAgain = VCOP_SHOOT_TIME;
       ch.inDanger = false;
     }
     if (wave.vantage && Array.isArray(wave.vantage.roadStops) && wave.vantage.roadStops.length > 1) {
@@ -793,10 +785,8 @@ function setCharHidden(ch, hidden) {
 // fuse instead of emerging with an expired clock and insta-shooting.
 function resetVcopAim(ch) {
   if (!S.wave || S.wave.mode !== 'vcop') return;
-  const base = ch.aimAgain || (AIM_AGAIN * 0.30 * VCOP_AIM_MULT);
-  // Always reset above DANGER_LEAD so ducking / new cover is a genuinely fresh
-  // fuse with no half-closed DANGER ring on the first frame back up.
-  ch.aimT = Math.max(DANGER_LEAD + 1.2, base * (0.85 + Math.random() * 0.5));
+  // VCOP raiders always get the same 4-second fuse after taking cover.
+  ch.aimT = VCOP_SHOOT_TIME;
   ch.inDanger = false;
 }
 
@@ -813,6 +803,12 @@ function stepAreaMode(dt) {
   for (const ch of S.chars) {
     if (!ch.isTarget || ch.down || ch.escaped || !ch.hasCover || ch.captor) continue;
     if (vcop && (typeof ch.roadGroup !== 'number' || ch.roadGroup !== roadIdx || !ch.sceneReady)) continue;
+    // VCOP raiders always keep their chest to the section camera, even while
+    // sprinting sideways to a new cover spot.
+    if (vcop) {
+      const cam = S.road && S.road.stops ? (S.road.stops[roadIdx] || S.road.stops[0]) : null;
+      if (cam) ch.faceY = Math.atan2(cam.x - ch.x, cam.z - ch.z);
+    }
     // sprinting between cover spots / back to cover
     if (ch.runT > 0) {
       ch.runT = Math.max(0, ch.runT - dt);
@@ -827,6 +823,7 @@ function stepAreaMode(dt) {
         ch.coverState = 'cover';
         ch.popUp = false;
         ch.coverK = 1;
+        ch.x = ch.coverX; ch.z = ch.coverZ;
         setCharHidden(ch, true);
         ch.popT = 0.14 + Math.random() * 0.2;
         resetVcopAim(ch);
@@ -858,11 +855,14 @@ function stepAreaMode(dt) {
       ch.popUp = !ch.popUp;
       setCharHidden(ch, !ch.popUp);
       if (ch.popUp) {
+        ch.x = Number.isFinite(ch.peekX) ? ch.peekX : ch.coverX;
+        ch.z = Number.isFinite(ch.peekZ) ? ch.peekZ : ch.coverZ;
         ch.popT = vcop ? 2.0 + Math.random() * 1.0 : 2.3 + Math.random() * 1.2;
         ch.kick = 0;
         ch.inDanger = false;
         if (ch.rig) setAnim(ch.rig, 'Idle');
       } else {
+        ch.x = ch.coverX; ch.z = ch.coverZ;
         ch.popT = vcop ? 0.32 + Math.random() * 0.38 : 0.55 + Math.random() * 0.65;
         resetVcopAim(ch);
         if (ch.rig) setAnim(ch.rig, 'SitDown');
@@ -883,7 +883,10 @@ function startCoverRun(ch, x, y, z, speed) {
   ch.hidden = false;
   ch.popUp = true;
   ch.coverK = 0;
-  if (dist > 0.05) ch.faceY = Math.atan2(x - ch.x, z - ch.z);
+  if (S.wave && S.wave.mode === 'vcop' && S.road && S.road.stops) {
+    const sc = S.road.stops[S.road.idx] || S.road.stops[0];
+    if (sc) ch.faceY = Math.atan2(sc.x - ch.x, sc.z - ch.z);
+  } else if (dist > 0.05) ch.faceY = Math.atan2(x - ch.x, z - ch.z);
   if (ch.rig) setAnim(ch.rig, 'Walk', { speed: 2.6 });
 }
 
@@ -900,6 +903,10 @@ function beginCoverMove(ch, vcop, roadIdx) {
     const pool = free.length ? free : spots;
     if (pool.length) {
       const pick = pool[Math.floor(Math.random() * pool.length)];
+      ch.coverGroup = pick.group;
+      ch.peekX = Number.isFinite(pick.peekX) ? pick.peekX : pick.x;
+      ch.peekZ = Number.isFinite(pick.peekZ) ? pick.peekZ : pick.z;
+      ch.peekSide = pick.peekSide || 1;
       startCoverRun(ch, pick.x, 0, pick.z, 3.5);
       return;
     }
@@ -944,90 +951,80 @@ function onAllyDown(slain) {
   }
 }
 
-// Pick a flee target away from a gunman, clamped inside the current street or
-// room so civilians keep running in bounds instead of pinning on a wall.
-function vcopFleePoint(c, gx, gz) {
+// Plan a civilian escape: street runners bolt past the pavement edge, indoor
+// runners take a doorway out of the room, sniper runners sprint out of frame.
+// Every bystander runs — nobody switches to the sitting cower pose.
+function civilianEscapePlan(c, gx, gz) {
   const lay = S.wave && S.wave.arcadeLayout;
   let dx = c.x - gx, dz = c.z - gz;
   const dl = Math.hypot(dx, dz) || 1;
   dx /= dl; dz /= dl;
   if (Math.abs(dz) < 0.25) dz = c.z >= 0 ? 1 : -1;
-  let xMin = -8.9, xMax = 8.9, zMin = -30, zMax = 35;
   if (lay && lay.kind === 'rooms') {
-    const rh = Math.max(2, (lay.roomHalf || 7.4) - 1.3);
-    xMin = -rh; xMax = rh;
     const ms = lay.rooms || [];
     const rm = ms.find((r) => c.z >= r.z0 && c.z <= r.z1) || ms[0];
-    if (rm) { zMin = rm.z0 + 1.0; zMax = rm.z1 - 1.0; }
-  } else if (lay) {
-    zMin = Math.max(zMin, (lay.zFar || -36) + 2.4);
-    zMax = Math.min(zMax, (lay.zNear || 42) - 2.4);
+    if (rm) {
+      const zDoor = dz >= 0 ? rm.z1 : rm.z0;
+      return { x: 0, z: zDoor, dx: c.x >= 0 ? -1 : 1, dz: dz >= 0 ? 1 : -1, mode: 'door' };
+    }
   }
-  let tx = clamp(c.x + dx * (3.2 + Math.random() * 2.2), xMin, xMax);
-  let tz = clamp(c.z + dz * (3.6 + Math.random() * 3.2), zMin, zMax);
-  if (Math.hypot(tx - c.x, tz - c.z) < 0.9) {
-    tx = clamp(c.x + (c.x >= 0 ? -1 : 1) * (2.4 + Math.random() * 1.4), xMin, xMax);
-    tz = clamp(c.z + (dz >= 0 ? 1 : -1) * (2.2 + Math.random() * 1.6), zMin, zMax);
+  if (lay) {
+    const side = c.x >= gx ? 1 : -1;
+    return {
+      x: side * ((lay.sidewalkEdge || 10.2) + 4.5),
+      z: clamp(c.z + dz * 5, (lay.zFar || -36) + 2.2, (lay.zNear || 42) - 2.2),
+      dx: side, dz: dz * 0.25, mode: 'edge',
+    };
   }
-  return { x: tx, z: tz, dx, dz };
+  const fx = LOOK_V.x - CAM_V.x, fz = LOOK_V.z - CAM_V.z;
+  const fl = Math.hypot(fx, fz) || 1;
+  const rx = fz / fl, rz = -fx / fl;
+  const cx = c.x - CAM_V.x, cz = c.z - CAM_V.z;
+  const side = (cx * rx + cz * rz) >= 0 ? 1 : -1;
+  return { x: c.x + rx * side * 62 + dx * 14, z: c.z + rz * side * 62 + dz * 14, dx, dz, mode: 'screen' };
 }
 
-// Civilians near gunfire react instead of standing around. In sniper areas they
-// cower; on Virtua Cop sections every bystander breaks and runs away from the
-// shooting (and keeps running rather than sitting down).
+function startCivilianFlee(c, gx, gz, minT) {
+  if (c.role !== 'civilian' || c.down || c.escaped || c.escaping) return false;
+  c.walk = null; c.off = 0;
+  if (!c.panicKind) {
+    const plan = civilianEscapePlan(c, gx, gz);
+    c.panicKind = 'flee';
+    c.fleeX = plan.x; c.fleeZ = plan.z;
+    c.fleeDirX = plan.dx; c.fleeDirZ = plan.dz;
+    c.fleeMode = plan.mode;
+    c.fleeSpeed = plan.mode === 'screen' ? 5.6 + Math.random() * 1.2 : 3.6 + Math.random() * 0.9;
+  }
+  c.panicT = Math.max(c.panicT || 0, minT || 3.4, c.fleeMode === 'screen' ? 11 : 0);
+  return true;
+}
+
 function panicCiviliansAt(x, z, radius) {
   if (!S.wave) return 0;
-  const vcop = S.wave.mode === 'vcop';
   const rad = radius || 9.5;
   let n = 0;
   for (const c of S.chars) {
     if (c.role !== 'civilian' || c.down || c.escaped || c.escaping) continue;
-    const d = Math.hypot(c.x - x, c.z - z);
-    if (d > rad) continue;
+    if (Math.hypot(c.x - x, c.z - z) > rad) continue;
     n++;
-    const strong = d < rad * 0.45;
-    c.panicT = Math.max(c.panicT || 0, 1.5 + Math.random() * 1.25 + (strong ? 0.5 : 0));
-    if (!c.panicKind) {
-      c.walk = null;
-      c.off = 0;
-      if (vcop) {
-        const fp = vcopFleePoint(c, x, z);
-        c.panicKind = 'flee';
-        c.fleeX = fp.x; c.fleeZ = fp.z;
-        c.fleeDirX = fp.dx; c.fleeDirZ = fp.dz;
-        c.fleeSpeed = 3.4 + Math.random() * 0.9;
-        c.panicT = Math.max(c.panicT, 2.8 + Math.random() * 1.4);
-      } else {
-        c.panicKind = 'duck';
-      }
-    }
+    startCivilianFlee(c, x, z, 3.0 + Math.random() * 1.5);
   }
   return n;
 }
 
-// Shooting starts: on Virtua Cop sections the whole civilian crowd bolts away
-// from the nearest gunman immediately (walkers drop their route, posted
-// bystanders scatter within the street or room).
 function startCombatPanic() {
   if (!S.wave || S.combatPanic) return;
   S.combatPanic = true;
-  if (S.wave.mode !== 'vcop') return;
   for (const c of S.chars) {
     if (c.role !== 'civilian' || c.down || c.escaped || c.escaping) continue;
-    if (!(c.panicT > 0)) c.panicT = 4.2 + Math.random() * 1.8;
     if (c.panicKind) continue;
-    c.walk = null; c.off = 0;
-    c.panicKind = 'flee';
-    let gx = 0, gz = c.z, best = Infinity;
+    let gx = CAM_V.x, gz = CAM_V.z, best = Infinity;
     for (const e of S.chars) {
       if (!e.isTarget || e.down || e.escaped || e.captor) continue;
       const d = Math.hypot(e.x - c.x, e.z - c.z);
       if (d < best) { best = d; gx = e.x; gz = e.z; }
     }
-    const fp = vcopFleePoint(c, gx, gz);
-    c.fleeX = fp.x; c.fleeZ = fp.z;
-    c.fleeDirX = fp.dx; c.fleeDirZ = fp.dz;
-    c.fleeSpeed = 3.6 + Math.random() * 0.9;
+    startCivilianFlee(c, gx, gz, 4.4 + Math.random() * 1.6);
   }
 }
 
@@ -1048,6 +1045,7 @@ function activateRoadGroup(g) {
     ch.coverState = 'cover';
     ch.popUp = false;
     ch.coverK = 1;
+    ch.x = ch.coverX; ch.z = ch.coverZ;
     setCharHidden(ch, true);
     ch.popT = 0.16 + (order++) * 0.17 + Math.random() * 0.1;
     ch.reactT = 0;
@@ -1968,22 +1966,49 @@ function setBrief(open) {
 }
 function toggleBrief() { setBrief(!briefOpen); }
 
+function lockLandscapeFullscreen() {
+  try {
+    const coarse = S.touchMode || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    const on = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    if (!on || !coarse) return;
+    if (screen.orientation && screen.orientation.lock) {
+      const p = screen.orientation.lock('landscape');
+      if (p && p.catch) p.catch(() => {});
+    }
+  } catch (e) { /* ignore */ }
+}
 function syncFullscreenLabels() {
   const on = !!(document.fullscreenElement || document.webkitFullscreenElement);
   if (ui.fsBtn) ui.fsBtn.textContent = on ? 'exit full' : 'full screen';
   if (ui.fsHudBtn) ui.fsHudBtn.textContent = on ? 'exit full' : 'full screen';
-  setTimeout(resize, 0);
+  if (on) lockLandscapeFullscreen();
+  else { try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) { /* ignore */ } }
+  kickResize(160);
+  setTimeout(resize, 360);
 }
 function toggleFullscreen() {
   try {
     if (document.fullscreenElement || document.webkitFullscreenElement) {
+      try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) { /* ignore */ }
       if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
       else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
       return;
     }
     const el = stageEl;
-    if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
-    else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+    if (!el) return;
+    const go = () => {
+      lockLandscapeFullscreen();
+      kickResize(0);
+      setTimeout(resize, 140);
+      setTimeout(resize, 420);
+    };
+    if (el.requestFullscreen) {
+      let p;
+      try { p = el.requestFullscreen({ navigationUI: 'hide' }); }
+      catch (e) { p = el.requestFullscreen(); }
+      if (p && p.then) p.then(go).catch(() => { try { const q = el.requestFullscreen(); if (q && q.then) q.then(go).catch(() => {}); } catch (e) { /* ignore */ } });
+      else go();
+    } else if (el.webkitRequestFullscreen) { el.webkitRequestFullscreen(); go(); }
   } catch (e) { /* ignore */ }
 }
 
@@ -2016,10 +2041,14 @@ function bindEvents() {
   const point = (e, forceTouch) => {
     const r = stageEl.getBoundingClientRect();
     const touch = forceTouch === true || isTouchPointer(e);
-    // keep the whole scope above the finger, with a thumb-sized gap below the lens
-    const lift = touch && !S.arcadeView ? S.lensR + 44 : 0;
-    S.pointer.x = clamp(e.clientX - r.left, 2, r.width - 2);
-    S.pointer.y = clamp(e.clientY - r.top - lift, 2, r.height - 2);
+    // Sniper touch: centre the scope just above the fingertip so the thumb
+    // never covers the reticle, with the lift tapering to zero at the bottom
+    // edge so low targets stay reachable.
+    const maxLift = touch && !S.arcadeView ? clamp(S.lensR * 0.24, 16, 28) : 0;
+    const rawX = e.clientX - r.left, rawY = e.clientY - r.top;
+    const lift = Math.min(maxLift, Math.max(0, r.height - rawY));
+    S.pointer.x = clamp(rawX, 2, r.width - 2);
+    S.pointer.y = clamp(rawY - lift, 2, r.height - 2);
   };
   stageEl.addEventListener('pointermove', (e) => {
     if (interactiveTarget(e)) return;
@@ -2146,8 +2175,12 @@ function bindEvents() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && S.phase === 'playing') togglePause();
   });
-  window.addEventListener('resize', resize);
-  if (window.ResizeObserver) new ResizeObserver(resize).observe(stageEl);
+  const onViewportChange = () => { kickResize(140); setTimeout(resize, 380); };
+  window.addEventListener('resize', onViewportChange);
+  window.addEventListener('orientationchange', onViewportChange);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', onViewportChange);
+  try { if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', onViewportChange); } catch (e) { /* ignore */ }
+  if (window.ResizeObserver) new ResizeObserver(() => resize()).observe(stageEl);
 
   // clicks and moves inside the HUD must not aim or fire the rifle
   if (ui.hudLeft) {
@@ -2348,13 +2381,25 @@ function updateTimeBar() {
 }
 
 // ---------- resize ----------
+let resizeKick = 0;
+function kickResize(extraDelay) {
+  resize();
+  clearTimeout(resizeKick);
+  resizeKick = setTimeout(() => {
+    resize();
+    if (extraDelay) setTimeout(resize, extraDelay);
+  }, 80);
+}
 function resize() {
   if (!stageEl || !rendererW) return;
   const r = stageEl.getBoundingClientRect();
+  if (r.width < 2 || r.height < 2) return;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   S.cssW = Math.max(1, r.width);
   S.cssH = Math.max(1, r.height);
   S.dpr = dpr;
+  S.pointer.x = clamp(S.pointer.x, 2, Math.max(2, S.cssW - 2));
+  S.pointer.y = clamp(S.pointer.y, 2, Math.max(2, S.cssH - 2));
   S.lensR = S.touchMode
     ? clamp(Math.min(S.cssW, S.cssH) * 0.30, 48, 200)
     : clamp(Math.min(S.cssW, S.cssH) * 0.36, 62, 240);
@@ -2600,57 +2645,46 @@ function update(dt) {
       continue;
     }
     if (p.panicT > 0) {
-      // civilian panic: cower in sniper areas; in VCOP keep sprinting away
-      // and never switch into the sitting cower pose
+      // civilian panic: everyone runs (street edge, room doorway, or out of the
+      // sniper frame); nobody switches into the sitting cower pose
       p.panicT = Math.max(0, p.panicT - dt);
-      let cower = false;
-      if (p.panicKind === 'flee') {
-        const dx = p.fleeX - p.x, dz = p.fleeZ - p.z;
-        const dd = Math.hypot(dx, dz);
-        if (dd > 0.2 && p.panicT > 0) {
-          const sp = p.fleeSpeed || 3.4;
-          const step = Math.min(dd, sp * CHAR_SCALE * dt);
-          p.x += (dx / dd) * step;
-          p.z += (dz / dd) * step;
-          p.faceY = Math.atan2(dx, dz);
-          if (p.rig) {
-            setAnim(p.rig, 'Walk', { speed: sp / CHAR_SCALE });
-            const wa = p.rig.actions.Walk;
-            if (wa) wa.timeScale = clamp(sp / (0.95 * CHAR_SCALE), 0.55, 2.0);
-          }
-        } else if (p.panicT > 0 && S.wave && S.wave.mode === 'vcop') {
-          // reached this waypoint: extend the escape along the same heading if
-          // there is floor left, otherwise stop standing rather than cowering
-          const lay = S.wave.arcadeLayout;
-          let xMin = -8.9, xMax = 8.9, zMin = -30, zMax = 35;
-          if (lay && lay.kind === 'rooms') {
-            const rh = Math.max(2, (lay.roomHalf || 7.4) - 1.3);
-            xMin = -rh; xMax = rh;
-            const rm = (lay.rooms || []).find((r) => p.z >= r.z0 && p.z <= r.z1) || (lay.rooms || [])[0];
-            if (rm) { zMin = rm.z0 + 1.0; zMax = rm.z1 - 1.0; }
-          } else if (lay) {
-            zMin = Math.max(zMin, (lay.zFar || -36) + 2.4);
-            zMax = Math.min(zMax, (lay.zNear || 42) - 2.4);
-          }
-          const nx = clamp(p.x + (p.fleeDirX || 0) * 3.2, xMin, xMax);
-          const nz = clamp(p.z + (p.fleeDirZ || 0) * 3.2, zMin, zMax);
-          if (Math.hypot(nx - p.x, nz - p.z) > 0.85) { p.fleeX = nx; p.fleeZ = nz; }
-          else { p.panicKind = null; p.panicT = 0; if (p.rig) setAnim(p.rig, 'Idle'); }
-        } else if (p.panicT > 0) {
-          p.panicKind = 'duck';
-          cower = true;
+      if (p.panicKind !== 'flee') p.panicKind = 'flee';
+      const dx = p.fleeX - p.x, dz = p.fleeZ - p.z;
+      const dd = Math.hypot(dx, dz);
+      if (dd > 0.2 && p.panicT > 0) {
+        const sp = p.fleeSpeed || 3.6;
+        const step = Math.min(dd, sp * CHAR_SCALE * dt);
+        p.x += (dx / dd) * step;
+        p.z += (dz / dd) * step;
+        p.faceY = Math.atan2(dx, dz);
+        if (p.rig) {
+          setAnim(p.rig, 'Walk', { speed: sp / CHAR_SCALE });
+          const wa = p.rig.actions.Walk;
+          if (wa) wa.timeScale = clamp(sp / (0.95 * CHAR_SCALE), 0.55, 2.2);
         }
       }
-      if (p.panicKind === 'duck') {
-        cower = true;
-        if (p.rig) setAnim(p.rig, 'SitDown');
+      const lay = S.wave && S.wave.arcadeLayout;
+      let gone = false;
+      if (p.fleeMode === 'door') gone = Math.hypot(p.fleeX - p.x, p.fleeZ - p.z) < 0.85;
+      else if (p.fleeMode === 'edge' && lay) gone = Math.abs(p.x) >= (lay.sidewalkEdge || 10.2) + 0.3;
+      else {
+        _v2.set(p.x, (p.y || 0) + 1.0, p.z).project(wideCam);
+        if (_v2.z < -1 || _v2.z > 1 || Math.abs(_v2.x) > 1.08 || Math.abs(_v2.y) > 1.08) gone = true;
+      }
+      if (gone) {
+        p.escaped = true;
+        p.panicT = 0;
+        p.panicKind = null;
+        if (p.rig) p.rig.root.visible = false;
+        continue;
       }
       if (p.rig) {
-        p.rig.root.position.set(p.x, (p.y || 0) - (cower ? 0.34 : 0), p.z);
+        p.rig.root.position.set(p.x, p.y || 0, p.z);
         p.rig.root.rotation.y = p.faceY;
       }
-      if (p.panicT <= 0) {
+      if (p.panicT <= 0 || dd <= 0.22) {
         p.panicKind = null;
+        p.panicT = 0;
         if (p.rig) setAnim(p.rig, 'Idle');
       }
       continue;
@@ -2688,7 +2722,12 @@ function update(dt) {
     // fire; a crouched or hidden enemy lowers the rifle and stops aiming
     if (p.rig && p.rig.rifle) {
       const aiming = !p.hidden && p.role !== 'contract' && p.isTarget && p.aimT <= DANGER_LEAD;
-      if (aiming) p.faceY = 0;
+      if (aiming) {
+        if (S.wave && S.wave.mode === 'vcop' && S.road && S.road.stops) {
+          const sc = S.road.stops[S.road.idx] || S.road.stops[0];
+          if (sc) p.faceY = Math.atan2(sc.x - p.x, sc.z - p.z);
+        } else p.faceY = 0;
+      }
       if (p.rig.aimQ) {
         p.rig.aimBlend = clamp(p.rig.aimBlend + (aiming ? 1 : -1) * dt * 5.5, 0, 1);
         p.rig.rifle.quaternion.copy(p.rig.slungQ).slerp(p.rig.aimQ, p.rig.aimBlend);
@@ -2719,9 +2758,8 @@ function update(dt) {
         p.rig.root.rotation.x = 0;
         p.rig.root.rotation.z = 0;
       }
-      // Virtua Cop: a crouched / not-yet-active raider is fully behind cover and
-      // not drawn at all, so nothing peeks above a prop as an unkillable target.
-      if (p.hasCover && S.wave && S.wave.mode === 'vcop') p.rig.root.visible = !p.hidden;
+      // Crouched / behind-cover raiders stay physically in the scene (no
+      // wholesale mesh hiding) — a pillar or low cover does the concealing.
       if (p.rig.rifle) poseArmedArms(p.rig);
     }
   }

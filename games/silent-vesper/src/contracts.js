@@ -1,10 +1,10 @@
 // ---------- contracts: stages of waves (pure, seeded) ----------
 import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SNIPER_CAST, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES,
-  GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
+  GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SNIPER_LOOK_DROP, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel,
-} from './config.js?v=sv38';
-import { generateVcopLayout } from './vcop-gen.js?v=sv38';
+} from './config.js?v=sv39';
+import { generateVcopLayout } from './vcop-gen.js?v=sv39';
 
 function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mode) {
   const chars = [];
@@ -158,7 +158,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
     return addChar(cast, Object.assign({
       x: spot.x, y: spot.y, z: spot.z, homeX: spot.x, homeZ: spot.z,
       faceY: spot.faceY + (r() - 0.5) * 0.3, place: spot.place, spotGroup: spot.group,
-      arcadeScene: spot.scene,
+      arcadeScene: spot.scene, peekX: spot.peekX, peekZ: spot.peekZ, peekSide: spot.peekSide,
     }, extra || {}));
   }
   function walkChar(cast, route, opts) {
@@ -464,8 +464,8 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
     + (medkit ? ' a green medkit floats in the scene - shoot it to recover a strike.' : '')
     + (wcfg.contract ? ' a high-value target is hiding among the civilians - find them by description.' : '')
     + (areaMode === 'vcop'
-      ? ' Virtua Cop street: the camera rides three neon sections; gunmen pop up from behind cars, crates, skips and barriers, duck under fire and sprint to new cover when allies drop. Fuses run 50% longer, and taking cover resets a raider&rsquo;s aim to a fresh countdown so nobody pops back up at 0% and insta-shoots; dropping one while it is aiming pays a close-call bonus. Civilians near gunfire cower or flee along the pavement.'
-      : ' Every gunman uses cover: they stand behind low cover pieces, and when a soldier drops they duck or run back to cover. Sniper aim clocks keep ticking behind cover, so a hidden gunman is still counting down to a shot. Civilians near gunfire duck and cower.');
+      ? ' Virtua Cop street: the camera rides three neon sections; gunmen pop up from behind pillars, cars, crates, skips and barriers, duck under fire and sprint to new cover when allies drop. Every raider fires 4 seconds after popping up; taking cover resets the fuse, and dropping one while it is aiming pays a close-call bonus. Civilians bolt for the pavement edge or a doorway as soon as shooting starts.'
+      : ' Every gunman uses cover: they stand behind low cover pieces, and when a soldier drops they duck or run back to cover. Sniper aim clocks keep ticking behind cover, so a hidden gunman is still counting down to a shot. Civilians near gunfire run for cover or off the edge.');
   return {
     chars, walkGroups, targets, targetsInfo, time: wcfg.time, note,
     mode: areaMode, modeLabel, modeShort: areaMode,
@@ -523,7 +523,12 @@ export function makeStageContract(seed, index, route) {
       waveLoc = Object.assign({}, waveLoc, { spots: arc.spots, pairs: arc.pairs, routes: [] });
     } else {
       vpIdx = Math.floor(r() * waveLoc.vantages.length);
-      vp = waveLoc.vantages[vpIdx];
+      const baseVp = waveLoc.vantages[vpIdx];
+      // Drop the sniper aim point slightly: world targets rise in the frame,
+      // leaving clear space above mobile thumbs and the bottom edge.
+      vp = Object.assign({}, baseVp, {
+        look: { x: baseVp.look.x, y: baseVp.look.y - SNIPER_LOOK_DROP, z: baseVp.look.z },
+      });
     }
     const w = makeWave(def, waveLoc, waveLocId, poolIndex, wi, wcfg, r, routeB, vp, waveMode);
     w.arcade = !!(vp && vp.arcade);

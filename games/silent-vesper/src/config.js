@@ -31,11 +31,16 @@ export const AIM_AGAIN = 8.25 * AIM_TIME_MULT;   // re-aim after a target fires 
 export const DANGER_LEAD = 4.0 * AIM_TIME_MULT;  // seconds of flashing DANGER warning before a shot (+50%)
 export const TIME_SCALE = 4;    // wave clocks run 4x the original budget
 export const FOV_WIDE = 30;
+// Sniper vantages aim a little lower so targets sit above the bottom of the
+// frame, comfortably inside the thumb/scope area on phones.
+export const SNIPER_LOOK_DROP = 5;
 // Virtua Cop sections render without the scope: a normal 50-degree arcade view
 // with a crosshair over the full canvas.
 export const VCOP_FOV = 50;
 // Virtua Cop aim fuses and re-aim run 50% longer than the base arcade tuning.
 export const VCOP_AIM_MULT = 1.5;
+// Virtua Cop raiders pop up, then fire after a flat 4-second fuse.
+export const VCOP_SHOOT_TIME = 4.0;
 // ---------- scope recoil ----------
 // Every shot kicks the scope off the pointer. Quick follow-up shots land before
 // the spring settles, so the offset accumulates and the shooter has to steer
@@ -541,7 +546,7 @@ export const LOCATIONS = {
 // Virtua Cop style cover-to-cover road advance: three eye-level camera stops
 // down the district's approach road, plus the ground spots/pairs/routes that
 // stay on-screen and unblocked from every stop (measured against the built
-// scenes by check-sv38).
+// scenes by check-sv39).
 const LOCATION_ROADS = {
   avenue: {
     name: 'Neon Mile street',

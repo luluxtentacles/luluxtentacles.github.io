@@ -3,8 +3,8 @@
 // (vcop-gen.js). All cover props are placed from layout.covers; all camera
 // scene data comes from layout.scenes. One scene per generated layout.
 import * as THREE from 'three';
-import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv38';
-import { makeCityKit } from './city-kit.js?v=sv38';
+import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv39';
+import { makeCityKit } from './city-kit.js?v=sv39';
 
 function hashStr(s) {
   let h = 2166136261 >>> 0;
@@ -354,6 +354,15 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
     addBox(g, 1.2, 0.16, 0.04, 0, 0.72, 0.52, new THREE.MeshBasicMaterial({ color: 0xffd166, toneMapped: false }));
     g.position.set(c.x, 0, c.z); g.rotation.y = c.rot || 0; scene.add(g);
   }
+  function addPillar(c) {
+    const g = new THREE.Group();
+    const stone = new THREE.MeshStandardMaterial({ color: 0x27303c, roughness: 0.72, metalness: 0.25 });
+    addBox(g, 1.15, 2.35, 0.95, 0, 1.18, 0, stone);
+    addBox(g, 1.3, 0.14, 1.08, 0, 2.4, 0, darkMetal);
+    addBox(g, 1.28, 0.22, 1.06, 0, 0.11, 0, darkMetal);
+    addBox(g, 0.94, 0.06, 0.05, 0, 1.35, 0.49, new THREE.MeshBasicMaterial({ color: pick(), toneMapped: false }));
+    g.position.set(c.x, 0, c.z); g.rotation.y = c.rot || 0; scene.add(g);
+  }
   function addDesk(c, variant) {
     const g = new THREE.Group();
     const accent = pick();
@@ -404,6 +413,7 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
     else if (c.kind === 'crates') addCrates(c, i);
     else if (c.kind === 'barrier') addBarrier(c);
     else if (c.kind === 'dumpster') addDumpster(c);
+    else if (c.kind === 'pillar') addPillar(c);
     else if (c.kind === 'desk') addDesk(c, i);
     else if (c.kind === 'counter') addCounter(c, i);
     else if (c.kind === 'sofa') addSofa(c, i);
