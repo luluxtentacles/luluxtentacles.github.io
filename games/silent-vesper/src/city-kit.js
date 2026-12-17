@@ -3,7 +3,7 @@
 // districts: seeded facade atlases, sign/board catalogues, building grammar,
 // rooftop clutter, wet-street reflections, rain and sky-life.
 import * as THREE from 'three';
-import { mulberry32, clamp } from './config.js?v=sv41';
+import { mulberry32, clamp } from './config.js?v=sv42';
 
 export const NEON = [0xff4fd8, 0x4fe6ff, 0xffd166, 0xb388ff, 0xff6a5a, 0x6bf0d0];
 

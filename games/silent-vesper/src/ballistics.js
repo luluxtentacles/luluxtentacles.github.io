@@ -1,6 +1,6 @@
 // ---------- ballistics (pure) ----------
 import * as THREE from 'three';
-import { SHOT_SPEED, GRAVITY, WIND_F } from './config.js?v=sv41';
+import { SHOT_SPEED, GRAVITY, WIND_F } from './config.js?v=sv42';
 
 export function bulletAt(cam, dir, right, s, wind) {
   // Dead-straight arcade round: no gravity, no wind drift.
@@ -28,6 +28,9 @@ export function hitTestPerson(person, point) {
   const rr = Math.hypot(dx, dz);
   const baseY = person.y || 0;
   const h = person.height || 1.8;
+  // A raider tucked behind low cover is still hittable anywhere above the
+  // cover's top edge; below that line the cover shields them.
+  if (person.hidden && person.coverHittable && person.coverTop > 0 && point.y < baseY + person.coverTop) return null;
   // Measured on the Quaternius Suit_Male rig: face spans ~0.77-0.86 H, the
   // head+hair cap runs to ~1.0 H and the head bone sits at ~0.83 H. Centre the
   // head ellipsoid there and keep it wide enough that aiming at the visible
@@ -46,7 +49,8 @@ export function findAllHits(cam, dir, right, wind, people) {
   if (Math.abs(dir.z) < 0.05) return [];
   const hits = [];
   for (const p of people) {
-    if ((p.down && !p.dying) || p.escaped || p.hidden) continue;
+    if ((p.down && !p.dying) || p.escaped) continue;
+    if (p.hidden && !p.coverHittable) continue;
     const s = (p.z - cam.z) / dir.z;
     if (s < 3 || s > 800) continue; // 4.5x world: targets up to ~400m away
     const pt = bulletAt(cam, dir, right, s, wind);

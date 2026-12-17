@@ -7,12 +7,12 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv41';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv41';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv41';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv41';
-import { buildLocation } from './world-builders.js?v=sv41';
-import { buildVcopStage } from './vcop-stage.js?v=sv41';
+} from './config.js?v=sv42';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv42';
+import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv42';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv42';
+import { buildLocation } from './world-builders.js?v=sv42';
+import { buildVcopStage } from './vcop-stage.js?v=sv42';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -27,10 +27,31 @@ const RAIL_SWAP_AT = 0.46;     // normalized moment of the district swap
 const RAIL_WALK_BACK = 1.05;   // metres walked in from behind the new vantage
 const RAIL_WALK_SIDE = 0.45;   // metres lateral step during the turn-in
 
-// Cover crouch: the enemy stays in the scene and drops behind a low cover
-// piece (SitDown pose + a short vertical drop); no mesh visibility toggles.
-const COVER_DUCK = 0.6;        // extra metres below the spot while crouched
+// Cover crouch: the raider stays on their floor behind the low cover piece and
+// drops into the seated pose; the rig never sinks below the floor plane.
 const DYING_WINDOW = 1.8;      // seconds a downed raider can still be shot for overkill points
+// Cover top heights in metres above the enemy's floor. A hidden raider behind
+// low cover remains shootable above this line; tall pillars shield completely.
+const COVER_TOPS = {
+  'vc-car': 1.05, 'vc-crates': 0.92, 'vc-barrier': 0.88, 'vc-skip': 0.95,
+  'vc-desk': 0.76, 'vc-counter': 0.98, 'vc-sofa': 0.82, 'vc-shelf': 0.98,
+  'vc-pillar': 2.5, 'vc-foundation': 2.5, 'vc-adstand': 1.02, 'vc-planter': 0.98,
+  barrier: 1.04, car: 0.99, adstand: 1.04, crates: 0.90, planter: 1.0,
+};
+function coverTopForGroup(group) {
+  if (group && COVER_TOPS[group] != null) return COVER_TOPS[group];
+  return 0.95;
+}
+function setCoverMeta(ch) {
+  if (!ch || !ch.isTarget || ch.role === 'contract' || ch.captor) {
+    if (ch) { ch.coverTop = 0; ch.coverHittable = false; }
+    return;
+  }
+  const top = coverTopForGroup(ch.coverStyle || ch.coverGroup || ch.spotGroup);
+  ch.coverTop = top;
+  // Part of the standing hit volume peeks above the cover line.
+  ch.coverHittable = top < (ch.height || 1.9) * 0.9;
+}
 const COVER_BODY_GEO = new THREE.BoxGeometry(1.65, 1.0, 0.42);
 const COVER_TOP_GEO = new THREE.BoxGeometry(1.74, 0.08, 0.5);
 const COVER_BODY_MAT = new THREE.MeshStandardMaterial({ color: 0x232c36, roughness: 0.8, metalness: 0.32 });
@@ -664,7 +685,7 @@ function loadWave(wave, opts) {
       else if (ch.pose === 'sit') setAnim(rig, 'SitDown', { freeze: true });
       else setAnim(rig, 'Idle');
     }
-    return Object.assign({}, ch, { height: modelH * CHAR_SCALE, rig, down: false, dying: false, dyingT: 0, overkill: 0, escaped: false, escaping: false, aimT: 0, inDanger: false, vcopAimOn: false, kick: 0, hidden: false, popCycle: false, popUp: false, popT: 0, coverK: 0, hasCover: false, coverState: 'exposed', coverX: ch.x, coverY: ch.y || 0, coverZ: ch.z, reactT: 0, runT: 0, runDur: 0, runFromX: ch.x, runFromY: ch.y || 0, runFromZ: ch.z, panicT: 0, panicKind: null, fleeX: ch.x, fleeZ: ch.z, fleeSpeed: 0, fleeDirX: 0, fleeDirZ: 0, fleeMode: null, coverGroup: ch.spotGroup || null, peekX: Number.isFinite(ch.peekX) ? ch.peekX : ch.x, peekZ: Number.isFinite(ch.peekZ) ? ch.peekZ : ch.z, peekSide: ch.peekSide || 1, flinch: 0, flinchSide: 1 });
+    return Object.assign({}, ch, { height: modelH * CHAR_SCALE, rig, down: false, dying: false, dyingT: 0, overkill: 0, escaped: false, escaping: false, aimT: 0, inDanger: false, vcopAimOn: false, kick: 0, hidden: false, popCycle: false, popUp: false, popT: 0, coverK: 0, hasCover: false, coverState: 'exposed', coverX: ch.x, coverY: ch.y || 0, coverZ: ch.z, reactT: 0, runT: 0, runDur: 0, runFromX: ch.x, runFromY: ch.y || 0, runFromZ: ch.z, panicT: 0, panicKind: null, fleeX: ch.x, fleeZ: ch.z, fleeSpeed: 0, fleeDirX: 0, fleeDirZ: 0, fleeMode: null, coverGroup: ch.spotGroup || null, coverTop: 0, coverHittable: false, peekX: Number.isFinite(ch.peekX) ? ch.peekX : ch.x, peekZ: Number.isFinite(ch.peekZ) ? ch.peekZ : ch.z, peekSide: ch.peekSide || 1, flinch: 0, flinchSide: 1 });
   });
   for (const ch of S.chars) {
     if (ch.role === 'contract') ch.aimT = 1e9;
@@ -733,9 +754,11 @@ function loadWave(wave, opts) {
         ch.roadGroup = g;
         ch.sceneReady = false;
         if (ch.captor || ch.walk) {
+          ch.coverTop = 0; ch.coverHittable = false;
           ch.popUp = true; ch.hidden = false;
           return;
         }
+        setCoverMeta(ch);
         ch.popCycle = true;
         ch.hasCover = true;
         ch.coverState = 'cover';
@@ -746,7 +769,7 @@ function loadWave(wave, opts) {
         ch.coverX = ch.x; ch.coverY = ch.y || 0; ch.coverZ = ch.z;
         if (ch.rig && ch.rig.root) {
           const pillar = isPillarCover(ch);
-          ch.rig.root.position.y = (ch.y || 0) - (pillar ? 0 : COVER_DUCK);
+          ch.rig.root.position.y = ch.y || 0;
           setAnim(ch.rig, pillar ? 'Idle' : 'SitDown');
         }
       });
@@ -768,6 +791,7 @@ function loadWave(wave, opts) {
       ch.coverX = ch.x; ch.coverY = ch.y || 0; ch.coverZ = ch.z;
       const variant = coverVariants[Math.abs(Math.round(ch.x * 3.1 + ch.z * 1.7 + (ch.y || 0) * 2.3 + coverIdx++ * 1.9)) % coverVariants.length];
       ch.coverStyle = variant;
+      setCoverMeta(ch);
       const barrier = buildCoverBarrier(ch, wave.vantage.cam, variant);
       if (S.crowdGroup) S.crowdGroup.add(barrier);
     }
@@ -858,6 +882,11 @@ function isAimingAtPlayer(c) {
 // raiders hold a fresh fuse until one of the two drops, ducks or runs.
 function assignVcopAimSlots(chars) {
   if (!S.wave || S.wave.mode !== 'vcop') return chars;
+  // Nobody aims or burns a fuse while the camera is walking a transition.
+  if (S.road && S.road.moving) {
+    for (const c of chars) { c.vcopAimOn = false; c.inDanger = false; }
+    return [];
+  }
   const cur = S.road ? S.road.idx : 0;
   const live = [];
   for (const c of chars) {
@@ -894,15 +923,16 @@ function resetVcopAim(ch) {
 }
 
 // Cover AI for every armed gunman, sniper and Virtua Cop alike. Crouching
-// behind cover hides the enemy from shots and markers. In Virtua Cop areas
-// entering cover resets the aim to a fresh countdown (and hidden raiders do
-// not run their clock in the update loop); sniper aim clocks still tick in
-// stepAims while hidden.
+// behind cover removes the raider's aim token and marker; low cover still
+// leaves the body above coverTop shootable. In Virtua Cop areas entering
+// cover resets the aim to a fresh countdown (and hidden raiders do not run
+// their clock in the update loop); sniper aim clocks still tick in stepAims.
 function stepAreaMode(dt) {
   const w = S.wave;
   if (!w) return;
   const vcop = w.mode === 'vcop';
   const roadIdx = S.road ? S.road.idx : 0;
+  if (vcop && S.road && S.road.moving) return;
   for (const ch of S.chars) {
     if (!ch.isTarget || ch.down || ch.escaped || !ch.hasCover || ch.captor) continue;
     if (vcop && (typeof ch.roadGroup !== 'number' || ch.roadGroup !== roadIdx || !ch.sceneReady)) continue;
@@ -929,7 +959,7 @@ function stepAreaMode(dt) {
         resetVcopAim(ch);
         if (ch.rig && ch.rig.root) {
           const pillar = isPillarCover(ch);
-          ch.rig.root.position.y = (ch.y || 0) - (pillar ? 0 : COVER_DUCK);
+          ch.rig.root.position.y = ch.y || 0;
           setAnim(ch.rig, pillar ? 'Idle' : 'SitDown');
         }
       }
@@ -1005,7 +1035,9 @@ function beginCoverMove(ch, vcop, roadIdx) {
       ch.peekX = Number.isFinite(pick.peekX) ? pick.peekX : pick.x;
       ch.peekZ = Number.isFinite(pick.peekZ) ? pick.peekZ : pick.z;
       ch.peekSide = pick.peekSide || 1;
-      startCoverRun(ch, pick.x, 0, pick.z, 3.5);
+      setCoverMeta(ch);
+      const py = Number.isFinite(pick.y) ? pick.y : (Number.isFinite(ch.coverY) ? ch.coverY : (ch.y || 0));
+      startCoverRun(ch, pick.x, py, pick.z, 3.5);
       return;
     }
   } else {
@@ -1026,7 +1058,7 @@ function beginCoverMove(ch, vcop, roadIdx) {
   resetVcopAim(ch);
   if (ch.rig && ch.rig.root) {
     const pillar = isPillarCover(ch);
-    ch.rig.root.position.y = (ch.y || 0) - (pillar ? 0 : COVER_DUCK);
+    ch.rig.root.position.y = ch.y || 0;
     setAnim(ch.rig, pillar ? 'Idle' : 'SitDown');
   }
 }
@@ -1152,7 +1184,7 @@ function activateRoadGroup(g) {
     resetVcopAim(ch);
     if (ch.rig && ch.rig.root) {
       const pillar = isPillarCover(ch);
-      ch.rig.root.position.y = (ch.y || 0) - (pillar ? 0 : COVER_DUCK);
+      ch.rig.root.position.y = ch.y || 0;
       setAnim(ch.rig, pillar ? 'Idle' : 'SitDown');
     }
   }
@@ -1188,6 +1220,13 @@ function stepRoadCamera(dt) {
         }
         if (next < r.stops.length) {
           r.moving = true; r.t = 0; r.toIdx = next; r.readyT = 0;
+          // Drop every aim token while the camera walks; nobody starts aiming
+          // until the transition has finished and the next group activates.
+          for (const c of S.chars) {
+            if (!c.isTarget) continue;
+            c.vcopAimOn = false;
+            c.inDanger = false;
+          }
           const from = r.stops[r.idx], to = r.stops[next];
           const fromL = r.looks[r.idx] || r.looks[0];
           r.fromLook.set(fromL.x, fromL.y, fromL.z);
@@ -1876,6 +1915,8 @@ function defuseBomb() {
 }
 
 function alertNearMiss(shot) {
+  // Virtua Cop has no near-miss alert mechanic.
+  if (S.wave && S.wave.mode === 'vcop') return [];
   const alerted = [];
   const prox = 2.6;
   for (const ch of S.chars) {
@@ -2008,8 +2049,14 @@ function resolveShot() {
         return;
       }
       if (ch.role === 'hostage') {
-        resetWave('HOSTAGE HIT', 'the kneeling hostage is down -1 HP');
-        return;
+        if (!(S.wave && S.wave.mode === 'vcop')) {
+          resetWave('HOSTAGE HIT', 'the kneeling hostage is down -1 HP');
+          return;
+        }
+        // Virtua Cop: no retry/respawn - the hostage stays down for this section.
+        S.banner = { text: 'HOSTAGE HIT', sub: 'the hostage is down -1 HP', t: 0, life: 1.3, kind: 'bad' };
+        updateHud();
+        continue;
       }
       S.banner = { text: 'CIVILIAN HIT', sub: '-1 HP - watch your backdrop', t: 0, life: 1.3, kind: 'bad' };
       updateHud();
@@ -2541,9 +2588,10 @@ function updateTimeBar() {
   if (ui.timeNum) ui.timeNum.textContent = String(Math.max(0, Math.ceil(S.timeLeft)));
   if (ui.objectiveLine && S.wave) {
     let obj = '';
+    const hostageLost = !!(S.wave.hostageCount && !S.waveRescued && !S.chars.some((c) => c.role === 'hostage' && !c.down && !c.escaped));
     if (S.wave.hostageCount) {
       const left = S.chars.filter((c) => c.captor && !c.down).length;
-      obj = S.waveRescued ? 'HOSTAGE SAFE' : `RESCUE \u00b7 ${left} captor${left === 1 ? '' : 's'} left \u00b7 EXECUTE ${Math.ceil(S.hostageT)}s`;
+      obj = S.waveRescued ? 'HOSTAGE SAFE' : (hostageLost ? 'HOSTAGE LOST' : `RESCUE \u00b7 ${left} captor${left === 1 ? '' : 's'} left \u00b7 EXECUTE ${Math.ceil(S.hostageT)}s`);
     }
     if (S.wave.bomb) obj = (obj ? obj + ' \u00b7 ' : '') + (S.bombDone ? 'CHARGE CLEAR' : `CHARGE ${Math.ceil(S.bombT)}s`);
     if (S.wave.targetsInfo && S.wave.targetsInfo.some((t) => t.sniper)) {
@@ -2556,7 +2604,7 @@ function updateTimeBar() {
     }
     ui.objectiveLine.textContent = obj;
     if (ui.objectiveLine.classList) {
-      ui.objectiveLine.classList.toggle('danger', !!(S.wave.bomb && !S.bombDone && S.bombT <= 12) || !!(S.wave.hostageCount && !S.waveRescued && S.hostageT <= 10));
+      ui.objectiveLine.classList.toggle('danger', !!(S.wave.bomb && !S.bombDone && S.bombT <= 12) || !!(S.wave.hostageCount && !S.waveRescued && (S.hostageT <= 10 || hostageLost)));
       ui.objectiveLine.classList.toggle('safe', !!((S.waveRescued && S.wave.hostageCount) || S.bombDone));
     }
   }
@@ -2802,7 +2850,22 @@ function update(dt) {
         p.dyingT = Math.max(0, (p.dyingT || 0) - dt);
         if (p.dyingT <= 0) p.dying = false;
       }
-      if (p.rig && p.rig.root) { p.rig.root.rotation.x = 0; p.rig.root.rotation.z = 0; }
+      if (p.rig && p.rig.root) {
+        p.rig.root.position.set(p.x, p.y || 0, p.z);
+        if (p.flinch > 0) {
+          // Overkill rounds keep jolting the body while it drops.
+          const f = Math.min(1, p.flinch);
+          const fx = Math.sin(p.faceY || 0), fz = Math.cos(p.faceY || 0);
+          p.rig.root.position.x -= fx * 0.17 * f;
+          p.rig.root.position.z -= fz * 0.17 * f;
+          p.rig.root.position.y += 0.045 * f;
+          p.rig.root.rotation.x = -0.26 * f;
+          p.rig.root.rotation.z = (p.flinchSide || 1) * 0.17 * f;
+        } else {
+          p.rig.root.rotation.x = 0;
+          p.rig.root.rotation.z = 0;
+        }
+      }
       if (p.rig && p.rig.animName !== 'Death') setAnim(p.rig, 'Death');
       if (p.rig && p.rig.rifle) p.rig.rifle.visible = false;
       continue;
@@ -2929,7 +2992,7 @@ function update(dt) {
       const slide = pillarBack ? clamp(1 - (p.coverK || 0), 0, 1) : 0;
       const rigX = pillarBack ? p.coverX + (p.peekX - p.coverX) * slide : p.x;
       const rigZ = pillarBack ? p.coverZ + (p.peekZ - p.coverZ) * slide : p.z;
-      const crouchY = p.popCycle && !pillar ? (p.y || 0) - COVER_DUCK * (p.coverK || 0) : (p.y || 0);
+      const crouchY = p.y || 0;
       p.rig.root.position.set(rigX, crouchY, rigZ);
       p.rig.root.rotation.y = p.faceY;
       // Hit flinch: struck raiders reel back and tilt before settling, so every
@@ -2993,7 +3056,8 @@ function update(dt) {
     // killing shot (e.g. the round also clipped a bystander), free the hostage now
     if (S.wave && S.wave.hostageCount && !S.waveRescued) tryRescueHostage();
     // captors count down to executing the hostage; drop them before it ends
-    if (S.wave && S.wave.hostageCount && !S.waveRescued) {
+    if (S.wave && S.wave.hostageCount && !S.waveRescued
+        && S.chars.some((c) => c.role === 'hostage' && !c.down && !c.escaped)) {
       S.hostageT = Math.max(0, S.hostageT - dt);
       if (S.hostageT <= 10 && !S.hostageWarned && S.hostageT > 0) {
         S.hostageWarned = true;
@@ -3199,18 +3263,27 @@ function drawTargetMarker(g, x, y, tag, danger, frac, scale) {
   g.closePath();
   g.fill();
   if (danger) {
-    // countdown ring that closes as the enemy is about to fire
+    // danger ring FILLS red from the top as the enemy is about to fire
     const rr2 = 23 * s;
+    const fill = 1 - clamp(frac, 0, 1);
     g.strokeStyle = 'rgba(255,235,235,0.28)';
     g.lineWidth = 2.4;
     g.beginPath();
     g.arc(0, -16 * s, rr2, 0, TAU);
     g.stroke();
-    g.strokeStyle = `rgba(255,72,84,${0.7 + 0.3 * pulse})`;
-    g.lineWidth = 3.4;
-    g.beginPath();
-    g.arc(0, -16 * s, rr2, -Math.PI / 2, -Math.PI / 2 + TAU * clamp(frac, 0, 1));
-    g.stroke();
+    if (fill > 0.002) {
+      g.fillStyle = `rgba(255,72,84,${0.08 + 0.22 * fill})`;
+      g.beginPath();
+      g.moveTo(0, -16 * s);
+      g.arc(0, -16 * s, rr2, -Math.PI / 2, -Math.PI / 2 + TAU * fill);
+      g.closePath();
+      g.fill();
+      g.strokeStyle = `rgba(255,72,84,${0.7 + 0.3 * pulse})`;
+      g.lineWidth = 2.6 + 2.0 * fill;
+      g.beginPath();
+      g.arc(0, -16 * s, rr2, -Math.PI / 2, -Math.PI / 2 + TAU * fill);
+      g.stroke();
+    }
     // corner brackets
     const b = 27 * s;
     g.strokeStyle = `rgba(255,80,92,${0.6 + 0.4 * pulse})`;
