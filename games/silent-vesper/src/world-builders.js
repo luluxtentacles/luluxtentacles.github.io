@@ -431,7 +431,6 @@ export function buildAvenue(scene) {
 
   kit.addWetReflections(scene, { xMin: -5.8, xMax: 5.8, zStart: 46, zEnd: -142, count: 36, y: 0.035, lenMin: 6, lenMax: 20 });
   out.rain = REDUCED ? null : kit.addRain(scene, { count: 760, xHalf: 28, yMax: 84, zNear: 62, zFar: -152, opacity: 0.17 });
-  out.updaters.push(kit.addSkyTraffic(scene, { count: 12, yMin: 28, yMax: 72, xHalf: 54, zNear: -82, zFar: -205, speed: 4.2 }));
   out.updaters.push(kit.addHoloFish(scene, { x: 0, y: 34, z: -92, scale: 2.5, color: 0x6bf0d0, color2: 0xff4fd8, speed: 0.7 }));
   out.updaters.push(kit.addSearchlight(scene, -26, 22, -64, 0xff4fd8, { length: 120, spread: 8, opacity: 0.075, tiltX: -0.55, tiltZ: 0.35 }));
   out.updaters.push(kit.addSearchlight(scene, 26, 22, -72, 0x4fe6ff, { length: 120, spread: 8, opacity: 0.075, tiltX: -0.55, tiltZ: -0.35 }));
@@ -618,7 +617,6 @@ export function buildRooftop(scene) {
   kit.addSpire(scene, 22, -166, 20, 46, { tiers: 5, neonA: 0xff6ad5, neonB: 0x57e0ff });
   kit.addWetReflections(scene, { xMin: -12, xMax: 12, zStart: 8, zEnd: -12, count: 12, y: 0.061, widthMin: 0.35, widthMax: 0.9, lenMin: 1.2, lenMax: 3.4 });
   out.rain = REDUCED ? null : kit.addRain(scene, { count: 380, xHalf: 22, yMax: 34, zNear: 74, zFar: -18, opacity: 0.13, len: 1.2 });
-  out.updaters.push(kit.addSkyTraffic(scene, { count: 10, yMin: 24, yMax: 62, xHalf: 55, zNear: -60, zFar: -190, speed: 3.6 }));
   out.updaters.push(kit.addHoloFish(scene, { x: 0, y: 27, z: -58, scale: 1.7, color: 0x6bf0d0, color2: 0xff6ad5, speed: 1.4 }));
   out.updaters.push(kit.addSearchlight(scene, -34, 16, -64, 0xff6ad5, { length: 110, spread: 7, opacity: 0.07, tiltX: -0.5, tiltZ: 0.35 }));
   out.updaters.push(kit.addSearchlight(scene, 34, 16, -72, 0x57e0ff, { length: 110, spread: 7, opacity: 0.07, tiltX: -0.5, tiltZ: -0.35 }));
@@ -786,7 +784,6 @@ export function buildTower(scene) {
   bannerB.position.set(10.4, 8.7, -13.78); scene.add(bannerB);
   kit.addWetReflections(scene, { xMin: -11, xMax: 11, zStart: 9, zEnd: -12.5, count: 14, y: 0.017, widthMin: 0.3, widthMax: 0.8, lenMin: 1.2, lenMax: 4 });
   out.rain = REDUCED ? null : kit.addRain(scene, { count: 420, xHalf: 42, yMax: 70, zNear: -20, zFar: -132, opacity: 0.16 });
-  out.updaters.push(kit.addSkyTraffic(scene, { count: 10, yMin: 18, yMax: 58, xHalf: 50, zNear: -54, zFar: -190, speed: 3.8 }));
   out.updaters.push(kit.addHoloFish(scene, { x: -4, y: 17, z: -42, scale: 1.35, color: 0x6bf0d0, color2: 0xb388ff, speed: 1.8 }));
   out.updaters.push(kit.addSearchlight(scene, -30, 18, -78, 0xb388ff, { length: 110, spread: 7, opacity: 0.06, tiltX: -0.5, tiltZ: 0.3 }));
   out.updaters.push(kit.addSearchlight(scene, 30, 18, -86, 0x4fe6ff, { length: 110, spread: 7, opacity: 0.06, tiltX: -0.5, tiltZ: -0.3 }));
@@ -1065,7 +1062,6 @@ export function buildDocks(scene) {
   kit.addSpire(scene, 16, -162, 20, 48, { tiers: 5, neonA: 0x4fe6ff, neonB: 0xffb15c });
   kit.addWetReflections(scene, { xMin: -12.5, xMax: 12.5, zStart: 8.5, zEnd: -12, count: 18, y: 0.022, widthMin: 0.4, widthMax: 1.3, lenMin: 1.2, lenMax: 4.5 });
   out.rain = REDUCED ? null : kit.addRain(scene, { count: 720, xHalf: 30, yMax: 78, zNear: 62, zFar: -132, opacity: 0.17 });
-  out.updaters.push(kit.addSkyTraffic(scene, { count: 9, yMin: 26, yMax: 64, xHalf: 54, zNear: -58, zFar: -185, speed: 3.8 }));
   out.updaters.push(kit.addHoloFish(scene, { x: 2, y: 22, z: -48, scale: 2.1, color: 0x4fe6ff, color2: 0xffb15c, speed: 2.0 }));
   out.updaters.push(kit.addSearchlight(scene, -24, 16, -62, 0x4fe6ff, { length: 115, spread: 8, opacity: 0.075, tiltX: -0.52, tiltZ: 0.3 }));
   out.updaters.push(kit.addSearchlight(scene, 22, 14, -54, 0xffb15c, { length: 110, spread: 7, opacity: 0.065, tiltX: -0.52, tiltZ: -0.32 }));
@@ -1224,7 +1220,6 @@ export function buildBridge(scene) {
   kit.addSpire(scene, -18, -170, 20, 46, { tiers: 5, neonA: 0xff4fd8, neonB: 0x3fe8ff });
   kit.addWetReflections(scene, { xMin: -3.4, xMax: 3.4, zStart: 70, zEnd: -33, count: 22, y: 0.023, widthMin: 0.4, widthMax: 1.2, lenMin: 1.2, lenMax: 4.5 });
   out.rain = REDUCED ? null : kit.addRain(scene, { count: 760, xHalf: 26, yMax: 70, zNear: 66, zFar: -140, opacity: 0.18 });
-  out.updaters.push(kit.addSkyTraffic(scene, { count: 11, yMin: 26, yMax: 68, xHalf: 52, zNear: -58, zFar: -190, speed: 4.0 }));
   out.updaters.push(kit.addHoloFish(scene, { x: 10, y: 22, z: -56, scale: 2.0, color: 0x6bf0d0, color2: 0xff4fd8, speed: 1.1 }));
   out.updaters.push(kit.addSearchlight(scene, -28, 16, -66, 0xff4fd8, { length: 110, spread: 8, opacity: 0.07, tiltX: -0.5, tiltZ: 0.3 }));
   out.updaters.push(kit.addSearchlight(scene, 28, 16, -74, 0x3fe8ff, { length: 110, spread: 8, opacity: 0.07, tiltX: -0.5, tiltZ: -0.3 }));
@@ -1326,7 +1321,6 @@ export function buildSkyline(scene) {
 
   kit.addWetReflections(scene, { xMin: -11.5, xMax: 11.5, zStart: 9.5, zEnd: -10.5, count: 18, y: 0.031, widthMin: 0.4, widthMax: 1.2, lenMin: 1.2, lenMax: 4.2 });
   out.rain = REDUCED ? null : kit.addRain(scene, { count: 700, xHalf: 34, yMax: 70, zNear: 70, zFar: -140, opacity: 0.18 });
-  out.updaters.push(kit.addSkyTraffic(scene, { count: 13, yMin: 26, yMax: 70, xHalf: 58, zNear: -28, zFar: -190, speed: 4.6 }));
   out.updaters.push(kit.addHoloFish(scene, { x: 0, y: 27, z: -58, scale: 2.2, color: 0xffd166, color2: 0xff4fd8, speed: 0.9 }));
   out.updaters.push(kit.addSearchlight(scene, -28, 16, -56, 0xff4fd8, { length: 110, spread: 8, opacity: 0.075, tiltX: -0.5, tiltZ: 0.35 }));
   out.updaters.push(kit.addSearchlight(scene, 28, 16, -62, 0x4fe6ff, { length: 110, spread: 8, opacity: 0.075, tiltX: -0.5, tiltZ: -0.35 }));
@@ -1466,7 +1460,6 @@ export function buildBazaar(scene) {
 
   kit.addWetReflections(scene, { xMin: -5.6, xMax: 5.6, zStart: 24, zEnd: -40, count: 30, y: 0.05, widthMin: 0.4, widthMax: 1.4, lenMin: 2, lenMax: 6.5 });
   out.rain = REDUCED ? null : kit.addRain(scene, { count: 760, xHalf: 26, yMax: 62, zNear: 70, zFar: -110, opacity: 0.18 });
-  out.updaters.push(kit.addSkyTraffic(scene, { count: 8, yMin: 25, yMax: 64, xHalf: 52, zNear: -54, zFar: -190, speed: 3.8 }));
   out.updaters.push(kit.addHoloFish(scene, { x: 0, y: 22, z: -48, scale: 1.8, color: 0xffd166, color2: 0xff5fa2, speed: 1.5 }));
   out.updaters.push(kit.addSearchlight(scene, -26, 15, -58, 0xffd166, { length: 106, spread: 7, opacity: 0.065, tiltX: -0.5, tiltZ: 0.3 }));
   out.updaters.push(kit.addSearchlight(scene, 26, 15, -66, 0xff5fa2, { length: 106, spread: 7, opacity: 0.065, tiltX: -0.5, tiltZ: -0.3 }));
@@ -1575,7 +1568,6 @@ export function buildMetro(scene) {
 
   kit.addWetReflections(scene, { xMin: -8.2, xMax: 8.2, zStart: 10, zEnd: -12.5, count: 16, y: 0.032, widthMin: 0.3, widthMax: 0.9, lenMin: 1.2, lenMax: 4.0 });
   out.rain = REDUCED ? null : kit.addRain(scene, { count: 480, xHalf: 36, yMax: 65, zNear: -42, zFar: -142, opacity: 0.17 });
-  out.updaters.push(kit.addSkyTraffic(scene, { count: 9, yMin: 20, yMax: 58, xHalf: 50, zNear: -66, zFar: -200, speed: 3.8 }));
   out.updaters.push(kit.addHoloFish(scene, { x: 0, y: 22, z: -64, scale: 1.6, color: 0x6bf0d0, color2: 0xb388ff, speed: 1.3 }));
   out.updaters.push(kit.addSearchlight(scene, -28, 17, -82, 0x4fe6ff, { length: 112, spread: 7, opacity: 0.06, tiltX: -0.5, tiltZ: 0.3 }));
   out.updaters.push(kit.addSearchlight(scene, 28, 17, -90, 0xb388ff, { length: 112, spread: 7, opacity: 0.06, tiltX: -0.5, tiltZ: -0.3 }));

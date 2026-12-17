@@ -470,10 +470,7 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
       });
     }
 
-    // sky traffic + rain (outdoor only)
-    try {
-      out.updaters.push(kit.addSkyTraffic(scene, { count: 4, yMin: 25, yMax: 40, xHalf: 14, zNear: 18, zFar: -58, speed: 3.8 }));
-    } catch (e) { /* traffic is optional dressing */ }
+    // rain only - no free-floating sky cars over the street
     const rain = kit.addRain(scene, { count: 850, xHalf: 15, yMax: 32, zNear: 38, zFar: -36, opacity: 0.2, len: 1.1, wind: 1.8, speedMin: 26, speedMax: 42 });
     out.rain = rain;
     if (rain && rain.userData && typeof rain.userData.tick === 'function') out.updaters.push(rain.userData.tick);

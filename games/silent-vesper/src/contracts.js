@@ -3,8 +3,8 @@ import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SNIPER_CAST, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES, BOSS_HP,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SNIPER_LOOK_DROP, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel,
-} from './config.js?v=sv51';
-import { generateVcopLayout } from './vcop-gen.js?v=sv51';
+} from './config.js?v=sv53';
+import { generateVcopLayout } from './vcop-gen.js?v=sv53';
 
 function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mode) {
   const chars = [];
@@ -13,8 +13,15 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
   const usedGroups = new Set();
   let wseq = 0;
   const areaMode = mode || 'sniper';
+  const isChase = areaMode === 'chase';
   const isVcop = areaMode === 'vcop';
-  const bossBattle = !!wcfg.bossBattle;
+  const bossBattle = !!wcfg.bossBattle && !isChase;
+  if (isChase) {
+    wcfg = Object.assign({}, wcfg, {
+      gunmen: 0, sniper: 0, contract: false, boss: false, bossBattle: false, subboss: false,
+      hostage: false, captors: 0, bomb: false, civilians: 0, scenario: 'chase',
+    });
+  }
   // Virtua Cop areas are loud crosshair firefights: no hidden contract and no
   // sniper duel, plus two extra raiders on top of the wave count. Hostage /
   // charge / boss scenarios still ride on top of the arcade mode. Sniper areas
@@ -193,9 +200,22 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
   function randomRoute() {
     return vRoutes[Math.floor(r() * vRoutes.length)];
   }
+  if (isChase) {
+    const lanes = [-2.9, 0, 2.9, -1.45, 1.45];
+    const padY = Number.isFinite(vp.floorY) ? vp.floorY : 0;
+    for (let i = 0; i < 5; i++) {
+      const x = lanes[i % lanes.length], z = 7 - i * 5.2;
+      chars.push({
+        id: 'chase' + i, cast: CAST[i % CAST.length], height: 1.25, x, y: padY, z, baseY: padY, aimAgain: 7.5,
+        homeX: x, homeZ: z, faceY: Math.PI, walk: null, off: 0, place: 'on the road',
+        role: 'car', isTarget: true, pose: 'stand', armor: 0, spotGroup: 'chase',
+        name: 'getaway car', car: true, chaseLane: x, chaseZ: z, chasePhase: i * 1.73, chaseWob: 0.55 + i * 0.11,
+      });
+    }
+  }
 
-  let gunmen = bossBattle ? 0 : wcfg.gunmen + gunmanExtra;
-  const wantHostage = !!wcfg.hostage;
+  let gunmen = (bossBattle || isChase) ? 0 : wcfg.gunmen + gunmanExtra;
+  const wantHostage = !!wcfg.hostage && !isVcop;
   const captorCount = wantHostage ? Math.max(1, Math.min(3, wcfg.captors || 2)) : 0;
   // Virtua Cop sections are dense: fill five cover spots per camera area
   // (with spare spots left for cover-to-cover sprints), on top of any captors.
@@ -429,7 +449,8 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
   }
   // Virtua Cop street: keep the sidewalk crowd light so raiders stay readable
   // and few bystanders ever share a lane with the action.
-  const civCount = isVcop ? Math.min(7, Math.max(4, Math.round(wcfg.civilians * 0.3))) : wcfg.civilians;
+  const civCount = isChase ? 0 : (wcfg.seekTarget ? 19
+    : isVcop ? Math.min(7, Math.max(4, Math.round(wcfg.civilians * 0.3))) : wcfg.civilians);
   const restCasts = shuffle(CAST.filter((c) => c.id !== contractCast.id && c.id !== decoyCast.id), r);
   for (let i = 0; i < civCount; i++) {
     const cast = i === 0 ? decoyCast : restCasts[(i - 1) % restCasts.length];
@@ -443,6 +464,22 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
     if (sp) { spotChar(cast, sp, { role: 'civilian' }); continue; }
     const safeRoute = freeCivilianRoute();
     if (safeRoute) walkChar(cast, safeRoute, { speed: 0.45 + r() * 0.45, extra: { role: 'civilian' } });
+  }
+  // Hidden-target hunts stay at a readable 20 people even in small venues:
+  // pack the overflow onto clear walking lanes with staggered offsets so the
+  // crowd is genuinely dense without stacking bodies on top of each other.
+  if (wcfg.seekTarget) {
+    const overflowRoutes = vRoutes.filter((rt) => routeClearOfArmed(rt, 0.5));
+    const offsets = [-2.0, -0.65, 0.65, 2.0];
+    for (let k = 0; k < 32 && chars.filter((c) => c.role === 'civilian').length < civCount && overflowRoutes.length; k++) {
+      const rt = overflowRoutes[k % overflowRoutes.length];
+      const off = offsets[Math.floor(k / overflowRoutes.length) % offsets.length];
+      const cast = restCasts[(k + 1) % restCasts.length];
+      walkChar(cast, rt, {
+        speed: 0.32 + r() * 0.38, off, reach: Math.abs(off) + 0.35,
+        extra: { role: 'civilian' },
+      });
+    }
   }
   // last-resort medkit: a leftover visible spot when hostage + bomb consumed
   // every pair in a two-pair vantage
@@ -474,12 +511,12 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
       contract: x.ch.role === 'contract',
       label: targetLabel(x.ch.cast),
       place: labels[x.ch.spotGroup] || 'on the move',
-      short: x.ch.role === 'boss' ? 'boss' : x.ch.role === 'subboss' ? 'sub-boss' : x.ch.role === 'contract' ? 'contract' : x.ch.role === 'sniper' ? 'sniper' : x.ch.captor ? 'captor' : 'gunman',
+      short: x.ch.role === 'boss' ? 'boss' : x.ch.role === 'subboss' ? 'sub-boss' : x.ch.role === 'contract' ? 'contract' : x.ch.role === 'sniper' ? 'sniper' : x.ch.role === 'car' ? 'getaway car' : x.ch.captor ? 'captor' : 'gunman',
     };
   });
 
   let scenario = wcfg.scenario || (wantHostage ? 'rescue' : wcfg.bomb ? 'bomb' : wcfg.boss ? 'boss' : wcfg.contract ? 'contract' : 'assault');
-  if (areaMode !== 'sniper' && (scenario === 'contract' || scenario === 'duel')) scenario = 'assault';
+  if (areaMode !== 'sniper' && (scenario === 'contract' || scenario === 'duel' || scenario === 'rescue')) scenario = 'assault';
   const sinfo = SCENARIO_INFO[scenario] || SCENARIO_INFO.assault;
   const scenarioMult = (scenario === 'assault' || scenario === 'airstrike' || scenario === 'duel') ? 1.2 : scenario === 'bomb' ? 1.1 : 1;
   let objectiveShort = sinfo.short;
@@ -491,25 +528,31 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
     ? `BOSS BATTLE - take down ${bossCast.name || 'the boss'} (${BOSS_HP[areaMode === 'vcop' ? 'vcop' : 'sniper']} HP, headshots x2)`
     : `Take down ${bossCast.name || 'the boss'}${bomb ? ' and defuse the charge' : ''} - protect the crowd`;
   else if (scenario === 'contract' && contractName) objectiveShort = `Find and eliminate ${contractName}`;
-  const modeLabel = areaMode === 'vcop' ? 'VIRTUA COP' : 'SNIPER';
+  const modeLabel = areaMode === 'vcop' ? 'VIRTUA COP' : areaMode === 'chase' ? 'CAR CHASE' : 'SNIPER';
   if (areaMode === 'vcop') objectiveShort = `VIRTUA COP - hold the crosshair: ${objectiveShort}`;
+  else if (areaMode === 'chase') objectiveShort = 'CAR CHASE - shoot out the wheels to stop five getaway cars';
+  else if (wcfg.seekTarget) objectiveShort = 'FIND AND KILL THE TARGET';
   const objectives = [];
   if (areaMode === 'vcop') objectives.push({ kind: 'mode', text: 'Virtua Cop street - raiders pop from cover and sprint between spots; ducking resets their aim; close calls pay x1.5' });
+  if (areaMode === 'chase') objectives.push({ kind: 'mode', text: 'Car chase - hold Space to lean out the side of your car and shoot the wheels; armoured bodies shrug off rounds' });
+  if (wcfg.seekTarget) objectives.push({ kind: 'mode', text: 'Target hunt - only one objective: find and kill the hidden target. No dossier, no description, no marker.' });
   if (wantHostage) objectives.push({ kind: 'rescue', text: `Hostage rescue - drop ${captorCount} captors` });
   if (bomb) objectives.push({ kind: 'bomb', text: `Disarm the charge - ${bomb.timer}s` });
   if (sniperCount) objectives.push({ kind: 'sniper', text: `Enemy sniper${sniperCount === 1 ? '' : 's'} - take down first` });
-  if (wcfg.contract) objectives.push({ kind: 'contract', text: `Hidden contract - ${contractName}` });
+  if (wcfg.contract && !wcfg.seekTarget) objectives.push({ kind: 'contract', text: `Hidden contract - ${contractName}` });
   if (wcfg.boss && bossCast) objectives.push({ kind: 'boss', text: bossBattle ? `Boss battle - ${bossCast.name || 'target'} (${BOSS_HP[areaMode === 'vcop' ? 'vcop' : 'sniper']} HP) - every hit cancels aim and forces a cover change; headshots deal 2` : `Boss - ${bossCast.name || 'target'}` });
   if (wcfg.subboss) objectives.push({ kind: 'subboss', text: 'Armoured sub-boss - headshot' });
 
-  const note = def.note + (wantHostage ? ` the kneeling hostage must not be hit; captors are counting down to executing them, so drop every captor before the timer runs out.` : '')
+  const note = (wcfg.seekTarget ? 'One objective: find and kill the hidden target. There is no dossier, no description and no marker - watch the crowd and take your shot.' : def.note) + (wantHostage ? ` the kneeling hostage must not be hit; captors are counting down to executing them, so drop every captor before the timer runs out.` : '')
     + (bomb ? ' a planted charge is ticking down - put a round through the pulsing device before the timer ends.' : '')
     + (medkit ? ' a green medkit floats in the scene - shoot it to recover a strike.' : '')
-    + (wcfg.contract ? ' a high-value target is hiding among the civilians - find them by description.' : '')
+    + (wcfg.contract && !wcfg.seekTarget ? ' a high-value target is hiding among the civilians - find them by description.' : '')
     + (bossBattle ? ' Boss battle: the boss never stops aiming, every hit cancels the shot and forces a cover change, and headshots deal double damage.' : '')
     + (areaMode === 'vcop'
       ? ' Virtua Cop street: the camera rides three neon sections; gunmen pop up from behind pillars, cars, crates, skips and barriers, duck under fire and sprint to new cover when allies drop. Every raider fires 4 seconds after popping up; taking cover resets the fuse, and dropping one while it is aiming pays a close-call bonus. Civilians bolt for the pavement edge or a doorway as soon as shooting starts.'
-      : ' Every gunman uses cover: they stand behind low cover pieces, and when a soldier drops they duck or run back to cover. Sniper aim clocks keep ticking behind cover, so a hidden gunman is still counting down to a shot. Civilians near gunfire run for cover or off the edge.');
+      : areaMode === 'chase'
+        ? ' Car chase: hold Space to lean out the side of your car. Shoot the wheels to disable each getaway car; body hits are armoured and do nothing.'
+        : ' Every gunman uses cover: they stand behind low cover pieces, and when a soldier drops they duck or run back to cover. Sniper aim clocks keep ticking behind cover, so a hidden gunman is still counting down to a shot. Civilians near gunfire run for cover or off the edge.');
   return {
     chars, walkGroups, targets, targetsInfo, time: wcfg.time, note,
     mode: areaMode, modeLabel, modeShort: areaMode,
@@ -518,6 +561,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
     objectives, hostageCount: hostages.length, hostageGroup: hostagePair ? hostagePair.group : null,
     hostageTime: wantHostage ? (wcfg.hostageTime || 32) : 0,
     bomb, bombTimer: bomb ? bomb.timer : 0, medkit,
+    seekTarget: !!wcfg.seekTarget,
     vantage: { name: vp.name, cam: vp.cam, look: vp.look, roadStops: vp.roadStops || null, road: !!vp.road, roadLooks: vp.roadLooks || null, roadCtrl: vp.roadCtrl || null, roadTransitions: vp.roadTransitions || null, roadAreas: vp.roadAreas || null, roadFloors: vp.roadFloors || null, arcade: !!vp.arcade, arcadeLayout: vp.arcadeLayout || null },
   };
 }
@@ -529,9 +573,10 @@ export function makeStageContract(seed, index, route) {
   const def = STAGES[poolIndex];
   const routeB = route === 'b';
   const r = mulberry32(((seed ^ Math.imul(si + 1, 0x9e3779b1)) ^ (routeB ? 0x5bd1e995 : 0)) >>> 0);
-  // Every stage runs two Virtua Cop street areas and one sniper area, shuffled
-  // per stage. There is no third mode: gunmen use cover in both play styles.
-  const modeOrder = shuffle(['sniper', 'vcop', 'vcop'], r);
+  // Every stage now runs one hidden-target sniper hunt, one wheel-shooting car
+  // chase and the VCOP boss finale. The two non-boss areas shuffle per stage.
+  const flank = shuffle(['sniper', 'chase'], r);
+  const modeOrder = [flank[0], flank[1], 'vcop'];
 
   const wind = 0;   // arcade rounds fly dead straight: no wind drift
 
@@ -557,22 +602,36 @@ export function makeStageContract(seed, index, route) {
     const waveLocId = routeLocs[wi % routeLocs.length];
     let waveLoc = LOCATIONS[waveLocId] || LOCATIONS.avenue;
     const waveMode = modeOrder[wi % modeOrder.length];
+    if (waveMode === 'sniper') {
+      // Dense hidden-target hunt: only the target is a valid objective and
+      // the briefing/dossier carries no appearance or position clue.
+      wcfg = Object.assign({}, wcfg, {
+        contract: true, seekTarget: true, gunmen: 0, sniper: 0, boss: false, bossBattle: false,
+        subboss: false, bomb: false, hostage: false, captors: 0, civilians: 19,
+        scenario: 'contract', time: Math.max(wcfg.time || 60, 80),
+      });
+    }
     let vpIdx = -1, vp;
-    if (waveMode === 'vcop') {
-      const style = vcopStyles[vcopSlot++ % vcopStyles.length];
+    if (waveMode === 'vcop' || waveMode === 'chase') {
+      const style = waveMode === 'chase' ? 'street' : vcopStyles[vcopSlot++ % vcopStyles.length];
       const arc = generateVcopLayout({
         seed, stageIndex: si, waveIndex: wi, route: routeB ? 'b' : 'a', style, locId: waveLocId,
       });
       vp = {
-        name: arc.name, cam: arc.scenes[0].cam, look: arc.scenes[0].look,
+        name: waveMode === 'chase' ? 'the getaway chase' : arc.name, cam: arc.scenes[0].cam, look: arc.scenes[0].look,
         spots: arc.spots.map((s) => s.id),
         armedSpots: arc.enemySpots.map((s) => s.id),
         civSpots: arc.civSpots.map((s) => s.id),
         pairs: arc.pairs.map((p) => p.id),
         routes: [], labels: arc.labels,
-        roadStops: arc.scenes.map((sc) => sc.cam), roadLooks: arc.scenes.map((sc) => sc.look),
-        roadCtrl: arc.railCtrl, road: true, arcade: true, arcadeLayout: arc,
-        roadTransitions: arc.transitions || null, roadAreas: arc.areas || null, roadFloors: arc.floors || null,
+        roadStops: waveMode === 'vcop' ? arc.scenes.map((sc) => sc.cam) : null,
+        roadLooks: waveMode === 'vcop' ? arc.scenes.map((sc) => sc.look) : null,
+        roadCtrl: waveMode === 'vcop' ? arc.railCtrl : null,
+        road: waveMode === 'vcop', arcade: true, arcadeLayout: arc,
+        floorY: Array.isArray(arc.floors) ? arc.floors[0] : 0,
+        roadTransitions: waveMode === 'vcop' ? (arc.transitions || null) : null,
+        roadAreas: waveMode === 'vcop' ? (arc.areas || null) : null,
+        roadFloors: waveMode === 'vcop' ? (arc.floors || null) : null,
       };
       waveLoc = Object.assign({}, waveLoc, { spots: arc.spots, pairs: arc.pairs, routes: [] });
     } else {
@@ -632,7 +691,7 @@ export function makeAllContracts(seed) {
 
 // ---------- enemy aim / shoot-back (pure, testable) ----------
 export function initialAimT(role, tag, slot) {
-  const base = AIM_FIRST[role] || AIM_FIRST.enemy;
+  const base = role === 'car' ? 4.0 : (AIM_FIRST[role] || AIM_FIRST.enemy);
   return (base + 1.2 + (slot || 0) * 3.4 + Math.random() * 2.0) * AIM_TIME_MULT;
 }
 

@@ -111,6 +111,9 @@ export const CAST = [
   { id: 'f', hair: 'pink',   hairHex: '#ff5fa2', jacket: 'yellow',   jacketHex: '#e8c23a', pants: '#332a48', skin: '#f0c6a0', model: 'Casual_Female.glb', height: 1.67, garment: 'shirt' },
   { id: 'g', hair: 'black',  hairHex: '#1c1620', jacket: 'lime',     jacketHex: '#9ad65a', pants: '#1d1f2b', skin: '#7a4f36', model: 'Casual3_Male.glb',  height: 1.83, garment: 'shirt' },
   { id: 'h', hair: 'green',  hairHex: '#4fe08a', jacket: 'amber',    jacketHex: '#e89a3c', pants: '#22303a', skin: '#d8a27a', model: 'Casual2_Male.glb',  height: 1.74, garment: 'shirt' },
+  { id: 'i', hair: 'auburn', hairHex: '#7a3826', jacket: 'ivory',   jacketHex: '#d9d2c3', pants: '#242434', skin: '#e6bd97', model: 'Suit_Female.glb',     height: 1.72, garment: 'suit', shirtHex: '#d8d0c0', tieHex: '#3a1830' },
+  { id: 'j', hair: 'teal',   hairHex: '#3b9a96', jacket: 'navy',    jacketHex: '#294c7a', pants: '#1b2235', skin: '#f0c9a5', model: 'Doctor_Female_Young.glb', height: 1.71, garment: 'shirt' },
+  { id: 'k', hair: 'white',  hairHex: '#e6e2dc', jacket: 'rust',    jacketHex: '#a34a2e', pants: '#2a2026', skin: '#b98b66', model: 'Worker_Male.glb',     height: 1.82, garment: 'shirt' },
 ];
 
 export const ENEMY_CASTS = [
@@ -120,6 +123,9 @@ export const ENEMY_CASTS = [
   { id: 'e4', hair: 'blonde', hairHex: '#e2c57a', jacket: 'burgundy', jacketHex: '#7a2238', pants: '#20141c', skin: '#e6bd97', model: 'Casual3_Male.glb', height: 1.78, garment: 'shirt' },
   { id: 'e5', hair: 'grey',   hairHex: '#b9bcc6', jacket: 'black',    jacketHex: '#22202a', pants: '#141218', skin: '#c99770', model: 'Casual2_Male.glb', height: 1.86, garment: 'shirt' },
   { id: 'e6', hair: 'brown',  hairHex: '#4a3222', jacket: 'olive',    jacketHex: '#55622f', pants: '#1c2018', skin: '#8a5a3c', model: 'Casual_Male.glb',   height: 1.80, garment: 'shirt' },
+  { id: 'e7', hair: 'black',  hairHex: '#17151a', jacket: 'steel',    jacketHex: '#3f4b5e', pants: '#161c28', skin: '#c99770', model: 'Worker_Male.glb',    height: 1.84, garment: 'shirt' },
+  { id: 'e8', hair: 'blonde', hairHex: '#e2c57a', jacket: 'violet',   jacketHex: '#5a3d96', pants: '#171623', skin: '#e6bd97', model: 'Suit_Female.glb',    height: 1.76, garment: 'suit', shirtHex: '#d7d2c8', tieHex: '#6b1226' },
+  { id: 'e9', hair: 'brown',  hairHex: '#3e2a1e', jacket: 'forest',   jacketHex: '#2e5b42', pants: '#191d22', skin: '#b98b66', model: 'Casual2_Female.glb', height: 1.74, garment: 'shirt' },
 ];
 
 export const SUBBOSS_CAST = {
@@ -156,6 +162,7 @@ export const HOSTAGE_CAST = {
 export const HOSTAGE_CASTS = [
   HOSTAGE_CAST,
   { id: 'hostage2', hair: 'red', hairHex: '#c95a3a', jacket: 'teal', jacketHex: '#3f8f9c', pants: '#2a3440', skin: '#e6b58e', model: 'Casual_Female.glb', height: 1.64, garment: 'shirt' },
+  { id: 'hostage3', hair: 'brown', hairHex: '#4a3222', jacket: 'cream', jacketHex: '#e7dfca', pants: '#32323c', skin: '#d8a27a', model: 'Doctor_Female_Young.glb', height: 1.68, garment: 'shirt' },
 ];
 
 export const SCENARIO_INFO = {

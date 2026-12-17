@@ -1,6 +1,6 @@
 // ---------- ballistics (pure) ----------
 import * as THREE from 'three';
-import { SHOT_SPEED, GRAVITY, WIND_F } from './config.js?v=sv51';
+import { SHOT_SPEED, GRAVITY, WIND_F } from './config.js?v=sv53';
 
 export function bulletAt(cam, dir, right, s, wind) {
   // Dead-straight arcade round: no gravity, no wind drift.
@@ -22,48 +22,42 @@ export function groundImpactDistance(cam, dir) {
   return s;
 }
 
-// Hidden behind low cover only the top quarter of the head shows above the
-// barricade. The Quaternius SitDown pose still tops out at ~0.923 of standing
-// height, so the rig is compressed about its floor-root while tucked in: the
-// scale arranges for the sitting head top to clear the cover by exactly a
-// quarter of the head's height. Tall pillars (coverHittable=false) don't shrink.
-const COVER_HEAD_PEEK = 0.25;
-const COVER_HEAD_H = 0.16; // head+hair height as a fraction of standing height
-const COVER_SIT_TOP = 0.923;
-const COVER_HIT_TOP_RATIO = 0.905; // makes the hitbox head crown match the sitting rig
-
-export function coverCrouchScale(person) {
-  if (!person || !person.coverHittable) return 1;
-  const h = person.height || 1.8;
-  const top = person.coverTop || 0;
-  if (!(top > 0)) return 1;
-  const exposed = COVER_SIT_TOP - COVER_HEAD_PEEK * COVER_HEAD_H;
-  return Math.max(0.35, Math.min(1, top / (h * exposed)));
-}
-
+// Enemy cars are armoured everywhere except the wheels. Every wheel sphere is
+// live against the shot ray; a body hit returns nothing (and shows a hint).
 export function hitTestPerson(person, point) {
   const dx = point.x - person.x;
   const dz = point.z - person.z;
   const rr = Math.hypot(dx, dz);
   const baseY = person.y || 0;
+  if (person.car || person.role === 'car') {
+    if (!Array.isArray(person.wheels)) return null;
+    const R = 0.58;
+    for (const w of person.wheels) {
+      const wx = point.x - w.x, wy = point.y - w.y, wz = point.z - w.z;
+      if (wx * wx + wy * wy + wz * wz <= R * R) return 'wheel';
+    }
+    return null;
+  }
+  const h = person.height || 1.8;
   const tucked = !!(person.hidden && person.coverHittable);
-  const crouch = tucked ? coverCrouchScale(person) : 1;
-  const hXZ = (person.height || 1.8) * crouch;
-  const hY = hXZ * (tucked ? COVER_HIT_TOP_RATIO : 1);
-  // A raider tucked behind low cover is hittable only above the cover's top
-  // edge; below that line the cover shields them completely.
-  if (tucked && person.coverTop > 0 && point.y < baseY + person.coverTop) return null;
-  // Measured on the Quaternius Suit_Male rig: face spans ~0.77-0.86 H, the
-  // head+hair cap runs to ~1.0 H and the head bone sits at ~0.83 H. Centre the
-  // head ellipsoid there and keep it wide enough that aiming at the visible
-  // head/hair always reads as a headshot; the torso capsule ends below it.
-  const headY = baseY + hY * 0.85;
-  const headRx = 0.19 * hXZ;
-  const headRy = 0.17 * hY;
+  if (tucked) {
+    // Physically crouched behind low cover: below the cover lip is shielded;
+    // only a quarter-head crown is exposed above it.
+    if (!(person.coverTop > 0) || point.y < baseY + person.coverTop) return null;
+    const headY = baseY + person.coverTop - 0.095 * h;
+    const headRx = 0.18 * h;
+    const headRy = 0.13 * h;
+    const dy = point.y - headY;
+    return ((rr * rr) / (headRx * headRx) + (dy * dy) / (headRy * headRy) <= 1) ? 'head' : null;
+  }
+  // Standing body/head hitboxes measured on the Quaternius rig.
+  const headY = baseY + h * 0.85;
+  const headRx = 0.19 * h;
+  const headRy = 0.17 * h;
   const dyH = point.y - headY;
   if ((rr * rr) / (headRx * headRx) + (dyH * dyH) / (headRy * headRy) <= 1) return 'head';
-  const bodyR = 0.15 * hXZ;
-  if (point.y > baseY + hY * 0.015 && point.y < baseY + hY * 0.79 && rr <= bodyR) return 'body';
+  const bodyR = 0.15 * h;
+  if (point.y > baseY + h * 0.015 && point.y < baseY + h * 0.79 && rr <= bodyR) return 'body';
   return null;
 }
 

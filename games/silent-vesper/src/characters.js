@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
-import { CAST, ENEMY_CASTS, SUBBOSS_CAST, SNIPER_CAST, BOSS_CASTS, HOSTAGE_CASTS, CHAR_SCALE, clamp } from './config.js?v=sv51';
+import { CAST, ENEMY_CASTS, SUBBOSS_CAST, SNIPER_CAST, BOSS_CASTS, HOSTAGE_CASTS, CHAR_SCALE, clamp } from './config.js?v=sv53';
 
 const MODEL_TEMPLATES = {};
 const MAT_SHARED = new Map();
@@ -15,7 +15,7 @@ function geoBox(w, h, d) {
 }
 
 function modelPalette(cast) {
-  const suit = cast.model === 'Suit_Male.glb';
+  const suit = String(cast.model || '').startsWith('Suit_');
   const p = {
     Skin: cast.skin,
     Face: '#f6efe4',
