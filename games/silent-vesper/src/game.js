@@ -2,18 +2,18 @@
 import * as THREE from 'three';
 import {
   WAVES_PER_STAGE, MAX_HP, MAG_SIZE, SNIPER_MAG_SIZE, magSizeForMode, RELOAD_TIME,
-  BOSS_HP, BOSS_SHOOT_TIME, BOSS_HEADSHOT_DAMAGE, VCOP_INITIAL_CREW,
+  BOSS_HP, BOSS_SHOOT_TIME, BOSS_HEADSHOT_DAMAGE, BOSS_RUN_SPEED, VCOP_INITIAL_CREW,
   ZOOM_MIN, ZOOM_MAX, ZOOM_DEFAULT, SHOT_SPEED,
   DANGER_LEAD, FOV_WIDE, VCOP_FOV, TAU, CAM_V, LOOK_V, UP_V,
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv44';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv44';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv44';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv44';
-import { buildLocation } from './world-builders.js?v=sv44';
-import { buildVcopStage } from './vcop-stage.js?v=sv44';
+} from './config.js?v=sv45';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv45';
+import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv45';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv45';
+import { buildLocation } from './world-builders.js?v=sv45';
+import { buildVcopStage } from './vcop-stage.js?v=sv45';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -663,6 +663,7 @@ function loadWave(wave, opts) {
   S.rail = null;
   S.road = null;
   S.waveT = 0;
+  S.waveShot = false;
   if (S.crowdGroup) scene.remove(S.crowdGroup);
   if (S.bombGroup) { scene.remove(S.bombGroup); S.bombGroup = null; S.bombGlowMat = null; }
   removeMedkit(true);
@@ -738,7 +739,7 @@ function loadWave(wave, opts) {
       const looks = wave.vantage.roadLooks || stops.map(() => wave.vantage.look);
       const ctrl = wave.vantage.roadCtrl || [];
       S.road = {
-        stops, looks, ctrl, idx: 0, moving: false, t: 0, dur: 2.0, readyT: 0, toIdx: 0,
+        stops, looks, ctrl, idx: 0, moving: false, aimHold: 1.0, t: 0, dur: 2.0, readyT: 0, toIdx: 0,
         fromCam: new THREE.Vector3(), fromLook: new THREE.Vector3(),
         p0: new THREE.Vector3(), p1: new THREE.Vector3(), p2: new THREE.Vector3(),
         transitions: (wave.vantage && wave.vantage.roadTransitions) || null,
@@ -864,6 +865,8 @@ function loadWave(wave, opts) {
     ch.vcopAimOn = bossMode === 'vcop';
     ch.bossCoverIdx = Number.isFinite(ch.bossCoverIdx) ? ch.bossCoverIdx : 0;
     ch.bossHeadshotDamage = BOSS_HEADSHOT_DAMAGE;
+    ch.bossRunSpeed = BOSS_RUN_SPEED;
+    ch.bossShootTime = BOSS_SHOOT_TIME;
   }
   S.wave = wave;
   if (wave.bomb) {
@@ -945,6 +948,7 @@ function isPillarCover(ch) {
 }
 function isAimingAtPlayer(c) {
   if (!c || !(c.aimT <= DANGER_LEAD)) return false;
+  if (S.wave && S.wave.mode === 'sniper' && !S.waveShot) return false;
   if (S.wave && S.wave.mode === 'vcop') return !!c.vcopAimOn;
   return true;
 }
@@ -956,6 +960,11 @@ function assignVcopAimSlots(chars) {
   // Nobody aims or burns a fuse while the camera is walking a transition.
   if (S.road && S.road.moving) {
     for (const c of chars) { c.vcopAimOn = false; c.inDanger = false; }
+    return [];
+  }
+  // One beat after a section arrives before anyone starts an aim fuse.
+  if (S.road && (S.road.aimHold || 0) > 0) {
+    for (const c of chars) { if (c.isTarget) { c.vcopAimOn = false; c.inDanger = false; } }
     return [];
   }
   const cur = S.road ? S.road.idx : 0;
@@ -1371,7 +1380,7 @@ function startCivilianFlee(c, gx, gz, minT) {
     c.fleeX = plan.x; c.fleeZ = plan.z;
     c.fleeDirX = plan.dx; c.fleeDirZ = plan.dz;
     c.fleeMode = plan.mode;
-    c.fleeSpeed = plan.mode === 'screen' ? 5.6 + Math.random() * 1.2 : 3.6 + Math.random() * 0.9;
+    c.fleeSpeed = plan.mode === 'screen' ? 8.0 + Math.random() * 1.6 : 5.6 + Math.random() * 1.3;
   }
   c.panicT = Math.max(c.panicT || 0, minT || 3.4, c.fleeMode === 'screen' ? 11 : 0);
   return true;
@@ -1392,6 +1401,8 @@ function panicCiviliansAt(x, z, radius) {
 
 function startCombatPanic() {
   if (!S.wave || S.combatPanic) return;
+  // Sniper missions only scatter locals when someone dies beside them.
+  if (S.wave.mode === 'sniper') return;
   S.combatPanic = true;
   for (const c of S.chars) {
     if (c.role !== 'civilian' || c.down || c.escaped || c.escaping) continue;
@@ -1403,6 +1414,29 @@ function startCombatPanic() {
       if (d < best) { best = d; gx = e.x; gz = e.z; }
     }
     startCivilianFlee(c, gx, gz, 4.4 + Math.random() * 1.6);
+  }
+}
+
+// Contract target bolts sideways when gunfire starts, staying inside the
+// sniper frame so the player still has a shot while it runs.
+function startContractFlee(ch) {
+  if (!ch || ch.role !== 'contract' || ch.down || ch.escaped || ch.contractRun) return false;
+  ch.contractRun = true;
+  ch.walk = null; ch.off = 0; ch.panicT = 0; ch.panicKind = null;
+  const fx = LOOK_V.x - CAM_V.x, fz = LOOK_V.z - CAM_V.z;
+  const fl = Math.hypot(fx, fz) || 1;
+  ch.contractRx = -fz / fl;
+  ch.contractRz = fx / fl;
+  const cx = ch.x - CAM_V.x, cz = ch.z - CAM_V.z;
+  ch.contractDir = (cx * ch.contractRx + cz * ch.contractRz) >= 0 ? 1 : -1;
+  ch.contractSpeed = 5.6 + Math.random() * 0.8;
+  return true;
+}
+
+function beginWaveGunfire() {
+  if (!S.wave || S.wave.mode !== 'sniper') return;
+  for (const ch of S.chars) {
+    if (ch.role === 'contract' && ch.isTarget && !ch.down && !ch.escaped) startContractFlee(ch);
   }
 }
 
@@ -1466,6 +1500,7 @@ function activateRoadGroup(g) {
 function stepRoadCamera(dt) {
   const r = S.road;
   if (!r) return null;
+  if (!r.moving && (r.aimHold || 0) > 0) r.aimHold = Math.max(0, r.aimHold - dt);
   if (!r.moving && S.phase === 'playing' && S.wave) {
     const pendingBomb = !!(S.wave.bomb && !S.bombDone);
     const bombScene = pendingBomb ? (S.wave.bomb.scene || 0) : -1;
@@ -1579,7 +1614,7 @@ function stepRoadCamera(dt) {
       roll = Math.sin(k * Math.PI) * 0.032;
     }
     if (k >= 1) {
-      r.moving = false; r.idx = r.toIdx; r.t = 0; r.readyT = 0;
+      r.moving = false; r.idx = r.toIdx; r.t = 0; r.readyT = 0; r.aimHold = 1.0;
       const to = r.stops[r.idx];
       const lk = r.looks[r.idx] || r.looks[0];
       S.baseCam = { x: to.x, y: to.y, z: to.z };
@@ -1935,7 +1970,7 @@ function spawnImpactFx(point, kind) {
 function enemyShoot(ch) {
   if (S.phase !== 'playing' || ch.down || ch.escaped || ch.hidden) return;
   startCombatPanic();
-  panicCiviliansAt(ch.x, ch.z, 9.5);
+  if (!(S.wave && S.wave.mode === 'sniper')) panicCiviliansAt(ch.x, ch.z, 9.5);
   S.strikes++;
   S.streak = 0;
   S.hurt = 1;
@@ -2028,6 +2063,9 @@ function fire() {
   const arcade = !!S.arcadeView;
   if (!arcade && S.shot) return;
   ensureAudio();
+  const firstShot = !S.waveShot;
+  S.waveShot = true;
+  if (firstShot) beginWaveGunfire();
   startCombatPanic();
   S.mag--;
   S.shots++;
@@ -2118,13 +2156,20 @@ function tryRescueHostage() {
   S.waveRescues += hostages.length;
   S.rescues += hostages.length;
   S.timeLeft = Math.min(S.timeMax * 2, S.timeLeft + 5);
+  const cfx = LOOK_V.x - CAM_V.x, cfz = LOOK_V.z - CAM_V.z;
+  const cfl = Math.hypot(cfx, cfz) || 1;
+  const crx = -cfz / cfl, crz = cfx / cfl;
   for (const h of hostages) {
-    const len = Math.hypot(CAM_V.x - h.x, CAM_V.z - h.z) || 1;
+    const ax = h.x - CAM_V.x, az = h.z - CAM_V.z;
+    const al = Math.hypot(ax, az) || 1;
+    const side = (ax * crx + az * crz) >= 0 ? 1 : -1;
     h.pose = 'run';
     h.escaping = true;
-    h.escapeX = h.x + ((CAM_V.x - h.x) / len) * 26;
-    h.escapeZ = h.z + ((CAM_V.z - h.z) / len) * 26;
-    if (h.rig) setAnim(h.rig, 'Walk', { speed: 3.6 / CHAR_SCALE });
+    h.escapeSpeed = 5.0;
+    // Clear out sideways/deeper into the scene instead of running into the scope.
+    h.escapeX = h.x + crx * side * 28 + (ax / al) * 7;
+    h.escapeZ = h.z + crz * side * 28 + (az / al) * 7;
+    if (h.rig) setAnim(h.rig, 'Walk', { speed: 5.0 / CHAR_SCALE });
   }
   const lead = hostages[0];
   const sc = worldToScreen(_v.set(lead.x, (lead.y || 0) + lead.height + 0.45, lead.z));
@@ -2239,7 +2284,7 @@ function resolveShot() {
     {
       const sgP = shot.dir.y < -0.01 ? groundImpactDistance(CAM_V, shot.dir) : null;
       const ptP = sgP ? bulletAt(CAM_V, shot.dir, shot.right, sgP, S.wind) : null;
-      panicCiviliansAt(ptP ? ptP.x : CAM_V.x + shot.dir.x * 14, ptP ? ptP.z : CAM_V.z + shot.dir.z * 14, 9.5);
+      if (!(S.wave && S.wave.mode === 'sniper')) panicCiviliansAt(ptP ? ptP.x : CAM_V.x + shot.dir.x * 14, ptP ? ptP.z : CAM_V.z + shot.dir.z * 14, 9.5);
     }
     const ap = aimPoint();
     if (shot.dir.y < -0.01) {
@@ -2358,9 +2403,10 @@ function resolveShot() {
         const mult = comboMult();
         const hitPts = Math.round((40 + (hit.head ? 40 : 0)) * mult * S.routeMult);
         S.score += hitPts;
-        // BOSS_SHOOT_TIME === DANGER_LEAD (6s): reset aim on every hit.
-        ch.aimT = DANGER_LEAD;
-        ch.aimAgain = DANGER_LEAD;
+        // Every hit resets the boss's 3-second aim fuse and starts a run to the next cover.
+        const bossAim = ch.bossShootTime || 3;
+        ch.aimT = bossAim;
+        ch.aimAgain = bossAim;
         ch.inDanger = false;
         if (modeNow === 'vcop') ch.vcopAimOn = true;
         const covers = Array.isArray(ch.bossCovers) ? ch.bossCovers : null;
@@ -2369,10 +2415,13 @@ function resolveShot() {
           if (nextIdx >= covers.length) nextIdx = 0;
           ch.bossCoverIdx = nextIdx;
           const next = covers[nextIdx];
+          const ny = Number.isFinite(next.y) ? next.y : (ch.y || 0);
+          const runSpeed = ch.bossRunSpeed || 3.4;
+          const runDist = Math.hypot(next.x - ch.x, ny - (ch.y || 0), next.z - ch.z);
           ch.bossMove = {
             x0: ch.x, y0: ch.y || 0, z0: ch.z,
-            x1: next.x, y1: Number.isFinite(next.y) ? next.y : (ch.y || 0), z1: next.z,
-            t: 0, dur: modeNow === 'vcop' ? 0.38 : 0.46,
+            x1: next.x, y1: ny, z1: next.z,
+            t: 0, dur: Math.max(0.45, Math.min(4.5, runDist / runSpeed)),
           };
           ch.peekX = Number.isFinite(next.peekX) ? next.peekX : next.x;
           ch.peekZ = Number.isFinite(next.peekZ) ? next.peekZ : next.z;
@@ -2431,7 +2480,7 @@ function resolveShot() {
       S.streak = 0;
       sfxMiss();
       enrageArmoured(ch);
-      panicCiviliansAt(ch.x, ch.z, 9);
+      if (!(S.wave && S.wave.mode === 'sniper')) panicCiviliansAt(ch.x, ch.z, 9);
       continue;
     }
     ch.down = true;
@@ -3177,7 +3226,7 @@ function update(dt) {
       const bm = p.bossMove;
       bm.t += dt;
       const k = clamp(bm.t / Math.max(0.01, bm.dur), 0, 1);
-      const e = k * k * (3 - 2 * k);
+      const e = k;
       p.x = bm.x0 + (bm.x1 - bm.x0) * e;
       p.y = bm.y0 + (bm.y1 - bm.y0) * e;
       p.z = bm.z0 + (bm.z1 - bm.z0) * e;
@@ -3210,6 +3259,22 @@ function update(dt) {
       continue;
     }
     if (p.escaped) continue;
+    if (p.role === 'contract' && p.contractRun && !p.down) {
+      const sp = p.contractSpeed || 5.6;
+      const step = sp * CHAR_SCALE * dt;
+      const dir = p.contractDir || 1;
+      const nx = p.x + dir * (p.contractRx || 1) * step;
+      const nz = p.z + dir * (p.contractRz || 0) * step;
+      _v2.set(nx, (p.y || 0) + 1, nz).project(wideCam);
+      if (_v2.z > -1 && _v2.z < 1 && Math.abs(_v2.x) < 0.9 && _v2.y > -0.82 && _v2.y < 0.92) {
+        p.x = nx; p.z = nz;
+      } else {
+        p.contractDir = -dir;
+      }
+      const nd = p.contractDir || 1;
+      p.faceY = Math.atan2(nd * (p.contractRx || 1), nd * (p.contractRz || 0));
+      p.walk = null; p.off = 0; p.panicT = 0;
+    }
     if (p.escaping) {
       const ex = p.escapeX - p.x, ez = p.escapeZ - p.z;
       const ed = Math.hypot(ex, ez);
@@ -3219,14 +3284,15 @@ function update(dt) {
         if (p.rig) p.rig.root.visible = false;
         continue;
       }
-      const step = Math.min(ed, 3.6 * CHAR_SCALE * dt);
+      const escSpeed = p.escapeSpeed || 4.8;
+      const step = Math.min(ed, escSpeed * CHAR_SCALE * dt);
       p.x += (ex / ed) * step;
       p.z += (ez / ed) * step;
       p.faceY = Math.atan2(ex, ez);
       if (p.rig) {
-        setAnim(p.rig, 'Walk', { speed: 3.6 / CHAR_SCALE });
+        setAnim(p.rig, 'Walk', { speed: escSpeed / CHAR_SCALE });
         const wa = p.rig.actions.Walk;
-        if (wa) wa.timeScale = clamp(3.6 / (0.95 * CHAR_SCALE), 0.55, 2.0);
+        if (wa) wa.timeScale = clamp(escSpeed / (0.95 * CHAR_SCALE), 0.55, 2.4);
         p.rig.root.position.set(p.x, p.y || 0, p.z);
         p.rig.root.rotation.y = p.faceY;
       }
@@ -3240,7 +3306,7 @@ function update(dt) {
       const dx = p.fleeX - p.x, dz = p.fleeZ - p.z;
       const dd = Math.hypot(dx, dz);
       if (dd > 0.2 && p.panicT > 0) {
-        const sp = p.fleeSpeed || 3.6;
+        const sp = p.fleeSpeed || 7.2;
         const step = Math.min(dd, sp * CHAR_SCALE * dt);
         p.x += (dx / dd) * step;
         p.z += (dz / dd) * step;
@@ -3248,7 +3314,7 @@ function update(dt) {
         if (p.rig) {
           setAnim(p.rig, 'Walk', { speed: sp / CHAR_SCALE });
           const wa = p.rig.actions.Walk;
-          if (wa) wa.timeScale = clamp(sp / (0.95 * CHAR_SCALE), 0.55, 2.2);
+          if (wa) wa.timeScale = clamp(sp / (0.95 * CHAR_SCALE), 0.65, 2.8);
         }
       }
       const lay = S.wave && S.wave.arcadeLayout;
@@ -3301,8 +3367,20 @@ function update(dt) {
         const wa = p.rig.actions.Walk;
         if (wa) wa.timeScale = clamp(g.speed / (0.95 * CHAR_SCALE), 0.55, 1.7);
       }
+    } else if (p.contractRun && p.role === 'contract') {
+      if (p.rig) {
+        const sp = p.contractSpeed || 5.6;
+        setAnim(p.rig, 'Walk', { speed: sp / CHAR_SCALE });
+        const wa = p.rig.actions.Walk;
+        if (wa) wa.timeScale = clamp(sp / (0.95 * CHAR_SCALE), 0.7, 2.6);
+      }
     } else if (p.bossMove) {
-      if (p.rig) setAnim(p.rig, 'Walk', { speed: 2.6 });
+      if (p.rig) {
+        const sp = p.bossRunSpeed || 3.4;
+        setAnim(p.rig, 'Walk', { speed: sp / CHAR_SCALE });
+        const wa = p.rig.actions.Walk;
+        if (wa) wa.timeScale = clamp(sp / (0.95 * CHAR_SCALE), 0.65, 2.4);
+      }
     } else if (p.rig) {
       if (p.pose === 'sit') setAnim(p.rig, 'SitDown', { freeze: true });
       else if (p.popCycle && !p.popUp && !isPillarCover(p)) setAnim(p.rig, 'SitDown');
@@ -3457,7 +3535,9 @@ function update(dt) {
     }
     // Virtua Cop: at most two live raiders may aim at once; waiting raiders
     // hold a fresh fuse until a slot frees. Sniper areas are unchanged.
-    const aimChars = S.wave && S.wave.mode === 'vcop' ? assignVcopAimSlots(S.chars) : S.chars;
+    const vcopWave = !!(S.wave && S.wave.mode === 'vcop');
+    const sniperHold = !!(S.wave && S.wave.mode === 'sniper' && !S.waveShot);
+    const aimChars = vcopWave ? assignVcopAimSlots(S.chars) : (sniperHold ? [] : S.chars);
     const fired = stepAims(aimChars, dt);
     for (const ch of fired) {
       if (S.phase !== 'playing') break;
@@ -3906,7 +3986,8 @@ function drawFx() {
     for (const ch of S.chars) {
       if (!ch.isTarget || ch.down || ch.escaped || ch.hidden || ch.role === 'contract' || !isAimingAtPlayer(ch)) continue;
       const cy = (ch.y || 0) + (ch.height || 1.8) * 0.55;
-      const frac = clamp(ch.aimT / DANGER_LEAD, 0, 1);
+      const aimSpan = ch.role === 'boss' && ch.bossBattle ? BOSS_SHOOT_TIME : DANGER_LEAD;
+      const frac = clamp(ch.aimT / aimSpan, 0, 1);
       _v2.set(ch.x, cy, ch.z).project(scopeCam);
       const scopeFront = _v2.z > -1 && _v2.z < 1;
       const sdx = scopeFront ? _v2.x * R : 0;
@@ -3969,7 +4050,8 @@ function drawFx() {
       const danger = isAimingAtPlayer(ch);
       if (!danger) continue;
       const hy = (ch.y || 0) + ch.height + 0.16;
-      const frac = clamp(ch.aimT / DANGER_LEAD, 0, 1);
+      const aimSpan = ch.role === 'boss' && ch.bossBattle ? BOSS_SHOOT_TIME : DANGER_LEAD;
+      const frac = clamp(ch.aimT / aimSpan, 0, 1);
       _v2.set(ch.x, hy, ch.z).project(wideCam);
       if (_v2.z > -1 && _v2.z < 1) {
         const sx = (_v2.x * 0.5 + 0.5) * w;

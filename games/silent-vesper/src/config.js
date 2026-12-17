@@ -24,7 +24,8 @@ export function magSizeForMode(mode) { return mode === 'vcop' ? VCOP_MAG_SIZE : 
 // and forces a cover change, headshots deal 2 damage, and they aim continuously.
 export const BOSS_HP = { sniper: 10, vcop: 30 };
 export const BOSS_HEADSHOT_DAMAGE = 2;
-export const BOSS_SHOOT_TIME = 6.0;
+export const BOSS_SHOOT_TIME = 3.0;
+export const BOSS_RUN_SPEED = 3.4;
 // Opening VCOP crew per section; the rest are held off-stage as backup.
 export const VCOP_INITIAL_CREW = 3;
 export const RELOAD_TIME = 0.95;
