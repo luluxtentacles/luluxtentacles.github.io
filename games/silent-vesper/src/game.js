@@ -8,12 +8,12 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv47';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv47';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv47';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv47';
-import { buildLocation } from './world-builders.js?v=sv47';
-import { buildVcopStage } from './vcop-stage.js?v=sv47';
+} from './config.js?v=sv48';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv48';
+import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv48';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv48';
+import { buildLocation } from './world-builders.js?v=sv48';
+import { buildVcopStage } from './vcop-stage.js?v=sv48';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -52,6 +52,161 @@ function setCoverMeta(ch) {
   ch.coverTop = top;
   // Part of the standing hit volume peeks above the cover line.
   ch.coverHittable = top < (ch.height || 1.9) * 0.9;
+}
+// Taking cover keeps an enemy down longer: +2s for raiders, +1s for bosses.
+const COVER_TAKE_TIME_BONUS = 2.0;
+const BOSS_COVER_TAKE_TIME_BONUS = 1.0;
+function coverTimeBonus(ch) {
+  return ch && ch.role === 'boss' && ch.bossBattle ? BOSS_COVER_TAKE_TIME_BONUS : COVER_TAKE_TIME_BONUS;
+}
+function coverHideDelay(ch, base) {
+  return Math.max(0.05, base || 0.05) + coverTimeBonus(ch);
+}
+function placeRig(ch) {
+  const root = ch && ch.rig && ch.rig.root;
+  const pos = root && root.position;
+  if (!pos) return;
+  if (typeof pos.set === 'function') pos.set(ch.x, ch.y || 0, ch.z);
+  else { pos.x = ch.x; pos.y = ch.y || 0; pos.z = ch.z; }
+}
+function initBossCoverMeta(ch) {
+  const cv = Array.isArray(ch.bossCovers) && ch.bossCovers.length ? ch.bossCovers[0] : null;
+  ch.bossCoverIdx = 0;
+  if (cv) {
+    ch.coverX = cv.x; ch.coverY = Number.isFinite(cv.y) ? cv.y : (ch.y || 0); ch.coverZ = cv.z;
+    ch.coverGroup = cv.group || ch.coverGroup;
+    ch.peekX = Number.isFinite(cv.peekX) ? cv.peekX : cv.x;
+    ch.peekZ = Number.isFinite(cv.peekZ) ? cv.peekZ : cv.z;
+    ch.peekSide = cv.peekSide || 1;
+    ch.popCycle = true; ch.hasCover = true;
+    setCoverMeta(ch);
+  } else {
+    ch.coverTop = 0; ch.coverHittable = false; ch.popCycle = false; ch.hasCover = false;
+    ch.coverX = ch.x; ch.coverY = ch.y || 0; ch.coverZ = ch.z;
+  }
+  // Bosses start exposed at their first cover, then break/hide/pop on hits.
+  ch.coverState = 'exposed'; ch.popUp = true; ch.hidden = false; ch.coverK = 0;
+  return !!cv;
+}
+// Choose where the next peek comes from: pillars only open left/right; low
+// barricades pop over the top or step out either side.
+function chooseCoverPeek(ch) {
+  const cx = Number.isFinite(ch.coverX) ? ch.coverX : ch.x;
+  const cz = Number.isFinite(ch.coverZ) ? ch.coverZ : ch.z;
+  const cam = playerViewPoint();
+  const dx = cx - cam.x, dz = cz - cam.z;
+  const dl = Math.hypot(dx, dz) || 1;
+  const rx = -dz / dl, rz = dx / dl;
+  if (isPillarCover(ch)) {
+    const prev = Number.isFinite(ch.peekSide) ? ch.peekSide : 1;
+    const side = prev === 1 ? -1 : 1;
+    ch.peekSide = side;
+    ch.peekX = cx + rx * side * 1.08;
+    ch.peekZ = cz + rz * side * 1.08;
+    return;
+  }
+  const roll = Math.random();
+  if (roll < 0.42) {
+    ch.peekSide = 0;
+    ch.peekX = cx;
+    ch.peekZ = cz;
+    return;
+  }
+  const side = roll < 0.71 ? -1 : 1;
+  ch.peekSide = side;
+  ch.peekX = cx + rx * side * 0.92;
+  ch.peekZ = cz + rz * side * 0.92;
+}
+
+function popFromCover(ch) {
+  chooseCoverPeek(ch);
+  ch.coverState = 'cover';
+  ch.popUp = true;
+  ch.coverK = 0;
+  ch.x = ch.peekX; ch.z = ch.peekZ;
+  setCharHidden(ch, false);
+  ch.kick = 0;
+  ch.inDanger = false;
+  ch.reactT = 0;
+  if (ch.role === 'boss' && ch.bossBattle) {
+    ch.aimT = ch.bossShootTime || BOSS_SHOOT_TIME;
+    ch.aimAgain = ch.bossShootTime || BOSS_SHOOT_TIME;
+    ch.vcopAimOn = false;
+  } else if (!(ch.aimT >= 0.8)) {
+    // Popping out is a real tell: never fire on the first frame of exposure.
+    ch.aimT = 0.8;
+  }
+  if (ch.rig) setAnim(ch.rig, 'Idle');
+}
+
+function duckIntoCover(ch, baseDelay) {
+  ch.coverState = 'cover';
+  ch.popUp = false;
+  ch.coverK = 1;
+  ch.x = Number.isFinite(ch.coverX) ? ch.coverX : ch.x;
+  ch.z = Number.isFinite(ch.coverZ) ? ch.coverZ : ch.z;
+  ch.y = Number.isFinite(ch.coverY) ? ch.coverY : (ch.y || 0);
+  setCharHidden(ch, true);
+  ch.popT = coverHideDelay(ch, baseDelay);
+  ch.reactT = 0;
+  if (ch.role === 'boss' && ch.bossBattle) {
+    ch.aimT = ch.bossShootTime || BOSS_SHOOT_TIME;
+    ch.aimAgain = ch.bossShootTime || BOSS_SHOOT_TIME;
+    ch.inDanger = false;
+    ch.vcopAimOn = false;
+  } else {
+    resetVcopAim(ch);
+  }
+  if (ch.rig) {
+    const pillar = isPillarCover(ch);
+    placeRig(ch);
+    setAnim(ch.rig, pillar ? 'Idle' : 'SitDown');
+  }
+}
+
+// Boss cover shift: damage cancels aim once, the boss runs to the next cover
+// anchor, ducks/hides there, then pops out again to restart its aim countdown.
+// Hits during the run or while hidden do not start a second chained shift.
+function beginBossCoverShift(ch) {
+  if (!ch || ch.role !== 'boss' || !ch.bossBattle || ch.down || ch.escaped) return false;
+  if (ch.bossMove) return false;
+  if (!(ch.coverState === 'exposed' || (ch.coverState === 'cover' && ch.popUp && !ch.hidden))) return false;
+  const covers = Array.isArray(ch.bossCovers) ? ch.bossCovers : null;
+  if (!covers || covers.length < 2) return false;
+  let nextIdx = (Number.isFinite(ch.bossCoverIdx) ? ch.bossCoverIdx : 0) + 1;
+  if (nextIdx >= covers.length) nextIdx = 0;
+  if (nextIdx === ch.bossCoverIdx) nextIdx = (nextIdx + 1) % covers.length;
+  const next = covers[nextIdx];
+  if (!next) return false;
+  ch.bossCoverIdx = nextIdx;
+  const ny = Number.isFinite(next.y) ? next.y : (ch.y || 0);
+  const runSpeed = ch.bossRunSpeed || BOSS_RUN_SPEED;
+  const runDist = Math.hypot(next.x - ch.x, ny - (ch.y || 0), next.z - ch.z);
+  ch.bossMove = {
+    x0: ch.x, y0: ch.y || 0, z0: ch.z,
+    x1: next.x, y1: ny, z1: next.z,
+    t: 0, dur: Math.max(0.45, Math.min(4.5, runDist / runSpeed)),
+  };
+  ch.coverX = next.x; ch.coverY = ny; ch.coverZ = next.z;
+  ch.coverGroup = next.group || ch.coverGroup;
+  ch.peekX = Number.isFinite(next.peekX) ? next.peekX : next.x;
+  ch.peekZ = Number.isFinite(next.peekZ) ? next.peekZ : next.z;
+  ch.peekSide = next.peekSide || 1;
+  setCoverMeta(ch);
+  ch.coverState = 'run';
+  ch.popUp = true;
+  ch.hidden = false;
+  ch.coverK = 0;
+  ch.walk = null; ch.off = 0; ch.reactT = 0;
+  ch.aimT = ch.bossShootTime || BOSS_SHOOT_TIME;
+  ch.aimAgain = ch.bossShootTime || BOSS_SHOOT_TIME;
+  ch.inDanger = false;
+  ch.vcopAimOn = false;
+  if (ch.rig) {
+    ch.rig.root.visible = true;
+    setAnim(ch.rig, 'Walk', { speed: 2.6 });
+  }
+  return true;
 }
 const COVER_BODY_GEO = new THREE.BoxGeometry(1.65, 1.0, 0.42);
 const COVER_TOP_GEO = new THREE.BoxGeometry(1.74, 0.08, 0.5);
@@ -762,11 +917,7 @@ function loadWave(wave, opts) {
         ch.roadGroup = g;
         ch.sceneReady = false;
         if (ch.role === 'boss' && ch.bossBattle) {
-          // Boss battle: the boss stays upright and always aiming in its section.
-          ch.coverTop = 0; ch.coverHittable = false;
-          ch.popCycle = false; ch.hasCover = false;
-          ch.coverState = 'exposed'; ch.popUp = true; ch.hidden = false; ch.coverK = 0;
-          ch.coverX = ch.x; ch.coverY = ch.y || 0; ch.coverZ = ch.z;
+          initBossCoverMeta(ch);
           ch.sceneReady = true;
           if (ch.rig && ch.rig.root) {
             ch.rig.root.position.set(ch.x, ch.y || 0, ch.z);
@@ -807,12 +958,19 @@ function loadWave(wave, opts) {
       for (const crew of crewByGroup.values()) {
         const reserveCount = Math.max(0, Math.min(2, crew.length - VCOP_INITIAL_CREW));
         const startAt = crew.length - reserveCount;
+        let activeIdx = 0;
         crew.forEach((ch, i) => {
           ch.vcopReserve = i >= startAt;
           ch.vcopReserveOrder = ch.vcopReserve ? i - startAt + 1 : 0;
           ch.vcopReleased = false;
           ch.vcopEntering = false;
-          if (ch.vcopReserve) stageVcopReserve(ch, wave.arcadeLayout);
+          if (ch.vcopReserve) { stageVcopReserve(ch, wave.arcadeLayout); return; }
+          // Some of the opening crew are already tucked behind cover when the
+          // section starts; the rest pop out right away.
+          const startHidden = activeIdx++ % 3 === 0;
+          ch.popT = startHidden
+            ? coverHideDelay(ch, 0.25 + Math.random() * 0.4)
+            : 0.05 + Math.random() * 0.14;
         });
       }
       activateRoadGroup(0);
@@ -825,12 +983,10 @@ function loadWave(wave, opts) {
     for (const ch of aimTargets) {
       if (ch.captor) continue;
       if (ch.role === 'boss' && ch.bossBattle) {
-        // Boss battle: upright and always aiming; cover props come from bossCovers.
-        ch.popCycle = false; ch.hasCover = false;
-        ch.coverState = 'exposed'; ch.popUp = true; ch.hidden = false; ch.coverK = 0;
-        ch.coverX = ch.x; ch.coverY = ch.y || 0; ch.coverZ = ch.z;
+        initBossCoverMeta(ch);
         continue;
       }
+      const ci = coverIdx++;
       ch.popCycle = true;
       ch.hasCover = true;
       ch.coverState = 'exposed';
@@ -838,11 +994,24 @@ function loadWave(wave, opts) {
       ch.hidden = false;
       ch.coverK = 0;
       ch.coverX = ch.x; ch.coverY = ch.y || 0; ch.coverZ = ch.z;
-      const variant = coverVariants[Math.abs(Math.round(ch.x * 3.1 + ch.z * 1.7 + (ch.y || 0) * 2.3 + coverIdx++ * 1.9)) % coverVariants.length];
+      const variant = coverVariants[Math.abs(Math.round(ch.x * 3.1 + ch.z * 1.7 + (ch.y || 0) * 2.3 + ci * 1.9)) % coverVariants.length];
       ch.coverStyle = variant;
       setCoverMeta(ch);
       const barrier = buildCoverBarrier(ch, wave.vantage.cam, variant);
       if (S.crowdGroup) S.crowdGroup.add(barrier);
+      if (ci % 3 === 1) {
+        // Some gunmen open the area already crouched behind their cover.
+        ch.coverState = 'cover';
+        ch.popUp = false;
+        ch.hidden = true;
+        ch.coverK = 1;
+        ch.popT = coverHideDelay(ch, 0.25 + Math.random() * 0.4);
+        ch.x = ch.coverX; ch.z = ch.coverZ;
+        if (ch.rig && ch.rig.root) {
+          ch.rig.root.position.set(ch.x, ch.y || 0, ch.z);
+          setAnim(ch.rig, 'SitDown');
+        }
+      }
     }
     // Boss battleground: place a cover piece at every cover the boss can hop to.
     for (const ch of aimTargets) {
@@ -951,10 +1120,17 @@ function isPillarCover(ch) {
   return !!(ch && (ch.coverGroup === 'vc-pillar' || ch.coverGroup === 'vc-foundation'));
 }
 function isAimingAtPlayer(c) {
-  if (!c || !(c.aimT <= DANGER_LEAD)) return false;
+  if (!c || c.role === 'contract' || c.hidden) return false;
+  if (c.hasCover && c.coverState === 'cover' && !c.popUp) return false;
+  if (c.role === 'boss' && c.bossBattle && (c.bossMove || c.coverState === 'run')) return false;
+  if (!(c.aimT <= DANGER_LEAD)) return false;
   if (S.wave && S.wave.mode === 'sniper' && !S.waveShot) return false;
   if (S.wave && S.wave.mode === 'vcop') return !!c.vcopAimOn;
   return true;
+}
+function aimDisplaySpan(ch) {
+  if (ch && ch.role === 'boss' && ch.bossBattle) return BOSS_SHOOT_TIME;
+  return S.wave && S.wave.mode === 'vcop' ? VCOP_SHOOT_TIME : DANGER_LEAD;
 }
 // Virtua Cop: at most two live raiders get an aim slot at once. Waiting
 // raiders hold a fresh fuse until one of the two drops, ducks or runs; the
@@ -977,8 +1153,11 @@ function assignVcopAimSlots(chars) {
   for (const c of chars) {
     if (!c.isTarget || c.down || c.escaped || c.role === 'contract') { c.vcopAimOn = false; continue; }
     if (c.role === 'boss' && c.bossBattle) {
-      // Bosses never wait for a slot and never stop aiming while alive.
-      if (!c.hidden) { c.vcopAimOn = true; bosses.push(c); }
+      // Bosses ignore the two-slot cap, but only while out of cover: they
+      // cannot aim during a cover run or while hidden behind cover.
+      const out = !c.hidden && !c.bossMove && c.coverState !== 'run'
+        && !(c.hasCover && c.coverState === 'cover' && !c.popUp);
+      if (out) { c.vcopAimOn = true; bosses.push(c); }
       else c.vcopAimOn = false;
       continue;
     }
@@ -1177,24 +1356,14 @@ function stepAreaMode(dt) {
       if (ch.runT <= 0) {
         ch.vcopEntering = false;
         ch.sceneReady = true;
-        ch.coverState = 'cover';
-        ch.popUp = false;
-        ch.coverK = 1;
-        ch.x = ch.coverX; ch.z = ch.coverZ; ch.y = ch.coverY;
+        ch.x = ch.coverX; ch.z = ch.coverZ; ch.y = ch.coverY || 0;
         setCoverMeta(ch);
-        setCharHidden(ch, true);
-        ch.popT = 0.16 + Math.random() * 0.2;
-        ch.reactT = 0;
-        resetVcopAim(ch);
-        if (ch.rig && ch.rig.root) {
-          const pillar = isPillarCover(ch);
-          ch.rig.root.position.y = ch.y || 0;
-          setAnim(ch.rig, pillar ? 'Idle' : 'SitDown');
-        }
+        duckIntoCover(ch, 0.16 + Math.random() * 0.2);
       }
       continue;
     }
     if (vcop && (typeof ch.roadGroup !== 'number' || ch.roadGroup !== roadIdx || !ch.sceneReady)) continue;
+    if (ch.bossMove) continue; // boss cover runs are stepped in the character update
     // Every cover raider keeps its chest to the player camera, in both modes
     // and even while sprinting sideways to a new cover spot.
     ch.faceY = facePlayerY(ch);
@@ -1209,18 +1378,8 @@ function stepAreaMode(dt) {
       ch.popUp = true;
       ch.coverK = 0;
       if (ch.runT <= 0) {
-        ch.coverState = 'cover';
-        ch.popUp = false;
-        ch.coverK = 1;
-        ch.x = ch.coverX; ch.z = ch.coverZ;
-        setCharHidden(ch, true);
-        ch.popT = 0.14 + Math.random() * 0.2;
-        resetVcopAim(ch);
-        if (ch.rig && ch.rig.root) {
-          const pillar = isPillarCover(ch);
-          ch.rig.root.position.y = ch.y || 0;
-          setAnim(ch.rig, pillar ? 'Idle' : 'SitDown');
-        }
+        ch.x = ch.coverX; ch.z = ch.coverZ; ch.y = ch.coverY || 0;
+        duckIntoCover(ch, 0.14 + Math.random() * 0.2);
       }
       continue;
     }
@@ -1239,23 +1398,16 @@ function stepAreaMode(dt) {
       ch.coverK = 0;
       continue;
     }
-    // peek / duck cycle behind cover (Virtua Cop pops quicker and stays up shorter)
-    ch.popT -= dt;
+    // peek / duck cycle behind cover; ducking into cover adds the take-cover
+    // time bonus (2s raiders, 1s bosses).
+    ch.popT = (ch.popT || 0) - dt;
     if (ch.popT <= 0) {
-      ch.popUp = !ch.popUp;
-      setCharHidden(ch, !ch.popUp);
       if (ch.popUp) {
-        ch.x = Number.isFinite(ch.peekX) ? ch.peekX : ch.coverX;
-        ch.z = Number.isFinite(ch.peekZ) ? ch.peekZ : ch.coverZ;
-        ch.popT = vcop ? 2.0 + Math.random() * 1.0 : 2.3 + Math.random() * 1.2;
-        ch.kick = 0;
-        ch.inDanger = false;
-        if (ch.rig) setAnim(ch.rig, 'Idle');
+        const base = vcop ? 0.32 + Math.random() * 0.38 : 0.55 + Math.random() * 0.65;
+        duckIntoCover(ch, base);
       } else {
-        ch.x = ch.coverX; ch.z = ch.coverZ;
-        ch.popT = vcop ? 0.32 + Math.random() * 0.38 : 0.55 + Math.random() * 0.65;
-        resetVcopAim(ch);
-        if (ch.rig) setAnim(ch.rig, isPillarCover(ch) ? 'Idle' : 'SitDown');
+        popFromCover(ch);
+        ch.popT = vcop ? 2.0 + Math.random() * 1.0 : 2.3 + Math.random() * 1.2;
       }
     }
   }
@@ -1308,18 +1460,9 @@ function beginCoverMove(ch, vcop, roadIdx) {
       return;
     }
   }
-  // already at cover (or no free spot): duck now and peek again shortly
-  ch.coverState = 'cover';
-  ch.popUp = false;
-  ch.coverK = 1;
-  setCharHidden(ch, true);
-  ch.popT = 0.14 + Math.random() * 0.22;
-  resetVcopAim(ch);
-  if (ch.rig && ch.rig.root) {
-    const pillar = isPillarCover(ch);
-    ch.rig.root.position.y = ch.y || 0;
-    setAnim(ch.rig, pillar ? 'Idle' : 'SitDown');
-  }
+  // already at cover (or no free spot): duck now and peek again after the
+  // take-cover hold, which includes the cover-time bonus.
+  duckIntoCover(ch, 0.14 + Math.random() * 0.22);
 }
 
 // A soldier just dropped: surviving gunmen react in both modes. Sniper soldiers
@@ -1335,6 +1478,7 @@ function onAllyDown(slain) {
   if (vcop) tryReleaseVcopReserves(roadIdx);
   for (const c of S.chars) {
     if (!c.isTarget || c.down || c.escaped || !c.hasCover || c.captor) continue;
+    if (c.role === 'boss' && c.bossBattle) continue; // bosses shift only when hit
     if (vcop && (typeof c.roadGroup !== 'number' || c.roadGroup !== roadIdx || !c.sceneReady)) continue;
     if (c.runT > 0) continue;
     const delay = (vcop ? 0.06 : 0.16) + Math.random() * (vcop ? 0.3 : 0.5);
@@ -1469,7 +1613,8 @@ function startRoundCallout() {
 function activateRoadGroup(g) {
   const vcop = !!(S.road || (S.wave && S.wave.mode === 'vcop'));
   const crew = S.chars.filter((c) => c.isTarget && !c.down && !c.escaped
-    && c.roadGroup === g && c.popCycle && !c.walk && !c.captor);
+    && c.roadGroup === g && c.popCycle && !c.walk && !c.captor
+    && !(c.role === 'boss' && c.bossBattle));
   // Some of the crew hold a crouch behind cover when the camera arrives while
   // the quick risers pop first, so the section opens with visible crouchers
   // instead of the whole group rising in one burst.
@@ -1486,6 +1631,17 @@ function activateRoadGroup(g) {
       ch.sceneReady = false;
       ch.hidden = true;
       ch.popUp = false;
+      continue;
+    }
+    if (ch.role === 'boss' && ch.bossBattle) {
+      ch.sceneReady = true;
+      ch.coverState = 'exposed';
+      ch.popUp = true;
+      ch.hidden = false;
+      ch.coverK = 0;
+      setCharHidden(ch, false);
+      ch.kick = 0;
+      if (ch.rig) setAnim(ch.rig, 'Idle');
       continue;
     }
     if (!ch.popCycle || ch.walk || ch.captor) {
@@ -1998,6 +2154,8 @@ function spawnImpactFx(point, kind) {
 
 function enemyShoot(ch) {
   if (S.phase !== 'playing' || ch.down || ch.escaped || ch.hidden) return;
+  if (ch.hasCover && ch.coverState === 'cover' && !ch.popUp) return;
+  if (ch.role === 'boss' && ch.bossBattle && (ch.bossMove || ch.coverState === 'run')) return;
   startCombatPanic();
   if (!(S.wave && S.wave.mode === 'sniper')) panicCiviliansAt(ch.x, ch.z, 9.5);
   S.strikes++;
@@ -2106,11 +2264,10 @@ function fire() {
   ensureAudio();
   const firstShot = !S.waveShot;
   S.waveShot = true;
-  // Freeze where everyone is at trigger-pull for this round: the contract
-  // starts fleeing on the first shot, and a moving target still has to be
-  // hittable at the spot the crosshair was on when the trigger broke.
+  // Freeze where everyone is at trigger-pull for this round. Gunfire (and the
+  // contract sprint) starts only after the first round resolves, so a hit
+  // drops the contract immediately instead of letting him run out of it.
   const snap = snapshotShotPoses();
-  if (firstShot) beginWaveGunfire();
   startCombatPanic();
   S.mag--;
   S.shots++;
@@ -2132,7 +2289,7 @@ function fire() {
     _v2.copy(endPt).project(scopeCam);
     endScreen = { x: lens.x + _v2.x * S.lensR, y: lens.y - _v2.y * S.lensR };
   }
-  S.shot = { t: 0, travel, dir, right, resolved: false, endScreen, origin: lens, lensR: S.lensR, arcade: !!S.arcadeView, snap };
+  S.shot = { t: 0, travel, dir, right, resolved: false, endScreen, origin: lens, lensR: S.lensR, arcade: !!S.arcadeView, snap, firstShot };
   // scope recoil: kick after the round is on its way; rapid shots stack heat
   recoilKick(S.recoil, S.zoom, S.recoilHeat);
   S.recoilHeat = Math.min(RECOIL.heatMax, S.recoilHeat + RECOIL.heatStep);
@@ -2309,6 +2466,18 @@ function resolveShot() {
   if (!shot) return;
   const snap = shot.snap || null;
   let hits = findAllHits(CAM_V, shot.dir, shot.right, S.wind, S.chars, snap ? (p) => snap.get(p) || p : null);
+  if (snap) {
+    // A sprinting target can be hit either at the trigger-pull pose or at the
+    // live pose the round reaches during its short flight; test both for
+    // armed targets/contract. Bystanders keep the trigger-pull test only.
+    const seen = new Set(hits.map((h) => h.p));
+    for (const h of findAllHits(CAM_V, shot.dir, shot.right, S.wind, S.chars)) {
+      if (seen.has(h.p) || !h.p.isTarget) continue;
+      hits.push(h);
+      seen.add(h.p);
+    }
+    hits.sort((a, b) => a.s - b.s);
+  }
   if (S.wave && S.wave.mode === 'vcop') {
     // Crosshair stage: a raider in front shields anyone lined up behind him,
     // so rounds meant for a gunman never clip a bystander standing behind him.
@@ -2450,32 +2619,18 @@ function resolveShot() {
         const mult = comboMult();
         const hitPts = Math.round((40 + (hit.head ? 40 : 0)) * mult * S.routeMult);
         S.score += hitPts;
-        // Every hit resets the boss's 3-second aim fuse and starts a run to the next cover.
-        const bossAim = ch.bossShootTime || 3;
+        // Every hit cancels aim; only from a settled cover stance does it start
+        // the next cover run, so rapid hits never chain moves while running
+        // or hiding. On arrival he ducks, holds, then pops out to aim again.
+        const bossAim = ch.bossShootTime || BOSS_SHOOT_TIME;
         ch.aimT = bossAim;
         ch.aimAgain = bossAim;
         ch.inDanger = false;
-        if (modeNow === 'vcop') ch.vcopAimOn = true;
-        const covers = Array.isArray(ch.bossCovers) ? ch.bossCovers : null;
-        if (covers && covers.length > 1) {
-          let nextIdx = (Number.isFinite(ch.bossCoverIdx) ? ch.bossCoverIdx : 0) + 1;
-          if (nextIdx >= covers.length) nextIdx = 0;
-          ch.bossCoverIdx = nextIdx;
-          const next = covers[nextIdx];
-          const ny = Number.isFinite(next.y) ? next.y : (ch.y || 0);
-          const runSpeed = ch.bossRunSpeed || 3.4;
-          const runDist = Math.hypot(next.x - ch.x, ny - (ch.y || 0), next.z - ch.z);
-          ch.bossMove = {
-            x0: ch.x, y0: ch.y || 0, z0: ch.z,
-            x1: next.x, y1: ny, z1: next.z,
-            t: 0, dur: Math.max(0.45, Math.min(4.5, runDist / runSpeed)),
-          };
-          ch.peekX = Number.isFinite(next.peekX) ? next.peekX : next.x;
-          ch.peekZ = Number.isFinite(next.peekZ) ? next.peekZ : next.z;
-        }
+        if (modeNow === 'vcop') ch.vcopAimOn = false;
+        const shifted = beginBossCoverShift(ch);
         const tag = `BOSS ${hit.head ? 'HEAD HIT x2' : 'HIT'}  +${hitPts}  ${ch.hp}/${ch.maxHp} HP`;
         addPopup(sc.x, sc.y - 14, tag, 'good', 1.4);
-        addPopup(sc.x, Math.max(26, sc.y - 40), 'AIM CANCELLED - COVER SWITCH', 'bad', 1.2);
+        addPopup(sc.x, Math.max(26, sc.y - 40), shifted ? 'AIM CANCELLED - COVER SWITCH' : 'BOSS STAGGERED', 'bad', shifted ? 1.2 : 0.9);
         sfxGood(hit.head);
         continue;
       }
@@ -2531,6 +2686,17 @@ function resolveShot() {
       continue;
     }
     ch.down = true;
+    if (ch.role === 'contract') {
+      // Stop the sprint in the same frame and drop at the hit spot.
+      ch.contractRun = false;
+      ch.contractRx = 0; ch.contractRz = 0;
+      ch.walk = null; ch.off = 0; ch.panicT = 0; ch.panicKind = null;
+      if (ch.rig) {
+        placeRig(ch);
+        ch.rig.root.visible = true;
+        setAnim(ch.rig, 'Death');
+      }
+    }
     if (typeof onAllyDown === 'function') onAllyDown(ch);
     panicCiviliansAt(ch.x, ch.z, 10);
     spawnImpactFx(hit.point, 'good');
@@ -3283,7 +3449,13 @@ function update(dt) {
       p.y = bm.y0 + (bm.y1 - bm.y0) * e;
       p.z = bm.z0 + (bm.z1 - bm.z0) * e;
       p.faceY = facePlayerY(p);
-      if (k >= 1) { p.x = bm.x1; p.y = bm.y1; p.z = bm.z1; p.bossMove = null; }
+      if (k >= 1) {
+        p.x = bm.x1; p.y = bm.y1; p.z = bm.z1;
+        p.bossMove = null;
+        // Reach the new cover, hide behind it for the boss hold bonus, then
+        // stepAreaMode pops him back out with a fresh aim clock.
+        duckIntoCover(p, 0.36 + Math.random() * 0.24);
+      }
     }
     if (p.down) {
       if (p.dying) {
@@ -3463,13 +3635,13 @@ function update(dt) {
       p.coverK = clamp((p.coverK || 0) + (p.popUp ? -stepK : stepK), 0, 1);
     }
     if (p.rig) {
-      const pillar = isPillarCover(p);
-      const pillarBack = pillar && p.popCycle && p.coverState === 'cover'
+      const usingCover = p.hasCover && p.popCycle && p.coverState === 'cover'
         && Number.isFinite(p.coverX) && Number.isFinite(p.coverZ)
-        && Number.isFinite(p.peekX) && Number.isFinite(p.peekZ);
-      const slide = pillarBack ? clamp(1 - (p.coverK || 0), 0, 1) : 0;
-      const rigX = pillarBack ? p.coverX + (p.peekX - p.coverX) * slide : p.x;
-      const rigZ = pillarBack ? p.coverZ + (p.peekZ - p.coverZ) * slide : p.z;
+        && Number.isFinite(p.peekX) && Number.isFinite(p.peekZ)
+        && (p.hidden || p.popUp);
+      const slide = usingCover ? clamp(1 - (p.coverK || 0), 0, 1) : 0;
+      const rigX = usingCover ? p.coverX + (p.peekX - p.coverX) * slide : p.x;
+      const rigZ = usingCover ? p.coverZ + (p.peekZ - p.coverZ) * slide : p.z;
       const crouchY = p.y || 0;
       p.rig.root.position.set(rigX, crouchY, rigZ);
       p.rig.root.rotation.y = p.faceY;
@@ -3519,12 +3691,16 @@ function update(dt) {
   S.shells = S.shells.filter((sh) => sh.t < sh.life && sh.y < S.cssH + 40);
 
   if (S.shot) {
-    S.shot.t += dt;
-    if (!S.shot.resolved && S.shot.t >= S.shot.travel) {
-      S.shot.resolved = true;
+    const shot = S.shot;
+    shot.t += dt;
+    if (!shot.resolved && shot.t >= shot.travel) {
+      shot.resolved = true;
       resolveShot();
+      // First gunfire resolves before the contract bolts: a hit drops him on
+      // the spot, a miss starts the sprint.
+      if (shot.firstShot && S.phase === 'playing') beginWaveGunfire();
     }
-    if (S.shot.t > S.shot.travel + 0.45) S.shot = null;
+    if (shot.t > shot.travel + 0.45) S.shot = null;
   }
 
   if (S.phase === 'playing') {
@@ -3596,12 +3772,22 @@ function update(dt) {
     // hold a fresh fuse until a slot frees. Sniper areas are unchanged.
     const vcopWave = !!(S.wave && S.wave.mode === 'vcop');
     const sniperHold = !!(S.wave && S.wave.mode === 'sniper' && !S.waveShot);
-    const aimChars = vcopWave ? assignVcopAimSlots(S.chars) : (sniperHold ? [] : S.chars);
+    // Hidden raiders (and a boss sprinting between covers) do not tick their
+    // aim clocks; the circle only counts down while they are actually exposed.
+    const aimChars = vcopWave
+      ? assignVcopAimSlots(S.chars)
+      : (sniperHold ? [] : S.chars.filter((c) => !c.hidden
+          && !(c.role === 'boss' && c.bossBattle && (c.bossMove || c.coverState === 'run'))));
     const fired = stepAims(aimChars, dt);
     for (const ch of fired) {
       if (S.phase !== 'playing') break;
+      // Nobody fires from behind cover, and bosses don't fire mid-cover-run.
+      if (ch.hidden || (ch.hasCover && ch.coverState === 'cover' && !ch.popUp)
+          || (ch.role === 'boss' && ch.bossBattle && (ch.bossMove || ch.coverState === 'run'))) {
+        ch.aimT = 0.35;
+        continue;
+      }
       if (ch.role === 'boss' && ch.bossBattle) {
-        // Bosses never duck or take cover slots: they fire, then re-aim.
         resetBossAim(ch);
         enemyShoot(ch);
         continue;
@@ -3609,21 +3795,6 @@ function update(dt) {
       if (S.wave && S.wave.mode === 'vcop') {
         resetVcopAim(ch);
         ch.aimAgain = VCOP_SHOOT_TIME;
-      }
-      if (ch.hasCover && (ch.hidden || (ch.coverState === 'cover' && !ch.popUp))) {
-        ch.coverState = 'cover';
-        ch.popUp = true;
-        ch.coverK = 0;
-        ch.reactT = 0;
-        ch.runT = 0;
-        setCharHidden(ch, false);
-        if (ch.rig) setAnim(ch.rig, 'Idle');
-        // Sniper burst-out beat before the shot. (Virtua Cop raiders do not tick
-        // behind cover and reset their aim on entering cover, so this only
-        // catches the sniper case.)
-        ch.popT = Math.max(ch.popT || 0, 1.2);
-        ch.aimT = S.wave && S.wave.mode === 'vcop' ? 0.35 * VCOP_AIM_MULT : 0.8;
-        continue;
       }
       enemyShoot(ch);
     }
@@ -3708,81 +3879,57 @@ function drawReticle(g, lx, ly, R) {
   g.restore();
 }
 
-function drawTargetMarker(g, x, y, tag, danger, frac, scale) {
+function drawTargetMarker(g, x, y, aimT, aimSpan, scale) {
   const s = scale || 1;
-  const pulse = 0.7 + 0.3 * Math.sin(S.clock * 14 + tag);
-  const col = danger ? `rgba(255,72,84,${0.65 + 0.35 * pulse})` : 'rgba(255,104,104,0.92)';
+  const pulse = 0.7 + 0.3 * Math.sin(S.clock * 14);
+  const frac = clamp(aimT / Math.max(0.01, aimSpan || DANGER_LEAD), 0, 1);
+  const secs = Math.max(0, aimT || 0);
+  // Tenths left, counting down to 0.0 at the shot.
+  const num = secs.toFixed(1);
   g.save();
   g.translate(x, y);
-  // numbered badge above the head, matching the top-left target list
-  const bw = 20 * s, bh = 16 * s;
-  const top = -bh - 12 * s;
-  g.fillStyle = danger ? `rgba(255,52,64,${0.72 + 0.28 * pulse})` : 'rgba(14,10,22,0.88)';
-  g.strokeStyle = danger ? 'rgba(255,235,235,0.95)' : 'rgba(255,120,120,0.95)';
-  g.lineWidth = 1.4;
-  const rr = 4 * s;
-  g.beginPath();
-  g.moveTo(-bw / 2 + rr, top);
-  g.lineTo(bw / 2 - rr, top);
-  g.quadraticCurveTo(bw / 2, top, bw / 2, top + rr);
-  g.lineTo(bw / 2, -12 * s - rr);
-  g.quadraticCurveTo(bw / 2, -12 * s, bw / 2 - rr, -12 * s);
-  g.lineTo(-bw / 2 + rr, -12 * s);
-  g.quadraticCurveTo(-bw / 2, -12 * s, -bw / 2, -12 * s - rr);
-  g.lineTo(-bw / 2, top + rr);
-  g.quadraticCurveTo(-bw / 2, top, -bw / 2 + rr, top);
-  g.closePath();
-  g.fill();
-  g.stroke();
-  g.fillStyle = '#fff6e8';
-  g.font = `700 ${11 * s}px ui-monospace, "Courier New", monospace`;
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillText(String(tag), 0, -12 * s - bh / 2);
-  // pointer chevron
-  g.fillStyle = col;
+  // thin pointer stem up to the aim circle (no badge or enemy number above)
+  g.fillStyle = 'rgba(255,104,104,0.92)';
   g.beginPath();
   g.moveTo(0, -3 * s);
-  g.lineTo(-6 * s, -10 * s);
-  g.lineTo(6 * s, -10 * s);
+  g.lineTo(-5 * s, -10 * s);
+  g.lineTo(5 * s, -10 * s);
   g.closePath();
   g.fill();
-  if (danger) {
-    // danger ring FILLS red from the top as the enemy is about to fire
-    const rr2 = 23 * s;
-    const fill = 1 - clamp(frac, 0, 1);
-    g.strokeStyle = 'rgba(255,235,235,0.28)';
-    g.lineWidth = 2.4;
+  const cy = -23 * s, rr2 = 22 * s;
+  // ring body
+  g.fillStyle = 'rgba(8,10,16,0.74)';
+  g.beginPath();
+  g.arc(0, cy, rr2, 0, TAU);
+  g.fill();
+  g.strokeStyle = 'rgba(255,235,235,0.28)';
+  g.lineWidth = 2.4;
+  g.beginPath();
+  g.arc(0, cy, rr2, 0, TAU);
+  g.stroke();
+  // danger sector FILLS red from the top as the enemy is about to fire
+  const fill = 1 - frac;
+  if (fill > 0.002) {
+    g.fillStyle = `rgba(255,72,84,${0.10 + 0.24 * fill})`;
     g.beginPath();
-    g.arc(0, -16 * s, rr2, 0, TAU);
-    g.stroke();
-    if (fill > 0.002) {
-      g.fillStyle = `rgba(255,72,84,${0.08 + 0.22 * fill})`;
-      g.beginPath();
-      g.moveTo(0, -16 * s);
-      g.arc(0, -16 * s, rr2, -Math.PI / 2, -Math.PI / 2 + TAU * fill);
-      g.closePath();
-      g.fill();
-      g.strokeStyle = `rgba(255,72,84,${0.7 + 0.3 * pulse})`;
-      g.lineWidth = 2.6 + 2.0 * fill;
-      g.beginPath();
-      g.arc(0, -16 * s, rr2, -Math.PI / 2, -Math.PI / 2 + TAU * fill);
-      g.stroke();
-    }
-    // corner brackets
-    const b = 27 * s;
-    g.strokeStyle = `rgba(255,80,92,${0.6 + 0.4 * pulse})`;
-    g.lineWidth = 2.2;
+    g.moveTo(0, cy);
+    g.arc(0, cy, rr2, -Math.PI / 2, -Math.PI / 2 + TAU * fill);
+    g.closePath();
+    g.fill();
+    g.strokeStyle = `rgba(255,72,84,${0.7 + 0.3 * pulse})`;
+    g.lineWidth = 2.6 + 2.0 * fill;
     g.beginPath();
-    g.moveTo(-b, -16 * s - b); g.lineTo(-b, -16 * s - b + 7 * s); g.moveTo(-b, -16 * s - b); g.lineTo(-b + 7 * s, -16 * s - b);
-    g.moveTo(b, -16 * s - b); g.lineTo(b, -16 * s - b + 7 * s); g.moveTo(b, -16 * s - b); g.lineTo(b - 7 * s, -16 * s - b);
-    g.moveTo(-b, 14 * s); g.lineTo(-b, 14 * s - 7 * s); g.moveTo(-b, 14 * s); g.lineTo(-b + 7 * s, 14 * s);
-    g.moveTo(b, 14 * s); g.lineTo(b, 14 * s - 7 * s); g.moveTo(b, 14 * s); g.lineTo(b - 7 * s, 14 * s);
+    g.arc(0, cy, rr2, -Math.PI / 2, -Math.PI / 2 + TAU * fill);
     g.stroke();
-    g.fillStyle = `rgba(255,72,84,${0.72 + 0.28 * pulse})`;
-    g.font = `800 ${11 * s}px ui-monospace, "Courier New", monospace`;
-    g.fillText('DANGER', 0, -16 * s - 27 * s - 5 * s);
   }
+  // The only number on an enemy: the countdown inside the aim circle.
+  g.fillStyle = '#fff6e8';
+  g.font = `800 ${12.5 * s}px ui-monospace, "Courier New", monospace`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.shadowColor = 'rgba(0,0,0,0.95)';
+  g.shadowBlur = 5;
+  g.fillText(num, 0, cy + 0.5 * s);
   g.restore();
 }
 
@@ -3873,7 +4020,7 @@ function drawMedkitMarker(g, x, y, s) {
   g.restore();
 }
 
-function drawDangerArrow(g, lx, ly, R, ang, tag, frac, inward) {
+function drawDangerArrow(g, lx, ly, R, ang, frac, inward) {
   const pulse = 0.55 + 0.45 * Math.abs(Math.sin(S.clock * 9));
   const rad = R + 20 + pulse * 5;
   const ax = Math.cos(ang), ay = Math.sin(ang);
@@ -3891,12 +4038,6 @@ function drawDangerArrow(g, lx, ly, R, ang, tag, frac, inward) {
   g.moveTo(15, 0); g.lineTo(-7, -9); g.lineTo(-3, 0); g.lineTo(-7, 9); g.closePath();
   g.fill(); g.stroke();
   g.restore();
-  g.shadowBlur = 0;
-  g.fillStyle = '#fff1ec';
-  g.font = '800 10px ui-monospace, "Courier New", monospace';
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  const labelR = inward ? 15 : -14;
-  g.fillText(String(tag), ax * labelR, ay * labelR);
   g.restore();
 }
 
@@ -4102,7 +4243,7 @@ function drawFx() {
     for (const ch of S.chars) {
       if (!ch.isTarget || ch.down || ch.escaped || ch.hidden || ch.role === 'contract' || !isAimingAtPlayer(ch)) continue;
       const cy = (ch.y || 0) + (ch.height || 1.8) * 0.55;
-      const aimSpan = ch.role === 'boss' && ch.bossBattle ? BOSS_SHOOT_TIME : DANGER_LEAD;
+      const aimSpan = aimDisplaySpan(ch);
       const frac = clamp(ch.aimT / aimSpan, 0, 1);
       _v2.set(ch.x, cy, ch.z).project(scopeCam);
       const scopeFront = _v2.z > -1 && _v2.z < 1;
@@ -4126,7 +4267,7 @@ function drawFx() {
         }
         ang = Math.hypot(dx, dy) > 1 ? Math.atan2(dy, dx) : -Math.PI / 2;
       }
-      drawDangerArrow(g, lx, ly, R, ang, ch.tag, frac, inward);
+      drawDangerArrow(g, lx, ly, R, ang, frac, inward);
     }
   }
 
@@ -4156,25 +4297,24 @@ function drawFx() {
     }
   }
 
-  // numbered guard indicators in the wide view and inside the scope;
-  // the contract target stays hidden in the crowd until your reticle is on them
+  // aim countdown circles in the wide view and inside the scope (the only
+  // number on an enemy); the contract target stays hidden until your reticle is on them
   if (S.wave && (S.phase === 'playing' || S.phase === 'paused' || S.phase === 'resolved')) {
     for (const ch of S.chars) {
       if (!ch.isTarget || ch.down || ch.escaped || ch.hidden || ch.role === 'contract') continue;
       // Enemies stay unmarked until they shoulder the rifle and start aiming;
-      // the numbered badge / DANGER ring appears only then.
+      // the aim circle with its countdown appears only then.
       const danger = isAimingAtPlayer(ch);
       if (!danger) continue;
       const hy = (ch.y || 0) + ch.height + 0.16;
-      const aimSpan = ch.role === 'boss' && ch.bossBattle ? BOSS_SHOOT_TIME : DANGER_LEAD;
-      const frac = clamp(ch.aimT / aimSpan, 0, 1);
+      const aimSpan = aimDisplaySpan(ch);
       _v2.set(ch.x, hy, ch.z).project(wideCam);
       if (_v2.z > -1 && _v2.z < 1) {
         const sx = (_v2.x * 0.5 + 0.5) * w;
         const sy = (-_v2.y * 0.5 + 0.5) * h;
         const insideLens = !S.arcadeView && Math.hypot(sx - lx, sy - ly) < R + 10;
         if (!insideLens && sx > 8 && sx < w - 8 && sy > 12 && sy < h - 8) {
-          drawTargetMarker(g, sx, sy, ch.tag, danger, frac, S.arcadeView ? 1.15 : 1);
+          drawTargetMarker(g, sx, sy, ch.aimT, aimSpan, S.arcadeView ? 1.15 : 1);
         }
       }
       if (!S.arcadeView) {
@@ -4183,7 +4323,7 @@ function drawFx() {
           const dx = _v2.x * R;
           const dy = -_v2.y * R;
           if (Math.hypot(dx, dy) < R - 20) {
-            drawTargetMarker(g, lx + dx, ly + dy, ch.tag, danger, frac, 1.25);
+            drawTargetMarker(g, lx + dx, ly + dy, ch.aimT, aimSpan, 1.25);
           }
         }
       }
