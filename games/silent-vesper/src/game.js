@@ -8,12 +8,12 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv49';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv49';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv49';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv49';
-import { buildLocation } from './world-builders.js?v=sv49';
-import { buildVcopStage } from './vcop-stage.js?v=sv49';
+} from './config.js?v=sv50';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv50';
+import { bulletAt, groundImpactDistance, findAllHits, coverCrouchScale } from './ballistics.js?v=sv50';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv50';
+import { buildLocation } from './world-builders.js?v=sv50';
+import { buildVcopStage } from './vcop-stage.js?v=sv50';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -332,7 +332,9 @@ let composerW = null, composerL = null, renderPassW = null, renderPassL = null, 
 let WORLD_SCENES = {};
 let VCOP_SCENES = {};
 let ui = {};
-let music = null, shotSnd = null, dieSnd = null, reloadSnd = null;
+let music = null, shotSnd = null, dieSnd = null, reloadSnd = null, hitSnd = null, enemyShotSnd = null;
+const hitVoices = [], enemyShotVoices = [];
+let hitVoiceIdx = 0, enemyShotVoiceIdx = 0;
 let briefOpen = false;
 let AC = null, master = null;
 let lastTs = 0;
@@ -397,10 +399,19 @@ function tone(freq, dur, type, gain, slideTo, delay) {
   osc.start(t0); osc.stop(t0 + dur + 0.03);
 }
 function sfxTick() { tone(720, 0.045, 'square', 0.03); }
+// FPS-style two-layer hitmarker (crisp tick + low body thock) from Mixkit;
+// overlapping voices let fast multi-hit/VCOP exchanges clack without cutting.
 function sfxGood(head) {
-  tone(660, 0.16, 'triangle', 0.18);
-  tone(990, 0.22, 'triangle', 0.14, null, 0.07);
-  if (head) tone(1320, 0.24, 'triangle', 0.12, null, 0.15);
+  if (S.muted || !hitVoices.length) return;
+  const a = hitVoices[hitVoiceIdx++ % hitVoices.length];
+  try {
+    a.pause();
+    a.currentTime = 0;
+    a.volume = head ? 0.92 : 0.78;
+    a.playbackRate = head ? 1.1 : 1.0;
+    a.muted = false;
+    a.play().catch(() => {});
+  } catch (e) { /* ignore */ }
 }
 function sfxBad() {
   tone(190, 0.32, 'sawtooth', 0.13, 90);
@@ -427,11 +438,19 @@ function sfxDanger() {
   tone(1320, 0.07, 'square', 0.05);
   tone(1320, 0.07, 'square', 0.05, null, 0.12);
 }
+// Hostile fire uses its own real gunshot report, not the player's rifle and
+// not layered synth buzz. A small round-robin pool covers simultaneous shots.
 function sfxEnemyShot() {
-  // Use actual gunshot sound for enemy shots, just like player's rifle
-  try { if (shotSnd && !S.muted) { shotSnd.currentTime = 0; shotSnd.play().catch(() => {}); } } catch (e) { /* ignore */ }
-  tone(150, 0.22, 'sawtooth', 0.15, 70);
-  tone(900, 0.05, 'square', 0.05, 300);
+  if (S.muted || !enemyShotVoices.length) return;
+  const a = enemyShotVoices[enemyShotVoiceIdx++ % enemyShotVoices.length];
+  try {
+    a.pause();
+    a.currentTime = 0;
+    a.volume = 0.8;
+    a.playbackRate = 0.95 + Math.random() * 0.08;
+    a.muted = false;
+    a.play().catch(() => {});
+  } catch (e) { /* ignore */ }
 }
 function noiseBurst(dur, gain, f0, f1) {
   if (!AC || S.muted) return;
@@ -2164,7 +2183,6 @@ function enemyShoot(ch) {
   S.hurt = 1;
   ch.kick = 1;
   sfxEnemyShot();
-  sfxBad();
   const sc = worldToScreen(_v.set(ch.x, (ch.y || 0) + ch.height + 0.25, ch.z));
   const ap = aimPoint();
   S.tracers.push({ x0: sc.x, y0: sc.y, x1: ap.x, y1: ap.y, t: 0, life: 0.3, kind: 'hit' });
@@ -2622,16 +2640,24 @@ function resolveShot() {
         S.score += hitPts;
         // Every hit cancels aim; only from a settled cover stance does it start
         // the next cover run, so rapid hits never chain moves while running
-        // or hiding. On arrival he ducks, holds, then pops out to aim again.
-        const bossAim = ch.bossShootTime || BOSS_SHOOT_TIME;
-        ch.aimT = bossAim;
-        ch.aimAgain = bossAim;
+        // or hiding. A hit while already staggered shaves only 0.1s off the
+        // active cover/run timer instead of resetting or cancelling it.
         ch.inDanger = false;
-        if (modeNow === 'vcop') ch.vcopAimOn = false;
         const shifted = beginBossCoverShift(ch);
+        if (!shifted) {
+          const shave = 0.1;
+          if (ch.coverState === 'cover' && !ch.popUp) {
+            ch.popT = Math.max(0.05, (ch.popT || 0) - shave);
+          } else if (ch.bossMove) {
+            ch.bossMove.t = Math.min(ch.bossMove.dur, (ch.bossMove.t || 0) + shave);
+          } else {
+            ch.aimT = Math.max(0.05, (ch.aimT ?? ch.bossShootTime ?? BOSS_SHOOT_TIME) - shave);
+          }
+          if (modeNow === 'vcop') ch.vcopAimOn = false;
+        }
         const tag = `BOSS ${hit.head ? 'HEAD HIT x2' : 'HIT'}  +${hitPts}  ${ch.hp}/${ch.maxHp} HP`;
         addPopup(sc.x, sc.y - 14, tag, 'good', 1.4);
-        addPopup(sc.x, Math.max(26, sc.y - 40), shifted ? 'AIM CANCELLED - COVER SWITCH' : 'BOSS STAGGERED', 'bad', shifted ? 1.2 : 0.9);
+        addPopup(sc.x, Math.max(26, sc.y - 40), shifted ? 'AIM CANCELLED - COVER SWITCH' : 'BOSS STAGGERED -0.1s', 'bad', shifted ? 1.2 : 0.9);
         sfxGood(hit.head);
         continue;
       }
@@ -2832,6 +2858,8 @@ function toggleMute() {
   if (music) music.muted = S.muted;
   if (shotSnd) shotSnd.muted = S.muted;
   if (dieSnd) dieSnd.muted = S.muted;
+  for (const a of hitVoices) a.muted = S.muted;
+  for (const a of enemyShotVoices) a.muted = S.muted;
   if (master) master.gain.value = S.muted ? 0 : 0.225;
   if (S.muted) stopMusic();
   else if (S.phase === 'playing' || S.phase === 'resolved') startMusic();
@@ -3646,6 +3674,12 @@ function update(dt) {
       const crouchY = p.y || 0;
       p.rig.root.position.set(rigX, crouchY, rigZ);
       p.rig.root.rotation.y = p.faceY;
+      // Tucked behind low cover, compress the rig about its floor root so the
+      // seated crown clears the barricade by just a quarter of the head.
+      const coverScale = (p.hasCover && p.popCycle && p.coverState === 'cover' && !isPillarCover(p))
+        ? 1 - (1 - coverCrouchScale(p)) * clamp(p.coverK || 0, 0, 1)
+        : 1;
+      p.rig.root.scale.setScalar(CHAR_SCALE * coverScale);
       // Hit flinch: struck raiders reel back and tilt before settling, so every
       // non-lethal round on a multi-HP raider visibly registers.
       if (p.flinch > 0) {
@@ -4702,6 +4736,26 @@ function init() {
   reloadSnd = new Audio('assets/audio/reload.ogg');
   reloadSnd.preload = 'auto';
   reloadSnd.volume = 0.8;
+  hitSnd = new Audio('assets/audio/hitmarker.mp3');
+  hitSnd.preload = 'auto';
+  hitSnd.volume = 0.85;
+  hitVoices.push(hitSnd);
+  for (let i = 0; i < 3; i++) {
+    const a = new Audio('assets/audio/hitmarker.mp3');
+    a.preload = 'auto';
+    a.volume = 0.85;
+    hitVoices.push(a);
+  }
+  enemyShotSnd = new Audio('assets/audio/enemy-shot.mp3');
+  enemyShotSnd.preload = 'auto';
+  enemyShotSnd.volume = 0.8;
+  enemyShotVoices.push(enemyShotSnd);
+  for (let i = 0; i < 2; i++) {
+    const a = new Audio('assets/audio/enemy-shot.mp3');
+    a.preload = 'auto';
+    a.volume = 0.8;
+    enemyShotVoices.push(a);
+  }
   setBrief(false);
   syncFullscreenLabels();
 
