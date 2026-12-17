@@ -7,12 +7,12 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv42';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv42';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv42';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv42';
-import { buildLocation } from './world-builders.js?v=sv42';
-import { buildVcopStage } from './vcop-stage.js?v=sv42';
+} from './config.js?v=sv43';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv43';
+import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv43';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv43';
+import { buildLocation } from './world-builders.js?v=sv43';
+import { buildVcopStage } from './vcop-stage.js?v=sv43';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -879,7 +879,8 @@ function isAimingAtPlayer(c) {
   return true;
 }
 // Virtua Cop: at most two live raiders get an aim slot at once. Waiting
-// raiders hold a fresh fuse until one of the two drops, ducks or runs.
+// raiders hold a fresh fuse until one of the two drops, ducks or runs; the
+// two live fuses are kept out of phase so their danger rings never match.
 function assignVcopAimSlots(chars) {
   if (!S.wave || S.wave.mode !== 'vcop') return chars;
   // Nobody aims or burns a fuse while the camera is walking a transition.
@@ -914,11 +915,30 @@ function assignVcopAimSlots(chars) {
   return live.filter((c) => c.vcopAimOn);
 }
 
-// Virtua Cop cover wipe: taking cover resets the raider's aim to a fresh
-// countdown (0% danger progress) so she peeks with the full 4-second fuse.
+// Pick the fuse endpoint (full or half duration) farthest from every other
+// live raider's fuse. With at most two live raiders their danger rings stay
+// at least a quarter-fuse apart, so only one is ever near firing.
+function vcopFuseFor(ch) {
+  const half = VCOP_SHOOT_TIME * 0.5;
+  let fuse = VCOP_SHOOT_TIME;
+  let bestGap = -1;
+  for (const candidate of [VCOP_SHOOT_TIME, half]) {
+    let gap = Infinity;
+    for (const o of S.chars) {
+      if (o === ch || !o.vcopAimOn || o.down || o.escaped || o.hidden || o.role === 'contract') continue;
+      if (!Number.isFinite(o.aimT)) continue;
+      gap = Math.min(gap, Math.abs(o.aimT - candidate));
+    }
+    if (gap > bestGap + 1e-6) { bestGap = gap; fuse = candidate; }
+  }
+  return fuse;
+}
+
+// Virtua Cop cover wipe / hit / post-shot reset: fresh fuse, staggered from
+// the other live raider so no two danger rings fill in lockstep.
 function resetVcopAim(ch) {
   if (!S.wave || S.wave.mode !== 'vcop') return;
-  ch.aimT = VCOP_SHOOT_TIME;
+  ch.aimT = vcopFuseFor(ch);
   ch.inDanger = false;
 }
 
@@ -1160,7 +1180,19 @@ function startCombatPanic() {
 }
 
 function activateRoadGroup(g) {
+  const vcop = !!(S.road || (S.wave && S.wave.mode === 'vcop'));
+  const crew = S.chars.filter((c) => c.isTarget && !c.down && !c.escaped
+    && c.roadGroup === g && c.popCycle && !c.walk && !c.captor);
+  // Some of the crew hold a crouch behind cover when the camera arrives while
+  // the quick risers pop first, so the section opens with visible crouchers
+  // instead of the whole group rising in one burst.
+  const crouchCrew = new Set();
+  if (vcop && crew.length >= 3) {
+    const stride = crew.length >= 5 ? 2 : 3;
+    for (let i = 1; i < crew.length; i += stride) crouchCrew.add(crew[i]);
+  }
   let order = 0;
+  let crouchOrder = 0;
   for (const ch of S.chars) {
     if (!ch.isTarget || ch.down || ch.escaped || ch.roadGroup !== g) continue;
     if (!ch.popCycle || ch.walk || ch.captor) {
@@ -1170,7 +1202,7 @@ function activateRoadGroup(g) {
       continue;
     }
     // Virtua Cop pop-up: quick bursts from behind the real cover props, with
-    // the rest of the section already counting down to its own rise.
+    // the remainder of the section held crouched a beat before its first rise.
     ch.sceneReady = true;
     ch.hasCover = true;
     ch.coverState = 'cover';
@@ -1178,7 +1210,13 @@ function activateRoadGroup(g) {
     ch.coverK = 1;
     ch.x = ch.coverX; ch.z = ch.coverZ;
     setCharHidden(ch, true);
-    ch.popT = 0.16 + (order++) * 0.17 + Math.random() * 0.1;
+    const holdCrouch = crouchCrew.has(ch);
+    ch.vcopCrouchStart = holdCrouch;
+    if (holdCrouch) {
+      ch.popT = 2.6 + (crouchOrder++) * 0.55 + Math.random() * 0.35;
+    } else {
+      ch.popT = 0.16 + (order++) * 0.17 + Math.random() * 0.1;
+    }
     ch.reactT = 0;
     ch.runT = 0;
     resetVcopAim(ch);
@@ -3121,9 +3159,8 @@ function update(dt) {
     for (const ch of fired) {
       if (S.phase !== 'playing') break;
       if (S.wave && S.wave.mode === 'vcop') {
-        ch.aimT = VCOP_SHOOT_TIME;
+        resetVcopAim(ch);
         ch.aimAgain = VCOP_SHOOT_TIME;
-        ch.inDanger = false;
       }
       if (ch.hasCover && (ch.hidden || (ch.coverState === 'cover' && !ch.popUp))) {
         ch.coverState = 'cover';
