@@ -2,18 +2,19 @@
 import * as THREE from 'three';
 import {
   WAVES_PER_STAGE, MAX_HP, MAG_SIZE, SNIPER_MAG_SIZE, magSizeForMode, RELOAD_TIME,
-  BOSS_HP, BOSS_SHOOT_TIME, BOSS_HEADSHOT_DAMAGE, BOSS_RUN_SPEED, VCOP_INITIAL_CREW,
+  BOSS_HP, BOSS_SHOOT_TIME, BOSS_HEADSHOT_DAMAGE, BOSS_COVER_AIM_LOSS, BOSS_MIN_SHOOT_TIME, BOSS_RUN_SPEED, VCOP_INITIAL_CREW,
+  SNIPER_REACTION_BASE, SNIPER_REACTION_STEP, SNIPER_REACTION_CAP, VCOP_HIT_COVER_CHANCE,
   ZOOM_MIN, ZOOM_MAX, ZOOM_DEFAULT, SHOT_SPEED,
   DANGER_LEAD, FOV_WIDE, VCOP_FOV, TAU, CAM_V, LOOK_V, UP_V,
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv50';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv50';
-import { bulletAt, groundImpactDistance, findAllHits, coverCrouchScale } from './ballistics.js?v=sv50';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv50';
-import { buildLocation } from './world-builders.js?v=sv50';
-import { buildVcopStage } from './vcop-stage.js?v=sv50';
+} from './config.js?v=sv51';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv51';
+import { bulletAt, groundImpactDistance, findAllHits, coverCrouchScale } from './ballistics.js?v=sv51';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv51';
+import { buildLocation } from './world-builders.js?v=sv51';
+import { buildVcopStage } from './vcop-stage.js?v=sv51';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -174,6 +175,9 @@ function beginBossCoverShift(ch) {
   if (!(ch.coverState === 'exposed' || (ch.coverState === 'cover' && ch.popUp && !ch.hidden))) return false;
   const covers = Array.isArray(ch.bossCovers) ? ch.bossCovers : null;
   if (!covers || covers.length < 2) return false;
+  // Going to cover costs the boss 0.5s of its next aim fuse.
+  ch.bossShootTime = Math.max(BOSS_MIN_SHOOT_TIME,
+    (ch.bossShootTime ?? BOSS_SHOOT_TIME) - BOSS_COVER_AIM_LOSS);
   let nextIdx = (Number.isFinite(ch.bossCoverIdx) ? ch.bossCoverIdx : 0) + 1;
   if (nextIdx >= covers.length) nextIdx = 0;
   if (nextIdx === ch.bossCoverIdx) nextIdx = (nextIdx + 1) % covers.length;
@@ -399,16 +403,16 @@ function tone(freq, dur, type, gain, slideTo, delay) {
   osc.start(t0); osc.stop(t0 + dur + 0.03);
 }
 function sfxTick() { tone(720, 0.045, 'square', 0.03); }
-// FPS-style two-layer hitmarker (crisp tick + low body thock) from Mixkit;
-// overlapping voices let fast multi-hit/VCOP exchanges clack without cutting.
+// MLG hitmarker (MyInstants); overlapping voices let fast multi-hit/VCOP
+// exchanges clack without cutting.
 function sfxGood(head) {
   if (S.muted || !hitVoices.length) return;
   const a = hitVoices[hitVoiceIdx++ % hitVoices.length];
   try {
     a.pause();
     a.currentTime = 0;
-    a.volume = head ? 0.92 : 0.78;
-    a.playbackRate = head ? 1.1 : 1.0;
+    a.volume = head ? 0.92 : 0.8;
+    a.playbackRate = 1.0;
     a.muted = false;
     a.play().catch(() => {});
   } catch (e) { /* ignore */ }
@@ -841,6 +845,7 @@ function loadWave(wave, opts) {
   S.road = null;
   S.waveT = 0;
   S.waveShot = false;
+  S.sniperReactionShots = 0;
   if (S.crowdGroup) scene.remove(S.crowdGroup);
   if (S.bombGroup) { scene.remove(S.bombGroup); S.bombGroup = null; S.bombGlowMat = null; }
   removeMedkit(true);
@@ -1142,14 +1147,14 @@ function isPillarCover(ch) {
 function isAimingAtPlayer(c) {
   if (!c || c.role === 'contract' || c.hidden) return false;
   if (c.hasCover && c.coverState === 'cover' && !c.popUp) return false;
-  if (c.role === 'boss' && c.bossBattle && (c.bossMove || c.coverState === 'run')) return false;
+  if (c.role === 'boss' && c.bossBattle && (S.rail || c.bossMove || c.coverState === 'run')) return false;
   if (!(c.aimT <= DANGER_LEAD)) return false;
-  if (S.wave && S.wave.mode === 'sniper' && !S.waveShot) return false;
+  if (S.wave && S.wave.mode === 'sniper' && !S.waveShot && !(c.role === 'boss' && c.bossBattle)) return false;
   if (S.wave && S.wave.mode === 'vcop') return !!c.vcopAimOn;
   return true;
 }
 function aimDisplaySpan(ch) {
-  if (ch && ch.role === 'boss' && ch.bossBattle) return BOSS_SHOOT_TIME;
+  if (ch && ch.role === 'boss' && ch.bossBattle) return ch.bossShootTime || BOSS_SHOOT_TIME;
   return S.wave && S.wave.mode === 'vcop' ? VCOP_SHOOT_TIME : DANGER_LEAD;
 }
 // Virtua Cop: at most two live raiders get an aim slot at once. Waiting
@@ -1228,8 +1233,8 @@ function vcopFuseFor(ch) {
 function resetVcopAim(ch) {
   if (!S.wave || S.wave.mode !== 'vcop') return;
   if (ch.role === 'boss' && ch.bossBattle) {
-    ch.aimT = BOSS_SHOOT_TIME;
-    ch.aimAgain = BOSS_SHOOT_TIME;
+    ch.aimT = ch.bossShootTime || BOSS_SHOOT_TIME;
+    ch.aimAgain = ch.bossShootTime || BOSS_SHOOT_TIME;
     ch.inDanger = false;
     ch.vcopAimOn = true;
     return;
@@ -1239,8 +1244,8 @@ function resetVcopAim(ch) {
 }
 
 function resetBossAim(ch) {
-  ch.aimT = BOSS_SHOOT_TIME;
-  ch.aimAgain = BOSS_SHOOT_TIME;
+  ch.aimT = ch.bossShootTime || BOSS_SHOOT_TIME;
+  ch.aimAgain = ch.bossShootTime || BOSS_SHOOT_TIME;
   ch.inDanger = false;
   if (S.wave && S.wave.mode === 'vcop') ch.vcopAimOn = true;
 }
@@ -1485,9 +1490,9 @@ function beginCoverMove(ch, vcop, roadIdx) {
   duckIntoCover(ch, 0.14 + Math.random() * 0.22);
 }
 
-// A soldier just dropped: surviving gunmen react in both modes. Sniper soldiers
-// duck / run back to cover; Virtua Cop raiders sprint to another cover spot in
-// their active street section.
+// A soldier just dropped: sniper soldiers duck / run back to cover. In Virtua
+// Cop each surviving raider has a 25% chance to break for another cover spot
+// in the active street section.
 function onAllyDown(slain) {
   const w = S.wave;
   if (!w) return;
@@ -1501,6 +1506,7 @@ function onAllyDown(slain) {
     if (c.role === 'boss' && c.bossBattle) continue; // bosses shift only when hit
     if (vcop && (typeof c.roadGroup !== 'number' || c.roadGroup !== roadIdx || !c.sceneReady)) continue;
     if (c.runT > 0) continue;
+    if (vcop && Math.random() >= VCOP_HIT_COVER_CHANCE) continue;
     const delay = (vcop ? 0.06 : 0.16) + Math.random() * (vcop ? 0.3 : 0.5);
     c.reactT = c.reactT > 0 ? Math.min(c.reactT, delay) : delay;
   }
@@ -1613,6 +1619,24 @@ function beginWaveGunfire() {
   for (const ch of S.chars) {
     if (ch.role === 'contract' && ch.isTarget && !ch.down && !ch.escaped) startContractFlee(ch);
   }
+}
+
+// Every resolved sniper shot raises the chance that one exposed gunman snaps
+// into an active aim inside the DANGER window.
+function sniperReactionOnShot() {
+  const w = S.wave;
+  if (!w || w.mode !== 'sniper' || w.bossBattle || S.phase !== 'playing' || S.rail) return;
+  S.sniperReactionShots = (S.sniperReactionShots || 0) + 1;
+  const chance = Math.min(SNIPER_REACTION_CAP,
+    SNIPER_REACTION_BASE + (S.sniperReactionShots - 1) * SNIPER_REACTION_STEP);
+  if (Math.random() >= chance) return;
+  const pool = S.chars.filter((c) => c.isTarget && !c.down && !c.escaped && !c.hidden
+    && c.role !== 'contract' && c.role !== 'boss'
+    && Number.isFinite(c.aimT) && c.aimT > DANGER_LEAD + 0.01);
+  if (!pool.length) return;
+  const ch = pool[Math.floor(Math.random() * pool.length)];
+  ch.aimT = DANGER_LEAD * (0.65 + Math.random() * 0.35);
+  ch.inDanger = false;
 }
 
 // Big HUD title for the first few seconds of a sniper area with a contract.
@@ -2308,7 +2332,8 @@ function fire() {
     _v2.copy(endPt).project(scopeCam);
     endScreen = { x: lens.x + _v2.x * S.lensR, y: lens.y - _v2.y * S.lensR };
   }
-  S.shot = { t: 0, travel, dir, right, resolved: false, endScreen, origin: lens, lensR: S.lensR, arcade: !!S.arcadeView, snap, firstShot };
+  const sniperReaction = !arcade && !!(S.wave && S.wave.mode === 'sniper' && !S.wave.bossBattle);
+  S.shot = { t: 0, travel, dir, right, resolved: false, endScreen, origin: lens, lensR: S.lensR, arcade: !!S.arcadeView, snap, firstShot, sniperReaction };
   // scope recoil: kick after the round is on its way; rapid shots stack heat
   recoilKick(S.recoil, S.zoom, S.recoilHeat);
   S.recoilHeat = Math.min(RECOIL.heatMax, S.recoilHeat + RECOIL.heatStep);
@@ -2657,7 +2682,7 @@ function resolveShot() {
         }
         const tag = `BOSS ${hit.head ? 'HEAD HIT x2' : 'HIT'}  +${hitPts}  ${ch.hp}/${ch.maxHp} HP`;
         addPopup(sc.x, sc.y - 14, tag, 'good', 1.4);
-        addPopup(sc.x, Math.max(26, sc.y - 40), shifted ? 'AIM CANCELLED - COVER SWITCH' : 'BOSS STAGGERED -0.1s', 'bad', shifted ? 1.2 : 0.9);
+        addPopup(sc.x, Math.max(26, sc.y - 40), shifted ? `AIM CANCELLED - COVER SWITCH (${ch.bossShootTime.toFixed(1)}s)` : 'BOSS STAGGERED -0.1s', 'bad', shifted ? 1.2 : 0.9);
         sfxGood(hit.head);
         continue;
       }
@@ -2687,11 +2712,19 @@ function resolveShot() {
         S.streak++;
         resetVcopAim(ch);
         spawnImpactFx(hit.point, 'good');
+        const coverBreak = ch.sceneReady && !(ch.runT > 0) && !ch.vcopEntering
+          && typeof ch.roadGroup === 'number' && ch.roadGroup === (S.road ? S.road.idx : 0)
+          && Math.random() < VCOP_HIT_COVER_CHANCE;
+        if (coverBreak) {
+          ch.reactT = 0;
+          beginCoverMove(ch, true, S.road ? S.road.idx : 0);
+        }
         const mult = comboMult();
         const hitPts = Math.round((20 + S.comboHits * 10) * mult * S.routeMult);
         S.score += hitPts;
         const tag = `HIT${S.comboHits > 1 ? `  COMBO x${S.comboHits}` : ''}  +${hitPts}  ${ch.hp} HP LEFT`;
         addPopup(sc.x, sc.y - 14, tag, 'good', 1.25);
+        if (coverBreak) addPopup(sc.x, Math.max(26, sc.y - 36), 'BREAKING FOR COVER', 'bad', 1.2);
         sfxGood(hit.head);
         continue;
       }
@@ -3734,6 +3767,7 @@ function update(dt) {
       // First gunfire resolves before the contract bolts: a hit drops him on
       // the spot, a miss starts the sprint.
       if (shot.firstShot && S.phase === 'playing') beginWaveGunfire();
+      if (shot.sniperReaction && S.phase === 'playing') sniperReactionOnShot();
     }
     if (shot.t > shot.travel + 0.45) S.shot = null;
   }
@@ -3806,13 +3840,13 @@ function update(dt) {
     // Virtua Cop: at most two live raiders may aim at once; waiting raiders
     // hold a fresh fuse until a slot frees. Sniper areas are unchanged.
     const vcopWave = !!(S.wave && S.wave.mode === 'vcop');
-    const sniperHold = !!(S.wave && S.wave.mode === 'sniper' && !S.waveShot);
-    // Hidden raiders (and a boss sprinting between covers) do not tick their
-    // aim clocks; the circle only counts down while they are actually exposed.
+    const sniperHold = !!(S.wave && S.wave.mode === 'sniper' && !S.waveShot && !S.wave.bossBattle);
+    // Hidden raiders (and a boss mid-transition or sprinting between covers)
+    // do not tick their aim clocks; the circle only counts down while exposed.
     const aimChars = vcopWave
       ? assignVcopAimSlots(S.chars)
       : (sniperHold ? [] : S.chars.filter((c) => !c.hidden
-          && !(c.role === 'boss' && c.bossBattle && (c.bossMove || c.coverState === 'run'))));
+          && !(c.role === 'boss' && c.bossBattle && (S.rail || c.bossMove || c.coverState === 'run'))));
     const fired = stepAims(aimChars, dt);
     for (const ch of fired) {
       if (S.phase !== 'playing') break;

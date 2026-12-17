@@ -24,8 +24,18 @@ export function magSizeForMode(mode) { return mode === 'vcop' ? VCOP_MAG_SIZE : 
 // and forces a cover change, headshots deal 2 damage, and they aim continuously.
 export const BOSS_HP = { sniper: 10, vcop: 30 };
 export const BOSS_HEADSHOT_DAMAGE = 2;
-export const BOSS_SHOOT_TIME = 3.0;
+// Bosses go from popping out of cover to firing within two seconds.
+export const BOSS_SHOOT_TIME = 2.0;
+// Each boss cover switch shaves 0.5s off its next aim fuse.
+export const BOSS_COVER_AIM_LOSS = 0.5;
+export const BOSS_MIN_SHOOT_TIME = 0.5;
 export const BOSS_RUN_SPEED = 3.4;
+// Sniper shots build a rising chance to provoke one exposed target into aiming.
+export const SNIPER_REACTION_BASE = 0.35;
+export const SNIPER_REACTION_STEP = 0.15;
+export const SNIPER_REACTION_CAP = 0.9;
+// Virtua Cop raiders break for cover after a hit or nearby drop this often.
+export const VCOP_HIT_COVER_CHANCE = 0.25;
 // Opening VCOP crew per section; the rest are held off-stage as backup.
 export const VCOP_INITIAL_CREW = 3;
 export const RELOAD_TIME = 0.95;
