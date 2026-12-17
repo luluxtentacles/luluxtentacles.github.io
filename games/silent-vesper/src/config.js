@@ -3,9 +3,9 @@
    districts (avenue, hotel rooftop, tower atrium, dry docks, bridge); each stage
    is three waves of armed gunmen, a sub-boss and a boss, and the nest shifts to a
    new vantage after every wave (fifteen vantages). Unlimited shots from a
-   ten-round magazine with auto-reload; lives (strikes), long wave clocks,
+   ten-round vanilla / five-round sniper magazine with auto-reload; lives (strikes), long wave clocks,
    enemies with their own aim clocks and DANGER indicators before they fire back,
-   headshots drop armoured bosses in one, and a low/high road choice between stages.
+   stage-final boss battles with hit-cancelled aim and cover shifts, and a low/high road choice between stages.
    The docks and bridge skylines are seeded procedural city blocks adapted from
    Midnight Metropolis (MIT, github.com/omarjazaa/Midnight-metropolis).
    Characters are the Quaternius Ultimate Animated Character Pack (CC0), six
@@ -17,6 +17,16 @@ export const WAVES_PER_STAGE = 3;
 export const MAX_HP = 5;
 export const MAX_STRIKES = MAX_HP;
 export const MAG_SIZE = 10;
+export const SNIPER_MAG_SIZE = 5;
+export const VCOP_MAG_SIZE = MAG_SIZE;
+export function magSizeForMode(mode) { return mode === 'vcop' ? VCOP_MAG_SIZE : SNIPER_MAG_SIZE; }
+// Stage-final bosses: sniper 10 HP, Virtua Cop 30 HP; every hit resets their aim
+// and forces a cover change, headshots deal 2 damage, and they aim continuously.
+export const BOSS_HP = { sniper: 10, vcop: 30 };
+export const BOSS_HEADSHOT_DAMAGE = 2;
+export const BOSS_SHOOT_TIME = 6.0;
+// Opening VCOP crew per section; the rest are held off-stage as backup.
+export const VCOP_INITIAL_CREW = 3;
 export const RELOAD_TIME = 0.95;
 export const ZOOM_MIN = 1.8, ZOOM_MAX = 7.0, ZOOM_DEFAULT = 3.0;
 export const WORLD_SCALE = 1;      // authored in real metres; vantages sit 80-160m out

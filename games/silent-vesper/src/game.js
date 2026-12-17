@@ -1,18 +1,19 @@
 // ---------- game state, audio, aiming, loop and entry point ----------
 import * as THREE from 'three';
 import {
-  WAVES_PER_STAGE, MAX_HP, MAG_SIZE, RELOAD_TIME,
+  WAVES_PER_STAGE, MAX_HP, MAG_SIZE, SNIPER_MAG_SIZE, magSizeForMode, RELOAD_TIME,
+  BOSS_HP, BOSS_SHOOT_TIME, BOSS_HEADSHOT_DAMAGE, VCOP_INITIAL_CREW,
   ZOOM_MIN, ZOOM_MAX, ZOOM_DEFAULT, SHOT_SPEED,
   DANGER_LEAD, FOV_WIDE, VCOP_FOV, TAU, CAM_V, LOOK_V, UP_V,
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv43';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv43';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv43';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv43';
-import { buildLocation } from './world-builders.js?v=sv43';
-import { buildVcopStage } from './vcop-stage.js?v=sv43';
+} from './config.js?v=sv44';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv44';
+import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv44';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv44';
+import { buildLocation } from './world-builders.js?v=sv44';
+import { buildVcopStage } from './vcop-stage.js?v=sv44';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -92,6 +93,7 @@ const S = {
   timeLeft: 0,
   timeMax: 96,
   mag: MAG_SIZE,
+  magSize: MAG_SIZE,
   reloadT: 0,
   score: 0,
   strikes: 0,
@@ -305,8 +307,11 @@ function playReloadSnd() {
   if (!reloadSnd || S.muted) return;
   try { reloadSnd.currentTime = 0; reloadSnd.play().catch(() => {}); } catch (e) { /* ignore */ }
 }
+function currentMagSize() {
+  return S.magSize || magSizeForMode(S.wave && S.wave.mode);
+}
 function startReload() {
-  if (S.reloadT > 0 || S.mag >= MAG_SIZE) return;
+  if (S.reloadT > 0 || S.mag >= currentMagSize()) return;
   S.reloadT = RELOAD_TIME;
   playReloadSnd();
   updateHud();
@@ -717,7 +722,7 @@ function loadWave(wave, opts) {
     // Virtua Cop raiders roll 1-3 HP each (bosses and sub-bosses always 3).
     // Repeated hits before the combo cools build a multiplier.
     for (const ch of S.chars) {
-      if (!ch.isTarget || ch.role === 'contract') continue;
+      if (!ch.isTarget || ch.role === 'contract' || (ch.role === 'boss' && ch.bossBattle)) continue;
       const hp = ch.role === 'boss' || ch.role === 'subboss' ? 5 : 1 + Math.floor(Math.random() * 5);
       ch.maxHp = hp;
       ch.hp = hp;
@@ -753,6 +758,20 @@ function loadWave(wave, opts) {
         if (ch.captor) g = 0;
         ch.roadGroup = g;
         ch.sceneReady = false;
+        if (ch.role === 'boss' && ch.bossBattle) {
+          // Boss battle: the boss stays upright and always aiming in its section.
+          ch.coverTop = 0; ch.coverHittable = false;
+          ch.popCycle = false; ch.hasCover = false;
+          ch.coverState = 'exposed'; ch.popUp = true; ch.hidden = false; ch.coverK = 0;
+          ch.coverX = ch.x; ch.coverY = ch.y || 0; ch.coverZ = ch.z;
+          ch.sceneReady = true;
+          if (ch.rig && ch.rig.root) {
+            ch.rig.root.position.set(ch.x, ch.y || 0, ch.z);
+            ch.rig.root.visible = true;
+            setAnim(ch.rig, 'Idle');
+          }
+          return;
+        }
         if (ch.captor || ch.walk) {
           ch.coverTop = 0; ch.coverHittable = false;
           ch.popUp = true; ch.hidden = false;
@@ -773,6 +792,26 @@ function loadWave(wave, opts) {
           setAnim(ch.rig, pillar ? 'Idle' : 'SitDown');
         }
       });
+      // Opening VCOP crew cap: keep VCOP_INITIAL_CREW regular cover raiders
+      // active per section; hold the rest off-stage as backup reinforcements.
+      const crewByGroup = new Map();
+      for (const ch of S.chars) {
+        if (!ch.isTarget || ch.role !== 'enemy' || ch.captor || ch.walk || !ch.popCycle) continue;
+        const g = ch.roadGroup;
+        if (!crewByGroup.has(g)) crewByGroup.set(g, []);
+        crewByGroup.get(g).push(ch);
+      }
+      for (const crew of crewByGroup.values()) {
+        const reserveCount = Math.max(0, Math.min(2, crew.length - VCOP_INITIAL_CREW));
+        const startAt = crew.length - reserveCount;
+        crew.forEach((ch, i) => {
+          ch.vcopReserve = i >= startAt;
+          ch.vcopReserveOrder = ch.vcopReserve ? i - startAt + 1 : 0;
+          ch.vcopReleased = false;
+          ch.vcopEntering = false;
+          if (ch.vcopReserve) stageVcopReserve(ch, wave.arcadeLayout);
+        });
+      }
       activateRoadGroup(0);
     }
   } else {
@@ -782,6 +821,13 @@ function loadWave(wave, opts) {
     let coverIdx = 0;
     for (const ch of aimTargets) {
       if (ch.captor) continue;
+      if (ch.role === 'boss' && ch.bossBattle) {
+        // Boss battle: upright and always aiming; cover props come from bossCovers.
+        ch.popCycle = false; ch.hasCover = false;
+        ch.coverState = 'exposed'; ch.popUp = true; ch.hidden = false; ch.coverK = 0;
+        ch.coverX = ch.x; ch.coverY = ch.y || 0; ch.coverZ = ch.z;
+        continue;
+      }
       ch.popCycle = true;
       ch.hasCover = true;
       ch.coverState = 'exposed';
@@ -795,6 +841,29 @@ function loadWave(wave, opts) {
       const barrier = buildCoverBarrier(ch, wave.vantage.cam, variant);
       if (S.crowdGroup) S.crowdGroup.add(barrier);
     }
+    // Boss battleground: place a cover piece at every cover the boss can hop to.
+    for (const ch of aimTargets) {
+      if (ch.role !== 'boss' || !ch.bossBattle || !Array.isArray(ch.bossCovers)) continue;
+      let bi = 0;
+      for (const cv of ch.bossCovers) {
+        const variant = coverVariants[Math.abs(Math.round(cv.x * 3.1 + cv.z * 1.7 + (cv.y || 0) * 2.3 + bi * 1.9)) % coverVariants.length];
+        const barrier = buildCoverBarrier({ x: cv.x, y: cv.y || ch.y || 0, z: cv.z }, wave.vantage.cam, variant);
+        if (S.crowdGroup) S.crowdGroup.add(barrier);
+        bi++;
+      }
+    }
+  }
+  // Stage-final bosses: HP and continuous aim depend on the area mode.
+  for (const ch of S.chars) {
+    if (ch.role !== 'boss' || !ch.bossBattle) continue;
+    const bossMode = areaMode === 'vcop' ? 'vcop' : 'sniper';
+    const bp = BOSS_HP[bossMode] || BOSS_HP.sniper;
+    ch.maxHp = bp; ch.hp = bp; ch.armor = 0;
+    ch.aimT = BOSS_SHOOT_TIME; ch.aimAgain = BOSS_SHOOT_TIME;
+    ch.inDanger = false;
+    ch.vcopAimOn = bossMode === 'vcop';
+    ch.bossCoverIdx = Number.isFinite(ch.bossCoverIdx) ? ch.bossCoverIdx : 0;
+    ch.bossHeadshotDamage = BOSS_HEADSHOT_DAMAGE;
   }
   S.wave = wave;
   if (wave.bomb) {
@@ -829,7 +898,8 @@ function loadWave(wave, opts) {
     S.timeLeft = wave.time;
     S.timeMax = wave.time;
   }
-  S.mag = MAG_SIZE;
+  S.magSize = magSizeForMode(areaMode);
+  S.mag = S.magSize;
   S.reloadT = 0;
   S.recoil.x = 0; S.recoil.y = 0; S.recoil.vx = 0; S.recoil.vy = 0;
   S.recoilHeat = 0;
@@ -890,8 +960,15 @@ function assignVcopAimSlots(chars) {
   }
   const cur = S.road ? S.road.idx : 0;
   const live = [];
+  const bosses = [];
   for (const c of chars) {
     if (!c.isTarget || c.down || c.escaped || c.role === 'contract') { c.vcopAimOn = false; continue; }
+    if (c.role === 'boss' && c.bossBattle) {
+      // Bosses never wait for a slot and never stop aiming while alive.
+      if (!c.hidden) { c.vcopAimOn = true; bosses.push(c); }
+      else c.vcopAimOn = false;
+      continue;
+    }
     const active = !c.hidden && (
       !c.hasCover ? (c.roadGroup == null || c.roadGroup === cur)
       : (c.sceneReady && c.roadGroup === cur)
@@ -912,7 +989,7 @@ function assignVcopAimSlots(chars) {
     resetVcopAim(c);
     holders++;
   }
-  return live.filter((c) => c.vcopAimOn);
+  return bosses.concat(live.filter((c) => c.vcopAimOn));
 }
 
 // Pick the fuse endpoint (full or half duration) farthest from every other
@@ -925,7 +1002,7 @@ function vcopFuseFor(ch) {
   for (const candidate of [VCOP_SHOOT_TIME, half]) {
     let gap = Infinity;
     for (const o of S.chars) {
-      if (o === ch || !o.vcopAimOn || o.down || o.escaped || o.hidden || o.role === 'contract') continue;
+      if (o === ch || !o.vcopAimOn || o.down || o.escaped || o.hidden || o.role === 'contract' || o.role === 'boss' || o.bossBattle) continue;
       if (!Number.isFinite(o.aimT)) continue;
       gap = Math.min(gap, Math.abs(o.aimT - candidate));
     }
@@ -938,8 +1015,126 @@ function vcopFuseFor(ch) {
 // the other live raider so no two danger rings fill in lockstep.
 function resetVcopAim(ch) {
   if (!S.wave || S.wave.mode !== 'vcop') return;
+  if (ch.role === 'boss' && ch.bossBattle) {
+    ch.aimT = BOSS_SHOOT_TIME;
+    ch.aimAgain = BOSS_SHOOT_TIME;
+    ch.inDanger = false;
+    ch.vcopAimOn = true;
+    return;
+  }
   ch.aimT = vcopFuseFor(ch);
   ch.inDanger = false;
+}
+
+function resetBossAim(ch) {
+  ch.aimT = BOSS_SHOOT_TIME;
+  ch.aimAgain = BOSS_SHOOT_TIME;
+  ch.inDanger = false;
+  if (S.wave && S.wave.mode === 'vcop') ch.vcopAimOn = true;
+}
+
+// Pick an off-camera entry lane for a VCOP backup raider: near the side
+// wall/pavement edge when a clear lane exists, otherwise deeper back behind
+// the section's cover obstacles.
+function vcopBackupEntry(ch, lay, sceneIdx) {
+  const L = lay || VCOP_LAYOUT;
+  const scn = (L.scenes && L.scenes[sceneIdx]) || null;
+  const cam = (scn && scn.cam) || (S.road && S.road.stops && S.road.stops[sceneIdx]) || CAM_V;
+  const indoor = L.kind === 'rooms' || !!(L.env && L.env.indoor);
+  const room = indoor && Array.isArray(L.rooms) ? L.rooms[sceneIdx] : null;
+  const area = Array.isArray(L.areas) ? (L.areas.find((a) => a.scene === sceneIdx) || L.areas[sceneIdx]) : null;
+  const fx = (ch.coverX || ch.x) - cam.x, fz = (ch.coverZ || ch.z) - cam.z;
+  const fl = Math.hypot(fx, fz) || 1;
+  const ux = fx / fl, uz = fz / fl;
+  const sx = -uz, sz = ux;
+  const y = Number.isFinite(ch.coverY) ? ch.coverY : (ch.y || 0);
+  const halfX = indoor ? Math.max(2, (L.roomHalf || 7.4) - 0.85) : Math.max(3, (L.sidewalkEdge || 10.2) - 0.45);
+  const zMin = indoor && room ? room.z0 + 0.8 : (area ? area.zMin - 1.1 : (L.zFar || -30) + 2);
+  const zMax = indoor && room ? room.z1 - 0.8 : (area ? area.zMax + 1.1 : (L.zNear || 30) - 2);
+  const covers = Array.isArray(L.covers) ? L.covers.filter((c) => c.scene === sceneIdx) : [];
+  const clearSpot = (x, z) => {
+    if (Math.abs(x) > halfX || z < zMin || z > zMax) return false;
+    for (const cv of covers) {
+      if (cv.group && cv.group === ch.coverGroup) continue;
+      if (Math.hypot(cv.x - x, cv.z - z) < 1.05) return false;
+    }
+    return true;
+  };
+  const back = { x: clamp(ch.coverX + ux * 3.4, -halfX, halfX), z: clamp(ch.coverZ + uz * 3.4, zMin, zMax) };
+  const sideA = { x: clamp(ch.coverX + sx * 3.8, -halfX, halfX), z: clamp(ch.coverZ + sz * 3.8, zMin, zMax) };
+  const sideB = { x: clamp(ch.coverX - sx * 3.8, -halfX, halfX), z: clamp(ch.coverZ - sz * 3.8, zMin, zMax) };
+  const valid = (p) => clearSpot(p.x, p.z) && Math.hypot(p.x - ch.coverX, p.z - ch.coverZ) >= 1.25;
+  const sides = [sideA, sideB].filter(valid).sort((a, b) => Math.abs(b.x) - Math.abs(a.x));
+  const backOk = valid(back);
+  const preferSide = indoor || ((ch.vcopReserveOrder || 1) % 2 === 1);
+  let pick, kind;
+  if (preferSide && sides.length) { pick = sides[0]; kind = 'side'; }
+  else if (backOk) { pick = back; kind = 'back'; }
+  else if (sides.length) { pick = sides[0]; kind = 'side'; }
+  else { pick = { x: clamp(ch.coverX + ux * 2.0, -halfX, halfX), z: clamp(ch.coverZ + uz * 2.0, zMin, zMax) }; kind = 'back'; }
+  return { x: pick.x, y, z: pick.z, kind };
+}
+
+function stageVcopReserve(ch, lay) {
+  const sc = typeof ch.arcadeScene === 'number' ? ch.arcadeScene : 0;
+  const entry = vcopBackupEntry(ch, lay, sc);
+  ch.vcopReserve = true;
+  ch.vcopReleased = false;
+  ch.vcopEntering = false;
+  ch.sceneReady = false;
+  ch.hidden = true;
+  ch.popUp = false;
+  ch.coverK = 1;
+  ch.coverState = 'cover';
+  ch.coverHittable = false;
+  ch.entryX = entry.x; ch.entryY = entry.y; ch.entryZ = entry.z; ch.entryKind = entry.kind;
+  ch.x = entry.x; ch.y = entry.y; ch.z = entry.z;
+  if (ch.rig && ch.rig.root) {
+    ch.rig.root.position.set(entry.x, entry.y, entry.z);
+    ch.rig.root.visible = false;
+    setAnim(ch.rig, 'Idle');
+  }
+  return entry;
+}
+
+function releaseVcopReserve(ch) {
+  if (!ch || !ch.vcopReserve || ch.vcopReleased || ch.down || ch.escaped) return false;
+  ch.vcopReleased = true;
+  ch.vcopEntering = true;
+  ch.sceneReady = false;
+  setCoverMeta(ch);
+  ch.hidden = false;
+  ch.popUp = true;
+  ch.coverK = 0;
+  ch.coverState = 'run';
+  ch.x = ch.entryX; ch.y = ch.entryY; ch.z = ch.entryZ;
+  ch.runFromX = ch.entryX; ch.runFromY = ch.entryY; ch.runFromZ = ch.entryZ;
+  ch.runDur = clamp(Math.hypot(ch.coverX - ch.entryX, ch.coverZ - ch.entryZ) / 3.6, 0.55, 2.0);
+  ch.runT = ch.runDur;
+  ch.faceY = facePlayerY(ch);
+  if (ch.rig && ch.rig.root) {
+    ch.rig.root.visible = true;
+    ch.rig.root.position.set(ch.x, ch.y || 0, ch.z);
+    setAnim(ch.rig, 'Walk', { speed: 2.6 });
+  }
+  return true;
+}
+
+// Release one backup per starting raider that falls in the active section.
+function tryReleaseVcopReserves(roadIdx) {
+  if (!S.wave || S.wave.mode !== 'vcop') return 0;
+  const startersDown = S.chars.filter((c) => c.isTarget && c.roadGroup === roadIdx
+    && c.popCycle && !c.captor && !c.walk && !c.vcopReserve && c.role !== 'contract' && c.down).length;
+  let released = 0;
+  const reserves = S.chars
+    .filter((c) => c.vcopReserve && !c.vcopReleased && !c.down && !c.escaped && c.roadGroup === roadIdx)
+    .sort((a, b) => (a.vcopReserveOrder || 0) - (b.vcopReserveOrder || 0));
+  for (const ch of reserves) {
+    if (startersDown >= Math.max(1, ch.vcopReserveOrder || 1)) {
+      if (releaseVcopReserve(ch)) released++;
+    } else break;
+  }
+  return released;
 }
 
 // Cover AI for every armed gunman, sniper and Virtua Cop alike. Crouching
@@ -955,6 +1150,37 @@ function stepAreaMode(dt) {
   if (vcop && S.road && S.road.moving) return;
   for (const ch of S.chars) {
     if (!ch.isTarget || ch.down || ch.escaped || !ch.hasCover || ch.captor) continue;
+    // Backup raider sprinting in from the scene's back/side entry point.
+    if (vcop && ch.vcopEntering) {
+      ch.faceY = facePlayerY(ch);
+      ch.runT = Math.max(0, ch.runT - dt);
+      const k = 1 - ch.runT / Math.max(0.01, ch.runDur);
+      ch.x = ch.runFromX + (ch.coverX - ch.runFromX) * k;
+      ch.z = ch.runFromZ + (ch.coverZ - ch.runFromZ) * k;
+      ch.y = ch.runFromY + (ch.coverY - ch.runFromY) * k;
+      ch.hidden = false;
+      ch.popUp = true;
+      ch.coverK = 0;
+      if (ch.runT <= 0) {
+        ch.vcopEntering = false;
+        ch.sceneReady = true;
+        ch.coverState = 'cover';
+        ch.popUp = false;
+        ch.coverK = 1;
+        ch.x = ch.coverX; ch.z = ch.coverZ; ch.y = ch.coverY;
+        setCoverMeta(ch);
+        setCharHidden(ch, true);
+        ch.popT = 0.16 + Math.random() * 0.2;
+        ch.reactT = 0;
+        resetVcopAim(ch);
+        if (ch.rig && ch.rig.root) {
+          const pillar = isPillarCover(ch);
+          ch.rig.root.position.y = ch.y || 0;
+          setAnim(ch.rig, pillar ? 'Idle' : 'SitDown');
+        }
+      }
+      continue;
+    }
     if (vcop && (typeof ch.roadGroup !== 'number' || ch.roadGroup !== roadIdx || !ch.sceneReady)) continue;
     // Every cover raider keeps its chest to the player camera, in both modes
     // and even while sprinting sideways to a new cover spot.
@@ -1093,6 +1319,7 @@ function onAllyDown(slain) {
   const vcop = w.mode === 'vcop';
   const roadIdx = S.road ? S.road.idx : 0;
   S.allyDeaths = (S.allyDeaths || 0) + 1;
+  if (vcop) tryReleaseVcopReserves(roadIdx);
   for (const c of S.chars) {
     if (!c.isTarget || c.down || c.escaped || !c.hasCover || c.captor) continue;
     if (vcop && (typeof c.roadGroup !== 'number' || c.roadGroup !== roadIdx || !c.sceneReady)) continue;
@@ -1195,6 +1422,12 @@ function activateRoadGroup(g) {
   let crouchOrder = 0;
   for (const ch of S.chars) {
     if (!ch.isTarget || ch.down || ch.escaped || ch.roadGroup !== g) continue;
+    if (ch.vcopReserve) {
+      ch.sceneReady = false;
+      ch.hidden = true;
+      ch.popUp = false;
+      continue;
+    }
     if (!ch.popCycle || ch.walk || ch.captor) {
       ch.popUp = true;
       setCharHidden(ch, false);
@@ -1787,7 +2020,7 @@ function collectMedkit() {
   if (S.phase === 'playing') finishWaveIfClear();
 }
 
-// ---------- firing (unlimited shots, 10-round mag + auto reload) ----------
+// ---------- firing (unlimited shots, mode-sized mag + auto reload) ----------
 function fire() {
   if (S.phase !== 'playing' || S.reloadT > 0 || S.mag <= 0) return;
   // Virtua Cop sections fire at click speed: a previous tracer never blocks the
@@ -2102,10 +2335,62 @@ function resolveShot() {
     }
 
     // ---- armed targets: bullet passes through all of them ----
+    // Stage-final bosses: fixed HP pool (sniper 10 / Virtua Cop 30), always
+    // aiming; every hit cancels the shot, resets aim and forces a cover shift.
+    // Headshots deal 2 damage.
+    const bossCh = !!(ch.role === 'boss' && ch.bossBattle);
+    if (bossCh) {
+      const modeNow = S.wave && S.wave.mode === 'vcop' ? 'vcop' : 'sniper';
+      const dmg = hit.head ? (ch.bossHeadshotDamage || 2) : 1;
+      if (ch.maxHp == null) ch.maxHp = modeNow === 'vcop' ? 30 : 10;
+      if (ch.hp == null) ch.hp = ch.maxHp;
+      ch.hp = Math.max(0, ch.hp - dmg);
+      ch.kick = 1;
+      ch.flinch = 1;
+      ch.flinchSide = (ch.flinchSide || 1) * -1;
+      S.mark = 1; S.markKind = 'good';
+      hitAnyTarget = true;
+      penetrateCount++;
+      spawnImpactFx(hit.point, 'good');
+      if (ch.hp > 0) {
+        S.hits++;
+        S.streak++;
+        const mult = comboMult();
+        const hitPts = Math.round((40 + (hit.head ? 40 : 0)) * mult * S.routeMult);
+        S.score += hitPts;
+        // BOSS_SHOOT_TIME === DANGER_LEAD (6s): reset aim on every hit.
+        ch.aimT = DANGER_LEAD;
+        ch.aimAgain = DANGER_LEAD;
+        ch.inDanger = false;
+        if (modeNow === 'vcop') ch.vcopAimOn = true;
+        const covers = Array.isArray(ch.bossCovers) ? ch.bossCovers : null;
+        if (covers && covers.length > 1) {
+          let nextIdx = (Number.isFinite(ch.bossCoverIdx) ? ch.bossCoverIdx : 0) + 1;
+          if (nextIdx >= covers.length) nextIdx = 0;
+          ch.bossCoverIdx = nextIdx;
+          const next = covers[nextIdx];
+          ch.bossMove = {
+            x0: ch.x, y0: ch.y || 0, z0: ch.z,
+            x1: next.x, y1: Number.isFinite(next.y) ? next.y : (ch.y || 0), z1: next.z,
+            t: 0, dur: modeNow === 'vcop' ? 0.38 : 0.46,
+          };
+          ch.peekX = Number.isFinite(next.peekX) ? next.peekX : next.x;
+          ch.peekZ = Number.isFinite(next.peekZ) ? next.peekZ : next.z;
+        }
+        const tag = `BOSS ${hit.head ? 'HEAD HIT x2' : 'HIT'}  +${hitPts}  ${ch.hp}/${ch.maxHp} HP`;
+        addPopup(sc.x, sc.y - 14, tag, 'good', 1.4);
+        addPopup(sc.x, Math.max(26, sc.y - 40), 'AIM CANCELLED - COVER SWITCH', 'bad', 1.2);
+        sfxGood(hit.head);
+        continue;
+      }
+      ch.hp = 0;
+      ch.armor = 0;
+      ch.bossMove = null;
+    }
     // Virtua Cop raiders have health and take several hits: every hit on the
     // same raider before the combo cools builds a combo, and a non-lethal hit
     // staggers his aim instead of dropping him.
-    const vcopHit = !!(S.wave && S.wave.mode === 'vcop' && ch.role !== 'contract');
+    const vcopHit = !!(S.wave && S.wave.mode === 'vcop' && ch.role !== 'contract' && !bossCh);
     let vcopCombo = 0;
     if (vcopHit) {
       const hp = ch.hp == null ? 1 : ch.hp;
@@ -2137,7 +2422,7 @@ function resolveShot() {
       ch.dyingT = DYING_WINDOW;
       ch.overkill = 0;
       vcopCombo = S.comboHits;
-    } else if ((ch.armor > 0 || ch.role === 'boss' || ch.role === 'subboss') && !hit.head) {
+    } else if (!bossCh && (ch.armor > 0 || ch.role === 'boss' || ch.role === 'subboss') && !hit.head) {
       const broke = ch.armor > 0;
       if (broke) ch.armor--;
       spawnImpactFx(hit.point, 'armor');
@@ -2192,6 +2477,7 @@ function resolveShot() {
     if (closeCall) addPopup(sc.x, Math.max(26, sc.y - 62 - (penetrateCount - 1) * 22), 'CLOSE CALL  x1.5', 'good', 1.8);
     if (isContract) addPopup(sc.x, Math.max(26, sc.y - 40 - (penetrateCount - 1) * 22), `CONTRACT ELIMINATED \u00b7 ${ch.name || 'target'}`, 'good', 2.1);
     if (isSniper) addPopup(sc.x, Math.max(26, sc.y - 40 - (penetrateCount - 1) * 22), 'SNIPER DOWN', 'good', 2.0);
+    if (bossCh) addPopup(sc.x, Math.max(26, sc.y - 62 - (penetrateCount - 1) * 22), 'BOSS DOWN', 'good', 2.2);
     S.mark = 1; S.markKind = 'good';
     sfxGood(hit.head);
     playDieSnd();
@@ -2417,7 +2703,7 @@ function bindEvents() {
       return;
     }
     if (e.code === 'KeyR' || k === 'r' || k === 'R') {
-      if ((S.phase === 'playing' || S.phase === 'resolved') && S.reloadT <= 0 && S.mag < MAG_SIZE) {
+      if ((S.phase === 'playing' || S.phase === 'resolved') && S.reloadT <= 0 && S.mag < currentMagSize()) {
         ensureAudio();
         startReload();
         updateHud();
@@ -2596,7 +2882,7 @@ function updateHud() {
   ui.score.textContent = String(S.score);
   if (ui.combo) ui.combo.textContent = S.streak > 1 ? `x${comboMult().toFixed(2)}` : '';
   let ammoHtml = '';
-  for (let i = 0; i < MAG_SIZE; i++) ammoHtml += `<i class="mk round${i < S.mag ? '' : ' spent'}"></i>`;
+  for (let i = 0; i < currentMagSize(); i++) ammoHtml += `<i class="mk round${i < S.mag ? '' : ' spent'}"></i>`;
   ui.ammo.innerHTML = ammoHtml;
   if (ui.ammo.classList) ui.ammo.classList.toggle('reloading', S.reloadT > 0);
   let strikeHtml = '';
@@ -2635,6 +2921,10 @@ function updateTimeBar() {
     if (S.wave.targetsInfo && S.wave.targetsInfo.some((t) => t.sniper)) {
       const aliveSnipers = S.chars.filter((c) => c.role === 'sniper' && !c.down && !c.escaped).length;
       if (aliveSnipers) obj = (obj ? obj + ' \u00b7 ' : '') + `SNIPER \u00d7${aliveSnipers}`;
+    }
+    if (S.wave.bossBattle) {
+      const boss = S.chars.find((c) => c.role === 'boss' && c.bossBattle && !c.down);
+      if (boss) obj = (obj ? obj + ' \u00b7 ' : '') + `BOSS ${boss.hp == null ? boss.maxHp : boss.hp}/${boss.maxHp || (S.wave.mode === 'vcop' ? 30 : 10)} HP`;
     }
     if (S.wave.mode && S.wave.mode !== 'sniper') {
       const hint = `VIRTUA COP \u00b7 section ${(S.road ? S.road.idx : 0) + 1}/${S.road ? S.road.stops.length : 3} \u00b7 crosshair \u00b7 close calls x1.5`;
@@ -2854,7 +3144,7 @@ function update(dt) {
     S.reloadT -= dt;
     if (S.reloadT <= 0) {
       S.reloadT = 0;
-      S.mag = MAG_SIZE;
+      S.mag = currentMagSize();
       sfxBolt();
       updateHud();
     }
@@ -2883,6 +3173,17 @@ function update(dt) {
   for (const p of S.chars) {
     if (p.flinch > 0) p.flinch = Math.max(0, p.flinch - dt * 6.2);
     if (p.rig) p.rig.mixer.update(dt);
+    if (p.bossMove) {
+      const bm = p.bossMove;
+      bm.t += dt;
+      const k = clamp(bm.t / Math.max(0.01, bm.dur), 0, 1);
+      const e = k * k * (3 - 2 * k);
+      p.x = bm.x0 + (bm.x1 - bm.x0) * e;
+      p.y = bm.y0 + (bm.y1 - bm.y0) * e;
+      p.z = bm.z0 + (bm.z1 - bm.z0) * e;
+      p.faceY = facePlayerY(p);
+      if (k >= 1) { p.x = bm.x1; p.y = bm.y1; p.z = bm.z1; p.bossMove = null; }
+    }
     if (p.down) {
       if (p.dying) {
         p.dyingT = Math.max(0, (p.dyingT || 0) - dt);
@@ -3000,6 +3301,8 @@ function update(dt) {
         const wa = p.rig.actions.Walk;
         if (wa) wa.timeScale = clamp(g.speed / (0.95 * CHAR_SCALE), 0.55, 1.7);
       }
+    } else if (p.bossMove) {
+      if (p.rig) setAnim(p.rig, 'Walk', { speed: 2.6 });
     } else if (p.rig) {
       if (p.pose === 'sit') setAnim(p.rig, 'SitDown', { freeze: true });
       else if (p.popCycle && !p.popUp && !isPillarCover(p)) setAnim(p.rig, 'SitDown');
@@ -3158,6 +3461,12 @@ function update(dt) {
     const fired = stepAims(aimChars, dt);
     for (const ch of fired) {
       if (S.phase !== 'playing') break;
+      if (ch.role === 'boss' && ch.bossBattle) {
+        // Bosses never duck or take cover slots: they fire, then re-aim.
+        resetBossAim(ch);
+        enemyShoot(ch);
+        continue;
+      }
       if (S.wave && S.wave.mode === 'vcop') {
         resetVcopAim(ch);
         ch.aimAgain = VCOP_SHOOT_TIME;
@@ -3624,9 +3933,10 @@ function drawFx() {
     }
   }
 
-  // Virtua Cop raiders show one continuous health bar above their heads; the
-  // amber fill drains as rounds land and turns red in the last third.
-  if (S.wave && S.wave.mode === 'vcop' && (S.phase === 'playing' || S.phase === 'paused' || S.phase === 'resolved')) {
+  // VCOP raiders and stage-final bosses show one continuous health bar above
+  // their heads; the amber fill drains as rounds land and turns red in the last third.
+  const hasBossBar = !!(S.wave && S.wave.bossBattle && S.chars.some((c) => c.role === 'boss' && c.bossBattle && !c.down));
+  if (S.wave && (S.wave.mode === 'vcop' || hasBossBar) && (S.phase === 'playing' || S.phase === 'paused' || S.phase === 'resolved')) {
     for (const ch of S.chars) {
       if (!ch.isTarget || ch.down || ch.escaped || ch.hidden || ch.role === 'contract') continue;
       if (!(ch.maxHp > 0)) continue;
@@ -3635,7 +3945,7 @@ function drawFx() {
       const sx = (_v2.x * 0.5 + 0.5) * w;
       const sy = (-_v2.y * 0.5 + 0.5) * h;
       if (sx < 20 || sx > w - 20 || sy < 18 || sy > h - 10) continue;
-      const barW = 42, barH = 5;
+      const barW = ch.role === 'boss' ? 64 : 42, barH = 5;
       const x0 = Math.round(sx - barW / 2), y0 = Math.round(sy);
       const frac = clamp((ch.hp == null ? 1 : ch.hp) / Math.max(1, ch.maxHp), 0, 1);
       g.fillStyle = 'rgba(6,4,14,0.78)';
@@ -3929,7 +4239,7 @@ function drawFx() {
   }
 
   const kickPx = Math.hypot(S.recoil.x, S.recoil.y);
-  const magLine = S.reloadT > 0 ? 'MAG -- RELOADING' : `MAG ${S.mag}/${MAG_SIZE}`;
+  const magLine = S.reloadT > 0 ? 'MAG -- RELOADING' : `MAG ${S.mag}/${currentMagSize()}`;
   const lines = [
     `RNG ${S.rangeNow ? Math.round(S.rangeNow) + ' m' : '---'}`,
     S.arcadeView ? 'CROSSHAIR \u00b7 NO SCOPE' : `ZOOM ${S.zoom.toFixed(1)}x`,
