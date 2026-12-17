@@ -9,14 +9,14 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv56';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv56';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv56';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv56';
-import { buildLocation } from './world-builders.js?v=sv56';
-import { buildVcopStage } from './vcop-stage.js?v=sv56';
-import { buildChaseStage } from './chase-stage.js?v=sv56';
-import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv56';
+} from './config.js?v=sv57';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv57';
+import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv57';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv57';
+import { buildLocation } from './world-builders.js?v=sv57';
+import { buildVcopStage } from './vcop-stage.js?v=sv57';
+import { buildChaseStage } from './chase-stage.js?v=sv57';
+import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv57';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -97,10 +97,8 @@ function placeRig(ch) {
   if (typeof pos.set === 'function') pos.set(ch.x, ch.y || 0, ch.z);
   else { pos.x = ch.x; pos.y = ch.y || 0; pos.z = ch.z; }
 }
-// Wait-point after an enemy fires into your cover: no aim countdown resumes
-// until you lean back out.
 function syncWaitPeek() {
-  if (!playerPeeking()) return;
+  // Kept as a reset hook only: enemies no longer stall until the next peek.
   for (const c of S.chars || []) if (c.waitPeek) c.waitPeek = false;
 }
 function initBossCoverMeta(ch) {
@@ -325,6 +323,7 @@ const S = {
   touchMode: false,
   zoom: ZOOM_DEFAULT,
   pointer: { x: 0, y: 0 },
+  touchStick: { active: false, ox: 0, oy: 0, dx: 0, dy: 0 },
   dir: new THREE.Vector3(0, -0.2, -1).normalize(),
   right: new THREE.Vector3(1, 0, 0),
   keys: Object.create(null),
@@ -375,6 +374,7 @@ const S = {
   peekSide: 1,
   playerCover: null,
   playerCoverLabel: 'bus stop',
+  peekingTouch: false,
   // scope recoil (offset from the mouse pointer, in css px)
   recoil: { x: 0, y: 0, vx: 0, vy: 0 },
   recoilHeat: 0,
@@ -862,7 +862,7 @@ function buildCoverBarrier(ch, cam, variant) {
 // painted above it) so bodies looked missing. This prop lives in the scene at
 // the player's feet; the camera starts behind it and leans clear on Space.
 function choosePlayerCoverConfig(wave, areaMode) {
-  if (areaMode === 'chase') return { kind: 'car', label: 'car side', cameraKind: 'car', perch: false };
+  if (areaMode === 'chase') return { kind: 'car', label: 'back-seat window', cameraKind: 'car', perch: false };
   const layout = wave && wave.arcadeLayout;
   const indoors = areaMode === 'vcop' && !!(layout && (layout.kind === 'rooms' || (layout.env && layout.env.indoor)));
   if (indoors) {
@@ -914,25 +914,31 @@ function buildPlayerCoverGroup(cfg) {
   }
 
   if (cfg.kind === 'car') {
-    // The player's own 3D car: camera sits in the cabin and leans out the side.
-    box(1.34, 0.12, 0.94, 0, 0.95, 1.18, teal);
-    box(1.24, 0.26, 0.30, 0, 0.99, 0.52, dark);
-    box(1.42, 0.08, 0.16, 0, 1.16, 0.68, metal);
-    box(1.18, 0.035, 0.4, -0.18, 1.17, 0.69, dark);
-    box(1.46, 0.09, 1.52, 0, 2.09, 0.15, teal);
-    box(0.09, 0.09, 1.72, -0.72, 2.09, 0.22, teal);
-    box(0.09, 0.09, 1.72, 0.72, 2.09, 0.22, teal);
-    box(0.085, 0.9, 0.09, -0.66, 1.6, 0.66, teal);
-    box(0.085, 0.9, 0.09, 0.66, 1.6, 0.66, teal);
-    box(0.1, 0.98, 0.12, -0.73, 1.55, -0.28, teal);
-    box(0.1, 0.98, 0.12, 0.73, 1.55, -0.28, teal);
-    box(0.08, 0.78, 1.55, -0.71, 0.66, 0.05, teal);
-    box(0.08, 0.78, 1.55, 0.71, 0.66, 0.05, teal);
-    box(0.16, 0.11, 0.22, -0.84, 1.2, 0.48, dark);
-    box(0.16, 0.11, 0.22, 0.84, 1.2, 0.48, dark);
-    box(0.28, 0.12, 0.05, -0.3, 0.4, 0.77, glowWarm);
-    box(0.22, 0.1, 0.04, 0.36, 0.42, 0.79, glowWarm);
-    box(1.2, 0.045, 0.06, 0, 1.13, 0.7, white);
+    // Back-seat view: low rear bench/parcel shelf, slim pillars and clear
+    // tinted glass framing the pursuit road. No windshield slab or hood wall.
+    const glass = new THREE.MeshBasicMaterial({ color: 0xa8dcff, transparent: true, opacity: 0.055, depthWrite: false, side: THREE.DoubleSide });
+    const seat = new THREE.MeshStandardMaterial({ color: 0x252c3a, roughness: 0.88, metalness: 0.05 });
+    const trim = new THREE.MeshStandardMaterial({ color: 0x3f5268, roughness: 0.55, metalness: 0.35 });
+    box(1.42, 0.075, 0.44, 0, 1.01, 1.15, dark);
+    box(1.34, 0.04, 0.07, 0, 1.075, 1.39, steel);
+    box(0.12, 0.22, 1.4, -0.7, 1.0, 1.15, seat);
+    box(0.12, 0.22, 1.4, 0.7, 1.0, 1.15, seat);
+    box(0.13, 0.045, 1.4, -0.7, 1.14, 1.15, trim);
+    box(0.13, 0.045, 1.4, 0.7, 1.14, 1.15, trim);
+    box(0.085, 0.95, 0.1, -0.66, 1.47, 1.4, teal);
+    box(0.085, 0.95, 0.1, 0.66, 1.47, 1.4, teal);
+    box(1.39, 0.1, 0.12, 0, 1.96, 1.4, teal);
+    box(0.09, 0.1, 1.7, -0.71, 1.97, 0.2, teal);
+    box(0.09, 0.1, 1.7, 0.71, 1.97, 0.2, teal);
+    box(0.12, 0.72, 0.1, -0.71, 1.35, -0.32, seat);
+    box(0.12, 0.72, 0.1, 0.71, 1.35, -0.32, seat);
+    box(0.46, 0.08, 0.34, -0.38, 1.25, -0.22, seat);
+    box(0.46, 0.08, 0.34, 0.38, 1.25, -0.22, seat);
+    box(1.27, 0.86, 0.015, 0, 1.47, 1.405, glass);
+    box(0.015, 0.78, 1.25, -0.705, 1.47, 0.36, glass);
+    box(0.015, 0.78, 1.25, 0.705, 1.47, 0.36, glass);
+    box(0.4, 0.03, 0.05, -0.34, 1.1, 1.28, glowWarm);
+    box(0.4, 0.03, 0.05, 0.34, 1.1, 1.28, glowCyan);
     return g;
   }
 
@@ -1012,7 +1018,8 @@ function positionPlayerCoverProp() {
   g.visible = true;
   const fx = LOOK_V.x - CAM_V.x, fz = LOOK_V.z - CAM_V.z;
   const fl = Math.hypot(fx, fz) || 1;
-  g.position.set(CAM_V.x, CAM_V.y - 1.62, CAM_V.z);
+  const chase = !!(S.wave && S.wave.mode === 'chase');
+  g.position.set(CAM_V.x, chase ? 0 : CAM_V.y - 1.62, CAM_V.z);
   g.rotation.y = Math.atan2(fx / fl, fz / fl);
 }
 
@@ -1130,7 +1137,7 @@ function loadWave(wave, opts) {
       else setAnim(rig, 'Idle');
     }
     const mapped = Object.assign({}, ch, { height: modelH * CHAR_SCALE, rig, car, carMesh: null, wheels: [], waitPeek: false, down: false, dying: false, dyingT: 0, overkill: 0, escaped: false, escaping: false, aimT: 0, inDanger: false, vcopAimOn: false, kick: 0, hidden: false, popCycle: false, popUp: false, popT: 0, coverK: 0, hasCover: false, coverState: 'exposed', coverX: ch.x, coverY: ch.y || 0, coverZ: ch.z, reactT: 0, runT: 0, runDur: 0, runFromX: ch.x, runFromY: ch.y || 0, runFromZ: ch.z, panicT: 0, panicKind: null, fleeX: ch.x, fleeZ: ch.z, fleeSpeed: 0, fleeDirX: 0, fleeDirZ: 0, fleeMode: null, coverGroup: ch.spotGroup || null, coverTop: 0, coverHittable: false, peekX: Number.isFinite(ch.peekX) ? ch.peekX : ch.x, peekZ: Number.isFinite(ch.peekZ) ? ch.peekZ : ch.z, peekSide: ch.peekSide || 1, flinch: 0, flinchSide: 1 });
-    if (car) { mapped.carMesh = buildChaseCar(mapped, S.crowdGroup); syncChaseCar(mapped); }
+    if (car) { mapped.carHp = 3; mapped.carMesh = buildChaseCar(mapped, S.crowdGroup); syncChaseCar(mapped); }
     return mapped;
   });
   for (const ch of S.chars) {
@@ -1539,7 +1546,7 @@ function facePlayerY(ch) {
 function isPillarCover(ch) {
   return !!(ch && (ch.coverGroup === 'vc-pillar' || ch.coverGroup === 'vc-foundation'));
 }
-function peekHeld() { return !!(S.peekKey || S.peekHold); }
+function peekHeld() { return !!(S.peekKey || S.peekHold || (S.touchStick && S.touchStick.active)); }
 function playerPeeking() {
   return !!(S.wave && S.phase === 'playing' && peekHeld() && !S.rail && !(S.road && S.road.moving));
 }
@@ -1554,6 +1561,8 @@ function syncPeekButtons() {
 function releasePeekInputs() {
   S.peekKey = false;
   S.peekHold = false;
+  if (S.touchStick) S.touchStick.active = false;
+  S.peekingTouch = false;
   syncPeekButtons();
 }
 function isAimingAtPlayer(c) {
@@ -1645,13 +1654,16 @@ function vcopFuseFor(ch) {
 function resetVcopAim(ch) {
   if (!S.wave || S.wave.mode !== 'vcop') return;
   if (ch.role === 'boss' && ch.bossBattle) {
-    ch.aimT = ch.bossShootTime || BOSS_SHOOT_TIME;
-    ch.aimAgain = ch.bossShootTime || BOSS_SHOOT_TIME;
+    const wait = (ch.bossShootTime || BOSS_SHOOT_TIME) * (0.72 + Math.random() * 0.56);
+    ch.aimT = wait;
+    ch.aimAgain = wait;
     ch.inDanger = false;
     ch.vcopAimOn = true;
     return;
   }
-  ch.aimT = vcopFuseFor(ch);
+  const wait = VCOP_SHOOT_TIME * (0.65 + Math.random() * 0.9);
+  ch.aimT = wait;
+  ch.aimAgain = wait;
   ch.inDanger = false;
 }
 
@@ -2801,9 +2813,10 @@ function enemyShoot(ch) {
   const sc = worldToScreen(_v.set(ch.x, (ch.y || 0) + ch.height + 0.25, ch.z));
   const ap = aimPoint();
   if (!playerPeeking()) {
-    // You are tucked in: their round eats the cover. They wait for your next
-    // peek before starting their aim countdown again.
-    ch.waitPeek = true;
+    // Rounds into your cover chew the cover. They do not wait for the next
+    // peek: after a random re-aim delay they can light you up again.
+    ch.waitPeek = false;
+    ch.aimT = Math.max(1.0, (ch.aimAgain || AIM_AGAIN) * (0.65 + Math.random() * 0.85));
     S.tracers.push({ x0: sc.x, y0: sc.y, x1: ap.x, y1: ap.y, t: 0, life: 0.3, kind: 'blocked' });
     addPopup(sc.x, sc.y - 14, 'COVER BLOCKED THE SHOT', 'good', 1.25);
     spawnImpactFx(new THREE.Vector3(CAM_V.x, CAM_V.y - 0.35, CAM_V.z - 1.1), 'armor');
@@ -3086,32 +3099,88 @@ function defuseBomb() {
   if (S.phase === 'playing') finishWaveIfClear();
 }
 
+function takeCoverFromFire(ch, chance) {
+  if (!ch || ch.down || ch.escaped || ch.role === 'contract' || ch.role === 'car') return false;
+  if (ch.carGunner) {
+    if (ch.hidden || (ch.duckT || 0) > 0) return false;
+    if (chance != null && Math.random() >= chance) return false;
+    ch.duckT = 1.15 + Math.random() * 0.85;
+    ch.hidden = true; ch.inDanger = false; ch.aimT = 0; ch.gunLean = 0;
+    if (ch.rig) ch.rig.root.visible = false;
+    return true;
+  }
+  if (!ch.hasCover || ch.runT > 0) return false;
+  if (ch.role === 'boss' && ch.bossBattle) return false;
+  if (chance != null && Math.random() >= chance) return false;
+  const vcop = !!(S.wave && S.wave.mode === 'vcop');
+  if (vcop && (ch.vcopEntering || !ch.sceneReady || typeof ch.roadGroup !== 'number'
+      || ch.roadGroup !== (S.road ? S.road.idx : 0))) return false;
+  ch.reactT = 0;
+  beginCoverMove(ch, vcop, S.road ? S.road.idx : 0);
+  return true;
+}
+
 function alertNearMiss(shot) {
-  // Virtua Cop has no near-miss alert mechanic.
-  if (S.wave && S.wave.mode === 'vcop') return [];
+  const covered = [];
   const alerted = [];
-  const prox = 2.6;
+  const prox = 3.0;
   for (const ch of S.chars) {
-    if (!ch.isTarget || ch.down || ch.escaped || ch.hidden || ch.role === 'contract') continue;
+    if (!ch.isTarget || ch.down || ch.escaped || ch.hidden || ch.role === 'contract' || ch.car) continue;
     const cy = (ch.y || 0) + (ch.height || 1.8) * 0.55;
     const vx = ch.x - CAM_V.x, vy = cy - CAM_V.y, vz = ch.z - CAM_V.z;
     const along = vx * shot.dir.x + vy * shot.dir.y + vz * shot.dir.z;
     if (along < 4) continue;
     const px = CAM_V.x + shot.dir.x * along, py = CAM_V.y + shot.dir.y * along, pz = CAM_V.z + shot.dir.z * along;
-    if (Math.hypot(ch.x - px, cy - py, ch.z - pz) <= prox) {
+    if (Math.hypot(ch.x - px, cy - py, ch.z - pz) > prox) continue;
+    if (takeCoverFromFire(ch, null)) covered.push(ch);
+    else {
       const cap = DANGER_LEAD + 0.45;
       ch.aimT = Math.min(Number.isFinite(ch.aimT) ? ch.aimT : cap, cap);
       alerted.push(ch);
     }
   }
-  if (alerted.length) {
+  if (covered.length || alerted.length) {
     sfxDanger();
     const ap = aimPoint();
-    addPopup(ap.x, ap.y - 36, `NEAR MISS - ${alerted.length} ALERTED`, 'bad', 1.5);
+    if (covered.length) addPopup(ap.x, ap.y - 36, `NEAR MISS - ${covered.length} TAKING COVER`, 'bad', 1.5);
+    if (alerted.length) addPopup(ap.x, ap.y - (covered.length ? 58 : 36), `NEAR MISS - ${alerted.length} ALERTED`, 'bad', 1.5);
     S.mark = 1; S.markKind = 'bad';
-    S.banner = { text: 'NEAR MISS', sub: `${alerted.length} target${alerted.length === 1 ? '' : 's'} alerted - taking aim`, t: 0, life: 1.4, kind: 'bad' };
+    S.banner = covered.length
+      ? { text: 'SUPPRESSED', sub: `${covered.length} target${covered.length === 1 ? '' : 's'} dove for cover`, t: 0, life: 1.4, kind: 'bad' }
+      : { text: 'NEAR MISS', sub: `${alerted.length} target${alerted.length === 1 ? '' : 's'} alerted - taking aim`, t: 0, life: 1.4, kind: 'bad' };
   }
-  return alerted;
+  return covered.concat(alerted);
+}
+
+// Take a target's gunner out of the game when the car is wrecked. This keeps a
+// chase from ever stranding one occupant as an unkillable leftover target.
+function wreckCarCrew(car) {
+  if (!car || !car.car) return;
+  for (const g of S.chars) {
+    if (!g.carGunner || g.carOwner !== car.id || g.down || g.escaped) continue;
+    const side = (g.gunnerSide || 1) >= 0 ? 1 : -1;
+    g.down = true; g.dying = false; g.dyingT = 0; g.hidden = false; g.detached = true; g.kick = 1;
+    g.x = (car.x || g.x) + side * 0.62; g.y = 0.05; g.z = (car.z || g.z) + 0.55;
+    if (g.rig) {
+      g.rig.root.visible = true;
+      g.rig.root.position.set(g.x, g.y, g.z);
+    }
+    S.targetsDown = Math.min(S.targetsTotal || 0, (S.targetsDown || 0) + 1);
+  }
+}
+
+// A gunner shot out of a moving pursuit car drops free and stays put on the
+// road rather than gluing to the car.
+function detachDeadGunner(g) {
+  if (!g || !g.carGunner || g.detached) return;
+  const side = (g.gunnerSide || 1) >= 0 ? 1 : -1;
+  g.detached = true;
+  g.hidden = false;
+  g.x += side * 0.36; g.z += 0.3; g.y = 0.05;
+  if (g.rig) {
+    g.rig.root.visible = true;
+    g.rig.root.position.set(g.x, g.y, g.z);
+  }
 }
 
 function resolveShot() {
@@ -3316,6 +3385,35 @@ function resolveShot() {
       ch.armor = 0;
       ch.bossMove = null;
     }
+    // ---- pursuit cars: body armour, cabin/driver weak point, tyre kills ----
+    if (ch.car) {
+      if (!Number.isFinite(ch.carHp)) ch.carHp = 3;
+      const wheel = hit.zone === 'wheel';
+      const driver = hit.zone === 'driver';
+      ch.carHp = Math.max(0, ch.carHp - (wheel ? 9 : driver ? 2 : 1));
+      ch.kick = 1; ch.flinch = 1; ch.inDanger = false;
+      S.mark = 1; S.markKind = 'good';
+      hitAnyTarget = true; penetrateCount++;
+      spawnImpactFx(hit.point, wheel ? 'good' : 'armor');
+      if (ch.carHp > 0) {
+        S.hits++; S.streak++;
+        S.score += Math.round((wheel ? 45 : driver ? 60 : 20) * comboMult() * S.routeMult);
+        addPopup(sc.x, sc.y - 14, `${wheel ? 'WHEEL SHOT' : driver ? 'DRIVER HIT' : 'CAR HIT'}  ${ch.carHp}/3 HP`, 'good', 1.3);
+        if (Math.random() < VCOP_HIT_COVER_CHANCE) {
+          for (const g of S.chars) {
+            if (g.carGunner && g.carOwner === ch.id && !g.down && !g.escaped) {
+              if (takeCoverFromFire(g, null)) addPopup(sc.x, Math.max(26, sc.y - 34), 'GUNNER DUCKS - COVER', 'bad', 1.15);
+              break;
+            }
+          }
+        }
+        sfxGood(hit.head);
+        continue;
+      }
+      ch.carHp = 0;
+      addPopup(sc.x, sc.y - 14, wheel ? 'WHEEL OUT - CAR CRASHING' : driver ? 'DRIVER DOWN - CAR WRECKED' : 'CAR DESTROYED - WRECKED', 'good', 1.65);
+      spawnBlastFx(new THREE.Vector3(ch.x, (ch.y || 0) + 0.6, ch.z));
+    }
     // Virtua Cop raiders have health and take several hits: every hit on the
     // same raider before the combo cools builds a combo, and a non-lethal hit
     // staggers his aim instead of dropping him.
@@ -3337,13 +3435,8 @@ function resolveShot() {
         S.hits++;
         S.streak++;
         spawnImpactFx(hit.point, 'good');
-        const coverBreak = ch.sceneReady && !(ch.runT > 0) && !ch.vcopEntering
-          && typeof ch.roadGroup === 'number' && ch.roadGroup === (S.road ? S.road.idx : 0)
-          && Math.random() < VCOP_HIT_COVER_CHANCE;
-        if (coverBreak) {
-          ch.reactT = 0;
-          beginCoverMove(ch, true, S.road ? S.road.idx : 0);
-        } else {
+        const coverBreak = takeCoverFromFire(ch, VCOP_HIT_COVER_CHANCE);
+        if (!coverBreak) {
           // All VCOP raiders use the 0.1s stagger timer shave.
           if (ch.runT > 0) ch.runT = Math.max(0.05, ch.runT - 0.1);
           else if (ch.hidden) ch.popT = Math.max(0.05, (ch.popT || 0) - 0.1);
@@ -3394,6 +3487,8 @@ function resolveShot() {
     S.hits++;
     S.targetsDown++;
     if (ch.captor) S.captorsDown++;
+    if (ch.car) wreckCarCrew(ch);
+    if (ch.carGunner) detachDeadGunner(ch);
     const range = Math.hypot(ch.x - CAM_V.x, baseY + 1.0 - CAM_V.y, ch.z - CAM_V.z);
     S.bestShot = Math.max(S.bestShot, range);
     S.streak++;
@@ -3418,7 +3513,9 @@ function resolveShot() {
     S.score += pts;
     const bonusT = 10.0;
     S.timeLeft = Math.min(S.timeMax * 2, S.timeLeft + bonusT);
-    const zone = ch.car ? 'WHEEL DOWN' : hit.head ? 'HEADSHOT' : 'BODY HIT';
+    const zone = ch.car
+      ? (hit.zone === 'wheel' ? 'WHEEL DOWN' : hit.zone === 'driver' ? 'DRIVER DOWN' : 'CAR DESTROYED')
+      : hit.head ? 'HEADSHOT' : 'BODY HIT';
     const penTag = penetrateCount > 1 ? ` \u00b7 PEN x${penetrateCount}` : '';
     const tag = `${zone}  +${pts}  +${bonusT.toFixed(1)}s`
       + (mult > 1 ? `  x${mult.toFixed(2)}` : '')
@@ -3566,9 +3663,11 @@ function bindEvents() {
       // Only the finger that started the aim drag owns the scope. A second
       // thumb on FIRE (or anywhere else) can never move the reticle.
       if (!touchDrag || e.pointerId !== touchDrag.id) return;
-      point(e, true);
       const dx = e.clientX - touchDrag.x, dy = e.clientY - touchDrag.y;
       touchDrag.moved = Math.max(touchDrag.moved, Math.hypot(dx, dy));
+      S.touchStick.active = true;
+      S.touchStick.dx = dx; S.touchStick.dy = dy;
+      if (e.cancelable) e.preventDefault();
       return;
     }
     if (touchDrag) return; // don't let mouse hover fight an active touch drag
@@ -3587,7 +3686,9 @@ function bindEvents() {
       if (touchDrag) return;
       try { stageEl.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
       touchDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 };
-      point(e, true);
+      S.touchStick = { active: true, ox: e.clientX, oy: e.clientY, dx: 0, dy: 0 };
+      S.peekingTouch = true;
+      syncPeekButtons();
       return;
     }
     point(e);
@@ -3600,6 +3701,9 @@ function bindEvents() {
     try { if (stageEl.hasPointerCapture && stageEl.hasPointerCapture(e.pointerId)) stageEl.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
     touchDrag = null;
     if (wasTap && S.phase === 'playing') fire();
+    S.touchStick.active = false; S.touchStick.dx = 0; S.touchStick.dy = 0;
+    S.peekingTouch = false;
+    syncPeekButtons();
   };
   stageEl.addEventListener('pointerup', endTouch);
   stageEl.addEventListener('pointercancel', endTouch);
@@ -3616,16 +3720,25 @@ function bindEvents() {
         const t0 = ev.changedTouches && ev.changedTouches[0];
         if (!t0) return;
         fallbackAimId = t0.identifier;
+        S.touchStick = { active: true, ox: t0.clientX, oy: t0.clientY, dx: 0, dy: 0 };
+        S.peekingTouch = true;
+        syncPeekButtons();
       }
       const t = findTouch(ev.touches, fallbackAimId);
       if (!t) return;
       enableTouch();
-      point({ clientX: t.clientX, clientY: t.clientY, pointerType: 'touch' }, true);
+      S.touchStick.dx = t.clientX - S.touchStick.ox;
+      S.touchStick.dy = t.clientY - S.touchStick.oy;
       if (ev.cancelable) ev.preventDefault();
     };
     const tpEnd = (ev) => {
       if (fallbackAimId == null) return;
-      if (findTouch(ev.changedTouches, fallbackAimId)) fallbackAimId = null;
+      if (findTouch(ev.changedTouches, fallbackAimId)) {
+        fallbackAimId = null;
+        S.touchStick.active = false; S.touchStick.dx = 0; S.touchStick.dy = 0;
+        S.peekingTouch = false;
+        syncPeekButtons();
+      }
     };
     stageEl.addEventListener('touchstart', (e) => { if (interactiveTarget(e) || !(S.phase === 'playing' || S.phase === 'resolved')) return; tp(e); }, { passive: false });
     stageEl.addEventListener('touchmove', (e) => { if (interactiveTarget(e) || S.phase !== 'playing') return; tp(e); }, { passive: false });
@@ -3819,7 +3932,7 @@ function renderTargets() {
   if (!ui.contractLine || !S.wave) return;
   const wave = S.wave;
   if (wave.mode === 'chase') {
-    ui.contractLine.innerHTML = '<span class="ttext">CAR CHASE &middot; WHEELS + WINDOW GUNNERS</span>';
+    ui.contractLine.innerHTML = '<span class="ttext">CAR CHASE &middot; CARS / WHEELS / GUNNERS</span>';
     return;
   }
   const t = (wave.targetsInfo || []).find((x) => x.contract);
@@ -4006,6 +4119,12 @@ function update(dt) {
     S.pointer.x = S.cssW * 0.5 + Math.sin(t * 0.13) * S.cssW * 0.15;
     S.pointer.y = S.cssH * 0.58 + Math.cos(t * 0.1) * S.cssH * 0.055;
   } else if (S.phase === 'playing') {
+    if (S.touchStick && S.touchStick.active) {
+      const ax = clamp(S.touchStick.dx / 46, -1, 1);
+      const ay = clamp(S.touchStick.dy / 46, -1, 1);
+      if (Math.abs(ax) > 0.07) S.pointer.x += ax * S.cssW * 1.1 * dt;
+      if (Math.abs(ay) > 0.07) S.pointer.y += ay * S.cssH * 1.1 * dt;
+    }
     const nudge = S.cssW * 0.3 * dt;
     if (S.keys.ArrowLeft) S.pointer.x -= nudge;
     if (S.keys.ArrowRight) S.pointer.x += nudge;
@@ -4524,7 +4643,10 @@ function update(dt) {
     stepAreaMode(dt);
     stepBarrels();
     stepVcopHelis(dt);
-    if (S.wave && S.wave.mode === 'chase') stepChase(S, dt);
+    if (S.wave && S.wave.mode === 'chase') {
+      stepChase(S, dt);
+      if (S.phase === 'playing' && !S.shot) finishWaveIfClear();
+    }
     // safety net: if every captor is down but the rescue did not fire on the
     // killing shot (e.g. the round also clipped a bystander), free the hostage now
     if (S.wave && S.wave.hostageCount && !S.waveRescued) tryRescueHostage();
@@ -4591,7 +4713,7 @@ function update(dt) {
     // hold a fresh fuse until a slot frees. Sniper areas are unchanged.
     const vcopWave = !!(S.wave && S.wave.mode === 'vcop');
     syncWaitPeek();
-    const readyChars = S.chars.filter((c) => !c.waitPeek && c.role !== 'car');
+    const readyChars = S.chars.filter((c) => c.role !== 'car');
     const sniperHold = !!(S.wave && S.wave.mode === 'sniper' && !S.waveShot && !S.wave.bossBattle);
     // Hidden raiders and a boss mid-cover-run do not tick aim clocks, but the
     // player being tucked in no longer pauses enemy aim. Anyone who fired into
@@ -4614,10 +4736,7 @@ function update(dt) {
         enemyShoot(ch);
         continue;
       }
-      if (S.wave && S.wave.mode === 'vcop') {
-        resetVcopAim(ch);
-        ch.aimAgain = VCOP_SHOOT_TIME;
-      }
+      if (S.wave && S.wave.mode === 'vcop') resetVcopAim(ch);
       enemyShoot(ch);
     }
     if (S.phase === 'playing') {
@@ -5411,7 +5530,7 @@ function drawFx() {
     const sideWord = S.peekSide >= 0 ? 'right' : 'left';
     const kindWord = S.playerCoverLabel || (S.peekKind === 'car' ? 'car' : S.peekKind === 'pillar' ? 'pillar' : 'barricade');
     if (playerPeeking()) lines.push(`PEEKING \u00b7 ${kindWord} ${sideWord}`);
-    else if (S.phase === 'playing') lines.push(`IN COVER \u00b7 ${S.touchMode ? 'hold PEEK' : 'hold SPACE'} \u00b7 ${kindWord} ${sideWord}`);
+    else if (S.phase === 'playing') lines.push(`IN COVER \u00b7 ${S.touchMode ? 'hold SCREEN' : 'hold SPACE'} \u00b7 ${kindWord} ${sideWord}`);
   }
   g.save();
   g.font = '600 12px ui-monospace, "Courier New", monospace';

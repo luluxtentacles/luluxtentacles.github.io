@@ -3,9 +3,9 @@ import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SNIPER_CAST, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES, BOSS_HP,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SNIPER_LOOK_DROP, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel,
-} from './config.js?v=sv56';
-import { generateVcopLayout } from './vcop-gen.js?v=sv56';
-import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv56';
+} from './config.js?v=sv57';
+import { generateVcopLayout } from './vcop-gen.js?v=sv57';
+import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv57';
 
 function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mode) {
   const chars = [];
@@ -547,11 +547,11 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
   else if (scenario === 'contract' && contractName) objectiveShort = `Find and eliminate ${contractName}`;
   const modeLabel = areaMode === 'vcop' ? 'VIRTUA COP' : areaMode === 'chase' ? 'CAR CHASE' : 'SNIPER';
   if (areaMode === 'vcop') objectiveShort = `VIRTUA COP - hold the crosshair: ${objectiveShort}`;
-  else if (areaMode === 'chase') objectiveShort = 'CAR CHASE - disable the pursuit cars and drop their window gunners';
+  else if (areaMode === 'chase') objectiveShort = 'CAR CHASE - wreck the pursuit cars or shoot out their wheels and drop the window gunners';
   else if (wcfg.seekTarget) objectiveShort = 'FIND AND KILL THE TARGET';
   const objectives = [];
   if (areaMode === 'vcop') objectives.push({ kind: 'mode', text: 'Virtua Cop street - raiders pop from cover and sprint between spots; ducking resets their aim; close calls pay x1.5' });
-  if (areaMode === 'chase') objectives.push({ kind: 'mode', text: 'Car chase - you are in the getaway car; hold Space to lean out the window, shoot the pursuit cars in the wheels and drop the gunners leaning out to fire back' });
+  if (areaMode === 'chase') objectives.push({ kind: 'mode', text: 'Car chase - you are in the back seat of your own car; hold Space to lean out the window. Wreck pursuit cars with body shots or shoot out a wheel to crash them, and drop their window gunners' });
   if (wcfg.seekTarget) objectives.push({ kind: 'mode', text: 'Target hunt - find and kill the hidden target. Use the enemy description in the contract strip; guards and bystanders do not end the hunt.' });
   if (wantHostage) objectives.push({ kind: 'rescue', text: `Hostage rescue - drop ${captorCount} captors` });
   if (bomb) objectives.push({ kind: 'bomb', text: `Disarm the charge - ${bomb.timer}s` });
@@ -568,7 +568,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
     + (areaMode === 'vcop'
       ? ' Virtua Cop street: the camera rides three neon sections; gunmen pop up from behind pillars, cars, crates, skips and barriers, duck under fire and sprint to new cover when allies drop. Every raider fires 4 seconds after popping up; taking cover resets the fuse, and dropping one while it is aiming pays a close-call bonus. Civilians bolt for the pavement edge or a doorway as soon as shooting starts.'
       : areaMode === 'chase'
-        ? ' Car chase: you are inside your own car looking back at five pursuit cars on the road. Hold Space to lean out the window. Shoot wheels to wreck the cars; drop the gunners leaning out of their windows to shoot back.'
+        ? ' Car chase: you are in the back seat of your own car on a moving neon road, looking back at five pursuit cars. Hold Space to lean out the window. Shoot a wheel to crash a car, land three body hits to blow it up, or hit the cabin to wreck it; drop the gunners leaning out of their windows to shoot back.'
         : ' Every gunman uses cover: they stand behind low cover pieces, and when a soldier drops they duck or run back to cover. Sniper aim clocks keep ticking behind cover, so a hidden gunman is still counting down to a shot. Civilians near gunfire run for cover or off the edge.');
   return {
     chars, walkGroups, targets, targetsInfo, time: wcfg.time, note,

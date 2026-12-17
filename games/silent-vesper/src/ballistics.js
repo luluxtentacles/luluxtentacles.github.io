@@ -1,6 +1,6 @@
 // ---------- ballistics (pure) ----------
 import * as THREE from 'three';
-import { SHOT_SPEED, GRAVITY, WIND_F } from './config.js?v=sv56';
+import { SHOT_SPEED, GRAVITY, WIND_F } from './config.js?v=sv57';
 
 export function bulletAt(cam, dir, right, s, wind) {
   // Dead-straight arcade round: no gravity, no wind drift.
@@ -22,8 +22,7 @@ export function groundImpactDistance(cam, dir) {
   return s;
 }
 
-// Enemy cars are armoured everywhere except the wheels. Every wheel sphere is
-// live against the shot ray; a body hit returns nothing (and shows a hint).
+// Pursuit cars can be wrecked by wheels, body shots or the cabin/driver zone.
 export function hitTestPerson(person, point) {
   const dx = point.x - person.x;
   const dz = point.z - person.z;
@@ -31,10 +30,15 @@ export function hitTestPerson(person, point) {
   const baseY = person.y || 0;
   if (person.car || person.role === 'car') {
     if (!Array.isArray(person.wheels)) return null;
-    const R = 0.58;
+    const R = 0.72;
     for (const w of person.wheels) {
       const wx = point.x - w.x, wy = point.y - w.y, wz = point.z - w.z;
       if (wx * wx + wy * wy + wz * wz <= R * R) return 'wheel';
+    }
+    const adx = Math.abs(dx), adz = Math.abs(dz);
+    if (adx <= 1.15 && adz <= 2.15 && point.y >= baseY - 0.08 && point.y <= baseY + 1.26) {
+      if (point.y >= baseY + 0.58 && adx <= 0.62 && adz <= 1.05) return 'driver';
+      return 'car';
     }
     return null;
   }

@@ -1,7 +1,7 @@
 // ---------- car chase section: CC0 car mesh + enemy cars ----------
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { CHAR_SCALE, clamp } from './config.js?v=sv56';
+import { CHAR_SCALE, clamp } from './config.js?v=sv57';
 
 let carTemplate = null;
 let carLoading = null;
@@ -125,29 +125,53 @@ export function stepChase(S, dt) {
   const cars = new Map();
   for (const c of S.chars) if (c.car) cars.set(c.id, c);
   for (const g of S.chars) {
-    if (!g.carGunner || g.down || g.escaped) continue;
+    if (!g.carGunner || g.escaped) continue;
+    const side = g.gunnerSide >= 0 ? 1 : -1;
+    if (g.down) {
+      // Dead crew leave the car behind: drop onto the road once, then stay put.
+      if (!g.detached) {
+        g.detached = true;
+        g.hidden = false;
+        g.x += side * 0.4; g.z += 0.3; g.y = 0.05;
+        if (g.rig) {
+          g.rig.root.visible = true;
+          g.rig.root.position.set(g.x, g.y, g.z);
+        }
+      }
+      continue;
+    }
     const car = cars.get(g.carOwner);
     if (!car) continue;
     if (car.down) {
-      // Car wrecked: the gunner bails out where he was and can still be shot.
-      g.hidden = false;
-      if (g.rig) g.rig.root.visible = true;
+      // Fallback for any wreck path that skipped resolveShot's crew cleanup.
+      g.down = true; g.dying = false; g.hidden = false; g.detached = true; g.kick = 1;
+      g.x = car.x + side * 0.62; g.y = 0.05; g.z = car.z + 0.55;
+      if (g.rig) { g.rig.root.visible = true; g.rig.root.position.set(g.x, g.y, g.z); }
+      S.targetsDown = Math.min(S.targetsTotal || 0, (S.targetsDown || 0) + 1);
       continue;
     }
     g.chaseT = (g.chaseT || 0) + dt;
     g.gunCycleT = (g.gunCycleT || 0) + dt;
+    if (g.duckT > 0) {
+      g.duckT = Math.max(0, g.duckT - dt);
+      g.hidden = true;
+      g.gunLean = clamp((g.gunLean || 0) - dt * 8, 0, 1);
+      g.x = car.x + side * (0.2 + 0.68 * g.gunLean);
+      g.y = car.y + 0.22; g.z = car.z + 0.12;
+      if (g.rig) g.rig.root.visible = false;
+      if (g.duckT > 0) continue;
+    }
     const period = 4.8 + ((g.chasePhase || 0) % 1) * 1.2;
     const cyc = ((g.gunCycleT + (g.chasePhase || 0) * 0.7) % period) / period;
     const wantOut = cyc > 0.26 && cyc < 0.9;
     if (wantOut && g.hidden) {
       g.hidden = false;
-      g.aimT = 1.7 + ((g.chasePhase || 0) % 0.7);
-      if (g.rig) g.rig.root.visible = true;
+      // Fresh random re-aim delay after every duck or previous shot.
+      g.aimT = 1.6 + Math.random() * 2.6;
     } else if (!wantOut && !g.hidden) {
       g.hidden = true;
     }
     g.gunLean = clamp((g.gunLean || 0) + ((wantOut ? 1 : 0) - (g.gunLean || 0)) * Math.min(1, dt * 7), 0, 1);
-    const side = g.gunnerSide >= 0 ? 1 : -1;
     g.x = car.x + side * (0.2 + 0.68 * g.gunLean);
     g.y = car.y + 0.22;
     g.z = car.z + 0.12;
@@ -155,7 +179,7 @@ export function stepChase(S, dt) {
     if (g.rig) {
       g.rig.root.position.set(g.x, g.y, g.z);
       g.rig.root.rotation.y = g.faceY;
-      g.rig.root.visible = wantOut;
+      g.rig.root.visible = wantOut && !g.hidden;
     }
   }
 }

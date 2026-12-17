@@ -19,7 +19,7 @@ export const MAX_STRIKES = MAX_HP;
 export const MAG_SIZE = 10;
 export const SNIPER_MAG_SIZE = 5;
 export const VCOP_MAG_SIZE = MAG_SIZE;
-export function magSizeForMode(mode) { return mode === 'vcop' ? VCOP_MAG_SIZE : SNIPER_MAG_SIZE; }
+export function magSizeForMode(mode) { return mode === 'sniper' ? SNIPER_MAG_SIZE : VCOP_MAG_SIZE; }
 // Stage-final bosses: sniper 10 HP, Virtua Cop 30 HP; every hit resets their aim
 // and forces a cover change, headshots deal 2 damage, and they aim continuously.
 export const BOSS_HP = { sniper: 10, vcop: 30 };
