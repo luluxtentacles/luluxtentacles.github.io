@@ -7,12 +7,12 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv40';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv40';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv40';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv40';
-import { buildLocation } from './world-builders.js?v=sv40';
-import { buildVcopStage } from './vcop-stage.js?v=sv40';
+} from './config.js?v=sv41';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv41';
+import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv41';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv41';
+import { buildLocation } from './world-builders.js?v=sv41';
+import { buildVcopStage } from './vcop-stage.js?v=sv41';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -30,6 +30,7 @@ const RAIL_WALK_SIDE = 0.45;   // metres lateral step during the turn-in
 // Cover crouch: the enemy stays in the scene and drops behind a low cover
 // piece (SitDown pose + a short vertical drop); no mesh visibility toggles.
 const COVER_DUCK = 0.6;        // extra metres below the spot while crouched
+const DYING_WINDOW = 1.8;      // seconds a downed raider can still be shot for overkill points
 const COVER_BODY_GEO = new THREE.BoxGeometry(1.65, 1.0, 0.42);
 const COVER_TOP_GEO = new THREE.BoxGeometry(1.74, 0.08, 0.5);
 const COVER_BODY_MAT = new THREE.MeshStandardMaterial({ color: 0x232c36, roughness: 0.8, metalness: 0.32 });
@@ -503,16 +504,59 @@ function buildBombProp(b) {
 // A low cover piece between a gunman and the camera. It hides the lower body
 // while crouched and just the legs while standing, so the enemy is visibly in
 // the scene the whole time.
-function buildCoverBarrier(ch, cam) {
+function buildCoverBarrier(ch, cam, variant) {
   const dx = ch.x - cam.x, dz = ch.z - cam.z;
   const len = Math.hypot(dx, dz) || 1;
   const ux = dx / len, uz = dz / len;
   const g = new THREE.Group();
-  const body = new THREE.Mesh(COVER_BODY_GEO, COVER_BODY_MAT);
-  body.position.y = 0.5;
-  const top = new THREE.Mesh(COVER_TOP_GEO, COVER_TOP_MAT);
-  top.position.y = 1.04;
-  g.add(body); g.add(top);
+  const add = (w, h, d, x, y, z, mat, rx) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z);
+    if (rx) m.rotation.x = rx;
+    g.add(m);
+    return m;
+  };
+  const kind = variant || 'barrier';
+  if (kind === 'car') {
+    const body = new THREE.MeshStandardMaterial({ color: 0x5a3a78, roughness: 0.4, metalness: 0.55 });
+    const glass = new THREE.MeshStandardMaterial({ color: 0x0a1220, roughness: 0.2, metalness: 0.7, emissive: 0x16283f, emissiveIntensity: 0.4 });
+    add(1.72, 0.5, 0.72, 0, 0.3, 0, body);
+    add(0.98, 0.38, 0.56, 0, 0.76, 0, glass);
+    add(0.9, 0.05, 0.48, 0, 0.97, 0, body);
+    add(0.3, 0.1, 0.05, -0.5, 0.46, 0.37, new THREE.MeshBasicMaterial({ color: 0xfff3c4, toneMapped: false }));
+    add(0.3, 0.1, 0.05, 0.5, 0.46, 0.37, new THREE.MeshBasicMaterial({ color: 0xfff3c4, toneMapped: false }));
+    add(1.74, 0.05, 0.1, 0, 0.16, 0.36, COVER_TOP_MAT);
+  } else if (kind === 'adstand') {
+    const board = new THREE.MeshStandardMaterial({ color: 0xf2e6cf, roughness: 0.5, metalness: 0.08 });
+    const glow = new THREE.MeshBasicMaterial({ color: 0xff4fd8, toneMapped: false });
+    add(1.26, 0.08, 0.5, 0, 0.04, 0, COVER_TOP_MAT);
+    add(0.07, 0.92, 0.07, -0.54, 0.48, 0, COVER_TOP_MAT);
+    add(0.07, 0.92, 0.07, 0.54, 0.48, 0, COVER_TOP_MAT);
+    add(1.12, 0.82, 0.09, 0, 0.59, 0.08, glow, -0.08);
+    add(1.0, 0.6, 0.05, 0, 0.61, 0.13, board, -0.08);
+    add(0.72, 0.08, 0.04, 0, 0.48, 0.18, new THREE.MeshBasicMaterial({ color: 0x1a1410, toneMapped: false }), -0.08);
+  } else if (kind === 'crates') {
+    const woodA = new THREE.MeshStandardMaterial({ color: 0x4a4032, roughness: 0.82, metalness: 0.12 });
+    const woodB = new THREE.MeshStandardMaterial({ color: 0x2b3440, roughness: 0.78, metalness: 0.2 });
+    add(1.42, 0.5, 0.7, 0, 0.25, 0, woodA);
+    add(1.02, 0.36, 0.6, 0.08, 0.68, 0, woodB);
+    add(0.48, 0.44, 0.54, 0.88, 0.22, 0.02, woodA);
+    add(1.48, 0.05, 0.74, 0, 0.51, 0, COVER_TOP_MAT);
+    add(1.06, 0.05, 0.64, 0.08, 0.87, 0, COVER_TOP_MAT);
+  } else if (kind === 'planter') {
+    const leaf = new THREE.MeshStandardMaterial({ color: 0x2b5c46, roughness: 0.88, metalness: 0.02 });
+    add(1.5, 0.66, 0.7, 0, 0.33, 0, COVER_TOP_MAT);
+    add(1.6, 0.08, 0.8, 0, 0.7, 0, COVER_BODY_MAT);
+    add(1.32, 0.07, 0.56, 0, 0.76, 0, leaf);
+    add(1.24, 0.18, 0.5, 0, 0.84, 0, leaf);
+    add(0.7, 0.09, 0.34, 0.1, 0.95, 0, leaf);
+  } else {
+    const body = new THREE.Mesh(COVER_BODY_GEO, COVER_BODY_MAT);
+    body.position.y = 0.5;
+    const top = new THREE.Mesh(COVER_TOP_GEO, COVER_TOP_MAT);
+    top.position.y = 1.04;
+    g.add(body); g.add(top);
+  }
   g.position.set(ch.x - ux * 0.95, ch.y || 0, ch.z - uz * 0.95);
   g.rotation.y = Math.atan2(ux, uz);
   return g;
@@ -620,7 +664,7 @@ function loadWave(wave, opts) {
       else if (ch.pose === 'sit') setAnim(rig, 'SitDown', { freeze: true });
       else setAnim(rig, 'Idle');
     }
-    return Object.assign({}, ch, { height: modelH * CHAR_SCALE, rig, down: false, escaped: false, escaping: false, aimT: 0, inDanger: false, vcopAimOn: false, kick: 0, hidden: false, popCycle: false, popUp: false, popT: 0, coverK: 0, hasCover: false, coverState: 'exposed', coverX: ch.x, coverY: ch.y || 0, coverZ: ch.z, reactT: 0, runT: 0, runDur: 0, runFromX: ch.x, runFromY: ch.y || 0, runFromZ: ch.z, panicT: 0, panicKind: null, fleeX: ch.x, fleeZ: ch.z, fleeSpeed: 0, fleeDirX: 0, fleeDirZ: 0, fleeMode: null, coverGroup: ch.spotGroup || null, peekX: Number.isFinite(ch.peekX) ? ch.peekX : ch.x, peekZ: Number.isFinite(ch.peekZ) ? ch.peekZ : ch.z, peekSide: ch.peekSide || 1, flinch: 0, flinchSide: 1 });
+    return Object.assign({}, ch, { height: modelH * CHAR_SCALE, rig, down: false, dying: false, dyingT: 0, overkill: 0, escaped: false, escaping: false, aimT: 0, inDanger: false, vcopAimOn: false, kick: 0, hidden: false, popCycle: false, popUp: false, popT: 0, coverK: 0, hasCover: false, coverState: 'exposed', coverX: ch.x, coverY: ch.y || 0, coverZ: ch.z, reactT: 0, runT: 0, runDur: 0, runFromX: ch.x, runFromY: ch.y || 0, runFromZ: ch.z, panicT: 0, panicKind: null, fleeX: ch.x, fleeZ: ch.z, fleeSpeed: 0, fleeDirX: 0, fleeDirZ: 0, fleeMode: null, coverGroup: ch.spotGroup || null, peekX: Number.isFinite(ch.peekX) ? ch.peekX : ch.x, peekZ: Number.isFinite(ch.peekZ) ? ch.peekZ : ch.z, peekSide: ch.peekSide || 1, flinch: 0, flinchSide: 1 });
   });
   for (const ch of S.chars) {
     if (ch.role === 'contract') ch.aimT = 1e9;
@@ -653,7 +697,7 @@ function loadWave(wave, opts) {
     // Repeated hits before the combo cools build a multiplier.
     for (const ch of S.chars) {
       if (!ch.isTarget || ch.role === 'contract') continue;
-      const hp = ch.role === 'boss' || ch.role === 'subboss' ? 3 : 1 + Math.floor(Math.random() * 3);
+      const hp = ch.role === 'boss' || ch.role === 'subboss' ? 5 : 1 + Math.floor(Math.random() * 5);
       ch.maxHp = hp;
       ch.hp = hp;
     }
@@ -671,6 +715,9 @@ function loadWave(wave, opts) {
         stops, looks, ctrl, idx: 0, moving: false, t: 0, dur: 2.0, readyT: 0, toIdx: 0,
         fromCam: new THREE.Vector3(), fromLook: new THREE.Vector3(),
         p0: new THREE.Vector3(), p1: new THREE.Vector3(), p2: new THREE.Vector3(),
+        transitions: (wave.vantage && wave.vantage.roadTransitions) || null,
+        areas: (wave.vantage && wave.vantage.roadAreas) || null,
+        pathPts: [], pathCum: [], pathLen: 0, trans: null,
       };
       const stop0 = stops[0];
       const sorted = aimTargets.slice().sort((a, b) => {
@@ -708,6 +755,8 @@ function loadWave(wave, opts) {
   } else {
     // Sniper: every armed non-captor soldier has a cover anchor + prop and
     // starts exposed beside it; the first ally lost makes them use it.
+    const coverVariants = ['barrier', 'car', 'adstand', 'crates', 'planter'];
+    let coverIdx = 0;
     for (const ch of aimTargets) {
       if (ch.captor) continue;
       ch.popCycle = true;
@@ -717,7 +766,9 @@ function loadWave(wave, opts) {
       ch.hidden = false;
       ch.coverK = 0;
       ch.coverX = ch.x; ch.coverY = ch.y || 0; ch.coverZ = ch.z;
-      const barrier = buildCoverBarrier(ch, wave.vantage.cam);
+      const variant = coverVariants[Math.abs(Math.round(ch.x * 3.1 + ch.z * 1.7 + (ch.y || 0) * 2.3 + coverIdx++ * 1.9)) % coverVariants.length];
+      ch.coverStyle = variant;
+      const barrier = buildCoverBarrier(ch, wave.vantage.cam, variant);
       if (S.crowdGroup) S.crowdGroup.add(barrier);
     }
   }
@@ -796,7 +847,7 @@ function facePlayerY(ch) {
   return Math.atan2(v.x - ch.x, v.z - ch.z);
 }
 function isPillarCover(ch) {
-  return !!(ch && ch.coverGroup === 'vc-pillar');
+  return !!(ch && (ch.coverGroup === 'vc-pillar' || ch.coverGroup === 'vc-foundation'));
 }
 function isAimingAtPlayer(c) {
   if (!c || !(c.aimT <= DANGER_LEAD)) return false;
@@ -811,7 +862,7 @@ function assignVcopAimSlots(chars) {
   const live = [];
   for (const c of chars) {
     if (!c.isTarget || c.down || c.escaped || c.role === 'contract') { c.vcopAimOn = false; continue; }
-    const active = !c.hidden && !(c.runT > 0) && (
+    const active = !c.hidden && (
       !c.hasCover ? (c.roadGroup == null || c.roadGroup === cur)
       : (c.sceneReady && c.roadGroup === cur)
     );
@@ -1138,15 +1189,38 @@ function stepRoadCamera(dt) {
         if (next < r.stops.length) {
           r.moving = true; r.t = 0; r.toIdx = next; r.readyT = 0;
           const from = r.stops[r.idx], to = r.stops[next];
-          r.p0.set(from.x, from.y, from.z);
-          r.p2.set(to.x, to.y, to.z);
-          const cc = r.ctrl && r.ctrl[r.idx] ? r.ctrl[r.idx] : null;
-          if (cc) r.p1.set(cc.x, cc.y, cc.z);
-          else r.p1.set((from.x + to.x) * 0.5, Math.max(from.y, to.y) + 0.2, (from.z + to.z) * 0.5);
           const fromL = r.looks[r.idx] || r.looks[0];
           r.fromLook.set(fromL.x, fromL.y, fromL.z);
-          const seg = Math.hypot(to.x - from.x, to.z - from.z);
-          r.dur = clamp(seg / 11.0, 1.25, 2.15);
+          const tr = (r.transitions && next === r.idx + 1 && r.transitions[r.idx]) ? r.transitions[r.idx] : null;
+          r.trans = tr || null;
+          if (tr) {
+            // Walk the connecting geometry: area camera -> stair foot -> stair
+            // top (or corridor end) -> next area camera. Floor heights are real.
+            const eye0 = clamp(from.y - (tr.y0 || 0), 1.2, 2.2);
+            const eye1 = clamp(to.y - (tr.y1 || 0), 1.2, 2.2);
+            const pts = [
+              new THREE.Vector3(from.x, from.y, from.z),
+              new THREE.Vector3(tr.x || 0, (tr.y0 || 0) + eye0, tr.z0),
+              new THREE.Vector3(tr.x || 0, (tr.y1 || 0) + eye1, tr.z1),
+              new THREE.Vector3(to.x, to.y, to.z),
+            ];
+            r.pathPts = pts;
+            const cum = [0];
+            for (let pi = 1; pi < pts.length; pi++) cum.push(cum[pi - 1] + pts[pi].distanceTo(pts[pi - 1]));
+            r.pathCum = cum;
+            r.pathLen = cum[cum.length - 1];
+            const climb = Math.abs((tr.y1 || 0) - (tr.y0 || 0)) > 0.25;
+            r.dur = clamp(r.pathLen / (climb ? 7.0 : 9.0), climb ? 2.25 : 1.35, climb ? 3.0 : 2.2);
+          } else {
+            r.pathPts = [];
+            r.p0.set(from.x, from.y, from.z);
+            r.p2.set(to.x, to.y, to.z);
+            const cc = r.ctrl && r.ctrl[r.idx] ? r.ctrl[r.idx] : null;
+            if (cc) r.p1.set(cc.x, cc.y, cc.z);
+            else r.p1.set((from.x + to.x) * 0.5, Math.max(from.y, to.y) + 0.2, (from.z + to.z) * 0.5);
+            const seg = Math.hypot(to.x - from.x, to.z - from.z);
+            r.dur = clamp(seg / 11.0, 1.25, 2.15);
+          }
         }
       }
       }
@@ -1164,16 +1238,36 @@ function stepRoadCamera(dt) {
     const k = clamp(r.t / r.dur, 0, 1);
     const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
     const u = 1 - e;
-    cam = _roadCam.set(
-      u * u * r.p0.x + 2 * u * e * r.p1.x + e * e * r.p2.x,
-      u * u * r.p0.y + 2 * u * e * r.p1.y + e * e * r.p2.y,
-      u * u * r.p0.z + 2 * u * e * r.p1.z + e * e * r.p2.z
-    );
-    cam.y += Math.sin(k * Math.PI * 3) * 0.045 * (1 - e) + Math.sin(k * Math.PI) * 0.03;
-    const toL = r.looks[r.toIdx] || r.fromLook;
-    const le = clamp(e * 1.06, 0, 1);
-    look = _roadLook.copy(r.fromLook).lerp(_roadLook2.set(toL.x, toL.y, toL.z), le);
-    roll = Math.sin(k * Math.PI) * 0.032;
+    const tr = r.trans;
+    if (tr && r.pathPts && r.pathPts.length) {
+      const target = e * r.pathLen;
+      let seg = 0;
+      while (seg < r.pathPts.length - 2 && target > r.pathCum[seg + 1]) seg++;
+      const a = r.pathPts[seg], b = r.pathPts[seg + 1];
+      const segLen = Math.max(1e-4, r.pathCum[seg + 1] - r.pathCum[seg]);
+      const f = clamp((target - r.pathCum[seg]) / segLen, 0, 1);
+      cam = _roadCam.copy(a).lerp(b, f);
+      const climbing = seg === 1 && Math.abs((tr.y1 || 0) - (tr.y0 || 0)) > 0.25;
+      if (climbing && tr.kind !== 'escalator-up' && tr.kind !== 'escalator-down') {
+        const st = tr.steps || 12;
+        cam.y += Math.abs(Math.sin(f * st * Math.PI)) * 0.035;
+      }
+      const toL = r.looks[r.toIdx] || r.fromLook;
+      const le = clamp(e * 1.08, 0, 1);
+      look = _roadLook.copy(r.fromLook).lerp(_roadLook2.set(toL.x, toL.y, toL.z), le);
+      roll = Math.sin(k * Math.PI) * (climbing ? 0.02 : 0.01);
+    } else {
+      cam = _roadCam.set(
+        u * u * r.p0.x + 2 * u * e * r.p1.x + e * e * r.p2.x,
+        u * u * r.p0.y + 2 * u * e * r.p1.y + e * e * r.p2.y,
+        u * u * r.p0.z + 2 * u * e * r.p1.z + e * e * r.p2.z
+      );
+      cam.y += Math.sin(k * Math.PI * 3) * 0.045 * (1 - e) + Math.sin(k * Math.PI) * 0.03;
+      const toL = r.looks[r.toIdx] || r.fromLook;
+      const le = clamp(e * 1.06, 0, 1);
+      look = _roadLook.copy(r.fromLook).lerp(_roadLook2.set(toL.x, toL.y, toL.z), le);
+      roll = Math.sin(k * Math.PI) * 0.032;
+    }
     if (k >= 1) {
       r.moving = false; r.idx = r.toIdx; r.t = 0; r.readyT = 0;
       const to = r.stops[r.idx];
@@ -1184,7 +1278,12 @@ function stepRoadCamera(dt) {
       look.set(lk.x, lk.y, lk.z);
       activateRoadGroup(r.idx);
       const w = S.wave;
-      if (w) S.banner = { text: `SECTION ${r.idx + 1} / ${r.stops.length}`, sub: `${w.modeLabel || 'VIRTUA COP'} \u00b7 moving up the street`, t: 0, life: 1.5, kind: 'good' };
+      const arrivedTr = r.trans;
+      const areaName = r.areas && r.areas[r.idx] && r.areas[r.idx].name
+        ? ' \u00b7 ' + String(r.areas[r.idx].name).replace(/^the /i, '').toUpperCase().slice(0, 24) : '';
+      if (w) S.banner = { text: `SECTION ${r.idx + 1} / ${r.stops.length}`, sub: `${w.modeLabel || 'VIRTUA COP'} \u00b7 ${arrivedTr ? arrivedTr.label : 'moving up the street'}${areaName}`, t: 0, life: 1.8, kind: 'good' };
+      r.trans = null;
+      r.pathPts = [];
       updateHud();
     }
   }
@@ -1240,6 +1339,7 @@ function beginRun(seedStr, startAt) {
   S.seed = hashSeed(S.seedStr);
   S.runOrder = runStageOrder(S.seed);
   S.score = 0; S.strikes = 0; S.cleared = 0; S.shots = 0; S.hits = 0; S.heads = 0; S.bestShot = 0;
+  S.accBonus = 0; S.accBonusDone = false;
   S.rescues = 0; S.bombs = 0; S.waveRescues = 0; S.waveBombs = 0; S.captorsTotal = 0; S.captorsDown = 0;
   S.bombDone = false; S.bombActive = false; S.waveRescued = false;
   S.streak = 0;
@@ -1426,12 +1526,18 @@ function finishRail() {
 }
 
 function endRun() {
+  if (!S.accBonusDone) {
+    const clean = Math.max(0, Math.min(100, S.shots ? (S.hits / S.shots) * 100 : 0));
+    S.accBonus = S.shots ? Math.round(clean * 8 * (S.routeMult || 1)) : 0;
+    S.score += S.accBonus;
+    S.accBonusDone = true;
+  }
   if (S.score > S.best) {
     S.best = S.score;
     try { localStorage.setItem('silent-vesper-best', String(S.best)); } catch (e) { /* ignore */ }
   }
   if (ui.bestLine) ui.bestLine.textContent = String(S.best);
-  const acc = S.shots ? Math.round((S.hits / S.shots) * 100) : 0;
+  const acc = S.shots ? Math.max(0, Math.min(100, Math.round((S.hits / S.shots) * 100))) : 0;
   const rank = rankForScore(S.score);
   let eyebrow, title;
   if (S.strikes >= MAX_HP) { eyebrow = 'no health left'; title = 'the watch is broken'; }
@@ -1451,6 +1557,7 @@ function endRun() {
     ['score', String(S.score)],
     ['stages cleared', `${S.cleared} / ${STAGE_COUNT}`],
     ['accuracy', `${acc}%  (${S.hits} / ${S.shots})`],
+    ['accuracy bonus', `+${S.accBonus || 0}`],
     ['headshots', String(S.heads)],
     ['hostages rescued', String(S.rescues)],
     ['charges defused', String(S.bombs)],
@@ -1855,6 +1962,29 @@ function resolveShot() {
     const baseY = ch.y || 0;
     const sc = worldToScreen(_v.set(ch.x, baseY + ch.height + 0.25, ch.z));
 
+    // A downed Virtua Cop raider is still shootable while falling: extra
+    // rounds stack overkill points without counting as another takedown.
+    if (ch.dying) {
+      S.comboHits = (S.comboId === ch.id && S.comboT > 0) ? S.comboHits + 1 : 1;
+      S.comboId = ch.id;
+      S.comboT = 2.6;
+      ch.overkill = (ch.overkill || 0) + 1;
+      S.hits++;
+      S.streak++;
+      hitAnyTarget = true;
+      penetrateCount++;
+      ch.kick = 1;
+      ch.flinch = 1;
+      ch.flinchSide = (S.comboHits % 2 === 0) ? 1 : -1;
+      S.mark = 1; S.markKind = 'good';
+      spawnImpactFx(hit.point, 'good');
+      const overPts = Math.round((35 + 15 * Math.min(6, ch.overkill)) * comboMult() * S.routeMult);
+      S.score += overPts;
+      addPopup(sc.x, sc.y - 14, `OVERKILL x${ch.overkill}  +${overPts}`, 'good', 0.9);
+      sfxGood(hit.head);
+      continue;
+    }
+
     // ---- civilians / hostage: lose 1 HP, shot stops here ----
     if (ch.role === 'civilian' || ch.role === 'hostage') {
       if (hitCivilian) continue; // already penalised this shot
@@ -1918,6 +2048,9 @@ function resolveShot() {
         continue;
       }
       ch.hp = 0;
+      ch.dying = true;
+      ch.dyingT = DYING_WINDOW;
+      ch.overkill = 0;
       vcopCombo = S.comboHits;
     } else if ((ch.armor > 0 || ch.role === 'boss' || ch.role === 'subboss') && !hit.head) {
       const broke = ch.armor > 0;
@@ -2198,13 +2331,14 @@ function bindEvents() {
       if (S.phase === 'playing') { fire(); e.preventDefault(); }
       return;
     }
-    if (k === 'r' || k === 'R') {
-      if (S.phase === 'playing' && S.reloadT <= 0 && S.mag < MAG_SIZE) {
+    if (e.code === 'KeyR' || k === 'r' || k === 'R') {
+      if ((S.phase === 'playing' || S.phase === 'resolved') && S.reloadT <= 0 && S.mag < MAG_SIZE) {
         ensureAudio();
         startReload();
+        updateHud();
       }
+      e.preventDefault();
       return;
-
     }
     if (k === '+' || k === '=') { setZoom(S.zoom * 1.12); return; }
     if (k === '-' || k === '_') { setZoom(S.zoom / 1.12); return; }
@@ -2664,6 +2798,10 @@ function update(dt) {
     if (p.flinch > 0) p.flinch = Math.max(0, p.flinch - dt * 6.2);
     if (p.rig) p.rig.mixer.update(dt);
     if (p.down) {
+      if (p.dying) {
+        p.dyingT = Math.max(0, (p.dyingT || 0) - dt);
+        if (p.dyingT <= 0) p.dying = false;
+      }
       if (p.rig && p.rig.root) { p.rig.root.rotation.x = 0; p.rig.root.rotation.z = 0; }
       if (p.rig && p.rig.animName !== 'Death') setAnim(p.rig, 'Death');
       if (p.rig && p.rig.rifle) p.rig.rifle.visible = false;

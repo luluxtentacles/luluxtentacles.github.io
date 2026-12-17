@@ -172,7 +172,7 @@ export const AVENUE_SPOTS = [
   { id: 'balc-l1', group: 'balcony', place: 'elevated', x: -10.28, y: 4.6, z: -6.5, faceY: Math.PI / 2 },
   { id: 'balc-r1', group: 'balcony', place: 'elevated', x: 10.28, y: 4.6, z: -18.5, faceY: -Math.PI / 2 },
   { id: 'balc-l2', group: 'balcony', place: 'elevated', x: -10.28, y: 8.8, z: -33.2, faceY: Math.PI / 2 },
-  { id: 'balc-r2', group: 'balcony', place: 'elevated', x: 10.28, y: 8.8, z: -45.0, faceY: -Math.PI / 2 },
+  { id: 'balc-r2', group: 'balcony', place: 'elevated', x: 10.28, y: 8.8, z: -44.75, faceY: -Math.PI / 2 },
   { id: 'win-l1', group: 'window', place: 'elevated', x: -9.9, y: 5.4, z: -15.5, faceY: Math.PI / 2 },
   { id: 'win-r1', group: 'window', place: 'elevated', x: 9.9, y: 5.4, z: -9.4, faceY: -Math.PI / 2 },
   { id: 'win-r2', group: 'window', place: 'elevated', x: 9.9, y: 10.6, z: -24.8, faceY: -Math.PI / 2 },
@@ -201,7 +201,7 @@ const ROOFTOP_SPOTS = [
   { id: 'roof-pool-s', group: 'pool', place: 'floor', x: -1.2, y: 0, z: 0.5, faceY: 0.1 },
   { id: 'roof-pool-n', group: 'pool', place: 'floor', x: -1.0, y: 0, z: -7.0, faceY: 0.05 },
   { id: 'roof-bar-1', group: 'bar', place: 'floor', x: -9.4, y: 0, z: -3.8, faceY: 0.55 },
-  { id: 'roof-bar-2', group: 'bar', place: 'floor', x: -11.3, y: 0, z: -2.6, faceY: 0.75 },
+  { id: 'roof-bar-2', group: 'bar', place: 'floor', x: -11.05, y: 0, z: -2.6, faceY: 0.75 },
   { id: 'roof-cab-1', group: 'cabana', place: 'floor', x: 8.5, y: 0, z: -4.1, faceY: -0.55 },
   { id: 'roof-cab-2', group: 'cabana', place: 'floor', x: 8.6, y: 0, z: -0.3, faceY: -0.6 },
   { id: 'roof-cab-3', group: 'cabana', place: 'floor', x: 8.5, y: 0, z: 3.5, faceY: -0.45 },
@@ -241,7 +241,7 @@ const TOWER_SPOTS = [
   { id: 'tower-mezz-c', group: 'mezzanine', place: 'elevated', x: 0.0, y: 4.0, z: -11.6, faceY: 0.05 },
   { id: 'tower-mezz-r', group: 'mezzanine', place: 'elevated', x: 6.8, y: 4.0, z: -11.4, faceY: -0.35 },
   { id: 'tower-gal-l', group: 'gallery', place: 'elevated', x: -6.2, y: 8.0, z: -12.4, faceY: 0.4 },
-  { id: 'tower-gal-c', group: 'gallery', place: 'elevated', x: 0.0, y: 8.0, z: -12.5, faceY: 0.05 },
+  { id: 'tower-gal-c', group: 'gallery', place: 'elevated', x: 0.25, y: 5.0, z: -12.5, faceY: 0.05 },
   { id: 'tower-gal-r', group: 'gallery', place: 'elevated', x: 6.0, y: 8.0, z: -12.4, faceY: -0.35 },
 ];
 const TOWER_PAIRS = [
@@ -354,7 +354,7 @@ const BAZAAR_SPOTS = [
   { id: 'baz-gate-r', group: 'gate', place: 'street', x: 5.6, y: 0, z: -9.4, faceY: -0.35 },
   { id: 'baz-tea-l', group: 'tea', place: 'street', x: -6.2, y: 0, z: -15.6, faceY: 0.35 },
   { id: 'baz-tea-r', group: 'tea', place: 'street', x: 6.0, y: 0, z: -15.2, faceY: -0.35 },
-  { id: 'baz-deep-c', group: 'deep', place: 'street', x: -0.4, y: 0, z: -19.8, faceY: 0.05 },
+  { id: 'baz-deep-c', group: 'deep', place: 'street', x: -0.4, y: 0, z: -19.55, faceY: 0.05 },
   { id: 'baz-balcony-l', group: 'balcony', place: 'elevated', x: -8.8, y: 3.0, z: -5.2, faceY: 0.5 },
   { id: 'baz-balcony-r', group: 'balcony', place: 'elevated', x: 8.7, y: 3.2, z: -12.6, faceY: -0.5 },
   { id: 'baz-sign-l', group: 'balcony', place: 'elevated', x: -9.0, y: 5.4, z: -11.2, faceY: 0.5 },
@@ -546,7 +546,7 @@ export const LOCATIONS = {
 // Virtua Cop style cover-to-cover road advance: three eye-level camera stops
 // down the district's approach road, plus the ground spots/pairs/routes that
 // stay on-screen and unblocked from every stop (measured against the built
-// scenes by check-sv40).
+// scenes by check-sv41).
 const LOCATION_ROADS = {
   avenue: {
     name: 'Neon Mile street',

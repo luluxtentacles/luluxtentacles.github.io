@@ -3,8 +3,8 @@ import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SNIPER_CAST, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SNIPER_LOOK_DROP, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel,
-} from './config.js?v=sv40';
-import { generateVcopLayout } from './vcop-gen.js?v=sv40';
+} from './config.js?v=sv41';
+import { generateVcopLayout } from './vcop-gen.js?v=sv41';
 
 function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mode) {
   const chars = [];
@@ -196,6 +196,14 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
   let gunmen = wcfg.gunmen + gunmanExtra;
   const wantHostage = !!wcfg.hostage;
   const captorCount = wantHostage ? Math.max(1, Math.min(3, wcfg.captors || 2)) : 0;
+  // Virtua Cop sections are dense: fill five cover spots per camera area
+  // (with spare spots left for cover-to-cover sprints), on top of any captors.
+  if (isVcop && vp && vp.arcadeLayout && Array.isArray(vp.arcadeLayout.enemySpots)) {
+    const per = [0, 1, 2].map((si) => vp.arcadeLayout.enemySpots.filter((sp) => sp.scene === si).length);
+    const wantCover = per.reduce((a, n) => a + Math.min(5, n), 0);
+    const heavies = (wcfg.boss ? 1 : 0) + (wcfg.subboss ? 1 : 0);
+    gunmen = Math.max(0, wantCover - heavies + captorCount);
+  }
   const clearPairs = vPairs.filter(pairClearOfRoutes);
   const pairPool = clearPairs.length ? clearPairs : vPairs;
   const hostagePair = wantHostage ? (pairPool[Math.floor(r() * pairPool.length)] || vPairs[0]) : null;
@@ -473,7 +481,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
     objectives, hostageCount: hostages.length, hostageGroup: hostagePair ? hostagePair.group : null,
     hostageTime: wantHostage ? (wcfg.hostageTime || 32) : 0,
     bomb, bombTimer: bomb ? bomb.timer : 0, medkit,
-    vantage: { name: vp.name, cam: vp.cam, look: vp.look, roadStops: vp.roadStops || null, road: !!vp.road, roadLooks: vp.roadLooks || null, roadCtrl: vp.roadCtrl || null, arcade: !!vp.arcade, arcadeLayout: vp.arcadeLayout || null },
+    vantage: { name: vp.name, cam: vp.cam, look: vp.look, roadStops: vp.roadStops || null, road: !!vp.road, roadLooks: vp.roadLooks || null, roadCtrl: vp.roadCtrl || null, roadTransitions: vp.roadTransitions || null, roadAreas: vp.roadAreas || null, roadFloors: vp.roadFloors || null, arcade: !!vp.arcade, arcadeLayout: vp.arcadeLayout || null },
   };
 }
 
@@ -519,6 +527,7 @@ export function makeStageContract(seed, index, route) {
         routes: [], labels: arc.labels,
         roadStops: arc.scenes.map((sc) => sc.cam), roadLooks: arc.scenes.map((sc) => sc.look),
         roadCtrl: arc.railCtrl, road: true, arcade: true, arcadeLayout: arc,
+        roadTransitions: arc.transitions || null, roadAreas: arc.areas || null, roadFloors: arc.floors || null,
       };
       waveLoc = Object.assign({}, waveLoc, { spots: arc.spots, pairs: arc.pairs, routes: [] });
     } else {

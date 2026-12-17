@@ -1,6 +1,6 @@
 // ---------- ballistics (pure) ----------
 import * as THREE from 'three';
-import { SHOT_SPEED, GRAVITY, WIND_F } from './config.js?v=sv40';
+import { SHOT_SPEED, GRAVITY, WIND_F } from './config.js?v=sv41';
 
 export function bulletAt(cam, dir, right, s, wind) {
   // Dead-straight arcade round: no gravity, no wind drift.
@@ -46,7 +46,7 @@ export function findAllHits(cam, dir, right, wind, people) {
   if (Math.abs(dir.z) < 0.05) return [];
   const hits = [];
   for (const p of people) {
-    if (p.down || p.escaped || p.hidden) continue;
+    if ((p.down && !p.dying) || p.escaped || p.hidden) continue;
     const s = (p.z - cam.z) / dir.z;
     if (s < 3 || s > 800) continue; // 4.5x world: targets up to ~400m away
     const pt = bulletAt(cam, dir, right, s, wind);

@@ -1,38 +1,49 @@
 // Procedural Virtua Cop section generator. Pure and seeded: produces the same
 // layout shape as the legacy VCOP_LAYOUT plus env metadata for vcop-stage.
 // Two families: outdoor neon streets and indoor room-to-room runs. Every layout
-// has three rail sections, 4-5 cover props per section (each with a gunman spot
-// behind it), civilians kept out of firing lanes, and scene-0 pairs for
+// has three connected camera areas (often on different floors, linked by real
+// stairs/escalators/corridors), 6 cover props per section (each with a gunman
+// spot behind it), civilians off the firing lanes, and scene-0 pairs for
 // hostage / charge / medkit placement.
-import { VCOP_FOV, mulberry32 } from './config.js?v=sv40';
+import { VCOP_FOV, mulberry32 } from './config.js?v=sv41';
 
 export const VCOP_LABELS = {
   'vc-car': 'behind a car', 'vc-crates': 'behind crates', 'vc-barrier': 'behind a barrier',
   'vc-skip': 'behind a skip', 'vc-desk': 'behind a desk', 'vc-counter': 'behind a counter',
   'vc-sofa': 'behind a sofa', 'vc-shelf': 'behind a shelf', 'vc-pillar': 'behind a pillar',
+  'vc-adstand': 'behind an ad stand', 'vc-planter': 'behind a planter',
+  'vc-foundation': 'behind a foundation pillar',
   'vc-sidewalk': 'on the pavement', 'vc-floor': 'in the room', 'vc-open': 'in the open',
 };
 const GROUP_OF = {
   car: 'vc-car', crates: 'vc-crates', barrier: 'vc-barrier', dumpster: 'vc-skip',
   desk: 'vc-desk', counter: 'vc-counter', sofa: 'vc-sofa', shelf: 'vc-shelf', pillar: 'vc-pillar',
+  adstand: 'vc-adstand', planter: 'vc-planter', foundation: 'vc-foundation',
 };
 // How far behind the cover centre the gunman stands, along the camera ray.
 const BACK_OF = {
   car: 2.05, dumpster: 1.55, crates: 1.45, barrier: 1.45,
   desk: 1.35, counter: 1.45, sofa: 1.35, shelf: 1.5, pillar: 0.95,
+  adstand: 1.35, planter: 1.35, foundation: 0.95,
 };
-const STREET_KINDS = ['car', 'crates', 'barrier', 'dumpster', 'pillar'];
-const ROOM_KINDS = ['desk', 'counter', 'sofa', 'shelf', 'crates', 'barrier', 'pillar'];
-const STREET_NAMES = [
-  'the neon arcade street', 'the lantern market lane', 'the rain-slick promenade',
-  'the harbour boardwalk', 'the night bazaar',
+const PILLAR_KINDS = new Set(['pillar', 'foundation']);
+const isPillarKind = (kind) => PILLAR_KINDS.has(kind);
+const STREET_KINDS = ['car', 'crates', 'barrier', 'dumpster', 'pillar', 'adstand', 'planter'];
+const ROOM_KINDS = ['desk', 'counter', 'sofa', 'shelf', 'crates', 'barrier', 'pillar', 'foundation', 'adstand'];
+const STREET_AREAS = [
+  'neon arcade street', 'lantern market lane', 'rain-slick promenade',
+  'harbour boardwalk', 'night bazaar', 'electric boulevard', 'skyline overpass',
+  'old-town crossing', 'dockyard approach', 'midtown plaza', 'back-alley arcade',
+  'tramway avenue', 'sodium strip', 'glasshouse walk',
 ];
-const ROOM_NAMES = [
-  'the gilded suites', 'the midnight offices', 'the sealed arcade',
-  'the velvet lounge', 'the transit galleries',
+const ROOM_AREAS = [
+  'gilded suites', 'midnight offices', 'sealed arcade', 'velvet lounge',
+  'transit galleries', 'hotel lobby', 'stock-exchange floor', 'museum annex',
+  'penthouse corridor', 'basement vault', 'mall atrium', 'server hall',
+  'theatre mezzanine', 'sky lobby', 'records vault', 'foundation hall',
 ];
-const STREET_THEMES = ['street', 'market', 'docks', 'bazaar'];
-const ROOM_THEMES = ['suite', 'office', 'mall', 'arcade', 'club'];
+const STREET_THEMES = ['street', 'market', 'docks', 'bazaar', 'overpass', 'metro'];
+const ROOM_THEMES = ['suite', 'office', 'mall', 'arcade', 'club', 'hotel', 'museum', 'vault'];
 
 const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -84,7 +95,7 @@ function lineClear(cam, p, x, z, margin) {
 // captors has to see past a prop.
 const COVER_R = {
   car: 1.05, crates: 0.86, barrier: 1.16, dumpster: 1.0, desk: 1.05, counter: 1.2,
-  sofa: 1.05, shelf: 0.9, pillar: 0.66,
+  sofa: 1.05, shelf: 0.9, pillar: 0.66, adstand: 0.84, planter: 0.95, foundation: 0.7,
 };
 function coverClear(cam, covers, x, z, pad) {
   const vx = x - cam.x, vz = z - cam.z;
@@ -124,63 +135,86 @@ export function generateVcopLayout(opts = {}) {
   const rs = ((mix ^ (routeB ? 0x5bd1e995 : 0x1b873593)) >>> 0) || 1;
   const rand = mulberry32(rs);
   const indoor = style ? style === 'rooms' : (rand() < 0.5);
-  const theme = indoor
-    ? ROOM_THEMES[Math.floor(rand() * ROOM_THEMES.length)]
-    : STREET_THEMES[Math.floor(rand() * STREET_THEMES.length)];
   const locId = opts.locId || 'avenue';
-
-  // ---- camera rails ----
-  const scenes = [];
-  let railCtrl;
   let rooms = null;
   let roomHalf = 7.4, roomHeight = 4.4;
-  let zNear = 42, zFar = -36, roadHalf = 5.2, sidewalkEdge = 10.2;
+  let zNear = indoor ? 38 : 42, zFar = indoor ? -33 : -36;
+  let roadHalf = 5.2, sidewalkEdge = 10.2;
 
+  // ---- procedural areas, floors and connected transitions ----
+  const STAIR_LEN = 4.2;
+  const areaPool = indoor ? ROOM_AREAS : STREET_AREAS;
+  const themePool = indoor ? ROOM_THEMES : STREET_THEMES;
+  const areaNames = shuffleWith(areaPool, rand).slice(0, 3);
+  const areaThemes = shuffleWith(themePool, rand);
+  const theme = areaThemes[0];
+  const floorPats = indoor
+    ? [[0, 2.2, 4.4], [0, 2.2, 0], [0, 0, 2.2], [0, 2.2, 2.2], [0, 1.8, 3.6]]
+    : [[0, 1.8, 1.8], [0, 1.8, 0], [0, 0, 1.8], [0, 1.7, 0], [0, 0, 0]];
+  const floorYs = floorPats[Math.floor(rand() * floorPats.length)].slice();
+  const boundaries = indoor ? [14, -7] : [11.6, -6.2];
+  const flatBands = [
+    [boundaries[0] + STAIR_LEN, indoor ? 37 : zNear],
+    [boundaries[1] + STAIR_LEN, boundaries[0]],
+    [zFar, boundaries[1]],
+  ];
+  const transKind = (dy) => {
+    if (indoor) {
+      if (dy > 0.3) return rand() < 0.35 ? 'escalator-up' : 'stairs-up';
+      if (dy < -0.3) return rand() < 0.35 ? 'escalator-down' : 'stairs-down';
+      return rand() < 0.5 ? 'archway' : 'corridor';
+    }
+    // Outdoor routes never pretend to be an indoor room: they turn down a side
+    // street, climb a pedestrian footbridge, or pass through a building lobby.
+    if (dy > 0.3) return 'pedestrian-bridge';
+    if (dy < -0.3) return 'stairs-down';
+    return rand() < 0.5 ? 'side-street' : 'enter-building';
+  };
+  const transLabels = {
+    'stairs-up': 'UPSTAIRS', 'stairs-down': 'DOWNSTAIRS', 'escalator-up': 'ESCALATOR UP',
+    'escalator-down': 'ESCALATOR DOWN', archway: 'THROUGH THE ARCH', corridor: 'DOWN THE CORRIDOR',
+    alley: 'THROUGH THE ALLEY', ramp: 'UP THE RAMP', 'pedestrian-bridge': 'UP THE PEDESTRIAN BRIDGE',
+    'side-street': 'DOWN THE SIDE STREET', 'enter-building': 'INTO THE BUILDING',
+  };
+  const transitions = [0, 1].map((i) => {
+    const kind = transKind(floorYs[i + 1] - floorYs[i]);
+    return {
+      from: i, to: i + 1, kind, label: transLabels[kind] || 'ADVANCING',
+      y0: r2(floorYs[i]), y1: r2(floorYs[i + 1]),
+      z0: r2(boundaries[i] + STAIR_LEN), z1: r2(boundaries[i]),
+      x: 0, halfW: indoor ? 2.15 : 2.4, steps: 12, name: areaNames[i + 1],
+    };
+  });
+
+  // ---- camera stops on each connected floor ----
+  const scenes = [];
+  const sign = () => (rand() < 0.5 ? -1 : 1);
   if (indoor) {
-    zNear = 38; zFar = -33;
-    const sign = () => (rand() < 0.5 ? -1 : 1);
     scenes.push(
-      { cam: { x: r2((rand() - 0.5) * 0.6), y: 1.62, z: r2(30.2 + (rand() - 0.5) * 0.5) }, look: { x: 0, y: 1.45, z: 10 } },
-      { cam: { x: r2((rand() - 0.5) * 0.5), y: 1.6, z: r2(11.2 + (rand() - 0.5) * 0.4) }, look: { x: 0, y: 1.45, z: -8 } },
-      { cam: { x: r2((rand() - 0.5) * 0.4), y: 1.6, z: r2(-8.4 + (rand() - 0.5) * 0.4) }, look: { x: 0, y: 1.45, z: -24 } },
+      { cam: { x: r2((rand() - 0.5) * 0.6), y: r2(floorYs[0] + 1.62), z: r2(30.2 + (rand() - 0.5) * 0.5) }, look: { x: 0, y: r2(floorYs[0] + 1.45), z: 10 } },
+      { cam: { x: r2((rand() - 0.5) * 0.5), y: r2(floorYs[1] + 1.6), z: r2(11.2 + (rand() - 0.5) * 0.4) }, look: { x: 0, y: r2(floorYs[1] + 1.45), z: -8 } },
+      { cam: { x: r2((rand() - 0.5) * 0.4), y: r2(floorYs[2] + 1.6), z: r2(-8.4 + (rand() - 0.5) * 0.4) }, look: { x: 0, y: r2(floorYs[2] + 1.45), z: -24 } },
     );
-    railCtrl = [
-      { x: r2(sign() * (0.45 + rand() * 0.55)), y: 1.86, z: 20.4 },
-      { x: r2(sign() * (0.4 + rand() * 0.5)), y: 1.86, z: 1.4 },
-    ];
-    rooms = [
-      { scene: 0, z0: 14, z1: 37 },
-      { scene: 1, z0: -7, z1: 14 },
-      { scene: 2, z0: -31, z1: -7 },
-    ];
+    rooms = flatBands.map(([z0, z1], i) => ({ scene: i, z0, z1, floorY: floorYs[i] }));
   } else {
-    zNear = 42; zFar = -36; roadHalf = 5.2; sidewalkEdge = 10.2;
-    const sgn = () => (rand() < 0.5 ? -1 : 1);
     scenes.push(
-      { cam: { x: r2((rand() - 0.5) * 1.2), y: 1.65, z: r2(30.2 + (rand() - 0.5) * 1.0) }, look: { x: r2((rand() - 0.5) * 1.4), y: 1.45, z: 8 } },
-      { cam: { x: r2(sgn() * (1.4 + rand() * 0.9)), y: 1.62, z: r2(12.0 + (rand() - 0.5) * 0.9) }, look: { x: r2(sgn() * (0.7 + rand() * 0.7)), y: 1.45, z: -8 } },
-      { cam: { x: r2(sgn() * (1.1 + rand() * 0.8)), y: 1.62, z: r2(-5.4 + (rand() - 0.5) * 0.7) }, look: { x: r2(sgn() * (0.5 + rand() * 0.6)), y: 1.45, z: -24 } },
+      { cam: { x: r2((rand() - 0.5) * 1.2), y: r2(floorYs[0] + 1.65), z: r2(30.0 + (rand() - 0.5) * 0.8) }, look: { x: r2((rand() - 0.5) * 1.4), y: r2(floorYs[0] + 1.45), z: 8 } },
+      { cam: { x: r2(sign() * (1.2 + rand() * 0.7)), y: r2(floorYs[1] + 1.62), z: r2(10.2 + (rand() - 0.5) * 0.5) }, look: { x: r2(sign() * (0.6 + rand() * 0.6)), y: r2(floorYs[1] + 1.45), z: -8 } },
+      { cam: { x: r2(sign() * (1.0 + rand() * 0.6)), y: r2(floorYs[2] + 1.62), z: r2(-7.4 + (rand() - 0.5) * 0.4) }, look: { x: r2(sign() * (0.4 + rand() * 0.5)), y: r2(floorYs[2] + 1.45), z: -24 } },
     );
-    railCtrl = [
-      { x: r2((scenes[0].cam.x + scenes[1].cam.x) * 0.5 + sgn() * (0.6 + rand() * 0.8)), y: 1.92, z: r2((scenes[0].cam.z + scenes[1].cam.z) * 0.5) },
-      { x: r2((scenes[1].cam.x + scenes[2].cam.x) * 0.5 + sgn() * (0.5 + rand() * 0.7)), y: 1.92, z: r2((scenes[1].cam.z + scenes[2].cam.z) * 0.5) },
-    ];
   }
+  const railCtrl = transitions.map((t) => ({ x: 0, y: r2(Math.max(t.y0, t.y1) + 1.9), z: r2((t.z0 + t.z1) * 0.5) }));
 
   // ---- covers + enemy spots, per section ----
-  const areas = indoor
-    ? [
-        { zMin: 17.9, zMax: 23.8, count: 4 + (rand() < 0.55 ? 1 : 0) },
-        { zMin: -1.1, zMax: 4.8, count: 4 + (rand() < 0.55 ? 1 : 0) },
-        { zMin: -21.8, zMax: -14.2, count: 4 + (rand() < 0.55 ? 1 : 0) },
-      ]
-    : scenes.map((sc, i) => ({
-        zMin: sc.cam.z - (i === 0 ? 18.4 : 18.0),
-        zMax: sc.cam.z - 6.4,
-        count: 4 + (rand() < 0.5 ? 1 : 0),
-      }));
+  const actionZ = indoor
+    ? [[18.9, 23.8], [-1.1, 4.8], [-21.8, -14.2]]
+    : [[16.4, 23.6], [-0.9, 5.2], [-22.0, -13.2]];
+  const areas = actionZ.map(([zMin, zMax], i) => ({
+    scene: i, name: `the ${areaNames[i]}`, theme: areaThemes[i % areaThemes.length],
+    zMin, zMax, y: floorYs[i], floorY: floorYs[i], count: 6,
+  }));
   const coverPool = indoor ? ROOM_KINDS : STREET_KINDS;
-  const lanes = [-4.15, -2.05, 0.05, 2.1, 4.2];
+  const lanes = [-4.3, -2.6, -0.9, 0.85, 2.6, 4.3];
   const covers = [];
   const enemySpots = [];
   let enemySeq = 0;
@@ -188,6 +222,7 @@ export function generateVcopLayout(opts = {}) {
   for (let s = 0; s < 3; s++) {
     const sc = scenes[s];
     const area = areas[s];
+    const fy = floorYs[s];
     const kinds = shuffleWith(coverPool, rand);
     const lanePick = shuffleWith(lanes, rand).slice(0, area.count).sort((a, b) => a - b);
     const sceneCovers = [];
@@ -217,19 +252,19 @@ export function generateVcopLayout(opts = {}) {
         x: {
           if (sceneCovers.some((c) => Math.hypot(c.x - x, c.z - z) < 2.15)) break x;
           if (sceneCovers.some((c) => Math.abs(c.x - x) < 1.75 && Math.abs(c.z - z) < 1.55)) break x;
-          if (!screenOk(sc.cam, sc.look, ex, ez, 1.3, 0.86)) break x;
+          if (!screenOk(sc.cam, sc.look, ex, ez, fy + 1.3, 0.86)) break x;
           if (!lineClear(sc.cam, sceneCovers, ex, ez, 0.78)) break x;
-          if (kind === 'pillar' && scenes.some((o, oi) => oi !== s && Math.hypot(x - o.cam.x, z - o.cam.z) < 4.0)) break x;
-          if (!sceneEnemies.every((e) => lineClear(sc.cam, [{ x, z }], Number.isFinite(e.peekX) ? e.peekX : e.x, Number.isFinite(e.peekZ) ? e.peekZ : e.z, kind === 'pillar' ? 1.0 : 0.68))) break x;
+          if (isPillarKind(kind) && scenes.some((o, oi) => oi !== s && Math.hypot(x - o.cam.x, z - o.cam.z) < 4.0)) break x;
+          if (!sceneEnemies.every((e) => lineClear(sc.cam, [{ x, z }], Number.isFinite(e.peekX) ? e.peekX : e.x, Number.isFinite(e.peekZ) ? e.peekZ : e.z, isPillarKind(kind) ? 1.0 : 0.68))) break x;
           if (indoor && (ez <= rooms[s].z0 + 0.55 || Math.abs(ex) > roomHalf - 0.85)) break x;
           let peek = null;
-          if (kind === 'pillar') {
+          if (isPillarKind(kind)) {
             const fx = ex - sc.cam.x, fz = ez - sc.cam.z, fl = Math.hypot(fx, fz) || 1;
             const rx = -fz / fl, rz = fx / fl;
             for (const side of [x >= sc.cam.x ? -1 : 1, x >= sc.cam.x ? 1 : -1]) {
               const px = ex + rx * side * 1.08, pz = ez + rz * side * 1.08;
               if (indoor && (Math.abs(px) > roomHalf - 0.6 || pz <= rooms[s].z0 + 0.45)) continue;
-              if (!screenOk(sc.cam, sc.look, px, pz, 1.25, 0.86)) continue;
+              if (!screenOk(sc.cam, sc.look, px, pz, fy + 1.25, 0.86)) continue;
               if (!lineClear(sc.cam, sceneCovers, px, pz, 0.72)) continue;
               if (!sceneEnemies.every((e) => lineClear(sc.cam, [{ x: px, z: pz }], e.x, e.z, 0.62))) continue;
               peek = { side, x: r2(px), z: r2(pz) };
@@ -237,7 +272,7 @@ export function generateVcopLayout(opts = {}) {
             }
             if (!peek) break x;
           }
-          placed = { scene: s, kind, x: r2(x), z: r2(z), rot: r2((rand() - 0.5) * 0.24), group };
+          placed = { scene: s, kind, x: r2(x), z: r2(z), y: r2(fy), rot: r2((rand() - 0.5) * 0.24), group };
           if (peek) Object.assign(placed, { peekX: peek.x, peekZ: peek.z, peekSide: peek.side });
         }
       }
@@ -246,7 +281,7 @@ export function generateVcopLayout(opts = {}) {
       const eSp = {
         id: `vc-enemy-${++enemySeq}`, group: placed.group, place: VCOP_LABELS[placed.group],
         x: r2(indoor ? placed.x : placed.x + ((placed.x - sc.cam.x) / (Math.hypot(placed.x - sc.cam.x, placed.z - sc.cam.z) || 1)) * back),
-        y: 0,
+        y: r2(fy),
         z: 0,
         faceY: 0, scene: s,
       };
@@ -258,32 +293,43 @@ export function generateVcopLayout(opts = {}) {
       eSp.faceY = Math.atan2(sc.cam.x - eSp.x, sc.cam.z - eSp.z);
       sceneEnemies.push(eSp);
     }
-    // hard guarantee of 4 covers per section: fall back to a lane grid
+    // hard guarantee of 6 covers per section: scan a dense grid and validate
+    // every fallback spot with the same framing/sightline checks as primary.
     let guard = 0;
-    while (sceneCovers.length < 4 && guard++ < 8) {
+    const fallbackKinds = indoor ? ['crates', 'barrier', 'shelf', 'adstand'] : ['barrier', 'crates', 'planter', 'adstand'];
+    while (sceneCovers.length < 6 && guard++ < 60) {
       const k = sceneCovers.length;
-      let kind = kinds[k % kinds.length];
-      const x = clampN(lanes[k % lanes.length], -4.35, 4.35);
-      const z = r2(area.zMin + ((k + 0.5) / 4) * (area.zMax - area.zMin));
-      if (kind === 'pillar' && scenes.some((o, oi) => oi !== s && Math.hypot(x - o.cam.x, z - o.cam.z) < 4.0)) kind = indoor ? 'crates' : 'barrier';
-      const back = BACK_OF[kind];
-      const c = { scene: s, kind, x, z, rot: 0.05, group: GROUP_OF[kind] };
-      let ez, ex = x;
-      if (indoor) { ez = Math.max(rooms[s].z0 + 0.7, z - back); }
-      else {
-        const dx = x - sc.cam.x, dz = z - sc.cam.z, l = Math.hypot(dx, dz) || 1;
-        ex = x + (dx / l) * back; ez = z + (dz / l) * back;
+      const kind = fallbackKinds[k % fallbackKinds.length];
+      const back = BACK_OF[kind], group = GROUP_OF[kind];
+      const spacing = guard > 36 ? 0.85 : (guard > 18 ? 1.2 : 1.6);
+      let placed = null;
+      for (let zi = 0; zi < 16 && !placed; zi++) {
+        for (let xi = 0; xi < lanes.length && !placed; xi++) {
+          const x = clampN(lanes[(k + xi) % lanes.length] + ((zi % 3) - 1) * 0.25, -4.35, 4.35);
+          const z = r2(area.zMin + 0.15 + ((zi + (k % 3) * 0.37) / 15) * (area.zMax - area.zMin - 0.3));
+          if (sceneCovers.some((c) => Math.hypot(c.x - x, c.z - z) < spacing)) continue;
+          let ez, ex = x;
+          if (indoor) { ez = Math.max(rooms[s].z0 + 0.7, z - back); }
+          else {
+            const dx = x - sc.cam.x, dz = z - sc.cam.z, l = Math.hypot(dx, dz) || 1;
+            ex = x + (dx / l) * back; ez = z + (dz / l) * back;
+          }
+          if (!screenOk(sc.cam, sc.look, ex, ez, fy + 1.3, 0.86)) continue;
+          if (!lineClear(sc.cam, sceneCovers, ex, ez, 0.78)) continue;
+          if (!sceneEnemies.every((e) => lineClear(sc.cam, [{ x, z }], Number.isFinite(e.peekX) ? e.peekX : e.x, Number.isFinite(e.peekZ) ? e.peekZ : e.z, 0.68))) continue;
+          if (indoor && (ez <= rooms[s].z0 + 0.55 || Math.abs(ex) > roomHalf - 0.85 || Math.abs(x) > roomHalf - 0.85)) continue;
+          placed = { scene: s, kind, x: r2(x), z, y: r2(fy), rot: 0.05, group, peekX: r2(ex), peekZ: r2(ez), peekSide: 1 };
+        }
       }
-      const eSp = { id: `vc-enemy-${++enemySeq}`, group: c.group, place: VCOP_LABELS[c.group], x: r2(ex), y: 0, z: r2(ez), faceY: Math.atan2(sc.cam.x - ex, sc.cam.z - ez), scene: s };
-      if (kind === 'pillar') {
-        const fx = ex - sc.cam.x, fz = ez - sc.cam.z, l2 = Math.hypot(fx, fz) || 1;
-        const rx = -fz / l2, rz = fx / l2, side = x >= sc.cam.x ? -1 : 1;
-        Object.assign(c, { peekX: r2(ex + rx * side * 1.08), peekZ: r2(ez + rz * side * 1.08), peekSide: side });
-      }
-      eSp.peekX = c.peekX != null ? c.peekX : eSp.x;
-      eSp.peekZ = c.peekZ != null ? c.peekZ : eSp.z;
-      eSp.peekSide = c.peekSide || 1;
-      sceneCovers.push(c); sceneEnemies.push(eSp);
+      if (!placed) continue;
+      sceneCovers.push(placed);
+      const eSp = {
+        id: `vc-enemy-${++enemySeq}`, group: placed.group, place: VCOP_LABELS[placed.group],
+        x: placed.peekX, y: r2(fy), z: placed.peekZ,
+        faceY: Math.atan2(sc.cam.x - placed.peekX, sc.cam.z - placed.peekZ), scene: s,
+        peekX: placed.peekX, peekZ: placed.peekZ, peekSide: 1,
+      };
+      sceneEnemies.push(eSp);
     }
     covers.push(...sceneCovers);
     enemySpots.push(...sceneEnemies);
@@ -295,8 +341,10 @@ export function generateVcopLayout(opts = {}) {
   for (let s = 0; s < 3; s++) {
     const sc = scenes[s];
     const sameCovers = covers.filter((cv) => cv.scene === s);
-    const zLo = indoor ? rooms[s].z0 + 1.0 : sc.cam.z - 17.4;
-    const zHi = indoor ? sc.cam.z - 7.5 : sc.cam.z - 8.2;
+    const flat = flatBands[s];
+    const fy = floorYs[s];
+    const zLo = Math.max(flat[0] + 0.9, sc.cam.z - 17.4);
+    const zHi = Math.min(flat[1] - 0.9, sc.cam.z - 7.5);
     const cands = [];
     if (zHi > zLo + 0.6) {
       const depthCount = 9;
@@ -320,7 +368,7 @@ export function generateVcopLayout(opts = {}) {
         const z = c.z;
         if (indoor && (z <= rooms[s].z0 + 0.8 || z >= rooms[s].z1 - 0.8)) continue;
         if (sceneCiv.some((cv) => Math.hypot(cv.x - x, cv.z - z) < (loose ? 0.85 : 1.05))) continue;
-        if (!screenOk(sc.cam, sc.look, x, z, 1.35, loose ? 0.9 : 0.86)) continue;
+        if (!screenOk(sc.cam, sc.look, x, z, fy + 1.35, loose ? 0.9 : 0.86)) continue;
         if (civBehindEnemy(enemySpots, s, sc.cam, x, z)) continue;
         if (!loose) {
           if (sameCovers.some((cv) => Math.hypot(cv.x - x, cv.z - z) < 1.35)) continue;
@@ -332,7 +380,7 @@ export function generateVcopLayout(opts = {}) {
         sceneCiv.push({
           id: `vc-civ-${++civSeq}`, group: indoor ? 'vc-floor' : 'vc-sidewalk',
           place: VCOP_LABELS[indoor ? 'vc-floor' : 'vc-sidewalk'],
-          x: r2(x), y: 0, z: r2(z), faceY: Math.atan2(sc.cam.x - x, sc.cam.z - z), scene: s,
+          x: r2(x), y: r2(fy), z: r2(z), faceY: Math.atan2(sc.cam.x - x, sc.cam.z - z), scene: s,
         });
       }
     };
@@ -346,7 +394,7 @@ export function generateVcopLayout(opts = {}) {
   const sc0 = scenes[0];
   const pairCands = [];
   const pairXs = indoor ? [-4.0, 4.0, -4.6, 4.6, -5.2, 5.2, -5.8, 5.8] : [-4.2, 4.2, -4.8, 4.8, -5.4, 5.4, -6.0, 6.0];
-  const pairZos = indoor ? [7.4, 8.4, 9.4, 10.4, 11.4, 12.4] : [7.4, 8.6, 10.0, 11.4, 12.8, 14.2];
+  const pairZos = indoor ? [6.8, 7.4, 8.0, 8.6, 9.2, 9.8, 10.4, 10.8] : [7.2, 8.0, 8.8, 9.6, 10.4, 11.2, 12.0, 12.6];
   for (const x of pairXs) for (const zo of pairZos) pairCands.push({ x, z: sc0.cam.z - zo });
   shuffleWith(pairCands, rand);
   const c0 = covers.filter((cv) => cv.scene === 0);
@@ -365,7 +413,8 @@ export function generateVcopLayout(opts = {}) {
     if (pairs.length >= 4) break;
     const x = indoor ? clampN(c.x, -roomHalf + 1.25, roomHalf - 1.25) : c.x;
     const z = c.z;
-    if (indoor && (z <= room0.z0 + 0.9 || z >= room0.z1 - 0.9 || z > sc0.cam.z - 5.5)) continue;
+    if (z < flatBands[0][0] + 0.7 || z > sc0.cam.z - 5.5) continue;
+    if (indoor && (z <= room0.z0 + 0.9 || z >= room0.z1 - 0.9)) continue;
     if (!pairVisible(x, z, 0.83)) continue;
     if (e0.some((e) => Math.hypot(e.x - x, e.z - z) < 1.55)) continue;
     if (c0.some((cv) => Math.hypot(cv.x - x, cv.z - z) < 1.35)) continue;
@@ -383,7 +432,8 @@ export function generateVcopLayout(opts = {}) {
       if (pairs.length >= 3) break;
       const x = indoor ? clampN(c.x, -roomHalf + 1.15, roomHalf - 1.15) : c.x;
       const z = c.z;
-      if (indoor && (z <= room0.z0 + 0.85 || z >= room0.z1 - 0.85 || z > sc0.cam.z - 5.2)) continue;
+      if (z < flatBands[0][0] + 0.7 || z > sc0.cam.z - 5.2) continue;
+      if (indoor && (z <= room0.z0 + 0.85 || z >= room0.z1 - 0.85)) continue;
       if (!pairVisible(x, z, 0.85)) continue;
       const cw = 1.15 + pass * 0.1;
       if (c0.some((cv) => Math.hypot(cv.x - x, cv.z - z) < cw)) continue;
@@ -406,7 +456,8 @@ export function generateVcopLayout(opts = {}) {
       for (const z of fineZs) {
         for (const x of fineXs) {
           if (pairs.length >= 3) break;
-          if (indoor && (z <= room0.z0 + 0.85 || z >= room0.z1 - 0.85 || z > sc0.cam.z - 5.2)) continue;
+          if (z < flatBands[0][0] + 0.7 || z > sc0.cam.z - 5.2) continue;
+          if (indoor && (z <= room0.z0 + 0.85 || z >= room0.z1 - 0.85)) continue;
           if (!pairVisible(x, z, 0.85)) continue;
           if (e0.some((e) => Math.hypot(e.x - x, e.z - z) < 1.15)) continue;
           if (c0.some((cv) => Math.hypot(cv.x - x, cv.z - z) < 1.2)) continue;
@@ -424,8 +475,34 @@ export function generateVcopLayout(opts = {}) {
     }
   }
 
-  const nameList = indoor ? ROOM_NAMES : STREET_NAMES;
-  const name = nameList[(stageIndex * 3 + waveIndex + Math.floor(rand() * nameList.length)) % nameList.length];
+  // Last-resort pair pass: dense six-cover rooms can crowd the coarse/fine
+  // grids, so scan the floor with tighter spacing while still keeping every
+  // pair's centre and flanking captors clear of cover props.
+  if (pairs.length < 3) {
+    for (const relax of [{ e: 0.9, c: 0.9, pad: 0.06, spacing: 0.72, civ: 0.5 }, { e: 0.7, c: 0.7, pad: 0.02, spacing: 0.5, civ: 0.3 }]) {
+      for (let z = sc0.cam.z - 5.9; z > flatBands[0][0] + 0.35; z -= 0.45) {
+        if (pairs.length >= 3) break;
+        for (let x = -6.2; x <= 6.2; x += 0.55) {
+          if (pairs.length >= 3) break;
+          const xi = indoor ? clampN(x, -roomHalf + 1.1, roomHalf - 1.1) : x;
+          if (indoor && (z <= room0.z0 + 0.6 || z >= room0.z1 - 0.6)) continue;
+          if (!pairVisible(xi, z, 0.88)) continue;
+          if (e0.some((e) => Math.hypot(e.x - xi, e.z - z) < relax.e)) continue;
+          if (c0.some((cv) => Math.hypot(cv.x - xi, cv.z - z) < relax.c)) continue;
+          if (![0, -0.78, 0.78].every((ox) => coverClear(sc0.cam, c0, xi + ox, z, relax.pad))) continue;
+          if (civSpots.some((cv) => cv.scene === 0 && Math.hypot(cv.x - xi, cv.z - z) < relax.civ)) continue;
+          if (pairs.some((pp) => Math.hypot(pp.x - xi, pp.z - z) < relax.spacing)) continue;
+          pairs.push({
+            id: `vc-pair-${pairs.length + 1}`, x: r2(xi), y: 0, z: r2(z),
+            faceY: Math.atan2(sc0.cam.x - xi, sc0.cam.z - z), group: 'vc-open', place: VCOP_LABELS['vc-open'], scene: 0,
+          });
+        }
+      }
+      if (pairs.length >= 3) break;
+    }
+  }
+
+  const name = `the ${areaNames[0]} — ${areaNames[1]} — ${areaNames[2]}`;
   const id = `vc-${indoor ? 'rooms' : 'street'}-${locId}-${stageIndex}-${waveIndex}-${routeB ? 'b' : 'a'}-${rs.toString(36)}`;
 
   return {
@@ -437,10 +514,14 @@ export function generateVcopLayout(opts = {}) {
     civSpots: civSpots.map((c) => ({ ...c })),
     spots: enemySpots.concat(civSpots).map((p) => ({ ...p })),
     pairs, routes: [], labels: { ...VCOP_LABELS },
+    areas: areas.map((a) => ({ scene: a.scene, name: a.name, theme: a.theme, floorY: a.floorY, zMin: a.zMin, zMax: a.zMax })),
+    floors: floorYs.map((v) => r2(v)),
+    transitions: transitions.map((t) => ({ ...t })),
+    floorBands: flatBands.map((b) => [r2(b[0]), r2(b[1])]),
     roadHalf, sidewalkEdge, zNear, zFar,
     roomHalf, roomHeight,
     doorHalf: 2.3, doorHeight: 3.15,
     rooms: rooms ? rooms.map((rm) => ({ ...rm })) : null,
-    env: { kind: indoor ? 'rooms' : 'street', theme, indoor },
+    env: { kind: indoor ? 'rooms' : 'street', theme, indoor, floors: floorYs.slice(), transitions: transitions.map((t) => ({ ...t })) },
   };
 }
