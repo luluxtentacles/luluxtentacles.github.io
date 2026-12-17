@@ -9,14 +9,14 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv55';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv55';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv55';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv55';
-import { buildLocation } from './world-builders.js?v=sv55';
-import { buildVcopStage } from './vcop-stage.js?v=sv55';
-import { buildChaseStage } from './chase-stage.js?v=sv55';
-import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv55';
+} from './config.js?v=sv56';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv56';
+import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv56';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv56';
+import { buildLocation } from './world-builders.js?v=sv56';
+import { buildVcopStage } from './vcop-stage.js?v=sv56';
+import { buildChaseStage } from './chase-stage.js?v=sv56';
+import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv56';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -3819,7 +3819,7 @@ function renderTargets() {
   if (!ui.contractLine || !S.wave) return;
   const wave = S.wave;
   if (wave.mode === 'chase') {
-    ui.contractLine.innerHTML = '<span class="ttext">CAR CHASE &middot; SHOOT THE WHEELS</span>';
+    ui.contractLine.innerHTML = '<span class="ttext">CAR CHASE &middot; WHEELS + WINDOW GUNNERS</span>';
     return;
   }
   const t = (wave.targetsInfo || []).find((x) => x.contract);
