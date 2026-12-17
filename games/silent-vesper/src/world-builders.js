@@ -1,7 +1,7 @@
 // ---------- textures ----------
 import * as THREE from 'three';
-import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv46';
-import { makeCityKit } from './city-kit.js?v=sv46';
+import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv47';
+import { makeCityKit } from './city-kit.js?v=sv47';
 
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');

@@ -8,12 +8,12 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv46';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv46';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv46';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv46';
-import { buildLocation } from './world-builders.js?v=sv46';
-import { buildVcopStage } from './vcop-stage.js?v=sv46';
+} from './config.js?v=sv47';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv47';
+import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv47';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv47';
+import { buildLocation } from './world-builders.js?v=sv47';
+import { buildVcopStage } from './vcop-stage.js?v=sv47';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -2085,6 +2085,18 @@ function collectMedkit() {
 }
 
 // ---------- firing (unlimited shots, mode-sized mag + auto reload) ----------
+function snapshotShotPoses() {
+  const snap = new Map();
+  for (const ch of S.chars) {
+    snap.set(ch, {
+      x: ch.x, y: ch.y || 0, z: ch.z, height: ch.height,
+      hidden: !!ch.hidden, coverHittable: !!ch.coverHittable, coverTop: ch.coverTop || 0,
+      down: !!ch.down, dying: !!ch.dying, escaped: !!ch.escaped,
+    });
+  }
+  return snap;
+}
+
 function fire() {
   if (S.phase !== 'playing' || S.reloadT > 0 || S.mag <= 0) return;
   // Virtua Cop sections fire at click speed: a previous tracer never blocks the
@@ -2094,6 +2106,10 @@ function fire() {
   ensureAudio();
   const firstShot = !S.waveShot;
   S.waveShot = true;
+  // Freeze where everyone is at trigger-pull for this round: the contract
+  // starts fleeing on the first shot, and a moving target still has to be
+  // hittable at the spot the crosshair was on when the trigger broke.
+  const snap = snapshotShotPoses();
   if (firstShot) beginWaveGunfire();
   startCombatPanic();
   S.mag--;
@@ -2116,7 +2132,7 @@ function fire() {
     _v2.copy(endPt).project(scopeCam);
     endScreen = { x: lens.x + _v2.x * S.lensR, y: lens.y - _v2.y * S.lensR };
   }
-  S.shot = { t: 0, travel, dir, right, resolved: false, endScreen, origin: lens, lensR: S.lensR, arcade: !!S.arcadeView };
+  S.shot = { t: 0, travel, dir, right, resolved: false, endScreen, origin: lens, lensR: S.lensR, arcade: !!S.arcadeView, snap };
   // scope recoil: kick after the round is on its way; rapid shots stack heat
   recoilKick(S.recoil, S.zoom, S.recoilHeat);
   S.recoilHeat = Math.min(RECOIL.heatMax, S.recoilHeat + RECOIL.heatStep);
@@ -2291,7 +2307,8 @@ function alertNearMiss(shot) {
 function resolveShot() {
   const shot = S.shot;
   if (!shot) return;
-  let hits = findAllHits(CAM_V, shot.dir, shot.right, S.wind, S.chars);
+  const snap = shot.snap || null;
+  let hits = findAllHits(CAM_V, shot.dir, shot.right, S.wind, S.chars, snap ? (p) => snap.get(p) || p : null);
   if (S.wave && S.wave.mode === 'vcop') {
     // Crosshair stage: a raider in front shields anyone lined up behind him,
     // so rounds meant for a gunman never clip a bystander standing behind him.
@@ -3302,7 +3319,10 @@ function update(dt) {
       p.faceY = Math.atan2(p.contractRx || 0, p.contractRz || 0);
       p.walk = null; p.off = 0; p.panicT = 0;
       _v2.set(p.x, (p.y || 0) + 1, p.z).project(wideCam);
-      if (_v2.z < -1 || _v2.z > 1 || Math.abs(_v2.x) > 1.12 || Math.abs(_v2.y) > 1.12) {
+      const gone = _v2.z < -1 || _v2.z > 1 || Math.abs(_v2.x) > 1.12 || Math.abs(_v2.y) > 1.12;
+      // A round already in flight was aimed while the target was visible;
+      // let it resolve against the trigger-pull snapshot before counting an escape.
+      if (gone && (!S.shot || S.shot.resolved)) {
         p.contractRun = false;
         p.escaped = true;
         if (p.rig) p.rig.root.visible = false;
