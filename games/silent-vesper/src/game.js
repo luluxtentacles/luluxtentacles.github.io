@@ -7,12 +7,12 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv39';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv39';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv39';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv39';
-import { buildLocation } from './world-builders.js?v=sv39';
-import { buildVcopStage } from './vcop-stage.js?v=sv39';
+} from './config.js?v=sv40';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv40';
+import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv40';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv40';
+import { buildLocation } from './world-builders.js?v=sv40';
+import { buildVcopStage } from './vcop-stage.js?v=sv40';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -620,7 +620,7 @@ function loadWave(wave, opts) {
       else if (ch.pose === 'sit') setAnim(rig, 'SitDown', { freeze: true });
       else setAnim(rig, 'Idle');
     }
-    return Object.assign({}, ch, { height: modelH * CHAR_SCALE, rig, down: false, escaped: false, escaping: false, aimT: 0, inDanger: false, kick: 0, hidden: false, popCycle: false, popUp: false, popT: 0, coverK: 0, hasCover: false, coverState: 'exposed', coverX: ch.x, coverY: ch.y || 0, coverZ: ch.z, reactT: 0, runT: 0, runDur: 0, runFromX: ch.x, runFromY: ch.y || 0, runFromZ: ch.z, panicT: 0, panicKind: null, fleeX: ch.x, fleeZ: ch.z, fleeSpeed: 0, fleeDirX: 0, fleeDirZ: 0, fleeMode: null, coverGroup: ch.spotGroup || null, peekX: Number.isFinite(ch.peekX) ? ch.peekX : ch.x, peekZ: Number.isFinite(ch.peekZ) ? ch.peekZ : ch.z, peekSide: ch.peekSide || 1, flinch: 0, flinchSide: 1 });
+    return Object.assign({}, ch, { height: modelH * CHAR_SCALE, rig, down: false, escaped: false, escaping: false, aimT: 0, inDanger: false, vcopAimOn: false, kick: 0, hidden: false, popCycle: false, popUp: false, popT: 0, coverK: 0, hasCover: false, coverState: 'exposed', coverX: ch.x, coverY: ch.y || 0, coverZ: ch.z, reactT: 0, runT: 0, runDur: 0, runFromX: ch.x, runFromY: ch.y || 0, runFromZ: ch.z, panicT: 0, panicKind: null, fleeX: ch.x, fleeZ: ch.z, fleeSpeed: 0, fleeDirX: 0, fleeDirZ: 0, fleeMode: null, coverGroup: ch.spotGroup || null, peekX: Number.isFinite(ch.peekX) ? ch.peekX : ch.x, peekZ: Number.isFinite(ch.peekZ) ? ch.peekZ : ch.z, peekSide: ch.peekSide || 1, flinch: 0, flinchSide: 1 });
   });
   for (const ch of S.chars) {
     if (ch.role === 'contract') ch.aimT = 1e9;
@@ -661,6 +661,7 @@ function loadWave(wave, opts) {
       ch.aimT = VCOP_SHOOT_TIME;
       ch.aimAgain = VCOP_SHOOT_TIME;
       ch.inDanger = false;
+      ch.vcopAimOn = false;
     }
     if (wave.vantage && Array.isArray(wave.vantage.roadStops) && wave.vantage.roadStops.length > 1) {
       const stops = wave.vantage.roadStops;
@@ -697,8 +698,9 @@ function loadWave(wave, opts) {
         ch.popT = 0;
         ch.coverX = ch.x; ch.coverY = ch.y || 0; ch.coverZ = ch.z;
         if (ch.rig && ch.rig.root) {
-          ch.rig.root.position.y = (ch.y || 0) - COVER_DUCK;
-          setAnim(ch.rig, 'SitDown');
+          const pillar = isPillarCover(ch);
+          ch.rig.root.position.y = (ch.y || 0) - (pillar ? 0 : COVER_DUCK);
+          setAnim(ch.rig, pillar ? 'Idle' : 'SitDown');
         }
       });
       activateRoadGroup(0);
@@ -777,15 +779,65 @@ function loadWave(wave, opts) {
 
 function setCharHidden(ch, hidden) {
   ch.hidden = !!hidden;
-  if (hidden) ch.inDanger = false;
+  if (hidden) {
+    ch.inDanger = false;
+    ch.vcopAimOn = false;
+  }
+}
+
+function playerViewPoint() {
+  if (S.wave && S.wave.mode === 'vcop' && S.road && S.road.stops) {
+    return S.road.stops[S.road.idx] || S.road.stops[0] || CAM_V;
+  }
+  return CAM_V;
+}
+function facePlayerY(ch) {
+  const v = playerViewPoint();
+  return Math.atan2(v.x - ch.x, v.z - ch.z);
+}
+function isPillarCover(ch) {
+  return !!(ch && ch.coverGroup === 'vc-pillar');
+}
+function isAimingAtPlayer(c) {
+  if (!c || !(c.aimT <= DANGER_LEAD)) return false;
+  if (S.wave && S.wave.mode === 'vcop') return !!c.vcopAimOn;
+  return true;
+}
+// Virtua Cop: at most two live raiders get an aim slot at once. Waiting
+// raiders hold a fresh fuse until one of the two drops, ducks or runs.
+function assignVcopAimSlots(chars) {
+  if (!S.wave || S.wave.mode !== 'vcop') return chars;
+  const cur = S.road ? S.road.idx : 0;
+  const live = [];
+  for (const c of chars) {
+    if (!c.isTarget || c.down || c.escaped || c.role === 'contract') { c.vcopAimOn = false; continue; }
+    const active = !c.hidden && !(c.runT > 0) && (
+      !c.hasCover ? (c.roadGroup == null || c.roadGroup === cur)
+      : (c.sceneReady && c.roadGroup === cur)
+    );
+    if (!active) { c.vcopAimOn = false; continue; }
+    live.push(c);
+  }
+  let holders = 0;
+  for (const c of live) {
+    if (!c.vcopAimOn) continue;
+    if (holders >= 2) { c.vcopAimOn = false; continue; }
+    holders++;
+  }
+  for (const c of live) {
+    if (holders >= 2) break;
+    if (c.vcopAimOn) continue;
+    c.vcopAimOn = true;
+    resetVcopAim(c);
+    holders++;
+  }
+  return live.filter((c) => c.vcopAimOn);
 }
 
 // Virtua Cop cover wipe: taking cover resets the raider's aim to a fresh
-// countdown (0% danger progress) so he always peeks with the full 50%-longer
-// fuse instead of emerging with an expired clock and insta-shooting.
+// countdown (0% danger progress) so she peeks with the full 4-second fuse.
 function resetVcopAim(ch) {
   if (!S.wave || S.wave.mode !== 'vcop') return;
-  // VCOP raiders always get the same 4-second fuse after taking cover.
   ch.aimT = VCOP_SHOOT_TIME;
   ch.inDanger = false;
 }
@@ -803,12 +855,9 @@ function stepAreaMode(dt) {
   for (const ch of S.chars) {
     if (!ch.isTarget || ch.down || ch.escaped || !ch.hasCover || ch.captor) continue;
     if (vcop && (typeof ch.roadGroup !== 'number' || ch.roadGroup !== roadIdx || !ch.sceneReady)) continue;
-    // VCOP raiders always keep their chest to the section camera, even while
-    // sprinting sideways to a new cover spot.
-    if (vcop) {
-      const cam = S.road && S.road.stops ? (S.road.stops[roadIdx] || S.road.stops[0]) : null;
-      if (cam) ch.faceY = Math.atan2(cam.x - ch.x, cam.z - ch.z);
-    }
+    // Every cover raider keeps its chest to the player camera, in both modes
+    // and even while sprinting sideways to a new cover spot.
+    ch.faceY = facePlayerY(ch);
     // sprinting between cover spots / back to cover
     if (ch.runT > 0) {
       ch.runT = Math.max(0, ch.runT - dt);
@@ -828,8 +877,9 @@ function stepAreaMode(dt) {
         ch.popT = 0.14 + Math.random() * 0.2;
         resetVcopAim(ch);
         if (ch.rig && ch.rig.root) {
-          ch.rig.root.position.y = (ch.y || 0) - COVER_DUCK;
-          setAnim(ch.rig, 'SitDown');
+          const pillar = isPillarCover(ch);
+          ch.rig.root.position.y = (ch.y || 0) - (pillar ? 0 : COVER_DUCK);
+          setAnim(ch.rig, pillar ? 'Idle' : 'SitDown');
         }
       }
       continue;
@@ -865,7 +915,7 @@ function stepAreaMode(dt) {
         ch.x = ch.coverX; ch.z = ch.coverZ;
         ch.popT = vcop ? 0.32 + Math.random() * 0.38 : 0.55 + Math.random() * 0.65;
         resetVcopAim(ch);
-        if (ch.rig) setAnim(ch.rig, 'SitDown');
+        if (ch.rig) setAnim(ch.rig, isPillarCover(ch) ? 'Idle' : 'SitDown');
       }
     }
   }
@@ -883,10 +933,7 @@ function startCoverRun(ch, x, y, z, speed) {
   ch.hidden = false;
   ch.popUp = true;
   ch.coverK = 0;
-  if (S.wave && S.wave.mode === 'vcop' && S.road && S.road.stops) {
-    const sc = S.road.stops[S.road.idx] || S.road.stops[0];
-    if (sc) ch.faceY = Math.atan2(sc.x - ch.x, sc.z - ch.z);
-  } else if (dist > 0.05) ch.faceY = Math.atan2(x - ch.x, z - ch.z);
+  ch.faceY = facePlayerY(ch);
   if (ch.rig) setAnim(ch.rig, 'Walk', { speed: 2.6 });
 }
 
@@ -927,8 +974,9 @@ function beginCoverMove(ch, vcop, roadIdx) {
   ch.popT = 0.14 + Math.random() * 0.22;
   resetVcopAim(ch);
   if (ch.rig && ch.rig.root) {
-    ch.rig.root.position.y = (ch.y || 0) - COVER_DUCK;
-    setAnim(ch.rig, 'SitDown');
+    const pillar = isPillarCover(ch);
+    ch.rig.root.position.y = (ch.y || 0) - (pillar ? 0 : COVER_DUCK);
+    setAnim(ch.rig, pillar ? 'Idle' : 'SitDown');
   }
 }
 
@@ -1052,8 +1100,9 @@ function activateRoadGroup(g) {
     ch.runT = 0;
     resetVcopAim(ch);
     if (ch.rig && ch.rig.root) {
-      ch.rig.root.position.y = (ch.y || 0) - COVER_DUCK;
-      setAnim(ch.rig, 'SitDown');
+      const pillar = isPillarCover(ch);
+      ch.rig.root.position.y = (ch.y || 0) - (pillar ? 0 : COVER_DUCK);
+      setAnim(ch.rig, pillar ? 'Idle' : 'SitDown');
     }
   }
 }
@@ -1858,8 +1907,7 @@ function resolveShot() {
       if (ch.hp > 0) {
         S.hits++;
         S.streak++;
-        ch.aimT = Math.max(Number.isFinite(ch.aimT) ? ch.aimT : 0, DANGER_LEAD + 0.35);
-        ch.inDanger = false;
+        resetVcopAim(ch);
         spawnImpactFx(hit.point, 'good');
         const mult = comboMult();
         const hitPts = Math.round((20 + S.comboHits * 10) * mult * S.routeMult);
@@ -1901,7 +1949,7 @@ function resolveShot() {
     const isSniper = ch.role === 'sniper';
     // Virtua Cop area payoff: dropping a raider while it is aiming at you
     // (same DANGER window) pays a close-call bonus.
-    const closeCall = !!(S.wave && S.wave.mode === 'vcop' && !isContract && ch.aimT <= DANGER_LEAD);
+    const closeCall = !!(S.wave && S.wave.mode === 'vcop' && !isContract && isAimingAtPlayer(ch));
     const basePts = ch.role === 'boss' ? 350 : ch.role === 'subboss' ? 220 : isContract ? 450 : isSniper ? 280 : ch.captor ? 160 : 120;
 
     const rangeBonus = Math.round(range / 2);
@@ -2715,19 +2763,14 @@ function update(dt) {
       }
     } else if (p.rig) {
       if (p.pose === 'sit') setAnim(p.rig, 'SitDown', { freeze: true });
-      else if (p.popCycle && !p.popUp) setAnim(p.rig, 'SitDown');
+      else if (p.popCycle && !p.popUp && !isPillarCover(p)) setAnim(p.rig, 'SitDown');
       else setAnim(p.rig, 'Idle');
     }
     // armoured gunmen shoulder the rifle at the scope when taking aim, then
     // fire; a crouched or hidden enemy lowers the rifle and stops aiming
     if (p.rig && p.rig.rifle) {
-      const aiming = !p.hidden && p.role !== 'contract' && p.isTarget && p.aimT <= DANGER_LEAD;
-      if (aiming) {
-        if (S.wave && S.wave.mode === 'vcop' && S.road && S.road.stops) {
-          const sc = S.road.stops[S.road.idx] || S.road.stops[0];
-          if (sc) p.faceY = Math.atan2(sc.x - p.x, sc.z - p.z);
-        } else p.faceY = 0;
-      }
+      const aiming = isAimingAtPlayer(p) && !p.hidden && p.role !== 'contract' && p.isTarget;
+      if (aiming) p.faceY = facePlayerY(p);
       if (p.rig.aimQ) {
         p.rig.aimBlend = clamp(p.rig.aimBlend + (aiming ? 1 : -1) * dt * 5.5, 0, 1);
         p.rig.rifle.quaternion.copy(p.rig.slungQ).slerp(p.rig.aimQ, p.rig.aimBlend);
@@ -2741,8 +2784,15 @@ function update(dt) {
       p.coverK = clamp((p.coverK || 0) + (p.popUp ? -stepK : stepK), 0, 1);
     }
     if (p.rig) {
-      const crouchY = p.popCycle ? (p.y || 0) - COVER_DUCK * (p.coverK || 0) : (p.y || 0);
-      p.rig.root.position.set(p.x, crouchY, p.z);
+      const pillar = isPillarCover(p);
+      const pillarBack = pillar && p.popCycle && p.coverState === 'cover'
+        && Number.isFinite(p.coverX) && Number.isFinite(p.coverZ)
+        && Number.isFinite(p.peekX) && Number.isFinite(p.peekZ);
+      const slide = pillarBack ? clamp(1 - (p.coverK || 0), 0, 1) : 0;
+      const rigX = pillarBack ? p.coverX + (p.peekX - p.coverX) * slide : p.x;
+      const rigZ = pillarBack ? p.coverZ + (p.peekZ - p.coverZ) * slide : p.z;
+      const crouchY = p.popCycle && !pillar ? (p.y || 0) - COVER_DUCK * (p.coverK || 0) : (p.y || 0);
+      p.rig.root.position.set(rigX, crouchY, rigZ);
       p.rig.root.rotation.y = p.faceY;
       // Hit flinch: struck raiders reel back and tilt before settling, so every
       // non-lethal round on a multi-HP raider visibly registers.
@@ -2862,18 +2912,17 @@ function update(dt) {
       }
       updateTimeBar();
     }
-    // Virtua Cop: only the active street section's raiders who are actually up
-    // (not hidden behind cover and not sprinting to a new spot) run their aim
-    // clocks; cover resets a raider's aim to a fresh countdown. Sniper areas
-    // keep their clocks ticking behind cover and burst out to fire at zero.
-    let aimChars = S.chars;
-    if (S.wave && S.wave.mode === 'vcop') {
-      const cur = S.road ? S.road.idx : 0;
-      aimChars = S.chars.filter((c) => !c.isTarget || c.role === 'contract' || c.captor || !c.hasCover || (c.sceneReady && c.roadGroup === cur && !c.hidden && !(c.runT > 0)));
-    }
+    // Virtua Cop: at most two live raiders may aim at once; waiting raiders
+    // hold a fresh fuse until a slot frees. Sniper areas are unchanged.
+    const aimChars = S.wave && S.wave.mode === 'vcop' ? assignVcopAimSlots(S.chars) : S.chars;
     const fired = stepAims(aimChars, dt);
     for (const ch of fired) {
       if (S.phase !== 'playing') break;
+      if (S.wave && S.wave.mode === 'vcop') {
+        ch.aimT = VCOP_SHOOT_TIME;
+        ch.aimAgain = VCOP_SHOOT_TIME;
+        ch.inDanger = false;
+      }
       if (ch.hasCover && (ch.hidden || (ch.coverState === 'cover' && !ch.popUp))) {
         ch.coverState = 'cover';
         ch.popUp = true;
@@ -2896,7 +2945,7 @@ function update(dt) {
       let anyDanger = false;
       for (const c of S.chars) {
         if (!c.isTarget || c.down || c.escaped || c.hidden || c.role === 'contract') { c.inDanger = false; continue; }
-        const d = c.aimT <= DANGER_LEAD;
+        const d = isAimingAtPlayer(c);
         if (d && !c.inDanger) sfxDanger();
         c.inDanger = d;
         if (d) { anyDanger = true; dangerKey += c.tag + ','; }
@@ -3298,7 +3347,7 @@ function drawFx() {
   // Virtua Cop areas show the numbered DANGER ring directly on each target instead.
   if (!S.arcadeView && S.wave && (S.phase === 'playing' || S.phase === 'paused' || S.phase === 'resolved')) {
     for (const ch of S.chars) {
-      if (!ch.isTarget || ch.down || ch.escaped || ch.hidden || ch.role === 'contract' || ch.aimT > DANGER_LEAD) continue;
+      if (!ch.isTarget || ch.down || ch.escaped || ch.hidden || ch.role === 'contract' || !isAimingAtPlayer(ch)) continue;
       const cy = (ch.y || 0) + (ch.height || 1.8) * 0.55;
       const frac = clamp(ch.aimT / DANGER_LEAD, 0, 1);
       _v2.set(ch.x, cy, ch.z).project(scopeCam);
@@ -3359,7 +3408,7 @@ function drawFx() {
       if (!ch.isTarget || ch.down || ch.escaped || ch.hidden || ch.role === 'contract') continue;
       // Enemies stay unmarked until they shoulder the rifle and start aiming;
       // the numbered badge / DANGER ring appears only then.
-      const danger = ch.aimT <= DANGER_LEAD;
+      const danger = isAimingAtPlayer(ch);
       if (!danger) continue;
       const hy = (ch.y || 0) + ch.height + 0.16;
       const frac = clamp(ch.aimT / DANGER_LEAD, 0, 1);
@@ -3477,7 +3526,7 @@ function drawFx() {
 
   // danger warning when a target is about to fire back
   if (S.phase === 'playing') {
-    const aiming = S.chars.filter((c) => c.isTarget && !c.down && !c.escaped && c.aimT <= DANGER_LEAD);
+    const aiming = S.chars.filter((c) => c.isTarget && !c.down && !c.escaped && isAimingAtPlayer(c));
     if (aiming.length > 0) {
       const pulse = 0.55 + 0.45 * Math.abs(Math.sin(S.clock * 7));
       const bossAiming = aiming.some((c) => c.role === 'boss');
