@@ -1,7 +1,7 @@
 // ---------- car chase section: CC0 car mesh + enemy cars ----------
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { CHAR_SCALE } from './config.js?v=sv54';
+import { CHAR_SCALE, clamp } from './config.js?v=sv55';
 
 let carTemplate = null;
 let carLoading = null;
@@ -72,12 +72,16 @@ export function buildChaseCar(ch, parent) {
       }
     });
   }
-  // Red tail lamps / brake strip so chase cars are readable in the rain.
+  // Red tail lamps + bright headlights so pursuit cars read front and rear.
   const tailMat = new THREE.MeshBasicMaterial({ color: 0xff3b36, toneMapped: false });
+  const headMat = new THREE.MeshBasicMaterial({ color: 0xfff0c2, toneMapped: false });
   for (const sx of [-0.58, 0.58]) {
     const tail = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.1, 0.08), tailMat);
     tail.position.set(sx, 0.72, 1.99);
     g.add(tail);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.13, 0.09), headMat);
+    head.position.set(sx, 0.7, -2.03);
+    g.add(head);
   }
   g.position.set(ch.x, ch.y || 0, ch.z);
   g.rotation.y = ch.faceY || Math.PI;
@@ -109,12 +113,50 @@ export function stepChase(S, dt) {
     if (!ch.car || ch.down || ch.escaped) continue;
     ch.chaseT = (ch.chaseT || 0) + dt;
     const t = ch.chaseT;
-    const sway = Math.sin(t * (ch.chaseWob || 0.55) + (ch.chasePhase || 0)) * 0.42;
-    ch.x = Math.max(-4.2, Math.min(4.2, (ch.chaseLane || 0) + sway));
-    ch.z = (ch.chaseZ || -10) + Math.sin(t * 0.42 + (ch.chasePhase || 0) * 0.7) * 1.15;
+    const sway = Math.sin(t * (ch.chaseWob || 0.55) + (ch.chasePhase || 0)) * 0.46;
+    ch.x = Math.max(-7.2, Math.min(7.2, (ch.chaseLane || 0) + sway));
+    ch.z = (ch.chaseZ || -10) + Math.sin(t * 0.42 + (ch.chasePhase || 0) * 0.7) * 1.4;
     ch.y = Number.isFinite(ch.baseY) ? ch.baseY : 0;
     ch.faceY = Math.PI;
     syncChaseCar(ch);
+  }
+  // Each pursuit car carries a gunner who leans out of its window, aims on a
+  // fresh clock and fires with the normal enemy rules, then ducks back in.
+  const cars = new Map();
+  for (const c of S.chars) if (c.car) cars.set(c.id, c);
+  for (const g of S.chars) {
+    if (!g.carGunner || g.down || g.escaped) continue;
+    const car = cars.get(g.carOwner);
+    if (!car) continue;
+    if (car.down) {
+      // Car wrecked: the gunner bails out where he was and can still be shot.
+      g.hidden = false;
+      if (g.rig) g.rig.root.visible = true;
+      continue;
+    }
+    g.chaseT = (g.chaseT || 0) + dt;
+    g.gunCycleT = (g.gunCycleT || 0) + dt;
+    const period = 4.8 + ((g.chasePhase || 0) % 1) * 1.2;
+    const cyc = ((g.gunCycleT + (g.chasePhase || 0) * 0.7) % period) / period;
+    const wantOut = cyc > 0.26 && cyc < 0.9;
+    if (wantOut && g.hidden) {
+      g.hidden = false;
+      g.aimT = 1.7 + ((g.chasePhase || 0) % 0.7);
+      if (g.rig) g.rig.root.visible = true;
+    } else if (!wantOut && !g.hidden) {
+      g.hidden = true;
+    }
+    g.gunLean = clamp((g.gunLean || 0) + ((wantOut ? 1 : 0) - (g.gunLean || 0)) * Math.min(1, dt * 7), 0, 1);
+    const side = g.gunnerSide >= 0 ? 1 : -1;
+    g.x = car.x + side * (0.2 + 0.68 * g.gunLean);
+    g.y = car.y + 0.22;
+    g.z = car.z + 0.12;
+    g.faceY = 0;
+    if (g.rig) {
+      g.rig.root.position.set(g.x, g.y, g.z);
+      g.rig.root.rotation.y = g.faceY;
+      g.rig.root.visible = wantOut;
+    }
   }
 }
 

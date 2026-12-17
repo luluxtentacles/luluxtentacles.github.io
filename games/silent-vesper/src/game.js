@@ -9,13 +9,14 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv54';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv54';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv54';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv54';
-import { buildLocation } from './world-builders.js?v=sv54';
-import { buildVcopStage } from './vcop-stage.js?v=sv54';
-import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv54';
+} from './config.js?v=sv55';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv55';
+import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv55';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv55';
+import { buildLocation } from './world-builders.js?v=sv55';
+import { buildVcopStage } from './vcop-stage.js?v=sv55';
+import { buildChaseStage } from './chase-stage.js?v=sv55';
+import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv55';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -29,8 +30,8 @@ const RAIL_INTRO_TURN = 1.35;  // starting turn-in for a stage's first area
 const RAIL_SWAP_AT = 0.46;     // normalized moment of the district swap
 const RAIL_WALK_BACK = 1.05;   // metres walked in from behind the new vantage
 const RAIL_WALK_SIDE = 0.45;   // metres lateral step during the turn-in
-const PEEK_BARRICADE_SHIFT = 0.72; // metres leaned out beside a low barricade
-const PEEK_PILLAR_SHIFT = 1.02;    // wider step when leaning around a pillar
+const PEEK_BARRICADE_SHIFT = 1.35; // metres leaned out to clear real world cover
+const PEEK_PILLAR_SHIFT = 1.25;    // wider step when leaning around a pillar
 
 // Cover crouch: the raider stays on their floor behind the low cover piece and
 // drops into the seated pose; the rig never sinks below the floor plane.
@@ -372,6 +373,8 @@ const S = {
   peekVis: 0,
   peekKind: 'barricade',
   peekSide: 1,
+  playerCover: null,
+  playerCoverLabel: 'bus stop',
   // scope recoil (offset from the mouse pointer, in css px)
   recoil: { x: 0, y: 0, vx: 0, vy: 0 },
   recoilHeat: 0,
@@ -397,6 +400,7 @@ let rendererW, rendererL, scene = null, wideCam, scopeCam, worldRef;
 let composerW = null, composerL = null, renderPassW = null, renderPassL = null, bloomW = null, bloomL = null;
 let WORLD_SCENES = {};
 let VCOP_SCENES = {};
+let CHASE_SCENE = null;
 let ui = {};
 let music = null, shotSnd = null, dieSnd = null, reloadSnd = null, hitSnd = null, enemyShotSnd = null;
 const hitVoices = [], enemyShotVoices = [];
@@ -693,12 +697,22 @@ function ensureVcopScene(locId, layout) {
   return entry;
 }
 
+function ensureChaseScene() {
+  if (CHASE_SCENE) return CHASE_SCENE;
+  const csc = new THREE.Scene();
+  const cref = buildChaseStage(csc);
+  CHASE_SCENE = { scene: csc, decor: cref.decor || [], updaters: cref.updaters || [], rain: cref.rain || null, key: 'chase-road' };
+  return CHASE_SCENE;
+}
+
 function applyLocation(locId, wave) {
   const L = LOCATIONS[locId] || LOCATIONS.avenue;
   const cam = wave && wave.vantage ? wave.vantage.cam : L.cam;
   const look = wave && wave.vantage ? wave.vantage.look : L.look;
-  setArcadeView(!!(wave && (wave.mode === 'vcop' || wave.arcade || (wave.vantage && wave.vantage.arcade))));
-  if (S.arcadeView) ensureVcopScene(locId, (wave && wave.arcadeLayout) || VCOP_LAYOUT);
+  const chaseMode = !!(wave && wave.mode === 'chase');
+  setArcadeView(!!(wave && (chaseMode || wave.mode === 'vcop' || wave.arcade || (wave.vantage && wave.vantage.arcade))));
+  if (chaseMode) ensureChaseScene();
+  else if (S.arcadeView) ensureVcopScene(locId, (wave && wave.arcadeLayout) || VCOP_LAYOUT);
   CAM_V.set(cam.x, cam.y, cam.z);
   LOOK_V.set(look.x, look.y, look.z);
   wideCam.position.copy(CAM_V);
@@ -707,7 +721,7 @@ function applyLocation(locId, wave) {
   scopeCam.position.copy(CAM_V);
   scopeCam.lookAt(LOOK_V);
   scopeCam.updateMatrixWorld(true);
-  const entry = (S.arcadeView && VCOP_SCENES[locId]) ? VCOP_SCENES[locId] : (WORLD_SCENES[locId] || WORLD_SCENES.avenue);
+  const entry = chaseMode ? CHASE_SCENE : ((S.arcadeView && VCOP_SCENES[locId]) ? VCOP_SCENES[locId] : (WORLD_SCENES[locId] || WORLD_SCENES.avenue));
   scene = entry.scene;
   worldRef = { decor: entry.decor, updaters: entry.updaters || [] };
   if (renderPassW) renderPassW.scene = scene;
@@ -843,6 +857,165 @@ function buildCoverBarrier(ch, cam, variant) {
   return g;
 }
 
+// ---------- player cover: real 3D scenery in front of the camera ----------
+// The old 2D slab sat on the FX canvas over the WebGL enemies (aim timers
+// painted above it) so bodies looked missing. This prop lives in the scene at
+// the player's feet; the camera starts behind it and leans clear on Space.
+function choosePlayerCoverConfig(wave, areaMode) {
+  if (areaMode === 'chase') return { kind: 'car', label: 'car side', cameraKind: 'car', perch: false };
+  const layout = wave && wave.arcadeLayout;
+  const indoors = areaMode === 'vcop' && !!(layout && (layout.kind === 'rooms' || (layout.env && layout.env.indoor)));
+  if (indoors) {
+    const pick = ((S.stage || 0) + (S.waveIdx || 0) + (S.contractIdx || 0)) % 3;
+    return pick === 0
+      ? { kind: 'pillar', label: 'pillar', cameraKind: 'pillar', perch: false }
+      : { kind: 'counter', label: 'counter', cameraKind: 'barricade', perch: false };
+  }
+  const loc = String((wave && wave.location) || 'avenue');
+  const perch = areaMode === 'sniper';
+  if (loc === 'docks' || loc === 'bazaar') return { kind: 'crates', label: 'crates', cameraKind: 'barricade', perch };
+  if (loc === 'bridge' || loc === 'metro') return { kind: 'fence', label: 'fence', cameraKind: 'barricade', perch };
+  if (loc === 'rooftop' || loc === 'skyline') return { kind: 'garbage', label: 'rubbish bins', cameraKind: 'barricade', perch };
+  if (loc === 'tower') {
+    return areaMode === 'vcop'
+      ? { kind: 'pillar', label: 'pillar', cameraKind: 'pillar', perch: false }
+      : { kind: 'counter', label: 'counter', cameraKind: 'barricade', perch: true };
+  }
+  return { kind: 'busstop', label: 'bus stop bench', cameraKind: 'barricade', perch };
+}
+
+function buildPlayerCoverGroup(cfg) {
+  const g = new THREE.Group();
+  g.name = 'player-cover-' + cfg.kind;
+  const box = (w, h, d, x, y, z, mat) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z);
+    g.add(m);
+    return m;
+  };
+  const metal = new THREE.MeshStandardMaterial({ color: 0x29303e, roughness: 0.46, metalness: 0.64 });
+  const steel = new THREE.MeshStandardMaterial({ color: 0x596178, roughness: 0.4, metalness: 0.72 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x171b25, roughness: 0.72, metalness: 0.22 });
+  const wood = new THREE.MeshStandardMaterial({ color: 0x6b4a30, roughness: 0.84, metalness: 0.04 });
+  const woodDark = new THREE.MeshStandardMaterial({ color: 0x3a2b22, roughness: 0.82, metalness: 0.08 });
+  const concrete = new THREE.MeshStandardMaterial({ color: 0x777b87, roughness: 0.9, metalness: 0.03 });
+  const teal = new THREE.MeshStandardMaterial({ color: 0x2f8aa2, roughness: 0.42, metalness: 0.5 });
+  const green = new THREE.MeshStandardMaterial({ color: 0x2f6e55, roughness: 0.62, metalness: 0.18 });
+  const blue = new THREE.MeshStandardMaterial({ color: 0x315d9a, roughness: 0.6, metalness: 0.2 });
+  const white = new THREE.MeshStandardMaterial({ color: 0xd6dde8, roughness: 0.55, metalness: 0.25 });
+  const glowWarm = new THREE.MeshBasicMaterial({ color: 0xffc36a, toneMapped: false });
+  const glowCyan = new THREE.MeshBasicMaterial({ color: 0x5fe6ff, toneMapped: false });
+  const glowPink = new THREE.MeshBasicMaterial({ color: 0xff5fa2, toneMapped: false });
+
+  if (cfg.perch) {
+    // A real roof/balcony slab so the cover prop never floats in mid-air.
+    box(2.8, 0.5, 3.6, 0, -0.25, 1.05, concrete);
+    box(2.86, 0.07, 0.16, 0, 0.03, 2.82, steel);
+  }
+
+  if (cfg.kind === 'car') {
+    // The player's own 3D car: camera sits in the cabin and leans out the side.
+    box(1.34, 0.12, 0.94, 0, 0.95, 1.18, teal);
+    box(1.24, 0.26, 0.30, 0, 0.99, 0.52, dark);
+    box(1.42, 0.08, 0.16, 0, 1.16, 0.68, metal);
+    box(1.18, 0.035, 0.4, -0.18, 1.17, 0.69, dark);
+    box(1.46, 0.09, 1.52, 0, 2.09, 0.15, teal);
+    box(0.09, 0.09, 1.72, -0.72, 2.09, 0.22, teal);
+    box(0.09, 0.09, 1.72, 0.72, 2.09, 0.22, teal);
+    box(0.085, 0.9, 0.09, -0.66, 1.6, 0.66, teal);
+    box(0.085, 0.9, 0.09, 0.66, 1.6, 0.66, teal);
+    box(0.1, 0.98, 0.12, -0.73, 1.55, -0.28, teal);
+    box(0.1, 0.98, 0.12, 0.73, 1.55, -0.28, teal);
+    box(0.08, 0.78, 1.55, -0.71, 0.66, 0.05, teal);
+    box(0.08, 0.78, 1.55, 0.71, 0.66, 0.05, teal);
+    box(0.16, 0.11, 0.22, -0.84, 1.2, 0.48, dark);
+    box(0.16, 0.11, 0.22, 0.84, 1.2, 0.48, dark);
+    box(0.28, 0.12, 0.05, -0.3, 0.4, 0.77, glowWarm);
+    box(0.22, 0.1, 0.04, 0.36, 0.42, 0.79, glowWarm);
+    box(1.2, 0.045, 0.06, 0, 1.13, 0.7, white);
+    return g;
+  }
+
+  const Z = 2.15;
+  if (cfg.kind === 'busstop') {
+    box(1.3, 0.1, 0.46, 0, 0.52, Z, wood);
+    box(1.3, 0.44, 0.09, 0, 0.78, Z + 0.24, woodDark);
+    box(0.09, 0.54, 0.09, -0.55, 0.27, Z, metal);
+    box(0.09, 0.54, 0.09, 0.55, 0.27, Z, metal);
+    box(1.42, 0.06, 0.42, 0, 1.01, Z + 0.24, steel);
+    box(0.6, 0.06, 0.1, -0.3, 0.69, Z - 0.16, steel);
+    const signSide = S.peekSide >= 0 ? -1 : 1;
+    box(0.055, 1.98, 0.055, signSide * 0.84, 0.99, Z + 0.02, metal);
+    box(0.46, 0.38, 0.055, signSide * 0.84, 1.97, Z + 0.015, blue);
+    box(0.3, 0.05, 0.06, signSide * 0.84, 1.99, Z - 0.02, glowCyan);
+    box(0.3, 0.05, 0.06, signSide * 0.84, 1.9, Z - 0.02, white);
+  } else if (cfg.kind === 'fence') {
+    box(0.075, 1.08, 0.075, -0.67, 0.54, Z, metal);
+    box(0.075, 1.08, 0.075, 0.67, 0.54, Z, metal);
+    box(1.44, 0.065, 0.065, 0, 0.94, Z, steel);
+    box(1.44, 0.065, 0.065, 0, 0.54, Z, steel);
+    box(1.44, 0.06, 0.07, 0, 1.06, Z, metal);
+    for (let x = -0.52; x <= 0.521; x += 0.17) box(0.038, 0.96, 0.038, x, 0.53, Z, steel);
+    box(1.36, 0.04, 0.035, 0, 0.78, Z - 0.045, glowWarm);
+  } else if (cfg.kind === 'garbage') {
+    for (const [bx, bodyMat] of [[-0.32, green], [0.32, blue]]) {
+      box(0.58, 0.84, 0.56, bx, 0.45, Z, bodyMat);
+      box(0.63, 0.1, 0.62, bx, 0.93, Z, dark);
+      box(0.3, 0.05, 0.06, bx, 0.99, Z - 0.3, steel);
+      box(0.2, 0.09, 0.035, bx, 0.63, Z - 0.3, glowCyan);
+      box(0.62, 0.06, 0.6, bx, 0.04, Z, metal);
+    }
+  } else if (cfg.kind === 'crates') {
+    box(1.16, 0.68, 0.62, 0, 0.34, Z, wood);
+    box(0.82, 0.46, 0.54, 0.12, 0.91, Z, woodDark);
+    box(0.5, 0.34, 0.5, -0.42, 0.7, Z + 0.02, woodDark);
+    box(1.08, 0.055, 0.64, 0, 0.05, Z, steel);
+    box(0.3, 0.06, 0.04, 0.12, 0.86, Z - 0.29, glowWarm);
+    box(0.04, 0.62, 0.04, -0.48, 0.36, Z - 0.33, steel);
+    box(0.04, 0.62, 0.04, 0.48, 0.36, Z - 0.33, steel);
+  } else if (cfg.kind === 'pillar') {
+    box(1.02, 2.36, 0.68, 0, 1.18, Z, concrete);
+    box(1.2, 0.16, 0.84, 0, 0.08, Z, dark);
+    box(1.12, 0.12, 0.76, 0, 2.42, Z, steel);
+    box(0.065, 1.75, 0.04, -0.3, 1.28, Z - 0.36, glowCyan);
+    box(0.98, 0.18, 0.04, 0, 0.42, Z - 0.36, glowPink);
+  } else {
+    // Reception counter / indoor barricade.
+    box(1.34, 0.96, 0.44, 0, 0.49, Z, dark);
+    box(1.44, 0.086, 0.58, 0, 1.02, Z, steel);
+    box(1.2, 0.34, 0.05, 0, 0.76, Z - 0.25, woodDark);
+    box(1.22, 0.055, 0.04, 0, 0.42, Z - 0.26, glowWarm);
+    box(0.28, 0.22, 0.28, 0.4, 1.17, Z + 0.03, metal);
+    box(0.2, 0.13, 0.035, 0.4, 1.18, Z - 0.12, glowCyan);
+    box(0.06, 0.72, 0.06, -0.58, 0.36, Z, metal);
+    box(0.06, 0.72, 0.06, 0.58, 0.36, Z, metal);
+  }
+  return g;
+}
+
+function setupPlayerCover(wave, areaMode) {
+  const cfg = choosePlayerCoverConfig(wave, areaMode);
+  if (areaMode === 'chase') S.peekSide = 1;
+  S.peekKind = cfg.cameraKind || 'barricade';
+  S.playerCoverLabel = cfg.label;
+  S.playerCover = buildPlayerCoverGroup(cfg);
+  S.playerCover.visible = false;
+  if (S.crowdGroup) S.crowdGroup.add(S.playerCover);
+}
+
+function positionPlayerCoverProp() {
+  const g = S.playerCover;
+  if (!g) return;
+  const on = !!(S.wave && !S.rail && !(S.road && S.road.moving)
+    && (S.phase === 'playing' || S.phase === 'resolved' || S.phase === 'paused'));
+  if (!on) { g.visible = false; return; }
+  g.visible = true;
+  const fx = LOOK_V.x - CAM_V.x, fz = LOOK_V.z - CAM_V.z;
+  const fl = Math.hypot(fx, fz) || 1;
+  g.position.set(CAM_V.x, CAM_V.y - 1.62, CAM_V.z);
+  g.rotation.y = Math.atan2(fx / fl, fz / fl);
+}
+
 function buildMedkitProp(m) {
   const g = new THREE.Group();
   const caseMat = new THREE.MeshStandardMaterial({ color: 0xe8f4ef, roughness: 0.42, metalness: 0.1 });
@@ -924,6 +1097,7 @@ function loadWave(wave, opts) {
   S.peekVis = 0;
   S.wasPeeking = false;
   S.barrels = [];
+  S.playerCover = null;
   S.rappelHelis = [];
   S.peekKind = ((S.stage + S.waveIdx + S.contractIdx) % 2) ? 'pillar' : 'barricade';
   S.peekSide = ((S.waveIdx + S.contractIdx) % 2) ? 1 : -1;
@@ -963,7 +1137,7 @@ function loadWave(wave, opts) {
     if (ch.role === 'contract') ch.aimT = 1e9;
   }
   // shuffle aim slots so each wave's targets start aiming at scattered times
-  const aimTargets = S.chars.filter((ch) => ch.isTarget && ch.role !== 'contract');
+  const aimTargets = S.chars.filter((ch) => ch.isTarget && ch.role !== 'contract' && ch.role !== 'car');
   const aimSlots = aimTargets.map((_, i) => i);
   for (let i = aimSlots.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -980,7 +1154,7 @@ function loadWave(wave, opts) {
   // it. When a soldier drops they duck or run back behind cover and start
   // peeking/ducking. Sniper aim clocks tick through cover.
   const areaMode = wave.mode || 'sniper';
-  if (areaMode === 'chase') { S.peekKind = 'car'; S.peekSide = 1; }
+  setupPlayerCover(wave, areaMode);
   S.allyDeaths = 0;
   S.combatPanic = false;
   S.comboHits = 0;
@@ -1225,7 +1399,7 @@ function loadWave(wave, opts) {
   const hasContract = wave.targetsInfo && wave.targetsInfo.some(t => t.contract);
   const hasSniper = wave.targetsInfo && wave.targetsInfo.some(t => t.sniper);
   if (hasContract || wave.hostageCount || wave.bomb || hasSniper || areaMode !== 'sniper') setBrief(true);
-  for (const e of S.effects) for (const sc of Object.values(WORLD_SCENES).concat(Object.values(VCOP_SCENES))) sc.scene.remove(e.mesh);
+  for (const e of S.effects) for (const sc of Object.values(WORLD_SCENES).concat(Object.values(VCOP_SCENES), CHASE_SCENE ? [CHASE_SCENE] : [])) sc.scene.remove(e.mesh);
   S.effects = [];
   S.popups = [];
   S.banner = null;
@@ -1237,7 +1411,7 @@ function loadWave(wave, opts) {
   updateHud();
 }
 
-// ---------- explosive barrels (VCOP + sniper): shoot one, nearby gunmen go up ----------
+// ---------- explosive barrels (VCOP only): shoot one, nearby gunmen go up ----------
 function buildBarrelMesh(b) {
   const g = new THREE.Group();
   const body = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.42, 0.94, 14), new THREE.MeshStandardMaterial({ color: 0xb62932, roughness: 0.4, metalness: 0.42 }));
@@ -1258,7 +1432,7 @@ function buildBarrelMesh(b) {
 }
 function spawnExplosiveBarrels(wave) {
   S.barrels = [];
-  if (!wave || (wave.mode !== 'vcop' && wave.mode !== 'sniper')) return;
+  if (!wave || wave.mode !== 'vcop') return;
   const pool = S.chars.filter((c) => c.isTarget && !c.down && c.role !== 'contract' && c.role !== 'boss' && !c.captor);
   if (!pool.length) return;
   const active = wave.mode === 'vcop' && S.road ? pool.filter((c) => c.roadGroup === S.road.idx) : pool;
@@ -1383,7 +1557,7 @@ function releasePeekInputs() {
   syncPeekButtons();
 }
 function isAimingAtPlayer(c) {
-  if (!c || c.role === 'contract' || c.hidden) return false;
+  if (!c || c.role === 'contract' || c.role === 'car' || c.hidden) return false;
   if (c.hasCover && c.coverState === 'cover' && !c.popUp) return false;
   if (c.role === 'boss' && c.bossBattle && (c.bossRetreating || S.rail || c.bossMove || c.coverState === 'run')) return false;
   if (!(c.aimT <= DANGER_LEAD)) return false;
@@ -1947,7 +2121,6 @@ function startRoundCallout() {
   S.roundCallout = null;
   const w = S.wave;
   if (!w || w.mode !== 'sniper') return;
-  if (w.seekTarget) return;
   if (!(w.targetsInfo || []).some((t) => t.contract)) return;
   S.roundCallout = {
     text: 'CONTRACT KILL',
@@ -3649,11 +3822,6 @@ function renderTargets() {
     ui.contractLine.innerHTML = '<span class="ttext">CAR CHASE &middot; SHOOT THE WHEELS</span>';
     return;
   }
-  if (wave.seekTarget) {
-    const gone = !!(S.chars && S.chars.some((c) => c.role === 'contract' && c.down));
-    ui.contractLine.innerHTML = `<span class="ttext">TARGET HUNT &middot; FIND AND KILL THE TARGET${gone ? ' &middot; DONE' : ''}</span>`;
-    return;
-  }
   const t = (wave.targetsInfo || []).find((x) => x.contract);
   if (!t) {
     ui.contractLine.innerHTML = '<span class="ttext dim">no contract this area &mdash; clear the zone</span>';
@@ -3936,9 +4104,9 @@ function update(dt) {
       wideCam.updateMatrixWorld(true);
     }
   }
-  // Player cover: holding Space / peek leans the camera out from the area's
-  // foreground barricade, pillar or car door; releasing tucks back in and
-  // chambers a fresh magazine if any rounds were spent.
+  positionPlayerCoverProp();
+  // Player cover: holding Space / peek leans the camera out from the real
+  // foreground prop; releasing tucks back in and reloads if rounds were spent.
   const peekNow = playerPeeking();
   if ((S.phase === 'playing' || S.phase === 'resolved') && S.wasPeeking && !peekNow
       && S.reloadT <= 0 && S.mag < currentMagSize()) startReload();
@@ -4423,7 +4591,7 @@ function update(dt) {
     // hold a fresh fuse until a slot frees. Sniper areas are unchanged.
     const vcopWave = !!(S.wave && S.wave.mode === 'vcop');
     syncWaitPeek();
-    const readyChars = S.chars.filter((c) => !c.waitPeek);
+    const readyChars = S.chars.filter((c) => !c.waitPeek && c.role !== 'car');
     const sniperHold = !!(S.wave && S.wave.mode === 'sniper' && !S.waveShot && !S.wave.bossBattle);
     // Hidden raiders and a boss mid-cover-run do not tick aim clocks, but the
     // player being tucked in no longer pauses enemy aim. Anyone who fired into
@@ -4796,101 +4964,6 @@ function drawRoundCallout(g, w, h) {
   g.restore();
 }
 
-// First-person player cover drawn over the active view. Without Space the
-// wave's barricade/pillar blocks the firing line; leaning slides it clear to
-// the side so every enemy is visible while peeking.
-function drawPlayerCover(g, w, h) {
-  if (!S.wave || S.rail || (S.road && S.road.moving)) return;
-  if (S.phase !== 'playing' && S.phase !== 'resolved') return;
-  const v = clamp(S.peekVis || 0, 0, 1);
-  const side = S.peekSide >= 0 ? 1 : -1;
-  const isCar = S.peekKind === 'car';
-  const kind = isCar ? 'car' : (S.peekKind === 'pillar' ? 'pillar' : 'barricade');
-  g.save();
-  if (isCar) {
-    const cx = w * 0.5 - side * w * (0.03 + 0.72 * v);
-    const bw = w * 0.54, x0 = cx - bw / 2;
-    const grd = g.createLinearGradient(x0, 0, x0 + bw, h);
-    grd.addColorStop(0, 'rgba(26,34,52,0.99)');
-    grd.addColorStop(0.45, 'rgba(12,18,31,0.99)');
-    grd.addColorStop(1, 'rgba(4,7,13,0.99)');
-    g.fillStyle = grd; g.fillRect(x0, 0, bw, h);
-    g.fillStyle = 'rgba(111,225,255,0.11)'; g.fillRect(x0 + bw * 0.13, h * 0.08, bw * 0.74, h * 0.34);
-    g.strokeStyle = 'rgba(236,185,109,0.62)'; g.lineWidth = Math.max(2, w * 0.002); g.strokeRect(x0 + bw * 0.13, h * 0.08, bw * 0.74, h * 0.34);
-    g.fillStyle = 'rgba(236,185,109,0.72)'; g.fillRect(x0 + bw * 0.08, h * 0.76, bw * 0.84, Math.max(3, h * 0.008));
-    g.fillStyle = 'rgba(0,0,0,0.34)'; g.fillRect(x0, h * 0.9, bw, h * 0.1);
-  } else if (kind === 'pillar') {
-    const pw = w * 0.46;
-    const cx = w * 0.5 - side * w * (0.02 + 0.74 * v);
-    const x0 = cx - pw / 2;
-    const grd = g.createLinearGradient(x0, 0, x0 + pw, 0);
-    grd.addColorStop(0, 'rgba(5,8,16,0.97)');
-    grd.addColorStop(0.16, 'rgba(24,32,51,0.98)');
-    grd.addColorStop(0.55, 'rgba(16,22,37,0.98)');
-    grd.addColorStop(0.84, 'rgba(32,42,64,0.98)');
-    grd.addColorStop(1, 'rgba(4,6,12,0.98)');
-    g.fillStyle = grd;
-    g.fillRect(x0, -2, pw + 4, h + 4);
-    g.fillStyle = 'rgba(236,185,109,0.24)';
-    g.fillRect(x0 + pw * 0.18, 0, 2, h);
-    g.fillRect(x0 + pw * 0.80, 0, 2, h);
-    g.fillStyle = 'rgba(236,185,109,0.54)';
-    g.fillRect(x0 + pw * 0.26, h * 0.16, pw * 0.48, Math.max(3, h * 0.007));
-    g.fillRect(x0 + pw * 0.26, h * 0.82, pw * 0.48, Math.max(2, h * 0.005));
-    g.fillStyle = 'rgba(111,225,255,0.34)';
-    g.fillRect(x0 + pw * 0.33, h * 0.24, Math.max(3, w * 0.004), h * 0.52);
-    g.fillStyle = 'rgba(3,5,10,0.55)';
-    g.fillRect(x0 + pw * 0.62, 0, pw * 0.09, h);
-    g.fillStyle = 'rgba(255,255,255,0.07)';
-    g.fillRect(x0, 0, pw, Math.max(3, h * 0.012));
-    g.fillStyle = 'rgba(0,0,0,0.35)';
-    g.fillRect(x0, h * 0.88, pw, h * 0.12);
-  } else {
-    const topY = h * (0.27 + 0.74 * v);
-    const cx = w * 0.5 - side * w * (0.03 + 0.45 * v);
-    const bw = w * 1.24;
-    const x0 = cx - bw / 2;
-    const grd = g.createLinearGradient(0, topY, 0, h);
-    grd.addColorStop(0, 'rgba(47,60,88,0.99)');
-    grd.addColorStop(0.07, 'rgba(24,32,52,0.99)');
-    grd.addColorStop(1, 'rgba(5,8,15,0.99)');
-    g.fillStyle = grd;
-    g.fillRect(x0, topY, bw, h - topY + 4);
-    g.fillStyle = 'rgba(236,185,109,0.86)';
-    g.fillRect(x0, topY, bw, Math.max(3, h * 0.011));
-    g.fillStyle = 'rgba(255,255,255,0.10)';
-    g.fillRect(x0, topY + Math.max(3, h * 0.011), bw, Math.max(2, h * 0.006));
-    g.save();
-    g.beginPath(); g.rect(x0, topY, bw, h - topY + 2); g.clip();
-    for (let i = 1; i <= 9; i++) {
-      const xx = x0 + (i / 10) * bw;
-      g.fillStyle = i % 2 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.18)';
-      g.fillRect(xx, topY, Math.max(2, w * 0.007), h - topY);
-    }
-    g.fillStyle = 'rgba(255,190,88,0.16)';
-    g.fillRect(side > 0 ? x0 : x0 + bw - w * 0.18, topY + h * 0.025, w * 0.18, Math.max(4, h * 0.025));
-    g.fillStyle = 'rgba(0,0,0,0.28)';
-    g.fillRect(x0, h * 0.93, bw, h * 0.07);
-    g.restore();
-  }
-  if (v < 0.5) {
-    const a = clamp(1 - v * 2, 0, 1);
-    const label = S.touchMode ? 'HOLD PEEK' : isCar ? 'HOLD SPACE TO LEAN OUT THE CAR' : 'HOLD SPACE TO PEEK';
-    g.font = '700 13px ui-monospace, "Courier New", monospace';
-    const tw = Math.max(160, g.measureText(label).width + 42);
-    const bx = (w - tw) / 2, by = h * 0.5 - 19;
-    g.fillStyle = `rgba(6,9,17,${0.78 * a})`;
-    g.fillRect(bx, by, tw, 38);
-    g.strokeStyle = `rgba(236,185,109,${0.58 * a})`;
-    g.lineWidth = 1;
-    g.strokeRect(bx + 0.5, by + 0.5, tw - 1, 37);
-    g.fillStyle = `rgba(245,232,204,${a})`;
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(label, w / 2, by + 19.5);
-  }
-  g.restore();
-}
-
 function drawFx() {
   if (!fx) return;
   const w = S.cssW, h = S.cssH;
@@ -4955,8 +5028,6 @@ function drawFx() {
     g.strokeStyle = 'rgba(255,255,255,0.10)';
     g.beginPath(); g.arc(lx, ly, R - 3, Math.PI * 1.05, Math.PI * 1.55); g.stroke();
   }
-
-  if (!S.rail) drawPlayerCover(g, w, h);
 
   // rail transit: speed streaks, turn flash and a progress bar while the
   // camera turns/walks automatically toward the next district
@@ -5338,7 +5409,7 @@ function drawFx() {
   if (kickPx > 2) lines.push(`RECOIL ${Math.min(99, Math.round(kickPx / 2.4))}%`);
   if (S.wave && !S.rail) {
     const sideWord = S.peekSide >= 0 ? 'right' : 'left';
-    const kindWord = S.peekKind === 'car' ? 'car' : S.peekKind === 'pillar' ? 'pillar' : 'barricade';
+    const kindWord = S.playerCoverLabel || (S.peekKind === 'car' ? 'car' : S.peekKind === 'pillar' ? 'pillar' : 'barricade');
     if (playerPeeking()) lines.push(`PEEKING \u00b7 ${kindWord} ${sideWord}`);
     else if (S.phase === 'playing') lines.push(`IN COVER \u00b7 ${S.touchMode ? 'hold PEEK' : 'hold SPACE'} \u00b7 ${kindWord} ${sideWord}`);
   }
@@ -5547,6 +5618,7 @@ function init() {
 
   WORLD_SCENES = {};
   VCOP_SCENES = {};
+  CHASE_SCENE = null;
   for (const id of Object.keys(LOCATIONS)) {
     const sc = new THREE.Scene();
     const ref = buildLocation(sc, id);
