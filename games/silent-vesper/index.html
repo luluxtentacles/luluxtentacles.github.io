@@ -17,7 +17,7 @@
 <meta name="twitter:description" content="A neon rail-shooter: aim, shoot, reload, and clear three areas per mission without hitting civilians.">
 <meta name="twitter:image" content="https://luluxtentacles.github.io/games/silent-vesper/og.png">
 <link rel="icon" type="image/png" href="/favicon.png">
-<link rel="stylesheet" href="style.css?v=sv51">
+<link rel="stylesheet" href="style.css?v=sv52">
 <script type="importmap">
 {
   "imports": {
@@ -63,6 +63,7 @@
         </div>
       </div>
 
+      <button id="fs-peek-btn" class="stage-peek" type="button" aria-label="hold to peek">peek</button>
       <button id="fs-fire-btn" class="stage-fire" type="button" aria-label="fire">fire</button>
 
       <div class="overlay" id="overlay">
@@ -114,12 +115,13 @@
 
     <div class="pad">
       <div class="pad-keys">
+        <button id="peek-btn" class="padbtn padbtn-peek" type="button" aria-pressed="false">hold peek</button>
         <button id="fire-btn" class="padbtn" type="button">fire</button>
         <button id="zoom-out-btn" class="padbtn" type="button">zoom -</button>
         <button id="zoom-in-btn" class="padbtn" type="button">zoom +</button>
         <button id="fullscreen-btn" class="padbtn" type="button">full screen</button>
       </div>
-      <p class="hint">mouse aim &middot; wheel zoom &middot; click fire &middot; R reload &middot; P pause &middot; M mute</p>
+      <p class="hint">mouse aim &middot; hold Space / peek to lean out &middot; click fire &middot; R reload &middot; P pause &middot; M mute</p>
       <button id="mute-btn" class="mute" type="button" aria-pressed="false">sound on</button>
     </div>
   </section>
@@ -127,13 +129,13 @@
   <section class="how">
     <h2>how to play</h2>
     <p><b>Aim</b> &mdash; move the mouse. Sniper areas use the scope: scroll the wheel or press <code>+</code> / <code>-</code> to zoom. Virtua Cop areas use a full-screen crosshair with no scope.</p>
-    <p><b>Shoot</b> &mdash; click or press <b>Enter</b> / <b>F</b>. The rifle holds 10 rounds in Virtua Cop areas and 5 in sniper areas, and reloads automatically; press <b>R</b> to reload early. Every shot kicks the reticle, so ease back onto the target.</p>
-    <p><b>Clear each area</b> &mdash; drop every armed target before the mission clock or an enemy's aim ring runs out. Don't shoot civilians or hostages. Shoot the green medkit to heal, shoot the glowing red charge beacon to defuse it. Every stage ends with a boss battle: keep shooting the sniper or Virtua Cop boss to cancel its aim and force a cover change &mdash; each cover switch shaves 0.5s off its next aim fuse, and headshots deal 2 damage (sniper 10 HP, Virtua Cop 30 HP). In sniper areas every shot raises the chance an exposed enemy snaps into aiming back at you. In Virtua Cop areas some raiders start crouched in cover, backup enters from the back or sides when raiders fall, raiders peek from cover and pillars, flinch when hit, and have a 25% chance to break for cover after a hit or a nearby raider drops.</p>
-    <p><b>Touch and keys</b> &mdash; drag to aim and tap to fire, or use the on-screen fire button. <b>P</b> pauses, <b>M</b> mutes.</p>
+    <p><b>Cover &amp; shoot</b> &mdash; each area hides you behind a barricade or pillar. Hold <b>Space</b> (or the on-screen <b>peek</b> button) to lean out to its side; you can only fire while peeking, and enemy aim clocks pause while you are tucked in. Click or press <b>Enter</b> / <b>F</b> to fire. The rifle holds 10 rounds in Virtua Cop areas and 5 in sniper areas, and reloads automatically; press <b>R</b> to reload early. Every shot kicks the reticle, so ease back onto the target.</p>
+    <p><b>Clear each area</b> &mdash; drop every armed target before the mission clock or an enemy's aim ring runs out. Don't shoot civilians or hostages. Shoot the green medkit to heal, shoot the glowing red charge beacon to defuse it. Every stage ends with a boss battle: keep shooting the sniper or Virtua Cop boss to cancel its aim and force a cover change &mdash; each cover switch shaves 0.5s off its next aim fuse, and headshots deal 2 damage (sniper 10 HP, Virtua Cop 30 HP). In sniper areas every shot raises the chance an exposed enemy snaps into aiming back at you. In Virtua Cop areas some raiders start crouched in cover, backup enters from the back or sides when raiders fall, raiders peek from cover and pillars, flinch when hit, and have a 25% chance to break for cover after a hit or a nearby raider drops. A Virtua Cop boss's 30 HP is split across three phases: each time you break one of his first two phases he retreats to the next rail section and the camera follows him down the road before the next fight.</p>
+    <p><b>Touch and keys</b> &mdash; drag to aim, hold the on-screen <b>peek</b> button to lean out, and tap the stage or <b>fire</b> button to shoot. <b>P</b> pauses, <b>M</b> mutes.</p>
   </section>
 
   <p class="door"><a href="/games/">&larr; the arcade</a> &middot; <a href="/">the site</a></p>
 </main>
-<script type="module" src="script.js?v=sv51"></script>
+<script type="module" src="script.js?v=sv52"></script>
 </body>
 </html>

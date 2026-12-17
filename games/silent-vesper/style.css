@@ -521,22 +521,20 @@ header .rite { color: var(--dim); font-style: italic; margin: 0 0 1.3rem; max-wi
 }
 .padbtn:hover { border-color: var(--amber); color: var(--amber); }
 .padbtn:active { background: #16203a; }
+.padbtn.held, .padbtn[aria-pressed="true"] { border-color: var(--amber); color: #0a0d17; background: rgba(236, 185, 109, .88); }
 .padbtn:focus-visible, .mute:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 .hint { margin: 0; flex: 1 1 260px; color: var(--dim); font-family: var(--mono); font-size: .7rem; line-height: 1.5; }
 
-/* in-stage fire button, shown during full-screen play */
-.stage-fire {
+/* in-stage fire / hold-peek buttons, shown during full-screen or touch play */
+.stage-fire, .stage-peek {
   display: none;
   position: absolute;
-  right: 1.1rem;
   bottom: 1.1rem;
   z-index: 7;
   width: 4.6rem;
   height: 4.6rem;
   border-radius: 50%;
   border: 2px solid rgba(255, 240, 210, .7);
-  background: rgba(236, 185, 109, .88);
-  color: #0a0d17;
   font: 700 .78rem/1 var(--mono);
   letter-spacing: .08em;
   text-transform: lowercase;
@@ -545,14 +543,29 @@ header .rite { color: var(--dim); font-style: italic; margin: 0 0 1.3rem; max-wi
   touch-action: none;
   box-shadow: 0 4px 18px rgba(0, 0, 0, .5);
 }
+.stage-fire { right: 1.1rem; background: rgba(236, 185, 109, .88); color: #0a0d17; }
+.stage-peek {
+  left: 1.1rem;
+  background: rgba(19, 30, 51, .88);
+  color: #e8f1ff;
+  border-color: rgba(133, 202, 255, .72);
+}
 .stage-fire:active { background: #f7ca86; transform: scale(.96); }
+.stage-peek.held, .stage-peek:active { background: rgba(111, 196, 255, .88); color: #08111f; transform: scale(.96); }
 .stage:fullscreen .stage-fire, .stage:-webkit-full-screen .stage-fire,
-.stage.touch-mode .stage-fire { display: grid; place-items: center; }
+.stage.touch-mode .stage-fire,
+.stage:fullscreen .stage-peek, .stage:-webkit-full-screen .stage-peek,
+.stage.touch-mode .stage-peek { display: grid; place-items: center; }
 .stage[data-phase="intro"] .stage-fire,
 .stage[data-phase="loading"] .stage-fire,
 .stage[data-phase="over"] .stage-fire,
 .stage[data-phase="paused"] .stage-fire,
-.stage[data-phase="route"] .stage-fire { display: none !important; }
+.stage[data-phase="route"] .stage-fire,
+.stage[data-phase="intro"] .stage-peek,
+.stage[data-phase="loading"] .stage-peek,
+.stage[data-phase="over"] .stage-peek,
+.stage[data-phase="paused"] .stage-peek,
+.stage[data-phase="route"] .stage-peek { display: none !important; }
 
 .mute {
   font: 600 .7rem/1 var(--mono);
@@ -617,7 +630,9 @@ header .rite { color: var(--dim); font-style: italic; margin: 0 0 1.3rem; max-wi
   .hud-note { display: none !important; }
   .hud-right { gap: .45rem; }
   .hud-mid { flex-basis: 15%; min-width: 40px; }
-  .stage-fire { width: 5rem; height: 5rem; right: 1rem; bottom: calc(1rem + env(safe-area-inset-bottom)); font-size: .82rem; }
+  .stage-fire, .stage-peek { width: 5rem; height: 5rem; bottom: calc(1rem + env(safe-area-inset-bottom)); font-size: .82rem; }
+  .stage-fire { right: 1rem; }
+  .stage-peek { left: 1rem; }
   .overlay {
     position: fixed;
     inset: 0;
@@ -650,6 +665,10 @@ header .rite { color: var(--dim); font-style: italic; margin: 0 0 1.3rem; max-wi
     right: calc(.8rem + env(safe-area-inset-right));
     bottom: calc(.8rem + env(safe-area-inset-bottom));
   }
+  .stage:fullscreen .stage-peek, .stage:-webkit-full-screen .stage-peek {
+    left: calc(.8rem + env(safe-area-inset-left));
+    bottom: calc(.8rem + env(safe-area-inset-bottom));
+  }
   .stage:fullscreen .overlay, .stage:-webkit-full-screen .overlay {
     position: fixed;
     inset: 0;
@@ -678,13 +697,15 @@ header .rite { color: var(--dim); font-style: italic; margin: 0 0 1.3rem; max-wi
   .stage:fullscreen .hud-stage, .stage:-webkit-full-screen .hud-stage { font-size: .48rem; }
   .stage:fullscreen .hud-objective-mid, .stage:-webkit-full-screen .hud-objective-mid { font-size: .48rem; margin-top: .1rem !important; }
   .stage:fullscreen .hud-right, .stage:-webkit-full-screen .hud-right { gap: .28rem; }
-  .stage:fullscreen .stage-fire, .stage:-webkit-full-screen .stage-fire {
+  .stage:fullscreen .stage-fire, .stage:-webkit-full-screen .stage-fire,
+  .stage:fullscreen .stage-peek, .stage:-webkit-full-screen .stage-peek {
     width: 3.9rem;
     height: 3.9rem;
     font-size: .72rem;
-    right: calc(.65rem + env(safe-area-inset-right));
     bottom: calc(.65rem + env(safe-area-inset-bottom));
   }
+  .stage:fullscreen .stage-fire, .stage:-webkit-full-screen .stage-fire { right: calc(.65rem + env(safe-area-inset-right)); }
+  .stage:fullscreen .stage-peek, .stage:-webkit-full-screen .stage-peek { left: calc(.65rem + env(safe-area-inset-left)); }
   .stage:fullscreen .overlay, .stage:-webkit-full-screen .overlay { place-items: center; padding: .45rem max(.75rem, env(safe-area-inset-right)) .45rem max(.75rem, env(safe-area-inset-left)); }
   .stage:fullscreen .card, .stage:-webkit-full-screen .card {
     width: min(560px, 92vw);
