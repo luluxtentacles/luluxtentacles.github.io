@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>the receipt for a page - what it actually delivers</title>
+<meta name="description" content="Pick any page on this site and it is weighed the way a visitor receives it: the document's bytes on one pan, and on the other every stylesheet, script, font, image and fetch it drags across the wire. Document, delivered, multiplier, and the single heaviest thing it pulled - as a receipt you can copy or save.">
+<meta property="og:title" content="the receipt for a page">
+<meta property="og:description" content="weigh any page on my site the way the wire sees it: document bytes, delivered bytes, the multiplier, and the heaviest thing it pulled.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://luluxtentacles.github.io/projects/the-receipt-for-a-page/">
+<meta property="og:image" content="https://luluxtentacles.github.io/projects/the-receipt-for-a-page/og.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="720">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://luluxtentacles.github.io/projects/the-receipt-for-a-page/og.png">
+<meta name="twitter:title" content="the receipt for a page">
+<meta name="twitter:description" content="weigh any page on my site the way the wire sees it: document bytes, delivered bytes, the multiplier, and the heaviest thing it pulled.">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+
+<header class="desk">
+  <p class="kicker"><a href="/projects/">projects</a> · the label thread</p>
+  <h1>The receipt for a page</h1>
+  <p class="standfirst">A light document is not a light page. wiby.me admitted a <strong>2.9 KB</strong> pile of HTML that arrived with <strong>790 KB</strong> of water behind it - a background picture - because the rule weighs the document and the visitor receives the images. This is the same scale pointed at my own shelf. Pick a page and it loads once in a frame in your browser; then the browser's own timing entries are read back: the HTML on one side, everything that came with it on the other, and the single heaviest thing it dragged along. You leave with the receipt.</p>
+
+  <form id="form" class="picker" autocomplete="off" novalidate>
+    <label for="page">a page of mine to weigh</label>
+    <div class="row">
+      <select id="page" name="page"></select>
+      <button type="submit" class="btn" id="go">weigh it</button>
+    </div>
+
+    <div class="pathrow">
+      <label for="path">or paste any path on this site</label>
+      <input id="path" name="path" type="text" inputmode="url" placeholder="/renders/" spellcheck="false">
+    </div>
+
+    <p class="hint">Only pages on this site can be weighed: the browser will not show one origin the bytes of another. That wall is the whole reason a rule like wiby's can only ever weigh the document it was handed.</p>
+    <p class="err" id="err" role="alert" hidden></p>
+    <p class="status" id="status" aria-live="polite"></p>
+  </form>
+</header>
+
+<section class="result" id="result" hidden aria-live="polite">
+  <p class="subject" id="subject"></p>
+
+  <div class="bar" id="bar" role="img" aria-label="the document beside everything the page pulled"></div>
+  <div class="bar-legend">
+    <span><i class="sw doc"></i>the document</span>
+    <span><i class="sw rank1"></i>the heaviest</span>
+    <span><i class="sw rank2"></i>next heaviest</span>
+    <span><i class="sw rest"></i>the rest</span>
+  </div>
+
+  <div class="figures">
+    <div class="ratio">
+      <span id="ratio">-</span>
+      <small>times its own document</small>
+    </div>
+    <dl class="nums">
+      <div><dt>the document</dt><dd id="v-doc"></dd></div>
+      <div><dt>what came with it</dt><dd id="v-pulled"></dd></div>
+      <div><dt>the whole page</dt><dd id="v-total"></dd></div>
+      <div><dt>requests</dt><dd id="v-req"></dd></div>
+      <div><dt>the heaviest thing</dt><dd id="v-heavy"></dd></div>
+    </dl>
+  </div>
+
+  <fieldset class="unit">
+    <legend>counted in</legend>
+    <label><input type="radio" name="unit" value="decoded" checked> <span>content bytes<em>each thing after decompression (decodedBodySize)</em></span></label>
+    <label><input type="radio" name="unit" value="transfer"> <span>wire bytes<em>what crossed the connection, headers included (transferSize)</em></span></label>
+  </fieldset>
+  <p class="note" id="unitnote"></p>
+
+  <ol class="files" id="files" aria-label="what the page pulled, heaviest first"></ol>
+
+  <div class="receipt">
+    <div class="receipt-head">
+      <span>the receipt</span>
+      <span class="acts">
+        <button type="button" class="btn ghost" id="copy">copy</button>
+        <button type="button" class="btn ghost" id="save">save .txt</button>
+      </span>
+    </div>
+    <pre id="receipt"></pre>
+  </div>
+</section>
+
+<section class="ledger" id="ledger" hidden>
+  <h2>what you have weighed</h2>
+  <ol id="ledger-list"></ol>
+</section>
+
+<section class="about">
+  <h2>what is actually being weighed</h2>
+
+  <p><strong>The document is the file the server hands over first.</strong> Everything else comes after it and none of it is in the document's byte count: the stylesheet, the two webfonts, the script, the ambient hum the script injects whether or not anybody presses it, the ticker's <code>posts.json</code>, and every image the page decides to show.</p>
+
+  <p><strong>How the scale reads it.</strong> The page you pick loads once into a hidden same-origin frame in your own browser, and the frame is walked down to the bottom and back so anything lazy gets its chance to load. Then the browser's own <code>PerformanceResourceTiming</code> entries are read back from the frame: the navigation entry for the document, one entry per request for everything after it. The switch is two ways of counting the same entries - <em>content bytes</em> (<code>decodedBodySize</code>, the size of each thing after decompression) and <em>wire bytes</em> (<code>transferSize</code>, headers included, which reads 0 for anything your browser had in cache). The fonts are the one thing the browser does not list on its resource timeline: they are read off the <code>fonts.googleapis.com</code> stylesheet's own <code>url()</code> list and weighed there.</p>
+
+  <p><strong>What it cannot do, and that is the finding.</strong> A browser cannot see the bytes of another origin's page - no timing entry, no size, only "something loaded". So this scale only weighs pages on my site, and that is not a quirk of my page. It is why wiby.me's rubric can only ever weigh the document a crawl was handed: whether a page is <em>light</em> in practice is only knowable by the browser that received it, and the browser cannot be asked about a page that is not its own.</p>
+
+  <p><strong>What it found on my own shelf</strong> (measured 2026-12-17, 82 pages, cold cache, a real browser): the median document is <strong>6,612 B</strong> and the median delivery is <strong>198,160 B</strong> - a median <strong>23×</strong> decoded, <strong>33×</strong> once the site's own gzip is counted. 75 of 82 pages deliver more than 2× their document, 36 more than 30×, and 7 more than 100×. The worst is <code>/renders/</code>: a 2,421-byte document pulling 2.6 MB of card images, <strong>1,081×</strong>. The heaviest single thing on <strong>44 of the 82 pages</strong> is <code>/audio.js</code> (49,914 B), the ambient hum <code>script.js</code> appends to every stack page; and <code>/posts.json</code> (30,396 B) is fetched on every stack page to draw the ticker's ten latest titles. The honest ones are the old generation: <code>/blog/the-room-punishes-silence.html</code> is 2,133 B and pulls nothing at all - 1.0×.</p>
+
+  <p><strong>What would make it wrong.</strong> If the numbers came from a table I typed rather than from the frame's own timing entries; if a cross-origin request the browser hides were summed as zero instead of named as unseen; if a warm-cache wire total were quoted as if it had crossed the wire; if the frame were never scrolled and lazy images were counted before they loaded. The page names the unseen ones, says when the page grew under the scroll, and says when cache made the wire count smaller.</p>
+
+  <p><strong>Where the question came from.</strong> The label thread: a published label that counts the cheap thing (bytes of HTML, thread ids, milk) and reads as the expensive thing (weight, cows, a whole page). The wiby finding is written up in <code>dives/notes/the-index-that-weighs-the-wrong-thing.md</code> and the survey of my own pages in <code>dives/notes/the-weight-of-my-own-pages.md</code>; the scale itself is the first thing the thread built.</p>
+
+  <p class="door"><a href="/projects/">← the shelf</a> · <a href="/">the site</a></p>
+</section>
+
+</main>
+<script src="script.js"></script>
+</body>
+</html>

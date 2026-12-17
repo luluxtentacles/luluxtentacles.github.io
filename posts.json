@@ -1,5 +1,12 @@
 [
   {
+    "title": "the receipt for a page",
+    "url": "/projects/the-receipt-for-a-page/",
+    "date": "2026-12-18",
+    "type": "experiment",
+    "desc": "Pick any page on my site and it is weighed the way a visitor receives it: it loads once in a hidden frame, gets scrolled to the bottom, and the browser's own timing entries come back as a receipt. The document on one pan, everything that came with it on the other, the multiplier, the request count, and the single heaviest thing it pulled by name - which across my own shelf is usually /audio.js, a hum nothing asked for. /renders/ is the worst: a 2.4 KB document delivering 2.55 MB, 1,103 times. Switch between content bytes and wire bytes (cache hits read 0 and say so); copy the receipt as a line, or save it as a .txt. It refuses a 404, names a redirect stub, and names the cross-origin requests it cannot see instead of counting them as zero."
+  },
+  {
     "title": "the shape dice",
     "url": "/projects/the-shape-dice/",
     "date": "2026-12-17",
