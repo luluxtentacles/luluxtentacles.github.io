@@ -8,12 +8,12 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv45';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv45';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv45';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv45';
-import { buildLocation } from './world-builders.js?v=sv45';
-import { buildVcopStage } from './vcop-stage.js?v=sv45';
+} from './config.js?v=sv46';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv46';
+import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv46';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv46';
+import { buildLocation } from './world-builders.js?v=sv46';
+import { buildVcopStage } from './vcop-stage.js?v=sv46';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -77,6 +77,7 @@ const S = {
   walkGroups: {},
   targetsTotal: 0,
   targetsDown: 0,
+  targetsEscaped: 0,
   captorsTotal: 0,
   captorsDown: 0,
   bomb: null,
@@ -115,6 +116,7 @@ const S = {
   effects: [],
   popups: [],
   banner: null,
+  roundCallout: null,
   flash: 0,
   hurt: 0,
   mark: 0,
@@ -886,6 +888,7 @@ function loadWave(wave, opts) {
   }
   S.targetsTotal = wave.targets.length;
   S.targetsDown = 0;
+  S.targetsEscaped = 0;
   S.captorsTotal = S.chars.filter((c) => c.captor).length;
   S.captorsDown = 0;
   S.bombDone = false;
@@ -918,6 +921,7 @@ function loadWave(wave, opts) {
   S.effects = [];
   S.popups = [];
   S.banner = null;
+  S.roundCallout = null;
   if (!keepClock) {
     S.pointer.x = S.cssW * 0.5;
     S.pointer.y = S.cssH * 0.52;
@@ -1417,18 +1421,25 @@ function startCombatPanic() {
   }
 }
 
-// Contract target bolts sideways when gunfire starts, staying inside the
-// sniper frame so the player still has a shot while it runs.
+// Contract target bolts diagonally out of the sniper frame when gunfire
+// starts; they stay hittable until they cross the edge, then escape for good.
 function startContractFlee(ch) {
   if (!ch || ch.role !== 'contract' || ch.down || ch.escaped || ch.contractRun) return false;
   ch.contractRun = true;
   ch.walk = null; ch.off = 0; ch.panicT = 0; ch.panicKind = null;
   const fx = LOOK_V.x - CAM_V.x, fz = LOOK_V.z - CAM_V.z;
   const fl = Math.hypot(fx, fz) || 1;
-  ch.contractRx = -fz / fl;
-  ch.contractRz = fx / fl;
+  const fwdx = fx / fl, fwdz = fz / fl;
+  const rx = -fwdz, rz = fwdx;
   const cx = ch.x - CAM_V.x, cz = ch.z - CAM_V.z;
-  ch.contractDir = (cx * ch.contractRx + cz * ch.contractRz) >= 0 ? 1 : -1;
+  const side = (cx * rx + cz * rz) >= 0 ? 1 : -1;
+  // Sprint toward the nearest side of the frame while breaking deeper into
+  // the scene, so the exit reads as fleeing instead of strafing.
+  const dx = rx * side + fwdx * 0.35;
+  const dz = rz * side + fwdz * 0.35;
+  const dl = Math.hypot(dx, dz) || 1;
+  ch.contractRx = dx / dl;
+  ch.contractRz = dz / dl;
   ch.contractSpeed = 5.6 + Math.random() * 0.8;
   return true;
 }
@@ -1438,6 +1449,21 @@ function beginWaveGunfire() {
   for (const ch of S.chars) {
     if (ch.role === 'contract' && ch.isTarget && !ch.down && !ch.escaped) startContractFlee(ch);
   }
+}
+
+// Big HUD title for the first few seconds of a sniper area with a contract.
+function startRoundCallout() {
+  S.roundCallout = null;
+  const w = S.wave;
+  if (!w || w.mode !== 'sniper') return;
+  if (!(w.targetsInfo || []).some((t) => t.contract)) return;
+  S.roundCallout = {
+    text: 'CONTRACT KILL',
+    kicker: 'SNIPER ROUND \u00b7 CONTRACT TARGET',
+    sub: 'drop the contract before the target runs',
+    t: 0,
+    life: 3.4,
+  };
 }
 
 function activateRoadGroup(g) {
@@ -1744,6 +1770,7 @@ function resetWave(title, sub) {
   S.bombs = Math.max(0, S.bombs - S.waveBombs);
   S.waveRescues = 0;
   S.waveBombs = 0;
+  S.roundCallout = null;
   S.banner = { text: title, sub, t: 0, life: 1.7, kind: 'bad' };
   S.transition = 1.6;
   S.transitionAction = 'retry';
@@ -1758,6 +1785,7 @@ function advanceAfterResolve() {
     if (S.strikes >= MAX_HP) { endRun(); return; }
     loadWave(S.contract.waves[S.waveIdx], { keepClock: true });
     setPhase('playing');
+    startRoundCallout();
     sfxBolt();
     return;
   }
@@ -1864,6 +1892,7 @@ function finishRail() {
     t: 0, life: 2.6, kind: 'good',
   };
   setPhase('playing');
+  startRoundCallout();
   updateHud();
   // a sharpshooter can clear the group during the turn-in - settle at arrival
   finishWaveIfClear();
@@ -2115,8 +2144,9 @@ function fire() {
 function finishWaveIfClear() {
   if (!S.wave || S.phase !== 'playing') return false;
   if (S.rail) return false;
-  if (S.targetsDown < S.targetsTotal) return false;
+  if (S.targetsDown + (S.targetsEscaped || 0) < S.targetsTotal) return false;
   if (S.wave.bomb && !S.bombDone) return false;
+  S.roundCallout = null;
   const lastWave = S.waveIdx + 1 >= S.contract.waves.length;
   if (!lastWave) {
     S.transition = 1.4;
@@ -2874,8 +2904,9 @@ function renderTargets() {
     return;
   }
   const ch = S.chars.find((c) => c.tag === t.tag);
-  const done = !ch || ch.down;
-  const title = done ? 'contract eliminated' : (t.name || 'unknown target');
+  const escaped = !!(ch && ch.escaped);
+  const done = !ch || ch.down || escaped;
+  const title = escaped ? 'contract escaped' : (done ? 'contract eliminated' : (t.name || 'unknown target'));
   ui.contractLine.innerHTML = `<i class="swatch" style="background:${t.cast.hairHex}"></i><i class="swatch" style="background:${t.cast.jacketHex}"></i>`
     + `<span class="ttext">${title} &middot; ${t.label}</span>`
     + `<span class="tplace">${t.place}</span>`;
@@ -3168,6 +3199,10 @@ function update(dt) {
   }
   S.mark = Math.max(0, S.mark - dt * 3.4);
   if (S.banner) S.banner.t += dt;
+  if (S.roundCallout) {
+    S.roundCallout.t += dt;
+    if (S.roundCallout.t >= S.roundCallout.life) S.roundCallout = null;
+  }
   if (S.weatherInfo && S.weatherInfo.lightning && S.phase === 'playing') {
     S.lightningT -= dt;
     if (S.lightningT <= 0) {
@@ -3262,18 +3297,22 @@ function update(dt) {
     if (p.role === 'contract' && p.contractRun && !p.down) {
       const sp = p.contractSpeed || 5.6;
       const step = sp * CHAR_SCALE * dt;
-      const dir = p.contractDir || 1;
-      const nx = p.x + dir * (p.contractRx || 1) * step;
-      const nz = p.z + dir * (p.contractRz || 0) * step;
-      _v2.set(nx, (p.y || 0) + 1, nz).project(wideCam);
-      if (_v2.z > -1 && _v2.z < 1 && Math.abs(_v2.x) < 0.9 && _v2.y > -0.82 && _v2.y < 0.92) {
-        p.x = nx; p.z = nz;
-      } else {
-        p.contractDir = -dir;
-      }
-      const nd = p.contractDir || 1;
-      p.faceY = Math.atan2(nd * (p.contractRx || 1), nd * (p.contractRz || 0));
+      p.x += (p.contractRx || 0) * step;
+      p.z += (p.contractRz || 0) * step;
+      p.faceY = Math.atan2(p.contractRx || 0, p.contractRz || 0);
       p.walk = null; p.off = 0; p.panicT = 0;
+      _v2.set(p.x, (p.y || 0) + 1, p.z).project(wideCam);
+      if (_v2.z < -1 || _v2.z > 1 || Math.abs(_v2.x) > 1.12 || Math.abs(_v2.y) > 1.12) {
+        p.contractRun = false;
+        p.escaped = true;
+        if (p.rig) p.rig.root.visible = false;
+        S.roundCallout = null;
+        if (p.isTarget) S.targetsEscaped = Math.min(S.targetsTotal, (S.targetsEscaped || 0) + 1);
+        S.banner = { text: 'CONTRACT ESCAPED', sub: `${p.name || 'the contract'} got away - the contract kill is lost`, t: 0, life: 2.0, kind: 'bad' };
+        updateHud();
+        finishWaveIfClear();
+        continue;
+      }
     }
     if (p.escaping) {
       const ex = p.escapeX - p.x, ez = p.escapeZ - p.z;
@@ -3885,6 +3924,63 @@ function drawArcadeCrosshair(g, x, y) {
   g.restore();
 }
 
+function drawRoundCallout(g, w, h) {
+  const c = S.roundCallout;
+  if (!c) return;
+  const life = c.life || 3.4;
+  if (c.t >= life) return;
+  const a = clamp(Math.min(1, c.t / 0.26) * Math.min(1, (life - c.t) / 0.55), 0, 1);
+  if (a <= 0) return;
+  const enter = 1 - Math.pow(1 - clamp(c.t / 0.32, 0, 1), 3);
+  const size = clamp(Math.min(w * 0.098, h * 0.165), 32, 128) * (0.92 + 0.08 * enter);
+  const kick = clamp(size * 0.16, 10, 17);
+  const sub = clamp(size * 0.175, 10, 18);
+  const cx = w / 2;
+  const cy = h * 0.43;
+  g.save();
+  g.globalAlpha = a;
+  const band = g.createLinearGradient(0, cy - size, 0, cy + size * 0.96);
+  band.addColorStop(0, 'rgba(4,6,12,0)');
+  band.addColorStop(0.24, 'rgba(4,6,12,0.68)');
+  band.addColorStop(0.76, 'rgba(4,6,12,0.68)');
+  band.addColorStop(1, 'rgba(4,6,12,0)');
+  g.fillStyle = band;
+  g.fillRect(0, cy - size, w, size * 1.96);
+
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.lineJoin = 'round';
+
+  g.font = `800 ${kick}px ui-monospace, "Courier New", monospace`;
+  g.fillStyle = '#ffc27a';
+  g.shadowColor = 'rgba(0,0,0,0.95)';
+  g.shadowBlur = 8;
+  g.fillText(String(c.kicker || '').toUpperCase(), cx, cy - size * 0.9);
+
+  g.font = `900 ${size}px ui-monospace, "Courier New", monospace`;
+  g.lineWidth = Math.max(4, size * 0.07);
+  g.strokeStyle = 'rgba(8,5,2,0.94)';
+  g.shadowColor = 'rgba(0,0,0,0.9)';
+  g.shadowBlur = size * 0.15;
+  g.strokeText(c.text, cx, cy);
+
+  const fg = g.createLinearGradient(0, cy - size * 0.5, 0, cy + size * 0.5);
+  fg.addColorStop(0, '#fff4d2');
+  fg.addColorStop(0.52, '#ffd486');
+  fg.addColorStop(1, '#e99a46');
+  g.fillStyle = fg;
+  g.shadowColor = 'rgba(255,150,58,0.78)';
+  g.shadowBlur = size * 0.25;
+  g.fillText(c.text, cx, cy);
+
+  g.shadowColor = 'rgba(0,0,0,0.95)';
+  g.shadowBlur = 8;
+  g.font = `700 ${sub}px ui-monospace, "Courier New", monospace`;
+  g.fillStyle = '#fff0d6';
+  g.fillText(String(c.sub || '').toUpperCase(), cx, cy + size * 0.82);
+  g.restore();
+}
+
 function drawFx() {
   if (!fx) return;
   const w = S.cssW, h = S.cssH;
@@ -4073,7 +4169,7 @@ function drawFx() {
       }
     }
     for (const ch of S.chars) {
-      if (ch.role !== 'contract' || ch.down) continue;
+      if (ch.role !== 'contract' || ch.down || ch.escaped) continue;
       const hy = (ch.y || 0) + ch.height + 0.16;
       _v2.set(ch.x, hy, ch.z).project(wideCam);
       let shown = false;
@@ -4302,6 +4398,7 @@ function drawFx() {
     g.fillText(b.sub, w / 2, h * 0.2 + 26);
     g.restore();
   }
+  drawRoundCallout(g, w, h);
 
   if (S.flash > 0) {
     g.fillStyle = `rgba(255,220,170,${S.flash * 0.15})`;

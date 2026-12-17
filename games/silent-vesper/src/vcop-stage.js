@@ -3,8 +3,8 @@
 // (vcop-gen.js). All cover props are placed from layout.covers; all camera
 // scene data comes from layout.scenes. One scene per generated layout.
 import * as THREE from 'three';
-import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv45';
-import { makeCityKit } from './city-kit.js?v=sv45';
+import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv46';
+import { makeCityKit } from './city-kit.js?v=sv46';
 
 function hashStr(s) {
   let h = 2166136261 >>> 0;
