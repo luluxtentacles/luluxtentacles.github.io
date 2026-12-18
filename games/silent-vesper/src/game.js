@@ -9,14 +9,14 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv58';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv58';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv58';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv58';
-import { buildLocation } from './world-builders.js?v=sv58';
-import { buildVcopStage } from './vcop-stage.js?v=sv58';
-import { buildChaseStage } from './chase-stage.js?v=sv58';
-import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv58';
+} from './config.js?v=sv59';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv59';
+import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv59';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv59';
+import { buildLocation } from './world-builders.js?v=sv59';
+import { buildVcopStage } from './vcop-stage.js?v=sv59';
+import { buildChaseStage } from './chase-stage.js?v=sv59';
+import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv59';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -924,6 +924,7 @@ function buildPlayerCoverGroup(cfg) {
     const shell = new THREE.MeshStandardMaterial({ color: 0x2f8aa2, roughness: 0.4, metalness: 0.55 });
     const lamp = new THREE.MeshBasicMaterial({ color: 0xffe1a8, toneMapped: false });
     const brakelight = new THREE.MeshBasicMaterial({ color: 0xff3b36, toneMapped: false });
+    const trim = new THREE.MeshStandardMaterial({ color: 0x3f5268, roughness: 0.55, metalness: 0.35 });
 
     // Floor pan and roof / headliner overhead.
     box(1.54, 0.07, 2.2, 0, 0.63, 0.25, carpet);
