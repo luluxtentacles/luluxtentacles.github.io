@@ -9,15 +9,15 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv67';
-import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv67';
-import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson } from './ballistics.js?v=sv67';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv67';
-import { buildLocation } from './world-builders.js?v=sv67';
-import { buildVcopStage } from './vcop-stage.js?v=sv67';
-import { buildChaseStage } from './chase-stage.js?v=sv67';
-import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv67';
-import { planVcopPath, vcopFloorAt, vcopLocalToWorld } from './vcop-nav.js?v=sv67';
+} from './config.js?v=sv68';
+import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv68';
+import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson } from './ballistics.js?v=sv68';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv68';
+import { buildLocation } from './world-builders.js?v=sv68';
+import { buildVcopStage } from './vcop-stage.js?v=sv68';
+import { buildChaseStage } from './chase-stage.js?v=sv68';
+import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv68';
+import { planVcopPath, vcopFloorAt, vcopLocalToWorld } from './vcop-nav.js?v=sv68';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -1564,6 +1564,16 @@ function loadWave(wave, opts) {
         continue;
       }
       const ci = coverIdx++;
+      // Elevated balcony/window/skybridge actors keep clear silhouettes: a
+      // ground-cover barrier in front of them plus the building geometry was
+      // fully obscuring them from the sniper nest.
+      if ((ch.y || 0) > 0.55) {
+        ch.popCycle = false;
+        ch.hasCover = false;
+        ch.coverTop = 0; ch.coverHittable = false;
+        ch.coverState = 'exposed'; ch.popUp = true; ch.hidden = false; ch.coverK = 0;
+        continue;
+      }
       ch.popCycle = true;
       ch.hasCover = true;
       ch.coverState = 'exposed';
@@ -1861,6 +1871,7 @@ function releasePeekInputs() {
 }
 function isAimingAtPlayer(c) {
   if (!c || c.role === 'contract' || c.role === 'car' || c.hidden) return false;
+  if (c.aimWait > 0) return false; // idle beat before the next aim starts
   if (c.bossWaitingClear) return false;
   if (c.hasCover && c.coverState === 'cover' && !c.popUp) return false;
   if (c.role === 'boss' && c.bossBattle && (c.bossRetreating || S.rail || c.bossMove || c.coverState === 'run')) return false;
@@ -2158,6 +2169,7 @@ function tryReleaseVcopReserves(roadIdx) {
 // (near miss or a hit, 25% each) can break their aim into cover.
 function enemyMidAim(ch) {
   if (!ch) return false;
+  if (ch.aimWait > 0) return false;
   if (ch.role === 'boss' && ch.bossBattle) return true;
   if (S.wave && S.wave.mode === 'vcop') return !!ch.vcopAimOn;
   if (S.wave && S.wave.mode === 'sniper') return !!ch.inDanger || (Number.isFinite(ch.aimT) && ch.aimT <= DANGER_LEAD);
@@ -2336,8 +2348,14 @@ function vcopFleePlan(c, gx, gz, lay) {
   if (indoor) {
     const floors = Array.isArray(lay.floors) ? lay.floors : [0, 0, 0];
     const gy = Number.isFinite(floors[2]) ? floors[2] : 0;
-    const gp = vcopLocalToWorld(lay, 0, (lay.zFar != null ? lay.zFar : -33) + 1.15);
-    goal = { x: gp.x, y: gy, z: gp.z };
+    const lastRoom = Array.isArray(lay.rooms) && lay.rooms.length ? lay.rooms[lay.rooms.length - 1] : null;
+    if (lay.lateralRooms && lastRoom) {
+      const ox = lay.roomDx && Number.isFinite(lay.roomDx[2]) ? lay.roomDx[2] : 0;
+      goal = { x: ox, y: gy, z: Math.min(lastRoom.z0, lastRoom.z1) + 1.15 };
+    } else {
+      const gp = vcopLocalToWorld(lay, 0, (lay.zFar != null ? lay.zFar : -33) + 1.15);
+      goal = { x: gp.x, y: gy, z: gp.z };
+    }
     mode = 'door';
   } else {
     const side = c.x >= gx ? 1 : -1;

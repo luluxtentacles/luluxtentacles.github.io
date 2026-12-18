@@ -1,6 +1,6 @@
 // ---------- ballistics (pure) ----------
 import * as THREE from 'three';
-import { SHOT_SPEED, GRAVITY, WIND_F } from './config.js?v=sv67';
+import { SHOT_SPEED, GRAVITY, WIND_F } from './config.js?v=sv68';
 
 export function bulletAt(cam, dir, right, s, wind) {
   // Dead-straight arcade round: no gravity, no wind drift.
@@ -94,14 +94,17 @@ export function hitTestPerson(person, point, occluderTop) {
 }
 
 export function findAllHits(cam, dir, right, wind, people, poseOf) {
-  if (Math.abs(dir.z) < 0.05) return [];
   const hits = [];
   for (const p of people) {
     const pose = poseOf ? poseOf(p) : p;
     if (!pose) continue;
     if ((pose.down && !pose.dying) || pose.escaped) continue;
     if (pose.hidden && !pose.coverHittable) continue;
-    const s = (pose.z - cam.z) / dir.z;
+    // Project the target centre onto the shot ray instead of assuming the
+    // camera always looks down world -Z: VCOP rooms turn sideways and the rail
+    // camera looks along +/-X in those layouts.
+    const cy = (pose.y || 0) + (pose.height || 1.8) * 0.55;
+    const s = (pose.x - cam.x) * dir.x + (cy - cam.y) * dir.y + (pose.z - cam.z) * dir.z;
     if (s < 3 || s > 800) continue; // 4.5x world: targets up to ~400m away
     const pt = bulletAt(cam, dir, right, s, wind);
     const shieldTop = pose.hidden && pose.coverHittable ? effectiveCoverTop(pose, cam) : undefined;

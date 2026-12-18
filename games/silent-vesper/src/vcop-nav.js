@@ -73,9 +73,32 @@ function layoutMaxX(layout, r) {
 // `r` keeps that much clearance from walls, door frames and corridor sides.
 export function vcopFloorAt(layout, x, z, r = 0) {
   if (!layout) return null;
+  const floors = Array.isArray(layout.floors) ? layout.floors : [0, 0, 0];
+  if (layout.lateralRooms && Array.isArray(layout.rooms)) {
+    const rms = layout.rooms, dxs = layout.roomDx || [], rh = layout.roomHalf || 7.4;
+    const walk = Math.max(0.5, rh - 0.12 - (r || 0));
+    for (let s = 0; s < rms.length; s++) {
+      const ox = Number.isFinite(dxs[s]) ? dxs[s] : 0;
+      const rm = rms[s], z0 = Math.min(rm.z0, rm.z1), z1 = Math.max(rm.z0, rm.z1);
+      if (x >= ox - walk && x <= ox + walk && z >= z0 + 0.2 + r && z <= z1 - 0.2 - r) {
+        return { y: floors[s] || rm.floorY || 0, zone: s, transition: false };
+      }
+    }
+    const trs = Array.isArray(layout.transitions) ? layout.transitions : [];
+    for (let i = 0; i < trs.length; i++) {
+      const tr = trs[i];
+      if (!Number.isFinite(tr.x) || !Number.isFinite(tr.x1)) continue;
+      const lo = Math.min(tr.x, tr.x1) - 1.0, hi = Math.max(tr.x, tr.x1) + 1.0;
+      const zc = tr.z0, hw = Math.max(0.3, (tr.halfW || 2.2) - r);
+      if (x >= lo && x <= hi && Math.abs(z - zc) <= hw) {
+        const t = clamp01((x - tr.x) / ((tr.x1 - tr.x) || 1));
+        return { y: (tr.y0 || 0) + ((tr.y1 || 0) - (tr.y0 || 0)) * t, zone: 3 + i, transition: true };
+      }
+    }
+    return null;
+  }
   const lp = vcopWorldToLocal(layout, x, z);
   x = lp.x; z = lp.z;
-  const floors = Array.isArray(layout.floors) ? layout.floors : [0, 0, 0];
   const indoor = layout.kind === 'rooms';
   const maxX = indoor
     ? Math.max(0.5, (layout.roomHalf || 7.4) - 0.29 - (r || 0))
@@ -182,10 +205,13 @@ function reconstruct(came, idx, nz, xMin, zMin, step) {
 
 function findPathWith(layout, boxes, start, goal, r, step) {
   const maxX = layoutMaxX(layout, r);
-  const xMin = -maxX, xMax = maxX;
+  const xMin = layout && Number.isFinite(layout.worldXMin) ? layout.worldXMin + r : -maxX;
+  const xMax = layout && Number.isFinite(layout.worldXMax) ? layout.worldXMax - r : maxX;
   const pad = 2.6;
-  const zMin = Math.min(start.z, goal.z) - pad;
-  const zMax = Math.max(start.z, goal.z) + pad;
+  const roomZs = layout && layout.lateralRooms && Array.isArray(layout.rooms)
+    ? layout.rooms.flatMap((rm) => [rm.z0, rm.z1]) : [];
+  const zMin = Math.min(start.z, goal.z, ...roomZs) - pad;
+  const zMax = Math.max(start.z, goal.z, ...roomZs) + pad;
   const nx = Math.max(2, Math.floor((xMax - xMin) / step) + 1);
   const nz = Math.max(2, Math.floor((zMax - zMin) / step) + 1);
   const total = nx * nz;

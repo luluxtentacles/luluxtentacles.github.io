@@ -228,6 +228,95 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
     scene.fog = new THREE.Fog(roomPal.fog, 24, 96);
     scene.add(new THREE.HemisphereLight(roomPal.light, roomPal.bg, 0.62));
 
+    if (layout.lateralRooms) {
+      // Real side-by-side rooms: each room is offset on X and opens through a
+      // side doorway onto a corridor/stair connector to the next room.
+      const rh = layout.roomHalf || 7.4, H = layout.roomHeight || 4.4;
+      const doorH = layout.doorH || 3.1, doorHalf = layout.doorHalf || 2.25;
+      const rms = Array.isArray(layout.rooms) ? layout.rooms : [];
+      const dxs = layout.roomDx || [];
+      const doorZ = Number.isFinite(layout.doorZ) ? layout.doorZ : 0;
+      const trimMat = new THREE.MeshStandardMaterial({ color: roomPal.trim, roughness: 0.42, metalness: 0.45 });
+      const ceilMat = new THREE.MeshStandardMaterial({ color: 0x0e0b16, roughness: 0.9, metalness: 0.04 });
+      const doorGlow = new THREE.MeshBasicMaterial({ color: roomPal.accent, toneMapped: false });
+      const doorSide = new THREE.MeshBasicMaterial({ color: roomPal.side, toneMapped: false });
+      rms.forEach((rm, idx) => {
+        const ox = Number.isFinite(dxs[idx]) ? dxs[idx] : 0;
+        const fy = Number.isFinite(rm.floorY) ? rm.floorY : (floorYs[idx] || 0);
+        const z0 = Math.min(rm.z0, rm.z1), z1 = Math.max(rm.z0, rm.z1);
+        const zc = (z0 + z1) * 0.5, ln = z1 - z0;
+        const wm = new THREE.MeshStandardMaterial({
+          color: new THREE.Color(roomPal.wall).lerp(new THREE.Color(roomPal.trim), 0.12 + (idx % 2) * 0.12).getHex(),
+          roughness: 0.86, metalness: 0.08,
+        });
+        const fm = new THREE.MeshStandardMaterial({
+          color: new THREE.Color(roomPal.floor).lerp(new THREE.Color(roomPal.trim), 0.14 + (idx % 2) * 0.08).getHex(),
+          roughness: 0.74, metalness: 0.16,
+        });
+        addBox(scene, rh * 2, 0.16, ln, ox, fy - 0.08, zc, fm);
+        addBox(scene, rh * 2 + 0.4, 0.22, ln, ox, fy + H + 0.11, zc, ceilMat);
+        addBox(scene, rh * 2 + 0.6, H + 0.25, 0.36, ox, fy + (H + 0.25) / 2 - 0.05, z0 - 0.18, wm);
+        addBox(scene, rh * 2 + 0.6, H + 0.25, 0.36, ox, fy + (H + 0.25) / 2 - 0.05, z1 + 0.18, wm);
+        for (const side of [-1, 1]) {
+          const wx = ox + side * rh;
+          const links = (layout.transitions || []).filter((t) => {
+            if (t.from === idx && Number.isFinite(t.x)) return Math.abs(t.x - wx) < 0.6;
+            if (t.to === idx && Number.isFinite(t.x1)) return Math.abs(t.x1 - wx) < 0.6;
+            return false;
+          });
+          if (!links.length) { addBox(scene, 0.24, H, ln, wx, fy + H / 2, zc, wm); continue; }
+          const a = Math.max(z0, doorZ - doorHalf), b = Math.min(z1, doorZ + doorHalf);
+          const before = a - z0, after = z1 - b, head = H - doorH;
+          if (before > 0.08) addBox(scene, 0.24, H, before, wx, fy + H / 2, z0 + before / 2, wm);
+          if (after > 0.08) addBox(scene, 0.24, H, after, wx, fy + H / 2, b + after / 2, wm);
+          if (head > 0.08) addBox(scene, 0.24, head, b - a, wx, fy + doorH + head / 2, (a + b) / 2, wm);
+          addBox(scene, 0.1, doorH, 0.16, wx, fy + doorH / 2, a, doorGlow);
+          addBox(scene, 0.1, doorH, 0.16, wx, fy + doorH / 2, b, doorGlow);
+          addBox(scene, 0.1, 0.16, b - a, wx, fy + doorH, (a + b) / 2, doorSide);
+        }
+        addBox(scene, 0.06, 0.07, Math.max(2, ln * 0.72), ox - rh + 0.3, fy + 1.12, zc, new THREE.MeshBasicMaterial({ color: pick(), toneMapped: false }));
+        addBox(scene, 0.06, 0.07, Math.max(2, ln * 0.72), ox + rh - 0.3, fy + 1.12, zc, new THREE.MeshBasicMaterial({ color: pick(), toneMapped: false }));
+        const pl1 = new THREE.PointLight(roomPal.light, 12, 24, 2); pl1.position.set(ox, fy + H - 0.55, zc + 2); scene.add(pl1);
+        const pl2 = new THREE.PointLight(roomPal.accent, 10, 22, 2); pl2.position.set(ox, fy + H - 0.55, zc - 2); scene.add(pl2);
+        const areaWord = layout.areas && layout.areas[idx] && layout.areas[idx].name
+          ? layout.areas[idx].name.replace(/^the /i, '').toUpperCase().slice(0, 16)
+          : ['SUITE', 'OFFICE', 'GALLERY'][idx % 3];
+        signAt(areaWord, ox, fy + H - 0.75, z0 + 0.05, 3.8, 0.95, pick(), 0);
+      });
+      (layout.transitions || []).forEach((tr) => {
+        if (!Number.isFinite(tr.x) || !Number.isFinite(tr.x1)) return;
+        const xa = tr.x, xb = tr.x1, lo = Math.min(xa, xb), hi = Math.max(xa, xb);
+        const len = hi - lo, mid = (lo + hi) * 0.5;
+        const zc = Number.isFinite(tr.z0) ? tr.z0 : doorZ;
+        const hw = tr.halfW || 2.15, y0 = tr.y0 || 0, y1 = tr.y1 || 0;
+        const steps = tr.steps || 12, sloped = Math.abs(y1 - y0) > 0.2;
+        const tread = new THREE.MeshStandardMaterial({ color: roomPal.floor, roughness: 0.74, metalness: 0.16 });
+        if (sloped) {
+          for (let k = 0; k < steps; k++) {
+            const top = y0 + (y1 - y0) * ((k + 1) / steps);
+            const xc = lo + (k + 0.5) * len / steps;
+            addBox(scene, len / steps + 0.025, 0.2, hw * 2, xc, top - 0.1, zc, tread);
+            if (k % 3 === 0 || k === steps - 1) addBox(scene, len / steps - 0.02, 0.035, hw * 2 - 0.3, xc, top + 0.015, zc, concreteTop);
+          }
+        } else {
+          addBox(scene, len + 0.35, 0.18, hw * 2, mid, y0 - 0.09, zc, tread);
+        }
+        for (const s of [-1, 1]) {
+          const zz = zc + s * (hw - 0.08);
+          addBox(scene, len + 0.2, 0.07, 0.07, mid, y0 + 0.96, zz, chromeMat);
+          addBox(scene, len + 0.2, 0.07, 0.07, mid, y1 + 0.96, zz, chromeMat);
+          for (let k = 0; k <= 4; k++) {
+            const tt = k / 4, xx = lo + len * tt, yy = y0 + (y1 - y0) * tt;
+            addBox(scene, 0.08, 1.0, 0.08, xx, yy + 0.5, zz, chromeMat);
+          }
+        }
+        for (const [px, py] of [[xa, y0], [xb, y1]]) {
+          for (const s of [-1, 1]) addBox(scene, 0.12, doorH, 0.14, px, py + doorH / 2, zc + s * (hw - 0.04), doorGlow);
+          addBox(scene, 0.12, 0.14, hw * 2 - 0.08, px, py + doorH, zc, doorGlow);
+        }
+      });
+    } else {
+    // ---------- legacy forward indoor chain (street pitches) ----------
     const rooms = Array.isArray(layout.rooms) && layout.rooms.length ? layout.rooms : [
       { z0: 14, z1: 37 }, { z0: -7, z1: 14 }, { z0: -31, z1: -7 },
     ];
@@ -337,6 +426,7 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
     for (let y = 0.35; y < 2.9; y += 0.32) addBox(scene, 4.4, 0.06, 0.22, 0, y, zFar + 0.05, chromeMat);
     signAt('ROOF ACCESS', 0, H - 0.7, zFar + 0.08, 4.0, 1.0, roomPal.accent, 0);
     yOff = 0;
+    }
   } else {
     // ---------- outdoor arcade street ----------
     scene.background = new THREE.Color(P.sky != null ? P.sky : 0x070314);

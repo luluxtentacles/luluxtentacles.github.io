@@ -5,7 +5,7 @@
 // stairs/escalators/corridors), 6 cover props per section (each with a gunman
 // spot behind it), civilians off the firing lanes, and scene-0 pairs for
 // hostage / charge / medkit placement.
-import { VCOP_FOV, mulberry32 } from './config.js?v=sv67';
+import { VCOP_FOV, mulberry32 } from './config.js?v=sv68';
 
 export const VCOP_LABELS = {
   'vc-car': 'behind a car', 'vc-crates': 'behind crates', 'vc-barrier': 'behind a barrier',
@@ -513,45 +513,61 @@ export function generateVcopLayout(opts = {}) {
   const name = `the ${areaNames[0]} — ${areaNames[1]} — ${areaNames[2]}`;
   const id = `vc-${indoor ? 'rooms' : 'street'}-${locId}-${stageIndex}-${waveIndex}-${routeB ? 'b' : 'a'}-${rs.toString(36)}`;
 
-  // Indoor chains are real side-by-side rooms: the whole local room chain is
-  // rotated onto the world X axis (left or right), and floorYs carries the
-  // stairs up/down between them. The stage builder rotates its geometry by the
-  // same yaw, while gameplay/rail/navigation use world coords; nav inverse-
-  // rotates back into this local frame.
-  const coversLocal = covers.map((c) => ({ ...c }));
-  const yaw = indoor ? ((rs & 1) ? Math.PI / 2 : -Math.PI / 2) : 0;
-  const cr = Math.cos(yaw), sr = Math.sin(yaw);
-  const wp = (x, z) => (yaw ? { x: x * cr + z * sr, z: -x * sr + z * cr } : { x, z });
-  if (yaw) {
-    for (const sc of scenes) {
-      const c = wp(sc.cam.x, sc.cam.z); sc.cam.x = r2(c.x); sc.cam.z = r2(c.z);
-      const l = wp(sc.look.x, sc.look.z); sc.look.x = r2(l.x); sc.look.z = r2(l.z);
+  // Indoor chains are real side-by-side rooms: each scene gets an X offset
+  // (left or right) and all room bands are re-centred on z=0, so the next
+  // room sits through a side doorway at the same depth instead of straight
+  // ahead. Stairs in the connector carry floorYs up/down.
+  const lateralRooms = indoor;
+  const dirX = (rs & 1) ? -1 : 1;
+  const corridorGap = 4.4;
+  const stepX = roomHalf * 2 + corridorGap;
+  const roomDx = lateralRooms ? [0, dirX * stepX, dirX * stepX * 2] : [0, 0, 0];
+  const localCenters = flatBands.map(([a, b]) => (a + b) / 2);
+  const roomDz = lateralRooms ? localCenters.map((zc) => -zc) : [0, 0, 0];
+  const doorZ = 1.5;
+  if (lateralRooms) {
+    scenes.forEach((sc, i) => {
+      sc.cam.x = r2(sc.cam.x + roomDx[i]); sc.cam.z = r2(sc.cam.z + roomDz[i]);
+      sc.look.x = r2(sc.look.x + roomDx[i]); sc.look.z = r2(sc.look.z + roomDz[i]);
+    });
+    const shiftSpot = (o) => {
+      const i = o.scene || 0;
+      o.x = r2(o.x + roomDx[i]); o.z = r2(o.z + roomDz[i]);
+      if (Number.isFinite(o.peekX)) { o.peekX = r2(o.peekX + roomDx[i]); o.peekZ = r2((o.peekZ || 0) + roomDz[i]); }
+    };
+    covers.forEach(shiftSpot); enemySpots.forEach(shiftSpot); civSpots.forEach(shiftSpot); pairs.forEach(shiftSpot);
+    rooms = rooms.map((rm, i) => ({ ...rm, z0: r2(rm.z0 + roomDz[i]), z1: r2(rm.z1 + roomDz[i]), floorY: floorYs[i] }));
+    areas.forEach((a, i) => { a.zMin = r2(a.zMin + roomDz[i]); a.zMax = r2(a.zMax + roomDz[i]); a.ox = roomDx[i]; });
+    for (let i = 0; i < 3; i++) {
+      const oldX = flatBands[i][0] + roomDz[i], oldZ = flatBands[i][1] + roomDz[i];
+      flatBands[i] = [r2(oldX), r2(oldZ)];
     }
-    for (const c of covers) {
-      const p = wp(c.x, c.z); c.x = r2(p.x); c.z = r2(p.z); c.rot = r2((c.rot || 0) + yaw);
-      if (Number.isFinite(c.peekX)) { const q = wp(c.peekX, c.peekZ || 0); c.peekX = r2(q.x); c.peekZ = r2(q.z); }
-    }
-    for (const e of enemySpots) {
-      const p = wp(e.x, e.z); e.x = r2(p.x); e.z = r2(p.z); e.faceY = (e.faceY || 0) + yaw;
-      if (Number.isFinite(e.peekX)) { const q = wp(e.peekX, e.peekZ || 0); e.peekX = r2(q.x); e.peekZ = r2(q.z); }
-    }
-    for (const c of civSpots) { const p = wp(c.x, c.z); c.x = r2(p.x); c.z = r2(p.z); c.faceY = (c.faceY || 0) + yaw; }
-    for (const p of pairs) { const q = wp(p.x, p.z); p.x = r2(q.x); p.z = r2(q.z); p.faceY = (p.faceY || 0) + yaw; }
-    for (const c of railCtrl) { const q = wp(c.x, c.z); c.x = r2(q.x); c.z = r2(q.z); }
   }
   transitions.forEach((t, i) => {
-    const a = wp(0, t.z0), b = wp(0, t.z1);
-    t.route = [
-      { x: r2(a.x), y: r2((floorYs[i] || 0) + 1.62), z: r2(a.z) },
-      { x: r2(b.x), y: r2((floorYs[i + 1] || 0) + 1.62), z: r2(b.z) },
-    ];
-    t.worldAxis = Math.abs(b.x - a.x) > Math.abs(b.z - a.z) ? 'x' : 'z';
+    const y0 = floorYs[i] || 0, y1 = floorYs[i + 1] || 0;
+    if (lateralRooms) {
+      const xExit = r2(roomDx[i] + dirX * roomHalf);
+      const xEntry = r2(roomDx[i + 1] - dirX * roomHalf);
+      t.x = xExit; t.x1 = xEntry; t.z0 = doorZ; t.z1 = doorZ; t.worldAxis = 'x';
+      t.route = [
+        { x: r2(xExit - dirX * 2.0), y: r2(y0 + 1.62), z: doorZ },
+        { x: r2((xExit + xEntry) * 0.5), y: r2((y0 + y1) * 0.5 + 1.62), z: doorZ },
+        { x: r2(xEntry + dirX * 2.0), y: r2(y1 + 1.62), z: doorZ },
+      ];
+    } else {
+      t.worldAxis = 'z';
+      t.route = [
+        { x: 0, y: r2(y0 + 1.62), z: r2(t.z0) },
+        { x: 0, y: r2(y1 + 1.62), z: r2(t.z1) },
+      ];
+    }
   });
 
   return {
     id, name, kind: indoor ? 'rooms' : 'street', theme, seed: rs, fov: VCOP_FOV,
-    yaw, coversLocal,
-    worldXMax: yaw ? Math.max(Math.abs(zNear), Math.abs(zFar)) + 2 : (indoor ? roomHalf : sidewalkEdge),
+    lateralRooms, roomDx, roomDz, doorZ, yaw: 0,
+    worldXMin: lateralRooms ? Math.min(...roomDx) - roomHalf - 1 : undefined,
+    worldXMax: lateralRooms ? Math.max(...roomDx) + roomHalf + 1 : (indoor ? roomHalf : sidewalkEdge),
     scenes: scenes.map((sc) => ({ cam: { ...sc.cam }, look: { ...sc.look } })),
     railCtrl: railCtrl.map((c) => ({ ...c })),
     covers: covers.map((c) => ({ ...c })),

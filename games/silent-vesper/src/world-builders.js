@@ -390,17 +390,25 @@ export function buildAvenue(scene) {
   addStall(-1, -50.2, 0xc8447a);
   addStall(1, -53.4, 0x2f8fa8);
 
-  // skybridge
+  // skybridge (open-fronted so bridge targets stay visible; stairs connect it
+  // to the street at both sidewalk ends)
   box(scene, 22, 0.22, 2.0, 0, 9.31, -30.5, slabMat, { recv: true });
   box(scene, 22, 0.16, 2.0, 0, 11.68, -30.5, frameMat);
-  const bridgeGlass = new THREE.Mesh(new THREE.PlaneGeometry(22, 2.15), glassMat);
-  bridgeGlass.position.set(0, 10.5, -29.49);
-  scene.add(bridgeGlass);
-  for (let x = -11; x <= 11.01; x += 2.2) box(scene, 0.09, 2.15, 0.09, x, 10.5, -29.47, railMat);
-  box(scene, 22, 0.07, 0.07, 0, 11.45, -29.47, railMat);
-  box(scene, 22, 0.07, 0.07, 0, 9.56, -29.47, railMat);
+  for (let x = -11; x <= 11.01; x += 2.2) box(scene, 0.09, 0.55, 0.09, x, 9.7, -29.47, railMat);
+  box(scene, 22, 0.07, 0.07, 0, 9.96, -29.47, railMat);
   box(scene, 20, 0.05, 0.3, 0, 11.58, -30.5, matBasic(0xffe0b0));
   box(scene, 22, 0.05, 0.06, 0, 9.43, -29.44, matBasic(0x3fe8ff));
+  for (const sx of [-1, 1]) {
+    const stairX = sx * 9.65;
+    const steps = 18, run = 8.4, rise = 9.25;
+    for (let k = 0; k < steps; k++) {
+      const t = (k + 1) / steps;
+      const z = -21.8 - run * ((k + 0.5) / steps);
+      box(scene, 1.5, 0.2, run / steps + 0.03, stairX, rise * t - 0.1, z, slabMat, { recv: true });
+      if (k % 3 === 0 || k === steps - 1) box(scene, 1.3, 0.035, 0.09, stairX, rise * t + 0.015, z, matBasic(0x3fe8ff));
+    }
+    for (const rz of [-29.9, -21.9]) box(scene, 1.5, 0.08, 0.08, stairX, rz < -25 ? 9.85 : 0.9, rz, railMat);
+  }
 
   // balconies and window alcoves
   for (const sp of AVENUE_SPOTS) {
