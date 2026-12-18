@@ -255,17 +255,31 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
         });
         addBox(scene, rh * 2, 0.16, ln, ox, fy - 0.08, zc, fm);
         addBox(scene, rh * 2 + 0.4, 0.22, ln, ox, fy + H + 0.11, zc, ceilMat);
-        addBox(scene, rh * 2 + 0.6, H + 0.25, 0.36, ox, fy + (H + 0.25) / 2 - 0.05, z0 - 0.18, wm);
-        addBox(scene, rh * 2 + 0.6, H + 0.25, 0.36, ox, fy + (H + 0.25) / 2 - 0.05, z1 + 0.18, wm);
+        const endpoints = (layout.transitions || []).flatMap((t) => [
+          t.from === idx ? { x: t.x, z: t.z0, axis: t.axis } : null,
+          t.to === idx ? { x: t.x1, z: t.z1, axis: t.axis } : null,
+        ]).filter(Boolean);
+        const buildEndWall = (wz, zSide) => {
+          const op = endpoints.find((p) => Math.abs(p.z - wz) < 0.7);
+          const wzBox = wz + zSide * 0.18;
+          if (!op) { addBox(scene, rh * 2 + 0.6, H + 0.25, 0.36, ox, fy + (H + 0.25) / 2 - 0.05, wzBox, wm); return; }
+          const xL = ox - rh, xR = ox + rh;
+          const a = Math.max(xL, op.x - doorHalf), b = Math.min(xR, op.x + doorHalf);
+          const before = a - xL, after = xR - b, head = H - doorH;
+          if (before > 0.08) addBox(scene, before, H, 0.36, xL + before / 2, fy + H / 2, wzBox, wm);
+          if (after > 0.08) addBox(scene, after, H, 0.36, b + after / 2, fy + H / 2, wzBox, wm);
+          if (head > 0.08) addBox(scene, b - a, head, 0.36, (a + b) / 2, fy + doorH + head / 2, wzBox, wm);
+          addBox(scene, 0.16, doorH, 0.1, a, fy + doorH / 2, wzBox, doorGlow);
+          addBox(scene, 0.16, doorH, 0.1, b, fy + doorH / 2, wzBox, doorGlow);
+          addBox(scene, b - a, 0.16, 0.1, (a + b) / 2, fy + doorH, wzBox, doorSide);
+        };
+        buildEndWall(z0, -1); buildEndWall(z1, 1);
         for (const side of [-1, 1]) {
           const wx = ox + side * rh;
-          const links = (layout.transitions || []).filter((t) => {
-            if (t.from === idx && Number.isFinite(t.x)) return Math.abs(t.x - wx) < 0.6;
-            if (t.to === idx && Number.isFinite(t.x1)) return Math.abs(t.x1 - wx) < 0.6;
-            return false;
-          });
+          const links = endpoints.filter((p) => Math.abs(p.x - wx) < 0.7);
           if (!links.length) { addBox(scene, 0.24, H, ln, wx, fy + H / 2, zc, wm); continue; }
-          const a = Math.max(z0, doorZ - doorHalf), b = Math.min(z1, doorZ + doorHalf);
+          const dZ = links[0].z != null ? links[0].z : doorZ;
+          const a = Math.max(z0, dZ - doorHalf), b = Math.min(z1, dZ + doorHalf);
           const before = a - z0, after = z1 - b, head = H - doorH;
           if (before > 0.08) addBox(scene, 0.24, H, before, wx, fy + H / 2, z0 + before / 2, wm);
           if (after > 0.08) addBox(scene, 0.24, H, after, wx, fy + H / 2, b + after / 2, wm);
@@ -284,13 +298,41 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
         signAt(areaWord, ox, fy + H - 0.75, z0 + 0.05, 3.8, 0.95, pick(), 0);
       });
       (layout.transitions || []).forEach((tr) => {
-        if (!Number.isFinite(tr.x) || !Number.isFinite(tr.x1)) return;
-        const xa = tr.x, xb = tr.x1, lo = Math.min(xa, xb), hi = Math.max(xa, xb);
-        const len = hi - lo, mid = (lo + hi) * 0.5;
-        const zc = Number.isFinite(tr.z0) ? tr.z0 : doorZ;
         const hw = tr.halfW || 2.15, y0 = tr.y0 || 0, y1 = tr.y1 || 0;
         const steps = tr.steps || 12, sloped = Math.abs(y1 - y0) > 0.2;
         const tread = new THREE.MeshStandardMaterial({ color: roomPal.floor, roughness: 0.74, metalness: 0.16 });
+        if (tr.axis === 'z') {
+          const za = tr.z0, zb = tr.z1, lo = Math.min(za, zb), hi = Math.max(za, zb), len = hi - lo, mid = (lo + hi) * 0.5;
+          const xc = tr.x;
+          if (sloped) {
+            for (let k = 0; k < steps; k++) {
+              const top = y0 + (y1 - y0) * ((k + 1) / steps);
+              const zz = lo + (k + 0.5) * len / steps;
+              addBox(scene, hw * 2, 0.2, len / steps + 0.025, xc, top - 0.1, zz, tread);
+              if (k % 3 === 0 || k === steps - 1) addBox(scene, hw * 2 - 0.3, 0.035, len / steps - 0.02, xc, top + 0.015, zz, concreteTop);
+            }
+          } else {
+            addBox(scene, hw * 2, 0.18, len + 0.35, xc, y0 - 0.09, mid, tread);
+          }
+          for (const s of [-1, 1]) {
+            const xx = xc + s * (hw - 0.08);
+            addBox(scene, 0.07, 0.07, len + 0.2, xx, y0 + 0.96, mid, chromeMat);
+            addBox(scene, 0.07, 0.07, len + 0.2, xx, y1 + 0.96, mid, chromeMat);
+            for (let k = 0; k <= 4; k++) {
+              const tt = k / 4, zz = lo + len * tt, yy = y0 + (y1 - y0) * tt;
+              addBox(scene, 0.08, 1.0, 0.08, xx, yy + 0.5, zz, chromeMat);
+            }
+          }
+          for (const [pz, py] of [[za, y0], [zb, y1]]) {
+            for (const s of [-1, 1]) addBox(scene, 0.14, doorH, 0.12, xc + s * (hw - 0.04), py + doorH / 2, pz, doorGlow);
+            addBox(scene, hw * 2 - 0.08, 0.14, 0.12, xc, py + doorH, pz, doorGlow);
+          }
+          return;
+        }
+        if (!Number.isFinite(tr.x) || !Number.isFinite(tr.x1)) return;
+        const zc = Number.isFinite(tr.z0) ? tr.z0 : doorZ;
+        const xa = tr.x, xb = tr.x1, lo = Math.min(xa, xb), hi = Math.max(xa, xb);
+        const len = hi - lo, mid = (lo + hi) * 0.5;
         if (sloped) {
           for (let k = 0; k < steps; k++) {
             const top = y0 + (y1 - y0) * ((k + 1) / steps);

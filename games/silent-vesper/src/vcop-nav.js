@@ -87,6 +87,15 @@ export function vcopFloorAt(layout, x, z, r = 0) {
     const trs = Array.isArray(layout.transitions) ? layout.transitions : [];
     for (let i = 0; i < trs.length; i++) {
       const tr = trs[i];
+      if (tr.axis === 'z') {
+        const lo = Math.min(tr.z0, tr.z1) - 1.0, hi = Math.max(tr.z0, tr.z1) + 1.0;
+        const xc = tr.x, hw = Math.max(0.3, (tr.halfW || 2.2) - r);
+        if (z >= lo && z <= hi && Math.abs(x - xc) <= hw) {
+          const t = clamp01((z - tr.z0) / ((tr.z1 - tr.z0) || 1));
+          return { y: (tr.y0 || 0) + ((tr.y1 || 0) - (tr.y0 || 0)) * t, zone: 3 + i, transition: true };
+        }
+        continue;
+      }
       if (!Number.isFinite(tr.x) || !Number.isFinite(tr.x1)) continue;
       const lo = Math.min(tr.x, tr.x1) - 1.0, hi = Math.max(tr.x, tr.x1) + 1.0;
       const zc = tr.z0, hw = Math.max(0.3, (tr.halfW || 2.2) - r);

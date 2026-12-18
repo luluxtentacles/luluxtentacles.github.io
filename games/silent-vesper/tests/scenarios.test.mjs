@@ -17,12 +17,23 @@ for (const code of ['TVCOP', 'TVBOSS', 'TSBOSS', 'TCONTR']) {
     ok(w.targets.length >= 1, `TVCOP has targets (${w.targets.length})`);
     const xs = w.arcadeLayout.scenes.map((s) => s.cam.x);
     const zs = w.arcadeLayout.scenes.map((s) => s.cam.z);
-    ok(w.arcadeLayout.lateralRooms === true, 'TVCOP uses real side-by-side rooms');
     const dxs = w.arcadeLayout.roomDx || [];
-    ok(Math.abs(dxs[1] - dxs[0]) > 15 && Math.abs(dxs[2] - dxs[1]) > 15, `TVCOP rooms are offset left/right on X (${dxs.map((v) => v.toFixed(1)).join(' -> ')})`);
-    ok(Math.abs(xs[1] - xs[0]) > 12, `TVCOP next room is a real left/right step (${xs.map((x, i) => `${x.toFixed(1)},${zs[i].toFixed(1)}`).join(' -> ')})`);
+    const dirs = w.arcadeLayout.legDirs || [];
+    const axes = w.arcadeLayout.transitions.map((t) => t.axis);
+    ok(dirs.length === 2 && dirs[0] !== dirs[1] && dirs.every((d) => ['forward', 'left', 'right'].includes(d)), `TVCOP mixes two travel directions (${dirs.join(' + ')})`);
+    ok(axes.includes('x') && axes.includes('z'), `TVCOP mixes forward and side room legs (${axes.join(', ')})`);
+    const legDist = [0, 1].map((i) => Math.hypot(xs[i + 1] - xs[i], zs[i + 1] - zs[i]));
+    ok(legDist.every((d) => d > 12), `TVCOP rooms are real world-space legs (${legDist.map((d) => d.toFixed(1)).join(' -> ')})`);
     const routes = w.arcadeLayout.transitions.map((t) => t.route).filter((r) => Array.isArray(r) && r.length);
-    ok(routes.length === 2 && routes.every((r) => Math.abs(r[r.length - 1].x - r[0].x) > 4), 'TVCOP rail routes cross the real side corridor');
+    ok(routes.length === 2 && routes.every((r) => Math.hypot(r[r.length - 1].x - r[0].x, r[r.length - 1].z - r[0].z) > 4), 'TVCOP rail routes cross the real doorway corridors');
+    const dirVec = (d) => d === 'left' ? { x: -1, z: 0 } : d === 'right' ? { x: 1, z: 0 } : { x: 0, z: -1 };
+    const roomFacing = w.arcadeLayout.scenes.map((sc, i) => {
+      const dv = dirVec(dirs[Math.min(i, 1)]);
+      const lx = sc.look.x - sc.cam.x, lz = sc.look.z - sc.cam.z;
+      const l = Math.hypot(lx, lz) || 1;
+      return (lx / l) * dv.x + (lz / l) * dv.z;
+    });
+    ok(roomFacing.every((dot) => dot > 0.99), `TVCOP rooms face their travel direction (${roomFacing.map((v) => v.toFixed(2)).join(', ')})`);
     ok(w.arcadeLayout.transitions.some((t) => Math.abs((t.y1 || 0) - (t.y0 || 0)) > 0.2), 'TVCOP has a stair/height transition');
     const cs = w.arcadeLayout.civSpots.filter((s) => s.scene === 0);
     const sp = cs[0] || w.arcadeLayout.civSpots[0];

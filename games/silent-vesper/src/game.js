@@ -9,15 +9,15 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv68';
-import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv68';
-import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson } from './ballistics.js?v=sv68';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv68';
-import { buildLocation } from './world-builders.js?v=sv68';
-import { buildVcopStage } from './vcop-stage.js?v=sv68';
-import { buildChaseStage } from './chase-stage.js?v=sv68';
-import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv68';
-import { planVcopPath, vcopFloorAt, vcopLocalToWorld } from './vcop-nav.js?v=sv68';
+} from './config.js?v=sv69';
+import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv69';
+import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson } from './ballistics.js?v=sv69';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv69';
+import { buildLocation } from './world-builders.js?v=sv69';
+import { buildVcopStage } from './vcop-stage.js?v=sv69';
+import { buildChaseStage } from './chase-stage.js?v=sv69';
+import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv69';
+import { planVcopPath, vcopFloorAt, vcopLocalToWorld } from './vcop-nav.js?v=sv69';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -1367,6 +1367,7 @@ function loadWave(wave, opts) {
   S.road = null;
   S.waveT = 0;
   S.waveShot = false;
+  S.sniperAwake = false;
   S.contractMarkT = 0;
   S.sniperReactionShots = 0;
   S.mouseAim = null;
@@ -2510,6 +2511,14 @@ function despawnContractRunner(ch) {
 
 function beginWaveGunfire() {
   if (!S.wave || S.wave.mode !== 'sniper') return;
+  S.sniperAwake = true;
+  for (const ch of S.chars) {
+    if (!ch.isTarget || ch.down || ch.escaped || ch.role === 'contract' || ch.role === 'boss') continue;
+    ch.aimT = DANGER_LEAD;
+    ch.aimAgain = DANGER_LEAD;
+    ch.aimWait = nextAimDelay(ch);
+    ch.inDanger = false;
+  }
   for (const ch of S.chars) {
     if (ch.role === 'contract' && ch.isTarget && !ch.down && !ch.escaped) startContractFlee(ch);
   }
@@ -2917,8 +2926,28 @@ function stepRoadCamera(dt) {
         cam.y += Math.abs(Math.sin(f * st * Math.PI)) * 0.035;
       }
       const toL = r.looks[r.toIdx] || r.fromLook;
-      const le = clamp(e * 1.08, 0, 1);
-      look = _roadLook.copy(r.fromLook).lerp(_roadLook2.set(toL.x, toL.y, toL.z), le);
+      // Follow the rail tangent through the doorway/stairs, then turn onto
+      // the next room's facing over the last 30% of the move.
+      let tx = b.x - a.x, tz = b.z - a.z;
+      if (Math.hypot(tx, tz) < 0.01 && seg > 0) {
+        const prev = r.pathPts[seg - 1];
+        tx = cam.x - prev.x; tz = cam.z - prev.z;
+      }
+      const tl = Math.hypot(tx, tz) || 1;
+      const angA = Math.atan2(tz / tl, tx / tl);
+      const stopTo = r.stops[r.toIdx] || cam;
+      const angB = Math.atan2(toL.z - stopTo.z, toL.x - stopTo.x);
+      let da = angB - angA;
+      while (da > Math.PI) da -= Math.PI * 2;
+      while (da < -Math.PI) da += Math.PI * 2;
+      const blend = clamp((e - 0.7) / 0.3, 0, 1);
+      const smooth = blend * blend * (3 - 2 * blend);
+      const ang = angA + da * smooth;
+      look = _roadLook.set(
+        cam.x + Math.cos(ang) * 12,
+        cam.y + Math.tan(Math.atan2(toL.y - stopTo.y, 12)) * 12 * smooth,
+        cam.z + Math.sin(ang) * 12
+      );
       roll = Math.sin(k * Math.PI) * (climbing ? 0.02 : 0.01);
     } else {
       cam = _roadCam.set(
@@ -5233,6 +5262,7 @@ function update(dt) {
       const rigX = usingCover ? p.coverX + (p.peekX - p.coverX) * slide : p.x;
       const rigZ = usingCover ? p.coverZ + (p.peekZ - p.coverZ) * slide : p.z;
       const crouchY = p.y || 0;
+      if (S.wave && S.wave.mode === 'sniper' && p.isTarget && p.role !== 'contract' && !p.down) p.faceY = facePlayerY(p);
       p.rig.root.position.set(rigX, crouchY, rigZ);
       p.rig.root.rotation.y = p.faceY;
       p.rig.root.scale.setScalar(CHAR_SCALE);
@@ -5376,14 +5406,18 @@ function update(dt) {
     const readyChars = S.chars.filter((c) => c.role !== 'car');
     for (const c of S.chars) if (c.aimWait > 0) c.aimWait = Math.max(0, c.aimWait - dt);
     const aimReady = readyChars.filter((c) => !(c.aimWait > 0));
-    const sniperHold = !!(S.wave && S.wave.mode === 'sniper' && !S.waveShot && !S.wave.bossBattle);
-    // Hidden raiders and a boss mid-cover-run do not tick aim clocks, but the
-    // player being tucked in no longer pauses enemy aim. Anyone who fired into
-    // your cover waits until the next peek (bosses included).
+    // Hidden raiders and a boss mid-cover-run do not tick aim clocks. Sniper
+    // regulars stay idle until the first round wakes them, then wait 1-5s
+    // before their next aim; bosses are always active.
     const aimChars = vcopWave
       ? assignVcopAimSlots(aimReady)
-      : (sniperHold ? [] : aimReady.filter((c) => !c.hidden
-          && !(c.role === 'boss' && c.bossBattle && (c.bossRetreating || S.rail || c.bossMove || c.coverState === 'run'))));
+      : aimReady.filter((c) => {
+          if (c.hidden) return false;
+          const isBoss = c.role === 'boss' && c.bossBattle;
+          if (isBoss) return !(c.bossRetreating || S.rail || c.bossMove || c.coverState === 'run');
+          if (S.wave && S.wave.mode === 'sniper' && !S.sniperAwake) return false;
+          return true;
+        });
     const fired = stepAims(aimChars, dt);
     for (const ch of fired) {
       if (S.phase !== 'playing') break;

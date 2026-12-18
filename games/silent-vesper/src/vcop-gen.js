@@ -5,7 +5,7 @@
 // stairs/escalators/corridors), 6 cover props per section (each with a gunman
 // spot behind it), civilians off the firing lanes, and scene-0 pairs for
 // hostage / charge / medkit placement.
-import { VCOP_FOV, mulberry32 } from './config.js?v=sv68';
+import { VCOP_FOV, mulberry32 } from './config.js?v=sv69';
 
 export const VCOP_LABELS = {
   'vc-car': 'behind a car', 'vc-crates': 'behind crates', 'vc-barrier': 'behind a barrier',
@@ -513,18 +513,29 @@ export function generateVcopLayout(opts = {}) {
   const name = `the ${areaNames[0]} — ${areaNames[1]} — ${areaNames[2]}`;
   const id = `vc-${indoor ? 'rooms' : 'street'}-${locId}-${stageIndex}-${waveIndex}-${routeB ? 'b' : 'a'}-${rs.toString(36)}`;
 
-  // Indoor chains are real side-by-side rooms: each scene gets an X offset
-  // (left or right) and all room bands are re-centred on z=0, so the next
-  // room sits through a side doorway at the same depth instead of straight
-  // ahead. Stairs in the connector carry floorYs up/down.
+  // Mixed room chain: each leg picks forward (back into the scene), left, or
+  // right; floorYs carries stairs up/down. Rooms are real world-space boxes.
   const lateralRooms = indoor;
-  const dirX = (rs & 1) ? -1 : 1;
   const corridorGap = 4.4;
   const stepX = roomHalf * 2 + corridorGap;
-  const roomDx = lateralRooms ? [0, dirX * stepX, dirX * stepX * 2] : [0, 0, 0];
+  const depths = flatBands.map(([a, b]) => b - a);
   const localCenters = flatBands.map(([a, b]) => (a + b) / 2);
-  const roomDz = lateralRooms ? localCenters.map((zc) => -zc) : [0, 0, 0];
-  const doorZ = 1.5;
+  const legMixes = [
+    ['forward', 'left'], ['forward', 'right'], ['left', 'forward'],
+    ['right', 'forward'], ['left', 'right'], ['right', 'left'],
+  ];
+  const legDirs = lateralRooms ? legMixes[Math.abs(rs) % legMixes.length] : ['forward', 'forward'];
+  const centers = [{ x: 0, z: 0 }];
+  for (let i = 0; i < 2; i++) {
+    const prev = centers[i];
+    if (!lateralRooms) { centers.push({ x: 0, z: prev.z - 24 }); continue; }
+    const dir = legDirs[i];
+    if (dir === 'left') centers.push({ x: prev.x - stepX, z: prev.z });
+    else if (dir === 'right') centers.push({ x: prev.x + stepX, z: prev.z });
+    else centers.push({ x: prev.x, z: prev.z - (depths[i] + depths[i + 1]) * 0.5 - corridorGap });
+  }
+  const roomDx = lateralRooms ? centers.map((c) => c.x) : [0, 0, 0];
+  const roomDz = lateralRooms ? centers.map((c, i) => c.z - localCenters[i]) : [0, 0, 0];
   if (lateralRooms) {
     scenes.forEach((sc, i) => {
       sc.cam.x = r2(sc.cam.x + roomDx[i]); sc.cam.z = r2(sc.cam.z + roomDz[i]);
@@ -539,20 +550,36 @@ export function generateVcopLayout(opts = {}) {
     rooms = rooms.map((rm, i) => ({ ...rm, z0: r2(rm.z0 + roomDz[i]), z1: r2(rm.z1 + roomDz[i]), floorY: floorYs[i] }));
     areas.forEach((a, i) => { a.zMin = r2(a.zMin + roomDz[i]); a.zMax = r2(a.zMax + roomDz[i]); a.ox = roomDx[i]; });
     for (let i = 0; i < 3; i++) {
-      const oldX = flatBands[i][0] + roomDz[i], oldZ = flatBands[i][1] + roomDz[i];
-      flatBands[i] = [r2(oldX), r2(oldZ)];
+      flatBands[i] = [r2(flatBands[i][0] + roomDz[i]), r2(flatBands[i][1] + roomDz[i])];
     }
   }
   transitions.forEach((t, i) => {
     const y0 = floorYs[i] || 0, y1 = floorYs[i + 1] || 0;
     if (lateralRooms) {
-      const xExit = r2(roomDx[i] + dirX * roomHalf);
-      const xEntry = r2(roomDx[i + 1] - dirX * roomHalf);
-      t.x = xExit; t.x1 = xEntry; t.z0 = doorZ; t.z1 = doorZ; t.worldAxis = 'x';
+      const dir = legDirs[i];
+      let exitPt, entryPt;
+      if (dir === 'left' || dir === 'right') {
+        const sign = dir === 'right' ? 1 : -1;
+        const zDoor = r2(centers[i].z);
+        exitPt = { x: r2(centers[i].x + sign * roomHalf), z: zDoor };
+        entryPt = { x: r2(centers[i + 1].x - sign * roomHalf), z: zDoor };
+        t.axis = 'x';
+      } else {
+        const xDoor = r2(centers[i].x);
+        exitPt = { x: xDoor, z: r2(centers[i].z - depths[i] * 0.5) };
+        entryPt = { x: xDoor, z: r2(centers[i + 1].z + depths[i + 1] * 0.5) };
+        t.axis = 'z';
+      }
+      const dx = entryPt.x - exitPt.x, dz = entryPt.z - exitPt.z;
+      const dl = Math.hypot(dx, dz) || 1;
+      const ux = dx / dl, uz = dz / dl;
+      t.exit = exitPt; t.entry = entryPt;
+      t.x = exitPt.x; t.x1 = entryPt.x; t.z0 = exitPt.z; t.z1 = entryPt.z;
+      t.worldAxis = t.axis;
       t.route = [
-        { x: r2(xExit - dirX * 2.0), y: r2(y0 + 1.62), z: doorZ },
-        { x: r2((xExit + xEntry) * 0.5), y: r2((y0 + y1) * 0.5 + 1.62), z: doorZ },
-        { x: r2(xEntry + dirX * 2.0), y: r2(y1 + 1.62), z: doorZ },
+        { x: r2(exitPt.x - ux * 1.8), y: r2(y0 + 1.62), z: r2(exitPt.z - uz * 1.8) },
+        { x: r2((exitPt.x + entryPt.x) * 0.5), y: r2((y0 + y1) * 0.5 + 1.62), z: r2((exitPt.z + entryPt.z) * 0.5) },
+        { x: r2(entryPt.x + ux * 1.8), y: r2(y1 + 1.62), z: r2(entryPt.z + uz * 1.8) },
       ];
     } else {
       t.worldAxis = 'z';
@@ -563,9 +590,23 @@ export function generateVcopLayout(opts = {}) {
     }
   });
 
+  // Orient each room's camera along the leg the player takes next (and the
+  // last room along its arrival leg), so every room faces travel direction
+  // instead of the old sideways strafe view. The rail then yaws with the path.
+  if (lateralRooms) {
+    const dirVec = (d) => d === 'left' ? { x: -1, z: 0 } : d === 'right' ? { x: 1, z: 0 } : { x: 0, z: -1 };
+    scenes.forEach((sc, i) => {
+      const dv = dirVec(legDirs[Math.min(i, 1)]);
+      const dy = sc.look.y - sc.cam.y;
+      sc.look.x = r2(sc.cam.x + dv.x * 12);
+      sc.look.y = r2(sc.cam.y + dy);
+      sc.look.z = r2(sc.cam.z + dv.z * 12);
+    });
+  }
+
   return {
     id, name, kind: indoor ? 'rooms' : 'street', theme, seed: rs, fov: VCOP_FOV,
-    lateralRooms, roomDx, roomDz, doorZ, yaw: 0,
+    lateralRooms, roomDx, roomDz, doorZ: 0, yaw: 0, legDirs,
     worldXMin: lateralRooms ? Math.min(...roomDx) - roomHalf - 1 : undefined,
     worldXMax: lateralRooms ? Math.max(...roomDx) + roomHalf + 1 : (indoor ? roomHalf : sidewalkEdge),
     scenes: scenes.map((sc) => ({ cam: { ...sc.cam }, look: { ...sc.look } })),
