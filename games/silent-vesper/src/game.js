@@ -9,15 +9,15 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv66';
-import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv66';
-import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson } from './ballistics.js?v=sv66';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv66';
-import { buildLocation } from './world-builders.js?v=sv66';
-import { buildVcopStage } from './vcop-stage.js?v=sv66';
-import { buildChaseStage } from './chase-stage.js?v=sv66';
-import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv66';
-import { planVcopPath, vcopFloorAt } from './vcop-nav.js?v=sv66';
+} from './config.js?v=sv67';
+import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv67';
+import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson } from './ballistics.js?v=sv67';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv67';
+import { buildLocation } from './world-builders.js?v=sv67';
+import { buildVcopStage } from './vcop-stage.js?v=sv67';
+import { buildChaseStage } from './chase-stage.js?v=sv67';
+import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv67';
+import { planVcopPath, vcopFloorAt, vcopLocalToWorld } from './vcop-nav.js?v=sv67';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -202,7 +202,10 @@ function popFromCover(ch) {
     const wait = sniperBoss ? BOSS_POST_PEEK_AIM : BOSS_VCOP_POST_PEEK_AIM;
     ch.aimT = wait;
     ch.aimAgain = wait;
+    ch.aimWait = nextAimDelay(ch);
     ch.vcopAimOn = false;
+  } else {
+    ch.aimWait = nextAimDelay(ch);
   }
   // A pop-out always buys the player at least one full second of aim tell,
   // resetting a near-empty fuse up to 1.0s rather than stacking time onto it.
@@ -227,6 +230,7 @@ function duckIntoCover(ch, baseDelay) {
     ch.vcopAimOn = false;
   } else {
     resetVcopAim(ch);
+    ch.aimWait = nextAimDelay(ch);
   }
   if (ch.rig) {
     placeRig(ch);
@@ -1402,7 +1406,7 @@ function loadWave(wave, opts) {
       else if (ch.pose === 'sit') setAnim(rig, 'SitDown', { freeze: true });
       else setAnim(rig, 'Idle');
     }
-    const mapped = Object.assign({}, ch, { height: modelH * CHAR_SCALE, rig, car, carMesh: null, wheels: [], waitPeek: false, down: false, dying: false, dyingT: 0, overkill: 0, escaped: false, escaping: false, aimT: 0, inDanger: false, vcopAimOn: false, kick: 0, hidden: false, popCycle: false, popUp: false, popT: 0, coverK: 0, hasCover: false, coverState: 'exposed', coverX: ch.x, coverY: ch.y || 0, coverZ: ch.z, reactT: 0, runT: 0, runDur: 0, runFromX: ch.x, runFromY: ch.y || 0, runFromZ: ch.z, panicT: 0, panicKind: null, fleeX: ch.x, fleeZ: ch.z, fleeSpeed: 0, fleeDirX: 0, fleeDirZ: 0, fleeMode: null, coverGroup: ch.spotGroup || null, coverTop: 0, coverHittable: false, peekX: Number.isFinite(ch.peekX) ? ch.peekX : ch.x, peekZ: Number.isFinite(ch.peekZ) ? ch.peekZ : ch.z, peekSide: ch.peekSide || 1, flinch: 0, flinchSide: 1 });
+    const mapped = Object.assign({}, ch, { height: modelH * CHAR_SCALE, rig, car, carMesh: null, wheels: [], waitPeek: false, down: false, dying: false, dyingT: 0, overkill: 0, escaped: false, escaping: false, aimT: 0, aimWait: 0, inDanger: false, vcopAimOn: false, kick: 0, hidden: false, popCycle: false, popUp: false, popT: 0, coverK: 0, hasCover: false, coverState: 'exposed', coverX: ch.x, coverY: ch.y || 0, coverZ: ch.z, reactT: 0, runT: 0, runDur: 0, runFromX: ch.x, runFromY: ch.y || 0, runFromZ: ch.z, panicT: 0, panicKind: null, fleeX: ch.x, fleeZ: ch.z, fleeSpeed: 0, fleeDirX: 0, fleeDirZ: 0, fleeMode: null, coverGroup: ch.spotGroup || null, coverTop: 0, coverHittable: false, peekX: Number.isFinite(ch.peekX) ? ch.peekX : ch.x, peekZ: Number.isFinite(ch.peekZ) ? ch.peekZ : ch.z, peekSide: ch.peekSide || 1, flinch: 0, flinchSide: 1 });
     if (car) { mapped.carHp = 3; mapped.carMesh = buildChaseCar(mapped, S.crowdGroup); syncChaseCar(mapped); }
     return mapped;
   });
@@ -1470,7 +1474,7 @@ function loadWave(wave, opts) {
       const looks = wave.vantage.roadLooks || stops.map(() => wave.vantage.look);
       const ctrl = wave.vantage.roadCtrl || [];
       S.road = {
-        stops, looks, ctrl, idx: 0, moving: false, aimHold: 1.0, t: 0, dur: 2.0, readyT: 0, toIdx: 0,
+        stops, looks, ctrl, idx: 0, moving: false, aimHold: 1.0, t: 0, dur: 2.0, readyT: 0, toIdx: 0, pendingBossPhase: false,
         fromCam: new THREE.Vector3(), fromLook: new THREE.Vector3(),
         p0: new THREE.Vector3(), p1: new THREE.Vector3(), p2: new THREE.Vector3(),
         transitions: (wave.vantage && wave.vantage.roadTransitions) || null,
@@ -1916,7 +1920,9 @@ function assignVcopAimSlots(chars) {
     if (holders >= 2) break;
     if (c.vcopAimOn) continue;
     c.vcopAimOn = true;
-    resetVcopAim(c);
+    c.aimT = VCOP_SHOOT_TIME;
+    c.aimAgain = VCOP_SHOOT_TIME;
+    c.inDanger = false;
     holders++;
   }
   return bosses.concat(live.filter((c) => c.vcopAimOn));
@@ -1941,6 +1947,14 @@ function vcopFuseFor(ch) {
   return fuse;
 }
 
+// Random idle beat before a target starts its next aim fuse: regular enemies
+// 1-5s, bosses 1-2s. aimWait gates stepAims so the fuse only starts after it.
+function nextAimDelay(ch) {
+  return (ch && ch.role === 'boss' && ch.bossBattle)
+    ? 1 + Math.random()
+    : 1 + Math.random() * 4;
+}
+
 // Virtua Cop cover wipe / hit / post-shot reset: fresh fuse, staggered from
 // the other live raider so no two danger rings fill in lockstep.
 function resetVcopAim(ch) {
@@ -1949,19 +1963,22 @@ function resetVcopAim(ch) {
     const wait = ch.bossShootTime || BOSS_VCOP_POST_PEEK_AIM;
     ch.aimT = wait;
     ch.aimAgain = wait;
+    ch.aimWait = nextAimDelay(ch);
     ch.inDanger = false;
     ch.vcopAimOn = true;
     return;
   }
-  const wait = VCOP_SHOOT_TIME * (0.65 + Math.random() * 0.9);
+  const wait = VCOP_SHOOT_TIME;
   ch.aimT = wait;
   ch.aimAgain = wait;
+  ch.aimWait = nextAimDelay(ch);
   ch.inDanger = false;
 }
 
 function resetBossAim(ch) {
   ch.aimT = ch.bossShootTime || BOSS_SHOOT_TIME;
   ch.aimAgain = ch.bossShootTime || BOSS_SHOOT_TIME;
+  ch.aimWait = nextAimDelay(ch);
   ch.inDanger = false;
   if (S.wave && S.wave.mode === 'vcop') ch.vcopAimOn = true;
 }
@@ -2155,13 +2172,8 @@ function stepAreaMode(dt) {
   const vcop = w.mode === 'vcop';
   const roadIdx = S.road ? S.road.idx : 0;
   if (vcop && S.road && S.road.moving) return;
-  if (vcop && S.road && w.bossBattle) {
-    const heldBoss = S.chars.find((c) => c.role === 'boss' && c.bossBattle && c.bossWaitingClear
-      && !c.down && !c.escaped && !c.bossRetreating);
-    if (heldBoss && vcopBossSoldiersLeft(heldBoss) === 0) startVcopBossRetreat(heldBoss);
-  }
   for (const ch of S.chars) {
-    if (ch.role === 'boss' && ch.bossBattle && ch.bossWaitingClear) continue;
+    if (ch.role === 'boss' && ch.bossBattle && (ch.bossWaitingClear || ch.bossRetreating)) continue;
     if (!ch.isTarget || ch.down || ch.escaped || !ch.hasCover || ch.captor) continue;
     // Backup raider sprinting in from the scene's back/side entry point.
     if (vcop && ch.vcopEntering) {
@@ -2324,7 +2336,8 @@ function vcopFleePlan(c, gx, gz, lay) {
   if (indoor) {
     const floors = Array.isArray(lay.floors) ? lay.floors : [0, 0, 0];
     const gy = Number.isFinite(floors[2]) ? floors[2] : 0;
-    goal = { x: 0, y: gy, z: (lay.zFar != null ? lay.zFar : -33) + 1.15 };
+    const gp = vcopLocalToWorld(lay, 0, (lay.zFar != null ? lay.zFar : -33) + 1.15);
+    goal = { x: gp.x, y: gy, z: gp.z };
     mode = 'door';
   } else {
     const side = c.x >= gx ? 1 : -1;
@@ -2600,15 +2613,11 @@ function vcopBossPhaseCoverSet(wave, sceneIdx) {
     : [];
   // Keep boss covers inside the section floor band, on real stage floor (some
   // rear spots can fall past an elevated deck edge or into the stair landing).
-  const b = lay && Array.isArray(lay.floorBands) && lay.floorBands[sceneIdx];
-  const bzLo = b ? Math.min(b[0], b[1]) - 0.15 : -Infinity;
-  const bzHi = b ? Math.max(b[0], b[1]) + 0.15 : Infinity;
   const onFloorSpots = lay ? all.filter((s) => {
     const px = Number.isFinite(s.peekX) ? s.peekX : s.x;
     const pz = Number.isFinite(s.peekZ) ? s.peekZ : s.z;
-    if (pz < bzLo || pz > bzHi) return false;
     const f = vcopFloorAt(lay, px, pz, 0);
-    return !!f && Math.abs((s.y || 0) - f.y) <= 0.5;
+    return !!f && !f.transition && f.zone === sceneIdx && Math.abs((s.y || 0) - f.y) <= 0.5;
   }) : all;
   const spots = onFloorSpots.length ? onFloorSpots : all;
   const pool = spots.slice();
@@ -2677,15 +2686,11 @@ function holdVcopBossForRoom(ch, left) {
 function startVcopBossRetreat(ch) {
   const r = S.road;
   const w = S.wave;
-  if (!ch || !r || !w || w.mode !== 'vcop' || !w.bossBattle || r.moving) return false;
-  if (vcopBossSoldiersLeft(ch) > 0) return false;
-  ch.bossWaitingClear = false;
+  if (!ch || !r || !w || w.mode !== 'vcop' || !w.bossBattle || r.moving || ch.bossRetreating) return false;
   const next = r.idx + 1;
   if (next >= r.stops.length || next >= (ch.bossPhaseTotal || 1)) return false;
   const nextSet = ch.bossPhaseSets && ch.bossPhaseSets[next];
   if (!nextSet || !nextSet.length) return false;
-  if (!beginRoadMove(r, next, { bossRetreat: true })) return false;
-  retireRoadCrew(r.idx);
   // Pick the first cover in the next section that has a walkable route from
   // the boss's current spot so he never runs straight through stage props.
   const lay = w.arcadeLayout;
@@ -2717,10 +2722,17 @@ function startVcopBossRetreat(ch) {
   const ty = Number.isFinite(cv.y) ? cv.y : (ch.y || 0);
   ch.bossPhaseIndex = next;
   ch.bossRetreating = true;
+  ch.bossWaitingClear = false;
+  ch.roadGroup = next;
+  ch.sceneReady = false;
+  r.pendingBossPhase = true;
   ch.bossMove = null;
-  ch.bossRetreatMove = pathMove(pts, Math.max(0.2, r.dur || 1.5));
-  ch.aimT = ch.bossShootTime || BOSS_SHOOT_TIME;
-  ch.aimAgain = ch.aimT;
+  let runLen = 0;
+  for (let pi = 1; pi < pts.length; pi++) runLen += Math.hypot(pts[pi].x - pts[pi - 1].x, (pts[pi].y || 0) - (pts[pi - 1].y || 0), pts[pi].z - pts[pi - 1].z);
+  ch.bossRetreatMove = pathMove(pts, clamp(runLen / (ch.bossRunSpeed || BOSS_RUN_SPEED), 0.55, 3.2));
+  ch.aimT = 1e9;
+  ch.aimAgain = 1e9;
+  ch.aimWait = 0;
   ch.inDanger = false;
   ch.vcopAimOn = false;
   ch.kick = 1;
@@ -2731,9 +2743,9 @@ function startVcopBossRetreat(ch) {
     setAnim(ch.rig, 'Walk', { speed: 3.4 });
   }
   S.banner = {
-    text: 'BOSS RETREATING',
-    sub: `phase ${next + 1} / ${ch.bossPhaseTotal || r.stops.length} - follow him back`,
-    t: 0, life: Math.min(2.2, (r.dur || 1.5) + 0.25), kind: 'bad',
+    text: 'BOSS FALLING BACK',
+    sub: `phase ${next + 1} / ${ch.bossPhaseTotal || r.stops.length} - clear this room to follow him`,
+    t: 0, life: 2.2, kind: 'bad',
   };
   updateHud();
   return true;
@@ -2767,6 +2779,8 @@ function arriveVcopBossPhase(sceneIdx) {
     boss.rig.root.scale.setScalar(CHAR_SCALE);
     setAnim(boss.rig, 'Idle');
   }
+  // He hides behind the next cover until the player arrives and peeks out.
+  duckIntoCover(boss, 0.25);
   return boss;
 }
 
@@ -2901,7 +2915,7 @@ function stepRoadCamera(dt) {
       roll = Math.sin(k * Math.PI) * 0.032;
     }
     if (k >= 1) {
-      const wasBossRetreat = !!r.bossRetreat;
+      const wasBossRetreat = !!r.bossRetreat || !!r.pendingBossPhase;
       r.moving = false; r.idx = r.toIdx; r.t = 0; r.readyT = 0;
       r.aimHold = wasBossRetreat ? 0.35 : 1.0;
       bindVcopPlayerCover(r.idx);
@@ -2918,6 +2932,7 @@ function stepRoadCamera(dt) {
         ? ' \u00b7 ' + String(r.areas[r.idx].name).replace(/^the /i, '').toUpperCase().slice(0, 24) : '';
       const bossArrived = wasBossRetreat ? arriveVcopBossPhase(r.idx) : null;
       r.bossRetreat = false;
+      r.pendingBossPhase = false;
       if (w) {
         S.banner = bossArrived
           ? { text: `BOSS PHASE ${r.idx + 1} / ${bossArrived.bossPhaseTotal || r.stops.length}`, sub: `${w.modeLabel || 'VIRTUA COP'} \u00b7 he fell back${areaName ? ' to ' + areaName.replace(/^ \u00b7 /, '') : ''} \u00b7 keep on him`, t: 0, life: 1.9, kind: 'bad' }
@@ -3301,12 +3316,16 @@ function enemyShoot(ch) {
   const sc = worldToScreen(_v.set(ch.x, (ch.y || 0) + ch.height + 0.25, ch.z));
   const ap = aimPoint();
   if (!playerPeeking()) {
-    // Rounds into your cover chew the cover. Bosses restart their full aim
-    // tell instead of a short random fuse; raiders may re-aim sooner.
+    // Rounds into your cover chew the cover. Next aim starts only after the
+    // target's random aimWait beat (regular 1-5s, boss 1-2s).
     ch.waitPeek = false;
-    ch.aimT = (ch.role === 'boss' && ch.bossBattle)
-      ? (ch.bossShootTime || BOSS_SHOOT_TIME)
-      : Math.max(1.0, (ch.aimAgain || AIM_AGAIN) * (0.65 + Math.random() * 0.85));
+    if (ch.role === 'boss' && ch.bossBattle) {
+      ch.aimT = ch.bossShootTime || BOSS_SHOOT_TIME;
+      ch.aimWait = nextAimDelay(ch);
+    } else {
+      ch.aimT = Math.max(1.0, ch.aimAgain || AIM_AGAIN);
+      ch.aimWait = nextAimDelay(ch);
+    }
     S.tracers.push({ x0: sc.x, y0: sc.y, x1: ap.x, y1: ap.y, t: 0, life: 0.3, kind: 'blocked' });
     addPopup(sc.x, sc.y - 14, 'COVER BLOCKED THE SHOT', 'good', 1.25);
     spawnImpactFx(new THREE.Vector3(CAM_V.x, CAM_V.y - 0.35, CAM_V.z - 1.1), 'armor');
@@ -3843,11 +3862,6 @@ function resolveShot() {
     const bossCh = !!(ch.role === 'boss' && ch.bossBattle);
     if (bossCh) {
       if (ch.bossRetreating) continue;
-      if (ch.bossWaitingClear) {
-        const retreating = vcopBossSoldiersLeft(ch) === 0 && startVcopBossRetreat(ch);
-        if (!retreating) addPopup(sc.x, sc.y - 14, 'BOSS IS DOWN - CLEAR HIS SOLDIERS', 'bad', 1.1);
-        continue;
-      }
       const modeNow = S.wave && S.wave.mode === 'vcop' ? 'vcop' : 'sniper';
       const dmg = hit.head ? (ch.bossHeadshotDamage || 2) : 1;
       if (ch.maxHp == null) ch.maxHp = modeNow === 'vcop' ? 30 : 10;
@@ -3907,18 +3921,9 @@ function resolveShot() {
           const phasePts = Math.round((120 + (hit.head ? 60 : 0)) * mult * S.routeMult);
           S.score += phasePts;
           S.timeLeft = Math.min(S.timeMax * 2, S.timeLeft + 10);
-          const left = vcopBossSoldiersLeft(ch);
-          if (left > 0) {
-            holdVcopBossForRoom(ch, left);
-            addPopup(sc.x, sc.y - 14, `BOSS PHASE DOWN  +${phasePts}  -  ${left} SOLDIER${left === 1 ? '' : 'S'} LEFT`, 'good', 1.9);
-            addPopup(sc.x, Math.max(26, sc.y - 42), 'CLEAR THE ROOM BEFORE HE FALLS BACK', 'bad', 1.6);
-            sfxGood(hit.head);
-            updateHud();
-            continue;
-          }
           if (startVcopBossRetreat(ch)) {
             addPopup(sc.x, sc.y - 14, `BOSS PHASE DOWN  +${phasePts}  +10.0s`, 'good', 1.7);
-            addPopup(sc.x, Math.max(26, sc.y - 42), `RETREATING - PHASE ${(ch.bossPhaseIndex || 0) + 1}/${ch.bossPhaseTotal || 1}`, 'bad', 1.8);
+            addPopup(sc.x, Math.max(26, sc.y - 42), 'HE FELL BACK - CLEAR THIS ROOM TO FOLLOW', 'bad', 1.8);
             sfxGood(hit.head);
             updateHud();
             continue;
@@ -4440,6 +4445,7 @@ function bindEvents() {
   });
   ui.resumeBtn.addEventListener('click', () => togglePause());
   if (ui.menuBtn) ui.menuBtn.addEventListener('click', () => returnToMenu());
+  if (ui.routeMenuBtn) ui.routeMenuBtn.addEventListener('click', () => returnToMenu());
   if (ui.routeABtn) ui.routeABtn.addEventListener('click', () => chooseRoute('a'));
   if (ui.routeBBtn) ui.routeBBtn.addEventListener('click', () => chooseRoute('b'));
   ui.copyBtn.addEventListener('click', () => {
@@ -4977,6 +4983,18 @@ function update(dt) {
         const last = rm.pts[rm.pts.length - 1];
         p.x = last.x; p.y = last.y || 0; p.z = last.z;
         p.bossRetreatMove = null;
+        if (p.role === 'boss' && p.bossBattle && p.bossRetreating) {
+          p.coverState = 'cover'; p.popUp = false; p.coverK = 1;
+          p.x = Number.isFinite(p.coverX) ? p.coverX : p.x;
+          p.z = Number.isFinite(p.coverZ) ? p.coverZ : p.z;
+          p.y = Number.isFinite(p.coverY) ? p.coverY : (p.y || 0);
+          p.hidden = true; p.sceneReady = false; p.popT = 1e9;
+          if (p.rig && p.rig.root) {
+            p.rig.root.visible = true;
+            p.rig.root.position.set(p.x, p.y, p.z);
+            setAnim(p.rig, 'Idle');
+          }
+        }
       }
       continue;
     }
@@ -5338,13 +5356,15 @@ function update(dt) {
     const vcopWave = !!(S.wave && S.wave.mode === 'vcop');
     syncWaitPeek();
     const readyChars = S.chars.filter((c) => c.role !== 'car');
+    for (const c of S.chars) if (c.aimWait > 0) c.aimWait = Math.max(0, c.aimWait - dt);
+    const aimReady = readyChars.filter((c) => !(c.aimWait > 0));
     const sniperHold = !!(S.wave && S.wave.mode === 'sniper' && !S.waveShot && !S.wave.bossBattle);
     // Hidden raiders and a boss mid-cover-run do not tick aim clocks, but the
     // player being tucked in no longer pauses enemy aim. Anyone who fired into
     // your cover waits until the next peek (bosses included).
     const aimChars = vcopWave
-      ? assignVcopAimSlots(readyChars)
-      : (sniperHold ? [] : readyChars.filter((c) => !c.hidden
+      ? assignVcopAimSlots(aimReady)
+      : (sniperHold ? [] : aimReady.filter((c) => !c.hidden
           && !(c.role === 'boss' && c.bossBattle && (c.bossRetreating || S.rail || c.bossMove || c.coverState === 'run'))));
     const fired = stepAims(aimChars, dt);
     for (const ch of fired) {
@@ -5361,6 +5381,7 @@ function update(dt) {
         continue;
       }
       if (S.wave && S.wave.mode === 'vcop') resetVcopAim(ch);
+      else { ch.aimWait = nextAimDelay(ch); ch.aimT = ch.aimAgain || AIM_AGAIN; }
       enemyShoot(ch);
     }
     if (S.phase === 'playing') {
@@ -6242,6 +6263,7 @@ function init() {
     menuBtn: document.getElementById('menu-btn'),
     routeABtn: document.getElementById('route-a-btn'),
     routeBBtn: document.getElementById('route-b-btn'),
+    routeMenuBtn: document.getElementById('route-menu-btn'),
     routeEyebrow: document.getElementById('route-eyebrow'),
     routeTitle: document.getElementById('route-title'),
     routeStory: document.getElementById('route-story'),

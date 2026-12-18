@@ -12,6 +12,22 @@ const KIND_BOX = {
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
+// Layout geometry (rooms, floorBands, transitions) is authored in the local
+// room-chain frame; indoor chains are rotated by layout.yaw onto the world X
+// axis, so navigation converts world points into that frame and back.
+export function vcopWorldToLocal(layout, x, z) {
+  const yaw = layout && Number.isFinite(layout.yaw) ? layout.yaw : 0;
+  if (!yaw) return { x, z };
+  const c = Math.cos(-yaw), s = Math.sin(-yaw);
+  return { x: x * c + z * s, z: -x * s + z * c };
+}
+export function vcopLocalToWorld(layout, x, z) {
+  const yaw = layout && Number.isFinite(layout.yaw) ? layout.yaw : 0;
+  if (!yaw) return { x, z };
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  return { x: x * c + z * s, z: -x * s + z * c };
+}
+
 function halfBox(kind) {
   const b = KIND_BOX[kind] || KIND_BOX.crates;
   return { hw: b[0], hd: b[1] };
@@ -45,6 +61,9 @@ function inBox(o, x, z, r) {
 
 function layoutMaxX(layout, r) {
   const indoor = !!(layout && layout.kind === 'rooms');
+  if (layout && Number.isFinite(layout.worldXMax)) {
+    return Math.max(0.5, layout.worldXMax - (r || 0));
+  }
   const wall = indoor ? (layout.roomHalf || 7.4) - 0.24 : (layout.sidewalkEdge || 10.2);
   return Math.max(0.5, wall - 0.05 - (r || 0));
 }
@@ -54,9 +73,13 @@ function layoutMaxX(layout, r) {
 // `r` keeps that much clearance from walls, door frames and corridor sides.
 export function vcopFloorAt(layout, x, z, r = 0) {
   if (!layout) return null;
+  const lp = vcopWorldToLocal(layout, x, z);
+  x = lp.x; z = lp.z;
   const floors = Array.isArray(layout.floors) ? layout.floors : [0, 0, 0];
   const indoor = layout.kind === 'rooms';
-  const maxX = layoutMaxX(layout, r);
+  const maxX = indoor
+    ? Math.max(0.5, (layout.roomHalf || 7.4) - 0.29 - (r || 0))
+    : layoutMaxX(layout, r);
   if (Math.abs(x) > maxX) return null;
   const bands = Array.isArray(layout.floorBands) ? layout.floorBands : null;
   const trs = Array.isArray(layout.transitions) ? layout.transitions : [];

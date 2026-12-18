@@ -44,6 +44,11 @@ function addBox(parent, w, h, d, x, y, z, mat, ry) {
 
 export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
   layout = layout || VCOP_LAYOUT;
+  const worldScene = scene;
+  const stageRoot = new THREE.Group();
+  stageRoot.rotation.y = Number.isFinite(layout.yaw) ? layout.yaw : 0;
+  scene.add(stageRoot);
+  scene = stageRoot;
   const indoors = layout.kind === 'rooms';
   const seed = (((layout && layout.seed) || hashStr('vcop-' + locId)) ^ 0x51a6e5c3) >>> 0;
   const rand = mulberry32(seed);
@@ -614,7 +619,7 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
     g.position.set(c.x, c.y || 0, c.z); g.rotation.y = c.rot || 0; scene.add(g);
   }
 
-  (layout.covers || []).forEach((c, i) => {
+  (layout.coversLocal || layout.covers || []).forEach((c, i) => {
     if (c.kind === 'car') addCar(c, i);
     else if (c.kind === 'crates') addCrates(c, i);
     else if (c.kind === 'barrier') addBarrier(c);
@@ -630,5 +635,10 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
     else addCrates(c, i);
   });
 
+  // Background/fog belong to the real Scene, not the rotated stage group.
+  if (worldScene) {
+    if (scene.background != null) worldScene.background = scene.background;
+    if (scene.fog) worldScene.fog = scene.fog;
+  }
   return out;
 }

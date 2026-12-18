@@ -1,8 +1,8 @@
 // Fast no-render checks for test seeds, zigzag VCOP routes and escape paths.
 import { register } from 'node:module';
 register('./three-loader.mjs', import.meta.url);
-const { makeTestContract, testScenarioForSeed } = await import('../src/contracts.js?v=sv66');
-const { planVcopPath, vcopFloorAt } = await import('../src/vcop-nav.js?v=sv66');
+const { makeTestContract, testScenarioForSeed } = await import('../src/contracts.js?v=sv67');
+const { planVcopPath, vcopFloorAt, vcopLocalToWorld } = await import('../src/vcop-nav.js?v=sv67');
 
 let fails = 0;
 const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails++; };
@@ -16,14 +16,17 @@ for (const code of ['TVCOP', 'TVBOSS', 'TSBOSS', 'TCONTR']) {
     ok(w.mode === 'vcop' && w.arcadeLayout.kind === 'rooms', 'TVCOP is an indoor VCOP room');
     ok(w.targets.length >= 1, `TVCOP has targets (${w.targets.length})`);
     const xs = w.arcadeLayout.scenes.map((s) => s.cam.x);
-    ok(xs[0] * xs[1] < 0 && xs[1] * xs[2] < 0, `TVCOP camera anchors zigzag left/right (${xs.join(', ')})`);
+    const zs = w.arcadeLayout.scenes.map((s) => s.cam.z);
+    const yaw = w.arcadeLayout.yaw || 0;
+    ok(Math.abs(yaw) > 1, `TVCOP rooms are laid out sideways, not forward (yaw ${yaw.toFixed(2)})`);
+    ok(Math.abs(xs[1] - xs[0]) > 8 || Math.abs(zs[1] - zs[0]) > 8, `TVCOP next room is a real lateral step (${xs.map((x, i) => `${x.toFixed(1)},${zs[i].toFixed(1)}`).join(' -> ')})`);
     const routes = w.arcadeLayout.transitions.map((t) => t.route).filter((r) => Array.isArray(r) && r.length);
-    const sweeps = routes.map((r) => Math.max(...r.map((p) => p.x)) - Math.min(...r.map((p) => p.x)));
-    ok(routes.length === 2 && sweeps.every((d) => d >= 4), `TVCOP rail routes sweep sideways left/right (${sweeps.map((d) => d.toFixed(1)).join(', ')}m)`);
+    ok(routes.length === 2 && routes.every((r) => Math.hypot(r[1].x - r[0].x, r[1].z - r[0].z) >= 3), 'TVCOP rail routes follow the real room connectors');
     ok(w.arcadeLayout.transitions.some((t) => Math.abs((t.y1 || 0) - (t.y0 || 0)) > 0.2), 'TVCOP has a stair/height transition');
     const cs = w.arcadeLayout.civSpots.filter((s) => s.scene === 0);
     const sp = cs[0] || w.arcadeLayout.civSpots[0];
-    const exit = { x: 0, y: w.arcadeLayout.floors[2] || 0, z: (w.arcadeLayout.zFar || -33) + 1.15 };
+    const ep = vcopLocalToWorld(w.arcadeLayout, 0, (w.arcadeLayout.zFar || -33) + 1.15);
+    const exit = { x: ep.x, y: w.arcadeLayout.floors[2] || 0, z: ep.z };
     const path = planVcopPath(w.arcadeLayout, { x: sp.x, y: sp.y || 0, z: sp.z }, exit, []);
     ok(!!path && path.length >= 2 && Math.abs(path[path.length - 1].z - exit.z) < 0.2, `indoor civilian has a door/stairs escape path (${path ? path.length : 0} pts)`);
   }
