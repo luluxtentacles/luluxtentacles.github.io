@@ -3,9 +3,10 @@ import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SNIPER_CAST, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES, BOSS_HP,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, WAVES_PER_STAGE, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SNIPER_LOOK_DROP, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel,
-} from './config.js?v=sv61';
-import { generateVcopLayout } from './vcop-gen.js?v=sv61';
-import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv61';
+} from './config.js?v=sv62';
+import { generateVcopLayout } from './vcop-gen.js?v=sv62';
+import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv62';
+import { vcopFloorAt } from './vcop-nav.js?v=sv62';
 
 function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mode) {
   const chars = [];
@@ -225,7 +226,8 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
     }
   }
 
-  let gunmen = (bossBattle || isChase) ? 0 : wcfg.gunmen + gunmanExtra;
+  let gunmen = isChase ? 0 : (bossBattle ? 0 : wcfg.gunmen + gunmanExtra);
+  let vcopBossCoverSets = null;
   const wantHostage = !!wcfg.hostage && !isVcop;
   const captorCount = wantHostage ? Math.max(1, Math.min(3, wcfg.captors || 2)) : 0;
   // Virtua Cop sections are dense: fill five cover spots per camera area
@@ -235,6 +237,20 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
     const wantCover = per.reduce((a, n) => a + Math.min(5, n), 0);
     const heavies = (wcfg.boss ? 1 : 0) + (wcfg.subboss ? 1 : 0);
     gunmen = Math.max(0, wantCover - heavies + captorCount);
+  }
+  // Boss battles keep regular enemies on the field: three raiders per VCOP
+  // room (leaving three cover spots per room for the boss's own cover set),
+  // and four guards around a sniper boss.
+  if (bossBattle) {
+    if (isVcop && vp && vp.arcadeLayout && Array.isArray(vp.arcadeLayout.enemySpots)) {
+      const spots = vp.arcadeLayout.enemySpots;
+      gunmen = [0, 1, 2].reduce((sum, si) => {
+        const roomSpots = spots.filter((s) => s.scene === si).length;
+        return sum + Math.min(3, Math.max(0, roomSpots - 3));
+      }, 0);
+    } else if (areaMode === 'sniper') {
+      gunmen = 4;
+    }
   }
   const clearPairs = vPairs.filter(pairClearOfRoutes);
   const pairPool = clearPairs.length ? clearPairs : vPairs;
@@ -382,10 +398,32 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
       const bossHp = BOSS_HP[bossMode] || BOSS_HP.sniper;
       let bossCovers = [];
       if (isVcop && vp && vp.arcadeLayout && Array.isArray(vp.arcadeLayout.enemySpots)) {
-        const sceneSpots = vp.arcadeLayout.enemySpots.filter((s) => s.scene === 0);
-        const picked = shuffle(sceneSpots.slice(), r);
-        bossCovers = picked.map((s) => ({ x: s.x, y: s.y || 0, z: s.z, peekX: s.peekX, peekZ: s.peekZ, group: s.group, scene: s.scene }));
-        for (const s of picked) { usedSpots.add(s.id); usedGroups.add(s.group); }
+        const allSpots = vp.arcadeLayout.enemySpots;
+        // Three boss covers per rail section. The rest of each room's cover
+        // spots stay free for the regular raiders defending that room.
+        vcopBossCoverSets = [0, 1, 2].map((scene) => {
+          const sceneSpots = allSpots.filter((s) => s.scene === scene);
+          const band = vp.arcadeLayout.floorBands && vp.arcadeLayout.floorBands[scene];
+          const bzLo = band ? Math.min(band[0], band[1]) - 0.15 : -Infinity;
+          const bzHi = band ? Math.max(band[0], band[1]) + 0.15 : Infinity;
+          const onFloor = sceneSpots.filter((s) => {
+            const px = Number.isFinite(s.peekX) ? s.peekX : s.x;
+            const pz = Number.isFinite(s.peekZ) ? s.peekZ : s.z;
+            if (pz < bzLo || pz > bzHi) return false;
+            const f = vcopFloorAt(vp.arcadeLayout, px, pz, 0);
+            return !!f && Math.abs((s.y || 0) - f.y) <= 0.5;
+          });
+          const pool = onFloor.length ? onFloor : sceneSpots;
+          const picked = shuffle(pool.slice(), r).slice(0, Math.min(3, pool.length));
+          for (const s of picked) { usedSpots.add(s.id); usedGroups.add(s.group); }
+          return picked.map((s) => ({
+            x: s.x, y: s.y || 0, z: s.z,
+            peekX: Number.isFinite(s.peekX) ? s.peekX : s.x,
+            peekZ: Number.isFinite(s.peekZ) ? s.peekZ : s.z,
+            peekSide: s.peekSide || 1, group: s.group, scene: s.scene,
+          }));
+        });
+        bossCovers = vcopBossCoverSets[0] || [];
       } else {
         const picks = takeSpots(5, (s) => farFromChars(s, 1.6) && (!medkit || Math.hypot(s.x - medkit.x, s.z - medkit.z) > 1.6), true, armedPool);
         bossCovers = picks.map((s) => ({ x: s.x, y: s.y || 0, z: s.z, group: s.group }));
@@ -552,6 +590,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
         : ' Every gunman uses cover: they stand behind low cover pieces, and when a soldier drops they duck or run back to cover. Sniper aim clocks keep ticking behind cover, so a hidden gunman is still counting down to a shot. Civilians near gunfire run for cover or off the edge.');
   return {
     chars, walkGroups, targets, targetsInfo, time: wcfg.time, note,
+    bossCoverSets: vcopBossCoverSets,
     mode: areaMode, modeLabel, modeShort: areaMode,
     bossBattle, bossName: bossCast ? (bossCast.name || 'boss') : null,
     scenario, scenarioLabel: sinfo.label, scenarioMult, objective: sinfo.short, objectiveShort,

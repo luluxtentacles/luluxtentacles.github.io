@@ -17,7 +17,7 @@
 <meta name="twitter:description" content="A neon rail-shooter: aim, shoot, reload, and clear four areas per mission without hitting civilians.">
 <meta name="twitter:image" content="https://luluxtentacles.github.io/games/silent-vesper/og.png">
 <link rel="icon" type="image/png" href="/favicon.png">
-<link rel="stylesheet" href="style.css?v=sv61">
+<link rel="stylesheet" href="style.css?v=sv62">
 <script type="importmap">
 {
   "imports": {
@@ -61,6 +61,11 @@
           <p class="hud-k">health <span id="strikes" class="marks"></span></p>
           <p class="hud-k hud-fs"><button id="fs-hud-btn" class="hud-toggle" type="button">full screen</button></p>
         </div>
+      </div>
+
+      <div class="reload-meter" id="reload-meter" aria-hidden="true">
+        <span class="reload-meter__label" id="reload-label">reloading</span>
+        <div class="reload-meter__track"><i id="reload-fill"></i></div>
       </div>
 
       <button id="fs-peek-btn" class="stage-peek" type="button" aria-label="hold to peek">peek</button>
@@ -136,6 +141,6 @@
 
   <p class="door"><a href="/games/">&larr; the arcade</a> &middot; <a href="/">the site</a></p>
 </main>
-<script type="module" src="script.js?v=sv61"></script>
+<script type="module" src="script.js?v=sv62"></script>
 </body>
 </html>

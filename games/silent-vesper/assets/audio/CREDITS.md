@@ -8,3 +8,8 @@ New sounds added for the Silent Vesper FPS-feel pass:
   - “Game gun shot” — https://mixkit.co/free-sound-effects/gun/ (SFX 1662)
 
 `enemy-shot.mp3` is distributed under the Mixkit Sound Effects Free License (https://mixkit.co/license/#sfxFree).
+
+- `handgun-click.mp3` — trimmed from Mixkit free sound effect “Handgun click” (SFX 1660):
+  - https://mixkit.co/free-sound-effects/gun/
+  - preview: https://assets.mixkit.co/active_storage/sfx/1660/1660-preview.mp3
+  - used for the empty-magazine dry-fire click, under the Mixkit Sound Effects Free License (https://mixkit.co/license/#sfxFree).

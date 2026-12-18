@@ -369,6 +369,50 @@ header .rite { color: var(--dim); font-style: italic; margin: 0 0 1.3rem; max-wi
 .mk.strike { border-radius: 1px; transform: rotate(45deg); background: var(--bad); width: .5rem; height: .5rem; }
 .mk.strike.spent { background: rgba(233, 227, 211, .16); }
 
+.reload-meter {
+  position: absolute;
+  left: 50%;
+  bottom: 7.5%;
+  z-index: 5;
+  width: min(34vw, 240px);
+  min-width: 150px;
+  padding: .34rem .45rem .4rem;
+  border-radius: .42rem;
+  background: rgba(5, 8, 16, .84);
+  border: 1px solid rgba(236, 185, 109, .42);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, .5);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 8px);
+  transition: opacity .12s ease, transform .12s ease;
+}
+.reload-meter.on { opacity: 1; transform: translate(-50%, 0); }
+.reload-meter.peeking { border-color: rgba(255, 122, 122, .62); }
+.reload-meter__label {
+  display: block;
+  margin-bottom: .2rem;
+  font: 700 .58rem/1.2 var(--mono);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--amber);
+  text-align: center;
+  white-space: nowrap;
+}
+.reload-meter.peeking .reload-meter__label { color: #ffb4aa; }
+.reload-meter__track { height: 6px; border-radius: 3px; background: rgba(233, 227, 211, .14); overflow: hidden; }
+.reload-meter__track i {
+  display: block;
+  width: 0%;
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #e6a84f, #ffe4ac);
+  transition: width .06s linear;
+}
+.reload-meter.peeking .reload-meter__track i { background: linear-gradient(90deg, #ff7d68, #ffc2a8); }
+@media (max-width: 640px) {
+  .reload-meter { bottom: 7.4rem; width: min(54vw, 220px); }
+}
+
 /* ---------- overlays ---------- */
 .overlay {
   position: absolute;
