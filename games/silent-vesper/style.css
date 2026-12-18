@@ -412,6 +412,30 @@ header .rite { color: var(--dim); font-style: italic; margin: 0 0 1.3rem; max-wi
 @media (max-width: 640px) {
   .reload-meter { bottom: 7.4rem; width: min(54vw, 220px); }
 }
+.test-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .3rem .35rem;
+  margin: .35rem 0 .1rem;
+  font-family: var(--mono);
+  font-size: .58rem;
+  color: var(--dim);
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+.test-seed {
+  font: 600 .6rem/1 var(--mono);
+  letter-spacing: .04em;
+  text-transform: lowercase;
+  color: #cfe8ff;
+  background: rgba(16, 27, 46, .8);
+  border: 1px solid rgba(112, 224, 255, .42);
+  border-radius: 3px;
+  padding: .32rem .45rem;
+  cursor: pointer;
+}
+.test-seed:hover { color: #07131b; background: rgba(112, 224, 255, .9); border-color: rgba(230, 250, 255, .85); }
 
 /* ---------- overlays ---------- */
 .overlay {

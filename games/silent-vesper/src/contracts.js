@@ -2,11 +2,11 @@
 import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SNIPER_CAST, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES, BOSS_HP,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, WAVES_PER_STAGE, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SNIPER_LOOK_DROP, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
-  clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel,
-} from './config.js?v=sv62';
-import { generateVcopLayout } from './vcop-gen.js?v=sv62';
-import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv62';
-import { vcopFloorAt } from './vcop-nav.js?v=sv62';
+  clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel, hashSeed,
+} from './config.js?v=sv63';
+import { generateVcopLayout } from './vcop-gen.js?v=sv63';
+import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv63';
+import { vcopFloorAt } from './vcop-nav.js?v=sv63';
 
 function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mode) {
   const chars = [];
@@ -760,6 +760,98 @@ export function makeAllContracts(seed) {
   const out = [];
   for (let i = 0; i < STAGE_COUNT; i++) out.push(makeStageContract(seed, i, 'a'));
   return out;
+}
+
+// ---------- single-scenario test seeds ----------
+// Special seed codes generate ONE stage with ONE focused area so a scenario can
+// be tested from the start button without a stage picker. Seed codes are also
+// exposed as quick-test buttons on the start screen.
+const TEST_SCENARIOS = {
+  TVCOP: { label: 'Test: indoor VCOP barrier', mode: 'vcop', style: 'rooms', locId: 'tower' },
+  TVBOSS: { label: 'Test: VCOP boss rooms + raiders', mode: 'vcop', style: 'rooms', locId: 'tower', boss: true },
+  TSBOSS: { label: 'Test: sniper boss + guards', mode: 'sniper', locId: 'avenue', boss: true },
+  TCONTR: { label: 'Test: contract marker', mode: 'sniper', locId: 'avenue', contract: true },
+};
+export function testScenarioForSeed(seedStr) {
+  const code = String(seedStr || '').trim().toUpperCase();
+  return TEST_SCENARIOS[code] ? code : null;
+}
+export const TEST_SEED_CODES = Object.keys(TEST_SCENARIOS);
+export function makeTestContract(seedStr, route) {
+  const code = testScenarioForSeed(seedStr);
+  const sc = code ? TEST_SCENARIOS[code] : null;
+  if (!sc) return makeStageContract(hashSeed(String(seedStr || '')), 0, route);
+  const seed = ((hashSeed(seedStr) ^ 0x7e57c0de) >>> 0) || 1;
+  const r = mulberry32(seed);
+  const locId = sc.locId;
+  const waveLoc = LOCATIONS[locId] || LOCATIONS.avenue;
+  const mode = sc.mode;
+  let vp;
+  let wcfg;
+  if (mode === 'vcop') {
+    const arc = generateVcopLayout({
+      seed, stageIndex: 0, waveIndex: 0, route: route === 'b' ? 'b' : 'a',
+      style: sc.style || 'rooms', locId,
+    });
+    vp = {
+      name: arc.name, cam: arc.scenes[0].cam, look: arc.scenes[0].look,
+      spots: arc.spots.map((s) => s.id),
+      armedSpots: arc.enemySpots.map((s) => s.id),
+      civSpots: arc.civSpots.map((s) => s.id),
+      pairs: arc.pairs.map((p) => p.id),
+      routes: [], labels: arc.labels,
+      roadStops: arc.scenes.map((s) => s.cam), roadLooks: arc.scenes.map((s) => s.look),
+      roadCtrl: arc.railCtrl, road: true, arcade: true, arcadeLayout: arc,
+      floorY: Array.isArray(arc.floors) ? arc.floors[0] : 0,
+      roadTransitions: arc.transitions || null, roadAreas: arc.areas || null, roadFloors: arc.floors || null,
+    };
+    wcfg = sc.boss
+      ? { boss: true, bossBattle: true, subboss: false, contract: false, hostage: false, captors: 0, bomb: false, sniper: 0, gunmen: 0, civilians: 5, scenario: 'boss', time: 120, weather: 'clear' }
+      : { boss: false, bossBattle: false, subboss: false, contract: false, hostage: false, captors: 0, bomb: false, sniper: 0, gunmen: 5, civilians: 8, scenario: 'assault', time: 90, weather: 'clear' };
+  } else {
+    const baseVp = waveLoc.vantages[0];
+    vp = Object.assign({}, baseVp, {
+      look: { x: baseVp.look.x, y: baseVp.look.y - SNIPER_LOOK_DROP, z: baseVp.look.z },
+    });
+    wcfg = sc.boss
+      ? { boss: true, bossBattle: true, subboss: false, contract: false, hostage: false, captors: 0, bomb: false, sniper: 0, gunmen: 0, civilians: 5, scenario: 'boss', time: 120, weather: 'clear' }
+      : { boss: false, bossBattle: false, subboss: false, contract: true, hostage: false, captors: 0, bomb: false, sniper: 0, gunmen: 4, civilians: 12, scenario: 'contract', time: 90, weather: 'clear' };
+  }
+  const def = Object.assign({}, STAGES[0], {
+    title: sc.label, place: waveLoc.title, location: locId,
+    aside: 'Single-scenario test seed: clear this one area to finish the run.',
+    storyIn: 'A controlled test scenario.', storyOut: 'Scenario verified.',
+    note: 'Single-scenario test seed: no other stages or areas follow.',
+  });
+  const wLoc = mode === 'vcop'
+    ? Object.assign({}, waveLoc, { spots: vp.arcadeLayout.spots, pairs: vp.arcadeLayout.pairs, routes: [] })
+    : waveLoc;
+  const w = makeWave(def, wLoc, locId, 0, 0, wcfg, r, route === 'b', vp, mode);
+  w.arcade = !!(vp && vp.arcade);
+  w.arcadeLayout = (vp && vp.arcadeLayout) || null;
+  w.location = locId;
+  w.locationTitle = waveLoc.title;
+  w.vantageOrderIndex = 0;
+  w.stageAreaLabel = 'test area';
+  w.weather = 'clear';
+  w.weatherLabel = WEATHER_INFO.clear.label;
+  w.weatherRain = false;
+  const cam = vp.cam;
+  let wmin = Infinity, wmax = 0;
+  for (const ch of w.chars) {
+    const d = Math.hypot(ch.x - cam.x, (ch.y + (ch.height || 1.8) * 0.55) - cam.y, ch.z - cam.z);
+    if (d < wmin) wmin = d;
+    if (d > wmax) wmax = d;
+  }
+  w.rangeMin = Math.round(wmin); w.rangeMax = Math.round(wmax);
+  if (sc.contract) w.sniperVariant = 'contract';
+  return {
+    stage: 0, id: 'test-' + code.toLowerCase(), title: sc.label, tag: 'TEST',
+    location: locId, place: waveLoc.title, storyIn: def.storyIn, storyOut: def.storyOut, def,
+    routeLocations: [locId], routeTitles: [waveLoc.title], routeVantages: [vp.name], routeVantageOrder: [0],
+    modeOrder: [mode], modes: [mode], wind: 0, waves: [w], route: route === 'b' ? 'b' : 'a',
+    rangeMin: Math.round(wmin), rangeMax: Math.round(wmax), testMode: true, testCode: code,
+  };
 }
 
 // ---------- enemy aim / shoot-back (pure, testable) ----------

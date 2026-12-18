@@ -9,15 +9,15 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv62';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv62';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv62';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv62';
-import { buildLocation } from './world-builders.js?v=sv62';
-import { buildVcopStage } from './vcop-stage.js?v=sv62';
-import { buildChaseStage } from './chase-stage.js?v=sv62';
-import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv62';
-import { planVcopPath, vcopFloorAt } from './vcop-nav.js?v=sv62';
+} from './config.js?v=sv63';
+import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv63';
+import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson } from './ballistics.js?v=sv63';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv63';
+import { buildLocation } from './world-builders.js?v=sv63';
+import { buildVcopStage } from './vcop-stage.js?v=sv63';
+import { buildChaseStage } from './chase-stage.js?v=sv63';
+import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv63';
+import { planVcopPath, vcopFloorAt } from './vcop-nav.js?v=sv63';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -1345,6 +1345,7 @@ function loadWave(wave, opts) {
   S.road = null;
   S.waveT = 0;
   S.waveShot = false;
+  S.contractMarkT = 0;
   S.sniperReactionShots = 0;
   releasePeekInputs();
   S.peekVis = 0;
@@ -2267,37 +2268,76 @@ function onAllyDown(slain) {
   if (vcop) tryReleaseVcopReserves(roadIdx);
 }
 
-// Plan a civilian escape: street runners bolt past the pavement edge, indoor
-// runners take a doorway out of the room, sniper runners sprint out of frame.
-// Every bystander runs — nobody switches to the sitting cower pose.
-function civilianEscapePlan(c, gx, gz) {
-  const lay = S.wave && S.wave.arcadeLayout;
-  let dx = c.x - gx, dz = c.z - gz;
-  const dl = Math.hypot(dx, dz) || 1;
-  dx /= dl; dz /= dl;
-  if (Math.abs(dz) < 0.25) dz = c.z >= 0 ? 1 : -1;
-  if (lay && lay.kind === 'rooms') {
-    const ms = lay.rooms || [];
-    const rm = ms.find((r) => c.z >= r.z0 && c.z <= r.z1) || ms[0];
-    if (rm) {
-      const zDoor = dz >= 0 ? rm.z1 : rm.z0;
-      return { x: 0, z: zDoor, dx: c.x >= 0 ? -1 : 1, dz: dz >= 0 ? 1 : -1, mode: 'door' };
-    }
-  }
-  if (lay) {
+// Plan a civilian escape: VCOP racers follow the real rooms/doors/stairs to the
+// roof-access exit or sidewalk edge; sniper bystanders take a stair path down
+// from elevated perches before running out along the ground.
+function vcopFleePlan(c, gx, gz, lay) {
+  const indoor = lay.kind === 'rooms';
+  const extra = typeof vcopNavExtras === 'function' ? vcopNavExtras() : [];
+  const start = { x: c.x, y: c.y || 0, z: c.z };
+  let goal, mode;
+  if (indoor) {
+    const floors = Array.isArray(lay.floors) ? lay.floors : [0, 0, 0];
+    const gy = Number.isFinite(floors[2]) ? floors[2] : 0;
+    goal = { x: 0, y: gy, z: (lay.zFar != null ? lay.zFar : -33) + 1.15 };
+    mode = 'door';
+  } else {
     const side = c.x >= gx ? 1 : -1;
-    return {
-      x: side * ((lay.sidewalkEdge || 10.2) + 4.5),
-      z: clamp(c.z + dz * 5, (lay.zFar || -36) + 2.2, (lay.zNear || 42) - 2.2),
-      dx: side, dz: dz * 0.25, mode: 'edge',
-    };
+    const edge = (lay.sidewalkEdge || 10.2) - 0.65;
+    const zNear = (lay.zNear || 42) - 2.0, zFar = (lay.zFar || -36) + 2.0;
+    const f0 = vcopFloorAt(lay, c.x, c.z, 0);
+    goal = { x: side * edge, y: f0 ? f0.y : 0, z: clamp(c.z + (c.z >= gz ? 4.5 : -4.5), zFar, zNear) };
+    mode = 'edge';
   }
+  let path = planVcopPath(lay, start, goal, extra);
+  if (!path || path.length < 2) path = [start, goal];
+  return { path, mode };
+}
+function sniperFleePlan(c, gx, gz) {
   const fx = LOOK_V.x - CAM_V.x, fz = LOOK_V.z - CAM_V.z;
   const fl = Math.hypot(fx, fz) || 1;
-  const rx = fz / fl, rz = -fx / fl;
-  const cx = c.x - CAM_V.x, cz = c.z - CAM_V.z;
-  const side = (cx * rx + cz * rz) >= 0 ? 1 : -1;
-  return { x: c.x + rx * side * 62 + dx * 14, z: c.z + rz * side * 62 + dz * 14, dx, dz, mode: 'screen' };
+  const rx = -fz / fl, rz = fx / fl;
+  const side = (c.x - CAM_V.x) * rx + (c.z - CAM_V.z) * rz >= 0 ? 1 : -1;
+  const dirX = rx * side, dirZ = rz * side;
+  const y0 = c.y || 0;
+  const path = [{ x: c.x, y: y0, z: c.z }];
+  let mode = 'screen';
+  if (y0 > 0.55) {
+    const steps = 4;
+    for (let k = 1; k <= steps; k++) {
+      path.push({ x: c.x + dirX * (0.55 * k), z: c.z + dirZ * (0.55 * k), y: y0 * (1 - k / steps) });
+    }
+    mode = 'stairs';
+  }
+  const loc = S.wave && S.wave.location && LOCATIONS[S.wave.location];
+  const routes = loc && Array.isArray(loc.routes) ? loc.routes : [];
+  let lanePt = null, exitPt = { x: c.x + dirX * 34, y: 0, z: c.z + dirZ * 34 };
+  if (routes.length) {
+    let best = null, bestD = Infinity;
+    for (const rt of routes) {
+      const fixed = rt.axis === 'x' ? rt.z : rt.x;
+      const d = rt.axis === 'x' ? Math.abs(c.z - fixed) : Math.abs(c.x - fixed);
+      if (d < bestD) { bestD = d; best = rt; }
+    }
+    if (best) {
+      const goPos = best.axis === 'x' ? (dirX >= 0 ? best.max : best.min) : (dirZ >= 0 ? best.max : best.min);
+      const runDir = best.axis === 'x' ? (dirX >= 0 ? 1 : -1) : (dirZ >= 0 ? 1 : -1);
+      lanePt = best.axis === 'x' ? { x: goPos, y: 0, z: best.z } : { x: best.x, y: 0, z: goPos };
+      exitPt = best.axis === 'x'
+        ? { x: goPos + runDir * 18, y: 0, z: best.z }
+        : { x: best.x, y: 0, z: goPos + runDir * 18 };
+    }
+  }
+  if (lanePt) path.push(lanePt);
+  path.push(exitPt);
+  return { path, mode };
+}
+function civilianEscapePlan(c, gx, gz) {
+  const lay = S.wave && S.wave.arcadeLayout;
+  const plan = lay ? vcopFleePlan(c, gx, gz, lay) : sniperFleePlan(c, gx, gz);
+  const p0 = plan.path[0] || { x: c.x, z: c.z };
+  const p1 = plan.path[1] || plan.path[plan.path.length - 1] || p0;
+  return Object.assign({}, plan, { dx: p1.x - p0.x, dz: p1.z - p0.z });
 }
 
 function startCivilianFlee(c, gx, gz, minT) {
@@ -2306,12 +2346,15 @@ function startCivilianFlee(c, gx, gz, minT) {
   if (!c.panicKind) {
     const plan = civilianEscapePlan(c, gx, gz);
     c.panicKind = 'flee';
-    c.fleeX = plan.x; c.fleeZ = plan.z;
+    c.fleePath = plan.path;
+    c.fleePathI = 1;
+    const last = plan.path[plan.path.length - 1] || { x: c.x, z: c.z };
+    c.fleeX = last.x; c.fleeZ = last.z;
     c.fleeDirX = plan.dx; c.fleeDirZ = plan.dz;
     c.fleeMode = plan.mode;
-    c.fleeSpeed = plan.mode === 'screen' ? 8.0 + Math.random() * 1.6 : 5.6 + Math.random() * 1.3;
+    c.fleeSpeed = 5.8 + Math.random() * 1.3;
   }
-  c.panicT = Math.max(c.panicT || 0, minT || 3.4, c.fleeMode === 'screen' ? 11 : 0);
+  c.panicT = Math.max(c.panicT || 0, minT || 3.4, c.fleePath ? 14 : 0);
   return true;
 }
 
@@ -2805,10 +2848,11 @@ function updateOverlay() {
 }
 
 function startStage(i) {
-  const c = makeStageContract(S.seed, i, S.route);
+  const testCode = testScenarioForSeed(S.seedStr);
+  const c = testCode ? makeTestContract(S.seedStr, S.route) : makeStageContract(S.seed, i, S.route);
   S.contract = c;
-  S.contractIdx = i;
-  S.stage = i;
+  S.contractIdx = testCode ? 0 : i;
+  S.stage = testCode ? 0 : i;
   S.waveIdx = 0;
   S.wind = c.wind;
   S.rail = null;
@@ -2821,7 +2865,7 @@ function startStage(i) {
   // turned away, then walks and turns onto the vantage by itself.
   startRail(0, {
     intro: true, dur: RAIL_INTRO_TIME, keepClock: false,
-    title: `STAGE ${i + 1} \u00b7 ${c.title.toUpperCase()}`,
+    title: testCode ? `TEST \u00b7 ${c.title.toUpperCase()}` : `STAGE ${i + 1} \u00b7 ${c.title.toUpperCase()}`,
     sub: `${w0.locationTitle} \u00b7 ${w0.vantage.name} \u00b7 area 1 of ${c.waves.length}`,
   });
   startMusic();
@@ -2921,6 +2965,7 @@ function advanceAfterResolve() {
     return;
   }
   if (act === 'stage') {
+    if (S.contract && S.contract.testMode) { endRun(); return; }
     const next = S.contractIdx + 1;
     if (next >= STAGE_COUNT) { endRun(); return; }
     S.pendingStage = next;
@@ -3221,11 +3266,45 @@ function collectMedkit() {
 }
 
 // ---------- firing (unlimited shots, mode-sized mag + auto reload) ----------
+// Hit-test position mirrors the rendered cover slide: while peeking/ducking
+// the rig moves between coverX/peekX as coverK animates, so tests use the same
+// interpolated point instead of the teleported target position.
+function charHitXZ(ch) {
+  let x = ch.x, z = ch.z;
+  if (ch.hasCover && ch.popCycle && ch.coverState === 'cover'
+      && Number.isFinite(ch.coverX) && Number.isFinite(ch.coverZ)
+      && Number.isFinite(ch.peekX) && Number.isFinite(ch.peekZ)
+      && (ch.hidden || ch.popUp)) {
+    const slide = clamp(1 - (ch.coverK || 0), 0, 1);
+    x = ch.coverX + (ch.peekX - ch.coverX) * slide;
+    z = ch.coverZ + (ch.peekZ - ch.coverZ) * slide;
+  }
+  return { x, z };
+}
+function liveHitPose(p) {
+  const hp = charHitXZ(p);
+  return (hp.x === p.x && hp.z === p.z) ? p : Object.assign({}, p, hp);
+}
+function aimLineHitsPerson(ch) {
+  if (!ch || Math.abs(S.dir.z) < 0.05) return false;
+  const hp = charHitXZ(ch);
+  const s = (hp.z - CAM_V.z) / S.dir.z;
+  if (s < 3 || s > 800) return false;
+  const pt = bulletAt(CAM_V, S.dir, S.right, s, S.wind);
+  return !!hitTestPerson(Object.assign({}, ch, hp), pt);
+}
+function updateContractMarkDwell(dt) {
+  const ch = S.chars.find((c) => c.role === 'contract' && !c.down && !c.escaped);
+  const on = !!(ch && S.phase === 'playing' && aimLineHitsPerson(ch));
+  S.contractMarkT = on ? Math.max(0, (S.contractMarkT || 0) + dt) : 0;
+}
+
 function snapshotShotPoses() {
   const snap = new Map();
   for (const ch of S.chars) {
+    const hp = charHitXZ(ch);
     snap.set(ch, {
-      x: ch.x, y: ch.y || 0, z: ch.z, height: ch.height,
+      x: hp.x, y: ch.y || 0, z: hp.z, height: ch.height,
       hidden: !!ch.hidden, coverHittable: !!ch.coverHittable, coverTop: ch.coverTop || 0,
       coverK: clamp(ch.coverK || 0, 0, 1),
       down: !!ch.down, dying: !!ch.dying, escaped: !!ch.escaped,
@@ -3502,7 +3581,7 @@ function resolveShot() {
     // live pose the round reaches during its short flight; test both for
     // armed targets/contract. Bystanders keep the trigger-pull test only.
     const seen = new Set(hits.map((h) => h.p));
-    for (const h of findAllHits(CAM_V, shot.dir, shot.right, S.wind, S.chars)) {
+    for (const h of findAllHits(CAM_V, shot.dir, shot.right, S.wind, S.chars, liveHitPose)) {
       if (seen.has(h.p) || !h.p.isTarget) continue;
       hits.push(h);
       seen.add(h.p);
@@ -4164,6 +4243,19 @@ function bindEvents() {
     return Number.isNaN(v) ? 0 : clamp(v, 0, STAGE_COUNT - 1);
   };
   ui.startBtn.addEventListener('click', () => { if (S.ready) beginRun(S.seedStr, pickedStage()); });
+  for (const btn of document.querySelectorAll('[data-test-seed]')) {
+    btn.addEventListener('click', () => {
+      if (!S.ready) return;
+      ensureAudio();
+      const code = String(btn.dataset.testSeed || '').toUpperCase();
+      S.seedStr = code;
+      S.seed = hashSeed(code);
+      for (const el of ui.seedShows) el.textContent = code;
+      try { history.replaceState(null, '', `?seed=${code}`); } catch (e) { /* ignore */ }
+      syncStageSelect(code, 0);
+      beginRun(code, 0);
+    });
+  }
   ui.againBtn.addEventListener('click', () => {
     if (!S.ready) return;
     const old = S.seedStr;
@@ -4286,6 +4378,15 @@ function syncStageSelect(seed, keepIdx) {
   S.runOrder = order;
   const idx = clamp(keepIdx || 0, 0, STAGE_COUNT - 1);
   if (!ui.stageSelect) return;
+  if (testScenarioForSeed(seed)) {
+    ui.stageSelect.innerHTML = '<option value="0">test scenario (1 area)</option>';
+    ui.stageSelect.value = '0';
+    ui.stageSelect.disabled = true;
+    if (ui.contractNum) ui.contractNum.textContent = 'test scenario \u00b7 1 area only';
+    if (ui.contractLine) ui.contractLine.innerHTML = '<span class="ttext">single-area test seed</span>';
+    return;
+  }
+  ui.stageSelect.disabled = false;
   let html = '';
   for (let i = 0; i < STAGE_COUNT; i++) {
     const d = STAGES[order[i]];
@@ -4597,6 +4698,7 @@ function update(dt) {
   }
   S.dir.copy(aimDir()).normalize();
   S.right.crossVectors(S.dir, UP_V).normalize();
+  updateContractMarkDwell(dt);
   syncScopeCamera();
   S.rangeNow = computeRange();
 
@@ -4798,36 +4900,57 @@ function update(dt) {
       continue;
     }
     if (p.panicT > 0) {
-      // civilian panic: everyone runs (street edge, room doorway, or out of the
-      // sniper frame); nobody switches into the sitting cower pose
+      // civilian panic: follow the planned door/stairs/lane path; nobody cowers
       p.panicT = Math.max(0, p.panicT - dt);
       if (p.panicKind !== 'flee') p.panicKind = 'flee';
-      const dx = p.fleeX - p.x, dz = p.fleeZ - p.z;
-      const dd = Math.hypot(dx, dz);
-      if (dd > 0.2 && p.panicT > 0) {
-        const sp = p.fleeSpeed || 7.2;
-        const step = Math.min(dd, sp * CHAR_SCALE * dt);
-        p.x += (dx / dd) * step;
-        p.z += (dz / dd) * step;
-        p.faceY = Math.atan2(dx, dz);
+      const path = Array.isArray(p.fleePath) && p.fleePath.length ? p.fleePath : null;
+      if (path) {
+        if (!(p.fleePathI >= 1)) p.fleePathI = 1;
+        let move = (p.fleeSpeed || 6.2) * CHAR_SCALE * dt;
+        let guard = 0;
+        while (move > 0 && guard++ < 8) {
+          const wp = path[p.fleePathI];
+          if (!wp) break;
+          const dx = wp.x - p.x, dy = (wp.y || 0) - (p.y || 0), dz = wp.z - p.z;
+          const dd = Math.hypot(dx, dz, dy);
+          if (dd <= 0.08) { p.fleePathI++; continue; }
+          const st = Math.min(move, dd);
+          p.x += (dx / dd) * st; p.z += (dz / dd) * st; p.y = (p.y || 0) + (dy / dd) * st;
+          p.faceY = Math.atan2(dx, dz);
+          move -= st;
+          if (st >= dd - 1e-4) p.fleePathI++;
+        }
         if (p.rig) {
+          const sp = p.fleeSpeed || 6.2;
           setAnim(p.rig, 'Walk', { speed: sp / CHAR_SCALE });
           const wa = p.rig.actions.Walk;
           if (wa) wa.timeScale = clamp(sp / (0.95 * CHAR_SCALE), 0.65, 2.8);
         }
+      } else {
+        const dx = p.fleeX - p.x, dz = p.fleeZ - p.z;
+        const dd = Math.hypot(dx, dz);
+        if (dd > 0.2 && p.panicT > 0) {
+          const sp = p.fleeSpeed || 6.2;
+          const step = Math.min(dd, sp * CHAR_SCALE * dt);
+          p.x += (dx / dd) * step; p.z += (dz / dd) * step;
+          p.faceY = Math.atan2(dx, dz);
+        }
       }
       const lay = S.wave && S.wave.arcadeLayout;
-      let gone = false;
-      if (p.fleeMode === 'door') gone = Math.hypot(p.fleeX - p.x, p.fleeZ - p.z) < 0.85;
-      else if (p.fleeMode === 'edge' && lay) gone = Math.abs(p.x) >= (lay.sidewalkEdge || 10.2) + 0.3;
-      else {
-        _v2.set(p.x, (p.y || 0) + 1.0, p.z).project(wideCam);
-        if (_v2.z < -1 || _v2.z > 1 || Math.abs(_v2.x) > 1.08 || Math.abs(_v2.y) > 1.08) gone = true;
+      let gone = !!(path && p.fleePathI >= path.length);
+      if (!gone && !path) {
+        if (p.fleeMode === 'door') gone = Math.hypot(p.fleeX - p.x, p.fleeZ - p.z) < 0.85;
+        else if (p.fleeMode === 'edge' && lay) gone = Math.abs(p.x) >= (lay.sidewalkEdge || 10.2) + 0.3;
+        else {
+          _v2.set(p.x, (p.y || 0) + 1.0, p.z).project(wideCam);
+          if (_v2.z < -1 || _v2.z > 1 || Math.abs(_v2.x) > 1.08 || Math.abs(_v2.y) > 1.08) gone = true;
+        }
       }
       if (gone) {
         p.escaped = true;
         p.panicT = 0;
         p.panicKind = null;
+        p.fleePath = null;
         if (p.rig) p.rig.root.visible = false;
         continue;
       }
@@ -4835,9 +4958,10 @@ function update(dt) {
         p.rig.root.position.set(p.x, p.y || 0, p.z);
         p.rig.root.rotation.y = p.faceY;
       }
-      if (p.panicT <= 0 || dd <= 0.22) {
+      if (p.panicT <= 0) {
         p.panicKind = null;
         p.panicT = 0;
+        p.fleePath = null;
         if (p.rig) setAnim(p.rig, 'Idle');
       }
       continue;
@@ -5215,21 +5339,21 @@ function drawTargetMarker(g, x, y, aimT, aimSpan, scale) {
 function drawContractReveal(g, x, y, s, ch) {
   g.save();
 
-  g.translate(x, y - 32 * s); // move marker up so it doesn't cover the character
+  g.translate(x, y - 10 * s); // tucked right above the head, not floating
   g.strokeStyle = 'rgba(255,214,110,0.95)';
   g.fillStyle = 'rgba(22,15,4,0.82)';
   g.lineWidth = 2;
-  // bigger diamond marker
+  // diamond marker
   g.beginPath();
-  g.moveTo(0, -8 * s); g.lineTo(6 * s, 0); g.lineTo(0, 8 * s); g.lineTo(-6 * s, 0); g.closePath();
+  g.moveTo(0, -7 * s); g.lineTo(5 * s, 0); g.lineTo(0, 7 * s); g.lineTo(-5 * s, 0); g.closePath();
   g.fill(); g.stroke();
   g.fillStyle = 'rgba(255,220,120,1)';
-  g.font = 'bold ' + (8 * s) + 'px ui-monospace, "Courier New", monospace';
+  g.font = 'bold ' + (7 * s) + 'px ui-monospace, "Courier New", monospace';
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText('◆', 0, 0); // diamond symbol
-  g.font = '600 ' + (7 * s) + 'px ui-monospace, "Courier New", monospace';
+  g.fillText('◆', 0, 0);
+  g.font = '600 ' + (6.5 * s) + 'px ui-monospace, "Courier New", monospace';
   g.shadowColor = 'rgba(0,0,0,0.95)'; g.shadowBlur = 6;
-  g.fillText('CONTRACT', 0, -16 * s);
+  g.fillText('CONTRACT', 0, -13 * s);
   g.restore();
 }
 
@@ -5609,14 +5733,15 @@ function drawFx() {
     }
     for (const ch of S.chars) {
       if (ch.role !== 'contract' || ch.down || ch.escaped) continue;
-      const hy = (ch.y || 0) + ch.height + 0.16;
+      if ((S.contractMarkT || 0) <= 1.0) continue;
+      const hy = (ch.y || 0) + ch.height + 0.04;
       _v2.set(ch.x, hy, ch.z).project(wideCam);
       let shown = false;
       if (_v2.z > -1 && _v2.z < 1) {
         const sx = (_v2.x * 0.5 + 0.5) * w;
         const sy = (-_v2.y * 0.5 + 0.5) * h;
         const inLens = Math.hypot(sx - lx, sy - ly) < R + 10;
-        if (!inLens && sx > 16 && sx < w - 16 && sy > 40 && sy < h - 10 && Math.hypot(sx - lx, sy - ly) < 86) {
+        if (!inLens && sx > 16 && sx < w - 16 && sy > 28 && sy < h - 10) {
           drawContractReveal(g, sx, sy, 1, ch);
           shown = true;
         }
@@ -5626,7 +5751,7 @@ function drawFx() {
         if (_v2.z > -1 && _v2.z < 1) {
           const dx = _v2.x * R;
           const dy = -_v2.y * R;
-          if (Math.hypot(dx, dy) < 56) drawContractReveal(g, lx + dx, ly + dy, 1.25, ch);
+          if (Math.hypot(dx, dy) < R - 4) drawContractReveal(g, lx + dx, ly + dy, 1.25, ch);
         }
       }
     }

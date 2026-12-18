@@ -186,21 +186,29 @@ export function generateVcopLayout(opts = {}) {
     };
   });
 
-  // ---- camera stops on each connected floor ----
+  // ---- camera stops on each connected floor (zigzag lateral anchors) ----
+  // Room-chain synthesis inspired by graph-based dungeon generators: rooms sit
+  // on a linked spine but each rail anchor alternates left/right, so every leg
+  // crosses the central doorway sideways and climbs/descends the stair link
+  // instead of travelling straight down one axis.
+  const sideSign = rand() < 0.5 ? 1 : -1;
+  const lateralX = indoor
+    ? [-sideSign * 2.25, sideSign * 2.35, -sideSign * 1.9]
+    : [-sideSign * 2.0, sideSign * 2.3, -sideSign * 1.7];
   const scenes = [];
   const sign = () => (rand() < 0.5 ? -1 : 1);
   if (indoor) {
     scenes.push(
-      { cam: { x: r2((rand() - 0.5) * 0.6), y: r2(floorYs[0] + 1.62), z: r2(30.2 + (rand() - 0.5) * 0.5) }, look: { x: 0, y: r2(floorYs[0] + 1.45), z: 10 } },
-      { cam: { x: r2((rand() - 0.5) * 0.5), y: r2(floorYs[1] + 1.6), z: r2(11.2 + (rand() - 0.5) * 0.4) }, look: { x: 0, y: r2(floorYs[1] + 1.45), z: -8 } },
-      { cam: { x: r2((rand() - 0.5) * 0.4), y: r2(floorYs[2] + 1.6), z: r2(-8.4 + (rand() - 0.5) * 0.4) }, look: { x: 0, y: r2(floorYs[2] + 1.45), z: -24 } },
+      { cam: { x: r2(lateralX[0] + (rand() - 0.5) * 0.5), y: r2(floorYs[0] + 1.62), z: r2(30.2 + (rand() - 0.5) * 0.5) }, look: { x: r2(lateralX[0] * 0.28), y: r2(floorYs[0] + 1.45), z: 10 } },
+      { cam: { x: r2(lateralX[1] + (rand() - 0.5) * 0.45), y: r2(floorYs[1] + 1.6), z: r2(11.2 + (rand() - 0.5) * 0.4) }, look: { x: r2(lateralX[1] * 0.28), y: r2(floorYs[1] + 1.45), z: -8 } },
+      { cam: { x: r2(lateralX[2] + (rand() - 0.5) * 0.4), y: r2(floorYs[2] + 1.6), z: r2(-8.4 + (rand() - 0.5) * 0.4) }, look: { x: r2(lateralX[2] * 0.28), y: r2(floorYs[2] + 1.45), z: -24 } },
     );
     rooms = flatBands.map(([z0, z1], i) => ({ scene: i, z0, z1, floorY: floorYs[i] }));
   } else {
     scenes.push(
-      { cam: { x: r2((rand() - 0.5) * 1.2), y: r2(floorYs[0] + 1.65), z: r2(30.0 + (rand() - 0.5) * 0.8) }, look: { x: r2((rand() - 0.5) * 1.4), y: r2(floorYs[0] + 1.45), z: 8 } },
-      { cam: { x: r2(sign() * (1.2 + rand() * 0.7)), y: r2(floorYs[1] + 1.62), z: r2(10.2 + (rand() - 0.5) * 0.5) }, look: { x: r2(sign() * (0.6 + rand() * 0.6)), y: r2(floorYs[1] + 1.45), z: -8 } },
-      { cam: { x: r2(sign() * (1.0 + rand() * 0.6)), y: r2(floorYs[2] + 1.62), z: r2(-7.4 + (rand() - 0.5) * 0.4) }, look: { x: r2(sign() * (0.4 + rand() * 0.5)), y: r2(floorYs[2] + 1.45), z: -24 } },
+      { cam: { x: r2(lateralX[0] + (rand() - 0.5) * 0.7), y: r2(floorYs[0] + 1.65), z: r2(30.0 + (rand() - 0.5) * 0.8) }, look: { x: r2(lateralX[0] * 0.24), y: r2(floorYs[0] + 1.45), z: 8 } },
+      { cam: { x: r2(lateralX[1] + (rand() - 0.5) * 0.7), y: r2(floorYs[1] + 1.62), z: r2(10.2 + (rand() - 0.5) * 0.5) }, look: { x: r2(lateralX[1] * 0.24), y: r2(floorYs[1] + 1.45), z: -8 } },
+      { cam: { x: r2(lateralX[2] + (rand() - 0.5) * 0.7), y: r2(floorYs[2] + 1.62), z: r2(-7.4 + (rand() - 0.5) * 0.4) }, look: { x: r2(lateralX[2] * 0.24), y: r2(floorYs[2] + 1.45), z: -24 } },
     );
   }
   const railCtrl = transitions.map((t) => ({ x: 0, y: r2(Math.max(t.y0, t.y1) + 1.9), z: r2((t.z0 + t.z1) * 0.5) }));
