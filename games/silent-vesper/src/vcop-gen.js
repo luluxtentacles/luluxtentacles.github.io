@@ -5,7 +5,7 @@
 // stairs/escalators/corridors), 6 cover props per section (each with a gunman
 // spot behind it), civilians off the firing lanes, and scene-0 pairs for
 // hostage / charge / medkit placement.
-import { VCOP_FOV, mulberry32 } from './config.js?v=sv51';
+import { VCOP_FOV, mulberry32 } from './config.js?v=sv65';
 
 export const VCOP_LABELS = {
   'vc-car': 'behind a car', 'vc-crates': 'behind crates', 'vc-barrier': 'behind a barrier',
@@ -193,8 +193,8 @@ export function generateVcopLayout(opts = {}) {
   // instead of travelling straight down one axis.
   const sideSign = rand() < 0.5 ? 1 : -1;
   const lateralX = indoor
-    ? [-sideSign * 2.25, sideSign * 2.35, -sideSign * 1.9]
-    : [-sideSign * 2.0, sideSign * 2.3, -sideSign * 1.7];
+    ? [-sideSign * 2.95, sideSign * 3.1, -sideSign * 2.65]
+    : [-sideSign * 2.75, sideSign * 3.05, -sideSign * 2.45];
   const scenes = [];
   const sign = () => (rand() < 0.5 ? -1 : 1);
   if (indoor) {
@@ -212,6 +212,33 @@ export function generateVcopLayout(opts = {}) {
     );
   }
   const railCtrl = transitions.map((t) => ({ x: 0, y: r2(Math.max(t.y0, t.y1) + 1.9), z: r2((t.z0 + t.z1) * 0.5) }));
+
+  // ---- rail routes: vary the trip between rooms ----
+  // Each connector sweeps sideways across the current room, crosses the
+  // doorway/stairs, then swings across the next room. Different seeds use a
+  // switchback, a same-way sweep or a cross-over so the camera is not stuck
+  // travelling straight forward on every leg.
+  const railShape = Math.abs(rs + stageIndex * 7 + waveIndex * 3) % 3;
+  transitions.forEach((t, i) => {
+    const sweep = indoor ? 4.9 : 5.4;
+    const doorX = indoor ? 1.15 : 1.35;
+    const baseSide = railShape === 1 ? sideSign : (i % 2 === 0 ? sideSign : -sideSign);
+    const side = railShape === 2 && i === 1 ? -baseSide : baseSide;
+    const from = scenes[i].cam, to = scenes[i + 1].cam;
+    const yA = r2(floorYs[i] + 1.62), yB = r2(floorYs[i + 1] + 1.62);
+    const zA = r2(from.z - Math.min(3.4, Math.max(2.2, Math.abs(from.z - t.z0) * 0.38)));
+    const dirZ = Math.sign(to.z - t.z1) || -1;
+    const gapZ = Math.abs(to.z - t.z1);
+    const zPost = r2(t.z1 + dirZ * Math.min(1.0, Math.max(0.45, gapZ * 0.45)));
+    const zB = r2(t.z1 + dirZ * Math.min(2.0, Math.max(1.2, gapZ * 0.75)));
+    t.route = [
+      { x: r2(side * sweep), y: yA, z: zA },
+      { x: r2(side * doorX), y: yA, z: r2(t.z0) },
+      { x: r2(-side * doorX), y: yB, z: r2(t.z1) },
+      { x: r2(-side * doorX), y: yB, z: zPost },
+      { x: r2(-side * sweep), y: yB, z: zB },
+    ];
+  });
 
   // ---- covers + enemy spots, per section ----
   const actionZ = indoor

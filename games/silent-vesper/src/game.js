@@ -9,15 +9,15 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv64';
-import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv64';
-import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson } from './ballistics.js?v=sv64';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv64';
-import { buildLocation } from './world-builders.js?v=sv64';
-import { buildVcopStage } from './vcop-stage.js?v=sv64';
-import { buildChaseStage } from './chase-stage.js?v=sv64';
-import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv64';
-import { planVcopPath, vcopFloorAt } from './vcop-nav.js?v=sv64';
+} from './config.js?v=sv65';
+import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv65';
+import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson } from './ballistics.js?v=sv65';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv65';
+import { buildLocation } from './world-builders.js?v=sv65';
+import { buildVcopStage } from './vcop-stage.js?v=sv65';
+import { buildChaseStage } from './chase-stage.js?v=sv65';
+import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv65';
+import { planVcopPath, vcopFloorAt } from './vcop-nav.js?v=sv65';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -127,6 +127,7 @@ function initBossCoverMeta(ch) {
     ch.coverX = ch.x; ch.coverY = ch.y || 0; ch.coverZ = ch.z;
   }
   // Bosses start exposed at their first cover, then break/hide/pop on hits.
+  ch.bossWaitingClear = false;
   ch.coverState = 'exposed'; ch.popUp = true; ch.hidden = false; ch.coverK = 0;
   return !!cv;
 }
@@ -437,6 +438,8 @@ const S = {
   // scope recoil (offset from the mouse pointer, in css px)
   recoil: { x: 0, y: 0, vx: 0, vy: 0 },
   recoilHeat: 0,
+  // last raw mouse position for zoom-scaled relative sniper aiming
+  mouseAim: null,
   flashLight: null,
   fogColorBase: null,
   // arcade pass: tracers, shell casings, rail banking, time bonus, health drops
@@ -1361,6 +1364,7 @@ function loadWave(wave, opts) {
   S.waveShot = false;
   S.contractMarkT = 0;
   S.sniperReactionShots = 0;
+  S.mouseAim = null;
   releasePeekInputs();
   S.peekVis = 0;
   S.wasPeeking = false;
@@ -1403,6 +1407,24 @@ function loadWave(wave, opts) {
   });
   for (const ch of S.chars) {
     if (ch.role === 'contract') ch.aimT = 1e9;
+  }
+  // Ground-clamp sniper actors to their platform: elevated spots keep their
+  // balcony/window/bridge height, avenue sidewalk spots sit on the kerb plane,
+  // and negative/undefined ground positions can never sink a rig into the road.
+  if (areaMode === 'sniper') {
+    const locId = wave.location || S.contract.location;
+    for (const ch of S.chars) {
+      if (!ch.rig || ch.role === 'car') continue;
+      const y0 = Number.isFinite(ch.y) ? ch.y : 0;
+      if (ch.place === 'elevated' || y0 > 0.25) continue;
+      const floor = locId === 'avenue' && Math.abs(ch.x) >= 6.5 && Math.abs(ch.x) <= 11.1 ? 0.06 : 0;
+      if (y0 < floor - 0.005) {
+        ch.y = floor;
+        ch.coverY = floor;
+        ch.runFromY = floor;
+        if (ch.rig && ch.rig.root) ch.rig.root.position.y = floor;
+      }
+    }
   }
   // shuffle aim slots so each wave's targets start aiming at scattered times
   const aimTargets = S.chars.filter((ch) => ch.isTarget && ch.role !== 'contract' && ch.role !== 'car');
@@ -1835,6 +1857,7 @@ function releasePeekInputs() {
 }
 function isAimingAtPlayer(c) {
   if (!c || c.role === 'contract' || c.role === 'car' || c.hidden) return false;
+  if (c.bossWaitingClear) return false;
   if (c.hasCover && c.coverState === 'cover' && !c.popUp) return false;
   if (c.role === 'boss' && c.bossBattle && (c.bossRetreating || S.rail || c.bossMove || c.coverState === 'run')) return false;
   if (!(c.aimT <= DANGER_LEAD)) return false;
@@ -1867,6 +1890,7 @@ function assignVcopAimSlots(chars) {
   for (const c of chars) {
     if (!c.isTarget || c.down || c.escaped || c.role === 'contract') { c.vcopAimOn = false; continue; }
     if (c.role === 'boss' && c.bossBattle) {
+      if (c.bossWaitingClear) { c.vcopAimOn = false; c.inDanger = false; continue; }
       // Bosses ignore the two-slot cap, but only while out of cover: they
       // cannot aim during a cover run or while hidden behind cover.
       const out = !c.hidden && !c.bossMove && !c.bossRetreating && c.coverState !== 'run'
@@ -2131,7 +2155,13 @@ function stepAreaMode(dt) {
   const vcop = w.mode === 'vcop';
   const roadIdx = S.road ? S.road.idx : 0;
   if (vcop && S.road && S.road.moving) return;
+  if (vcop && S.road && w.bossBattle) {
+    const heldBoss = S.chars.find((c) => c.role === 'boss' && c.bossBattle && c.bossWaitingClear
+      && !c.down && !c.escaped && !c.bossRetreating);
+    if (heldBoss && vcopBossSoldiersLeft(heldBoss) === 0) startVcopBossRetreat(heldBoss);
+  }
   for (const ch of S.chars) {
+    if (ch.role === 'boss' && ch.bossBattle && ch.bossWaitingClear) continue;
     if (!ch.isTarget || ch.down || ch.escaped || !ch.hasCover || ch.captor) continue;
     // Backup raider sprinting in from the scene's back/side entry point.
     if (vcop && ch.vcopEntering) {
@@ -2612,13 +2642,44 @@ function retireRoadCrew(roadIdx) {
   return n;
 }
 
+// A defeated VCOP boss holds the current section at 0 HP until every soldier
+// in that room is down, then falls back to the next rail section.
+function vcopBossSoldiersLeft(ch) {
+  const r = S.road;
+  if (!ch || !r || !S.wave || S.wave.mode !== 'vcop') return 0;
+  return S.chars.filter((c) => c.isTarget && c !== ch && c.roadGroup === r.idx
+    && !c.down && !c.escaped && c.role !== 'boss'
+    && c.role !== 'contract' && c.role !== 'hostage' && !c.car).length;
+}
+function holdVcopBossForRoom(ch, left) {
+  ch.bossWaitingClear = true;
+  ch.bossMove = null;
+  ch.bossRetreating = false;
+  ch.aimT = 1e9; ch.aimAgain = 1e9;
+  ch.inDanger = false; ch.vcopAimOn = false;
+  ch.coverState = 'exposed'; ch.popUp = true; ch.hidden = false; ch.coverK = 0;
+  setCharHidden(ch, false);
+  if (ch.rig && ch.rig.root) {
+    ch.rig.root.visible = true;
+    ch.rig.root.position.set(ch.x, ch.y || 0, ch.z);
+    ch.rig.root.rotation.set(0, ch.faceY || 0, 0);
+    setAnim(ch.rig, 'Idle');
+  }
+  S.banner = { text: 'BOSS DOWN - CLEAR THE ROOM',
+    sub: `${left} soldier${left === 1 ? '' : 's'} left before he falls back`, t: 0, life: 2.2, kind: 'bad' };
+  renderTargets();
+  updateHud();
+}
+
 // A defeated VCOP boss falls back to the next rail section instead of dying.
-// The road transition starts immediately; the boss runs ahead while the
-// camera follows, and the next phase arms on arrival.
+// The road transition starts only once the current room is cleared; the boss
+// runs ahead while the camera follows, and the next phase arms on arrival.
 function startVcopBossRetreat(ch) {
   const r = S.road;
   const w = S.wave;
   if (!ch || !r || !w || w.mode !== 'vcop' || !w.bossBattle || r.moving) return false;
+  if (vcopBossSoldiersLeft(ch) > 0) return false;
+  ch.bossWaitingClear = false;
   const next = r.idx + 1;
   if (next >= r.stops.length || next >= (ch.bossPhaseTotal || 1)) return false;
   const nextSet = ch.bossPhaseSets && ch.bossPhaseSets[next];
@@ -2690,6 +2751,7 @@ function arriveVcopBossPhase(sceneIdx) {
   boss.bossMove = null;
   boss.down = false; boss.dying = false; boss.escaped = false; boss.armor = 0;
   boss.roadGroup = sceneIdx; boss.sceneReady = true;
+  boss.bossWaitingClear = false;
   boss.bossShootTime = BOSS_VCOP_POST_PEEK_AIM;
   initBossCoverMeta(boss);
   boss.hp = boss.maxHp;
@@ -2726,23 +2788,28 @@ function beginRoadMove(r, next, opts) {
   const tr = (r.transitions && next === r.idx + 1 && r.transitions[r.idx]) ? r.transitions[r.idx] : null;
   r.trans = tr || null;
   if (tr) {
-    // Walk the connecting geometry: area camera -> stair foot -> stair top (or
-    // corridor end) -> next area camera. Floor heights are real.
+    // Walk the connecting geometry: area camera -> connector -> next area
+    // camera. Generated connector routes sweep sideways across the room and
+    // climb/descend the real stair link, so rail legs are not all straight ahead.
     const eye0 = clamp(from.y - (tr.y0 || 0), 1.2, 2.2);
     const eye1 = clamp(to.y - (tr.y1 || 0), 1.2, 2.2);
-    const pts = [
-      new THREE.Vector3(from.x, from.y, from.z),
-      new THREE.Vector3(tr.x || 0, (tr.y0 || 0) + eye0, tr.z0),
-      new THREE.Vector3(tr.x || 0, (tr.y1 || 0) + eye1, tr.z1),
-      new THREE.Vector3(to.x, to.y, to.z),
-    ];
+    const pts = [new THREE.Vector3(from.x, from.y, from.z)];
+    if (Array.isArray(tr.route) && tr.route.length) {
+      for (const wp of tr.route) pts.push(new THREE.Vector3(wp.x, wp.y || 0, wp.z));
+    } else {
+      pts.push(new THREE.Vector3(tr.x || 0, (tr.y0 || 0) + eye0, tr.z0));
+      pts.push(new THREE.Vector3(tr.x || 0, (tr.y1 || 0) + eye1, tr.z1));
+    }
+    pts.push(new THREE.Vector3(to.x, to.y, to.z));
     r.pathPts = pts;
     const cum = [0];
     for (let pi = 1; pi < pts.length; pi++) cum.push(cum[pi - 1] + pts[pi].distanceTo(pts[pi - 1]));
     r.pathCum = cum;
     r.pathLen = cum[cum.length - 1];
     const climb = Math.abs((tr.y1 || 0) - (tr.y0 || 0)) > 0.25;
-    r.dur = clamp(r.pathLen / (climb ? 7.0 : 9.0), climb ? 2.25 : 1.35, climb ? 3.0 : 2.2);
+    const lateral = r.pathLen > 22;
+    r.dur = clamp(r.pathLen / (climb ? 7.5 : 9.5), climb ? 2.25 : 1.5,
+      lateral ? 3.4 : (climb ? 3.0 : 2.4));
   } else {
     r.pathPts = [];
     r.p0.set(from.x, from.y, from.z);
@@ -2811,7 +2878,8 @@ function stepRoadCamera(dt) {
       const segLen = Math.max(1e-4, r.pathCum[seg + 1] - r.pathCum[seg]);
       const f = clamp((target - r.pathCum[seg]) / segLen, 0, 1);
       cam = _roadCam.copy(a).lerp(b, f);
-      const climbing = seg === 1 && Math.abs((tr.y1 || 0) - (tr.y0 || 0)) > 0.25;
+      const climbing = Math.abs((tr.y1 || 0) - (tr.y0 || 0)) > 0.25
+        && Math.abs((b.y || 0) - (a.y || 0)) > 0.05;
       if (climbing && tr.kind !== 'escalator-up' && tr.kind !== 'escalator-down') {
         const st = tr.steps || 12;
         cam.y += Math.abs(Math.sin(f * st * Math.PI)) * 0.035;
@@ -2865,6 +2933,7 @@ function stepRoadCamera(dt) {
 
 function setPhase(p) {
   S.phase = p;
+  if (p === 'playing') S.mouseAim = null;
   if (p !== 'playing') releasePeekInputs();
   if (stageEl) stageEl.dataset.phase = p;
   if (p !== 'paused') S.pausedFrom = null;
@@ -3754,6 +3823,11 @@ function resolveShot() {
     const bossCh = !!(ch.role === 'boss' && ch.bossBattle);
     if (bossCh) {
       if (ch.bossRetreating) continue;
+      if (ch.bossWaitingClear) {
+        const retreating = vcopBossSoldiersLeft(ch) === 0 && startVcopBossRetreat(ch);
+        if (!retreating) addPopup(sc.x, sc.y - 14, 'BOSS IS DOWN - CLEAR HIS SOLDIERS', 'bad', 1.1);
+        continue;
+      }
       const modeNow = S.wave && S.wave.mode === 'vcop' ? 'vcop' : 'sniper';
       const dmg = hit.head ? (ch.bossHeadshotDamage || 2) : 1;
       if (ch.maxHp == null) ch.maxHp = modeNow === 'vcop' ? 30 : 10;
@@ -3795,18 +3869,41 @@ function resolveShot() {
         sfxGood(hit.head);
         continue;
       }
-      if (modeNow === 'vcop' && startVcopBossRetreat(ch)) {
-        S.hits++;
-        S.streak++;
-        const mult = comboMult();
-        const phasePts = Math.round((120 + (hit.head ? 60 : 0)) * mult * S.routeMult);
-        S.score += phasePts;
-        S.timeLeft = Math.min(S.timeMax * 2, S.timeLeft + 10);
-        addPopup(sc.x, sc.y - 14, `BOSS PHASE DOWN  +${phasePts}  +10.0s`, 'good', 1.7);
-        addPopup(sc.x, Math.max(26, sc.y - 42), `RETREATING - PHASE ${(ch.bossPhaseIndex || 0) + 1}/${ch.bossPhaseTotal || 1}`, 'bad', 1.8);
-        sfxGood(hit.head);
-        updateHud();
-        continue;
+      if (modeNow === 'vcop') {
+        const r = S.road;
+        const nextIdx = r ? r.idx + 1 : 0;
+        const hasNextPhase = !!(r && nextIdx < r.stops.length
+          && nextIdx < (ch.bossPhaseTotal || 1)
+          && ch.bossPhaseSets && ch.bossPhaseSets[nextIdx] && ch.bossPhaseSets[nextIdx].length);
+        if (hasNextPhase) {
+          ch.hp = 0;
+          ch.armor = 0;
+          ch.bossMove = null;
+          ch.inDanger = false;
+          ch.vcopAimOn = false;
+          S.hits++;
+          S.streak++;
+          const mult = comboMult();
+          const phasePts = Math.round((120 + (hit.head ? 60 : 0)) * mult * S.routeMult);
+          S.score += phasePts;
+          S.timeLeft = Math.min(S.timeMax * 2, S.timeLeft + 10);
+          const left = vcopBossSoldiersLeft(ch);
+          if (left > 0) {
+            holdVcopBossForRoom(ch, left);
+            addPopup(sc.x, sc.y - 14, `BOSS PHASE DOWN  +${phasePts}  -  ${left} SOLDIER${left === 1 ? '' : 'S'} LEFT`, 'good', 1.9);
+            addPopup(sc.x, Math.max(26, sc.y - 42), 'CLEAR THE ROOM BEFORE HE FALLS BACK', 'bad', 1.6);
+            sfxGood(hit.head);
+            updateHud();
+            continue;
+          }
+          if (startVcopBossRetreat(ch)) {
+            addPopup(sc.x, sc.y - 14, `BOSS PHASE DOWN  +${phasePts}  +10.0s`, 'good', 1.7);
+            addPopup(sc.x, Math.max(26, sc.y - 42), `RETREATING - PHASE ${(ch.bossPhaseIndex || 0) + 1}/${ch.bossPhaseTotal || 1}`, 'bad', 1.8);
+            sfxGood(hit.head);
+            updateHud();
+            continue;
+          }
+        }
       }
       ch.hp = 0;
       ch.armor = 0;
@@ -4073,11 +4170,26 @@ function bindEvents() {
   const point = (e, forceTouch) => {
     const r = stageEl.getBoundingClientRect();
     const touch = forceTouch === true || isTouchPointer(e);
+    const rawX = e.clientX - r.left, rawY = e.clientY - r.top;
+    // Sniper scope: relative mouse aiming scaled by zoom. The tighter the zoom,
+    // the smaller each mouse step becomes, so high zoom stays controllable.
+    if (!touch && !S.arcadeView) {
+      const prev = S.mouseAim;
+      if (!prev || prev.w !== r.width || prev.h !== r.height) {
+        S.mouseAim = { x: rawX, y: rawY, w: r.width, h: r.height };
+        return;
+      }
+      const dx = rawX - prev.x, dy = rawY - prev.y;
+      prev.x = rawX; prev.y = rawY;
+      const sens = clamp(ZOOM_DEFAULT / Math.max(0.1, S.zoom || ZOOM_DEFAULT), 0.22, 1.5);
+      S.pointer.x = clamp(S.pointer.x + dx * sens, 2, r.width - 2);
+      S.pointer.y = clamp(S.pointer.y + dy * sens, 2, r.height - 2);
+      return;
+    }
     // Sniper touch: centre the scope just above the fingertip so the thumb
     // never covers the reticle, with the lift tapering to zero at the bottom
     // edge so low targets stay reachable.
     const maxLift = touch && !S.arcadeView ? clamp(S.lensR * 0.24, 16, 28) : 0;
-    const rawX = e.clientX - r.left, rawY = e.clientY - r.top;
     const lift = Math.min(maxLift, Math.max(0, r.height - rawY));
     S.pointer.x = clamp(rawX, 2, r.width - 2);
     S.pointer.y = clamp(rawY - lift, 2, r.height - 2);
@@ -4593,13 +4705,14 @@ function update(dt) {
     S.pointer.x = S.cssW * 0.5 + Math.sin(t * 0.13) * S.cssW * 0.15;
     S.pointer.y = S.cssH * 0.58 + Math.cos(t * 0.1) * S.cssH * 0.055;
   } else if (S.phase === 'playing') {
+    const zoomSens = S.arcadeView ? 1 : clamp(ZOOM_DEFAULT / Math.max(0.1, S.zoom || ZOOM_DEFAULT), 0.22, 1.5);
     if (S.touchStick && S.touchStick.active) {
       const ax = clamp(S.touchStick.dx / 46, -1, 1);
       const ay = clamp(S.touchStick.dy / 46, -1, 1);
-      if (Math.abs(ax) > 0.07) S.pointer.x += ax * S.cssW * 1.1 * dt;
-      if (Math.abs(ay) > 0.07) S.pointer.y += ay * S.cssH * 1.1 * dt;
+      if (Math.abs(ax) > 0.07) S.pointer.x += ax * S.cssW * 1.1 * zoomSens * dt;
+      if (Math.abs(ay) > 0.07) S.pointer.y += ay * S.cssH * 1.1 * zoomSens * dt;
     }
-    const nudge = S.cssW * 0.3 * dt;
+    const nudge = S.cssW * 0.3 * zoomSens * dt;
     if (S.keys.ArrowLeft) S.pointer.x -= nudge;
     if (S.keys.ArrowRight) S.pointer.x += nudge;
     if (S.keys.ArrowUp) S.pointer.y -= nudge;
@@ -4806,6 +4919,7 @@ function update(dt) {
 
   for (const p of S.chars) {
     if (p.flinch > 0) p.flinch = Math.max(0, p.flinch - dt * 6.2);
+    if ((p.y || 0) < 0) p.y = 0;
     if (p.rig) p.rig.mixer.update(dt);
     if (p.car) {
       if (!p.down) syncChaseCar(p);

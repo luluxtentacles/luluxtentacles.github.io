@@ -1,8 +1,8 @@
 // Fast no-render checks for test seeds, zigzag VCOP routes and escape paths.
 import { register } from 'node:module';
 register('./three-loader.mjs', import.meta.url);
-const { makeTestContract, testScenarioForSeed } = await import('../src/contracts.js?v=sv64');
-const { planVcopPath, vcopFloorAt } = await import('../src/vcop-nav.js?v=sv64');
+const { makeTestContract, testScenarioForSeed } = await import('../src/contracts.js?v=sv65');
+const { planVcopPath, vcopFloorAt } = await import('../src/vcop-nav.js?v=sv65');
 
 let fails = 0;
 const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails++; };
@@ -17,6 +17,9 @@ for (const code of ['TVCOP', 'TVBOSS', 'TSBOSS', 'TCONTR']) {
     ok(w.targets.length >= 1, `TVCOP has targets (${w.targets.length})`);
     const xs = w.arcadeLayout.scenes.map((s) => s.cam.x);
     ok(xs[0] * xs[1] < 0 && xs[1] * xs[2] < 0, `TVCOP camera anchors zigzag left/right (${xs.join(', ')})`);
+    const routes = w.arcadeLayout.transitions.map((t) => t.route).filter((r) => Array.isArray(r) && r.length);
+    const sweeps = routes.map((r) => Math.max(...r.map((p) => p.x)) - Math.min(...r.map((p) => p.x)));
+    ok(routes.length === 2 && sweeps.every((d) => d >= 4), `TVCOP rail routes sweep sideways left/right (${sweeps.map((d) => d.toFixed(1)).join(', ')}m)`);
     ok(w.arcadeLayout.transitions.some((t) => Math.abs((t.y1 || 0) - (t.y0 || 0)) > 0.2), 'TVCOP has a stair/height transition');
     const cs = w.arcadeLayout.civSpots.filter((s) => s.scene === 0);
     const sp = cs[0] || w.arcadeLayout.civSpots[0];
@@ -36,6 +39,7 @@ for (const code of ['TVCOP', 'TVBOSS', 'TSBOSS', 'TCONTR']) {
   if (code === 'TCONTR') {
     ok(w.mode === 'sniper' && w.chars.some((ch) => ch.role === 'contract' && ch.isTarget), 'TCONTR has a sniper contract target');
     ok(w.chars.filter((ch) => ch.isTarget && ch.role === 'enemy').length >= 4, 'TCONTR has guards');
+    ok(w.chars.every((ch) => (ch.y || 0) >= 0), 'TCONTR actors have non-negative spawn heights');
   }
 }
 console.log(fails ? `FAILURES: ${fails}` : 'ALL SCENARIO TESTS PASSED');
