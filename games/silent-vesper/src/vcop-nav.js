@@ -1,0 +1,314 @@
+// Boss navigation for Virtua Cop stages (pure layout math, no THREE):
+// walkable floor bands and transition corridors, cover-prop obstacle boxes,
+// and A* path planning so the retreating boss walks around scenery instead of
+// straight through it.
+
+const KIND_BOX = {
+  car: [1.02, 2.08], crates: [1.22, 0.55], barrier: [1.18, 0.28],
+  dumpster: [1.05, 0.58], pillar: [0.7, 0.58], adstand: [0.75, 0.32],
+  planter: [0.86, 0.45], foundation: [0.75, 0.58], desk: [1.06, 0.5],
+  counter: [1.24, 0.42], sofa: [1.06, 0.5], shelf: [0.92, 0.3],
+};
+
+const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+
+function halfBox(kind) {
+  const b = KIND_BOX[kind] || KIND_BOX.crates;
+  return { hw: b[0], hd: b[1] };
+}
+
+export function vcopObstacleBoxes(layout, extra) {
+  const out = [];
+  for (const c of (layout && layout.covers) || []) {
+    if (!Number.isFinite(c.x) || !Number.isFinite(c.z)) continue;
+    const hb = halfBox(c.kind);
+    out.push({ x: c.x, z: c.z, rot: c.rot || 0, hw: hb.hw, hd: hb.hd });
+  }
+  for (const e of extra || []) {
+    if (!e || !Number.isFinite(e.x) || !Number.isFinite(e.z)) continue;
+    out.push({
+      x: e.x, z: e.z, rot: e.rot || 0,
+      hw: Number.isFinite(e.hw) ? e.hw : 0.78,
+      hd: Number.isFinite(e.hd) ? e.hd : 0.36,
+    });
+  }
+  return out;
+}
+
+function inBox(o, x, z, r) {
+  const dx = x - o.x, dz = z - o.z;
+  const c = Math.cos(o.rot || 0), s = Math.sin(o.rot || 0);
+  const lx = dx * c - dz * s;
+  const lz = dx * s + dz * c;
+  return Math.abs(lx) <= o.hw + r && Math.abs(lz) <= o.hd + r;
+}
+
+function layoutMaxX(layout, r) {
+  const indoor = !!(layout && layout.kind === 'rooms');
+  const wall = indoor ? (layout.roomHalf || 7.4) - 0.24 : (layout.sidewalkEdge || 10.2);
+  return Math.max(0.5, wall - 0.05 - (r || 0));
+}
+
+// Returns { y, zone, transition } for a walkable stage point, or null if the
+// point is outside the floor bands / transition corridors or against a wall.
+// `r` keeps that much clearance from walls, door frames and corridor sides.
+export function vcopFloorAt(layout, x, z, r = 0) {
+  if (!layout) return null;
+  const floors = Array.isArray(layout.floors) ? layout.floors : [0, 0, 0];
+  const indoor = layout.kind === 'rooms';
+  const maxX = layoutMaxX(layout, r);
+  if (Math.abs(x) > maxX) return null;
+  const bands = Array.isArray(layout.floorBands) ? layout.floorBands : null;
+  const trs = Array.isArray(layout.transitions) ? layout.transitions : [];
+  if (bands && bands.length === 3) {
+    for (let s = 0; s < 3; s++) {
+      const z0 = Math.min(bands[s][0], bands[s][1]);
+      const z1 = Math.max(bands[s][0], bands[s][1]);
+      if (z >= z0 - 1e-3 && z <= z1 + 1e-3) {
+        // Wall plane at each band/transition boundary: only the doorway span
+        // (corridor half width minus clearance) opens through it.
+        for (const tr of trs) {
+          if (!tr) continue;
+          // At street level a ground-to-ground transition has no wall plane.
+          if (!indoor && tr.y0 === 0 && tr.y1 === 0) continue;
+          const bz = tr.from === s ? tr.z0 : (tr.to === s ? tr.z1 : null);
+          if (bz == null) continue;
+          if (Math.abs(z - bz) < r + 0.02 && Math.abs(x - (tr.x || 0)) > (tr.halfW || 2.2) - r - 0.02) return null;
+        }
+        return { y: floors[s] || 0, zone: s, transition: false };
+      }
+    }
+    for (let i = 0; i < trs.length; i++) {
+      const tr = trs[i];
+      const z0 = Math.min(tr.z0, tr.z1), z1 = Math.max(tr.z0, tr.z1);
+      if (z >= z0 - 1e-3 && z <= z1 + 1e-3) {
+        const hw = Math.max(0.3, (tr.halfW || 2.2) - r);
+        if (Math.abs(x - (tr.x || 0)) <= hw) {
+          const t = clamp01((z - tr.z0) / ((tr.z1 - tr.z0) || 1));
+          return {
+            y: (tr.y0 || 0) + ((tr.y1 || 0) - (tr.y0 || 0)) * t,
+            zone: 3 + i, transition: true,
+          };
+        }
+        // Street level runs under/next to a raised transition; the base street
+        // is walkable on the ground side of any ground-level stair/deck.
+        if (!indoor && (tr.y0 === 0 || tr.y1 === 0)) {
+          return { y: 0, zone: 10 + i, transition: true };
+        }
+        return null;
+      }
+    }
+    return null;
+  }
+  // Legacy flat layouts (no procedural floor bands): one continuous floor.
+  const zfar = (layout.zFar != null ? layout.zFar : -36) + 0.8;
+  const znear = (layout.zNear != null ? layout.zNear : 42) - 0.8;
+  if (z >= zfar && z <= znear) return { y: floors[0] || 0, zone: 0, transition: false };
+  return null;
+}
+
+export function vcopPointBlocked(layout, x, z, boxes, r) {
+  if (!vcopFloorAt(layout, x, z, r)) return true;
+  for (const o of boxes) if (inBox(o, x, z, r)) return true;
+  return false;
+}
+
+function segmentClear(layout, boxes, a, b, r) {
+  const dx = b.x - a.x, dz = b.z - a.z, dy = b.y - a.y;
+  const dist = Math.hypot(dx, dz);
+  const steps = Math.max(1, Math.ceil(dist / 0.04));
+  for (let k = 0; k <= steps; k++) {
+    const t = k / steps;
+    const x = a.x + dx * t, z = a.z + dz * t;
+    const f = vcopFloorAt(layout, x, z, r);
+    if (!f) return false;
+    for (const o of boxes) if (inBox(o, x, z, r)) return false;
+    if (Math.abs((a.y + dy * t) - f.y) > 0.22) return false;
+  }
+  return true;
+}
+
+// Endpoint connector: checks floor/height continuity with reduced wall
+// clearance, since the boss starts and ends tucked right behind a cover.
+function floorLineClear(layout, a, b, r) {
+  const dx = b.x - a.x, dz = b.z - a.z, dy = b.y - a.y;
+  const dist = Math.hypot(dx, dz);
+  const steps = Math.max(1, Math.ceil(dist / 0.04));
+  const cr = Math.min(0.18, r * 0.5);
+  for (let k = 0; k <= steps; k++) {
+    const t = k / steps;
+    const x = a.x + dx * t, z = a.z + dz * t;
+    const f = vcopFloorAt(layout, x, z, cr);
+    if (!f) return false;
+    if (Math.abs((a.y + dy * t) - f.y) > 0.4) return false;
+  }
+  return true;
+}
+
+function reconstruct(came, idx, nz, xMin, zMin, step) {
+  const path = [];
+  let cur = idx;
+  while (cur >= 0) {
+    const ix = Math.floor(cur / nz), iz = cur % nz;
+    path.push({ x: xMin + ix * step, z: zMin + iz * step });
+    cur = came[cur];
+  }
+  path.reverse();
+  return path;
+}
+
+function findPathWith(layout, boxes, start, goal, r, step) {
+  const maxX = layoutMaxX(layout, r);
+  const xMin = -maxX, xMax = maxX;
+  const pad = 2.6;
+  const zMin = Math.min(start.z, goal.z) - pad;
+  const zMax = Math.max(start.z, goal.z) + pad;
+  const nx = Math.max(2, Math.floor((xMax - xMin) / step) + 1);
+  const nz = Math.max(2, Math.floor((zMax - zMin) / step) + 1);
+  const total = nx * nz;
+  const cellY = new Float32Array(total).fill(NaN);
+  for (let ix = 0; ix < nx; ix++) {
+    const x = xMin + ix * step;
+    for (let iz = 0; iz < nz; iz++) {
+      const z = zMin + iz * step;
+      const f = vcopFloorAt(layout, x, z, r);
+      if (!f) continue;
+      let blocked = false;
+      for (const o of boxes) if (inBox(o, x, z, r)) { blocked = true; break; }
+      if (!blocked) cellY[ix * nz + iz] = f.y;
+    }
+  }
+  const nearestFree = (p, nearY) => {
+    let best = -1, bestD = Infinity;
+    for (let ix = 0; ix < nx; ix++) {
+      const x = xMin + ix * step;
+      for (let iz = 0; iz < nz; iz++) {
+        const idx = ix * nz + iz;
+        const fy = cellY[idx];
+        if (Number.isNaN(fy)) continue;
+        if (Math.abs(fy - nearY) > 0.9) continue;
+        const z = zMin + iz * step;
+        const d = (x - p.x) * (x - p.x) + (z - p.z) * (z - p.z);
+        if (d >= bestD) continue;
+        if (!floorLineClear(layout, { x: p.x, y: nearY, z: p.z }, { x, y: fy, z }, r)) continue;
+        bestD = d; best = idx;
+      }
+    }
+    return best >= 0 && bestD <= 9.0 ? best : -1;
+  };
+  const sIdx = nearestFree(start, start.y || 0), gIdx = nearestFree(goal, goal.y || 0);
+  if (sIdx < 0 || gIdx < 0) return null;
+  if (sIdx === gIdx) return [{ x: start.x, z: start.z }, { x: goal.x, z: goal.z }];
+
+  const gScore = new Float32Array(total).fill(Infinity);
+  const came = new Int32Array(total).fill(-1);
+  const closed = new Uint8Array(total);
+  const heap = [];
+  const gx = Math.floor(gIdx / nz), gz = gIdx % nz;
+  const push = (idx, f) => {
+    heap.push({ idx, f });
+    let i = heap.length - 1;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (heap[p].f <= heap[i].f) break;
+      [heap[p], heap[i]] = [heap[i], heap[p]];
+      i = p;
+    }
+  };
+  const pop = () => {
+    const top = heap[0], last = heap.pop();
+    if (heap.length) {
+      heap[0] = last;
+      let i = 0;
+      for (;;) {
+        const l = i * 2 + 1, rr = l + 1;
+        let m = i;
+        if (l < heap.length && heap[l].f < heap[m].f) m = l;
+        if (rr < heap.length && heap[rr].f < heap[m].f) m = rr;
+        if (m === i) break;
+        [heap[m], heap[i]] = [heap[i], heap[m]];
+        i = m;
+      }
+    }
+    return top;
+  };
+  const sIx = Math.floor(sIdx / nz), sIz = sIdx % nz;
+  gScore[sIdx] = 0;
+  push(sIdx, (Math.abs(sIx - gx) + Math.abs(sIz - gz)) * step);
+  const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  while (heap.length) {
+    const { idx } = pop();
+    if (closed[idx]) continue;
+    closed[idx] = 1;
+    if (idx === gIdx) break;
+    const ix = Math.floor(idx / nz), iz = idx % nz;
+    const y0 = cellY[idx];
+    for (const [dx, dz] of DIRS) {
+      const jx = ix + dx, jz = iz + dz;
+      if (jx < 0 || jx >= nx || jz < 0 || jz >= nz) continue;
+      const j = jx * nz + jz;
+      const y1 = cellY[j];
+      if (Number.isNaN(y1) || closed[j]) continue;
+      if (Math.abs(y1 - y0) > step * 0.62 + 0.06) continue;
+      const ng = gScore[idx] + step;
+      if (ng < gScore[j]) {
+        gScore[j] = ng;
+        came[j] = idx;
+        push(j, ng + (Math.abs(jx - gx) + Math.abs(jz - gz)) * step);
+      }
+    }
+  }
+  if (!closed[gIdx]) return null;
+  return reconstruct(came, gIdx, nz, xMin, zMin, step);
+}
+
+// Plan a walkable path from start to goal for a VCOP boss. Returns an array of
+// {x,y,z} points (starting at start and ending at goal) or null if unreachable.
+export function planVcopPath(layout, start, goal, extraObstacles) {
+  if (!layout || !start || !goal) return null;
+  if (![start.x, start.z, goal.x, goal.z].every(Number.isFinite)) return null;
+  const boxes = vcopObstacleBoxes(layout, extraObstacles);
+  let cells = null, usedR = 0.4;
+  for (const [r, step] of [[0.4, 0.3], [0.3, 0.25], [0.2, 0.22], [0.12, 0.2], [0.05, 0.18], [0.0, 0.16]]) {
+    cells = findPathWith(layout, boxes, start, goal, r, step);
+    if (cells) { usedR = r; break; }
+  }
+  if (!cells) return null;
+  const startF = vcopFloorAt(layout, start.x, start.z, 0);
+  const goalF = vcopFloorAt(layout, goal.x, goal.z, 0);
+  const raw = [{ x: start.x, y: Number.isFinite(start.y) ? start.y : (startF ? startF.y : 0), z: start.z }];
+  for (const c of cells) {
+    const f = vcopFloorAt(layout, c.x, c.z, usedR);
+    if (!f) continue;
+    raw.push({ x: c.x, y: f.y, z: c.z });
+  }
+  raw.push({ x: goal.x, y: Number.isFinite(goal.y) ? goal.y : (goalF ? goalF.y : 0), z: goal.z });
+  const dedup = [];
+  for (const p of raw) {
+    const last = dedup[dedup.length - 1];
+    if (!last || Math.hypot(p.x - last.x, p.z - last.z) > 0.04) dedup.push(p);
+  }
+  if (dedup.length < 2) return dedup;
+  // Smooth the interior A* chain; the raw endpoint legs are allowed to sit
+  // inside their own cover's clearance ring (that is where the boss stands).
+  const inner = dedup.length > 2 ? dedup.slice(1, -1) : [];
+  const smoothInner = [];
+  if (inner.length) {
+    smoothInner.push(inner[0]);
+    let i = 0;
+    while (i < inner.length - 1) {
+      let j = -1;
+      for (let cand = inner.length - 1; cand > i; cand--) {
+        if (segmentClear(layout, boxes, inner[i], inner[cand], usedR)) { j = cand; break; }
+      }
+      if (j < 0) {
+        for (let k = i + 1; k < inner.length; k++) smoothInner.push(inner[k]);
+        break;
+      }
+      smoothInner.push(inner[j]);
+      i = j;
+    }
+  }
+  if (!smoothInner.length) return [dedup[0], dedup[dedup.length - 1]];
+  return [dedup[0], ...smoothInner, dedup[dedup.length - 1]];
+}

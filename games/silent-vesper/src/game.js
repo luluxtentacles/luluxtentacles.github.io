@@ -9,14 +9,15 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv59';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv59';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv59';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv59';
-import { buildLocation } from './world-builders.js?v=sv59';
-import { buildVcopStage } from './vcop-stage.js?v=sv59';
-import { buildChaseStage } from './chase-stage.js?v=sv59';
-import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv59';
+} from './config.js?v=sv60';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv60';
+import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv60';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv60';
+import { buildLocation } from './world-builders.js?v=sv60';
+import { buildVcopStage } from './vcop-stage.js?v=sv60';
+import { buildChaseStage } from './chase-stage.js?v=sv60';
+import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv60';
+import { planVcopPath, vcopFloorAt } from './vcop-nav.js?v=sv60';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -221,6 +222,50 @@ function duckIntoCover(ch, baseDelay) {
   }
 }
 
+// Polyline move used by bosses: waypoints with cumulative lengths so the boss
+// can run a nav-planned route around cover and through stair corridors.
+function pathMove(pts, dur) {
+  const list = (Array.isArray(pts) && pts.length >= 2) ? pts.map((p) => ({ x: p.x, y: p.y || 0, z: p.z })) : null;
+  if (!list) return null;
+  const cum = [0];
+  for (let i = 1; i < list.length; i++) {
+    const a = list[i - 1], b = list[i];
+    cum.push(cum[i - 1] + Math.hypot(b.x - a.x, (b.y || 0) - (a.y || 0), b.z - a.z));
+  }
+  const a = list[0], b = list[list.length - 1];
+  return {
+    pts: list, cum, len: cum[cum.length - 1],
+    x0: a.x, y0: a.y || 0, z0: a.z, x1: b.x, y1: b.y || 0, z1: b.z,
+    t: 0, dur: Math.max(0.05, dur),
+  };
+}
+function stepAlongPath(p, mv, ease) {
+  const pts = mv && mv.pts;
+  if (!Array.isArray(pts) || pts.length < 2) return null;
+  const target = clamp(ease, 0, 1) * mv.len;
+  let idx = 1;
+  while (idx < pts.length - 1 && target > mv.cum[idx]) idx++;
+  const a = pts[idx - 1], b = pts[idx];
+  const seg = Math.max(1e-5, mv.cum[idx] - mv.cum[idx - 1]);
+  const f = clamp((target - mv.cum[idx - 1]) / seg, 0, 1);
+  p.x = a.x + (b.x - a.x) * f;
+  p.y = (a.y || 0) + ((b.y || 0) - (a.y || 0)) * f;
+  p.z = a.z + (b.z - a.z) * f;
+  return { dx: b.x - a.x, dz: b.z - a.z };
+}
+function vcopNavExtras() {
+  return (scene && scene.userData && Array.isArray(scene.userData.vcopNavObstacles))
+    ? scene.userData.vcopNavObstacles : [];
+}
+function bossRoutePoints(fromX, fromY, fromZ, toX, toY, toZ) {
+  if (S.wave && S.wave.mode === 'vcop' && S.wave.arcadeLayout) {
+    const pts = planVcopPath(S.wave.arcadeLayout,
+      { x: fromX, y: fromY || 0, z: fromZ }, { x: toX, y: toY || 0, z: toZ }, vcopNavExtras());
+    if (pts && pts.length >= 2) return pts;
+  }
+  return [{ x: fromX, y: fromY || 0, z: fromZ }, { x: toX, y: toY || 0, z: toZ }];
+}
+
 // Boss cover shift: damage cancels aim once, the boss runs to the next cover
 // anchor, ducks/hides there, then pops out again to restart its aim countdown.
 // Hits during the run or while hidden do not start a second chained shift.
@@ -241,12 +286,12 @@ function beginBossCoverShift(ch) {
   ch.bossCoverIdx = nextIdx;
   const ny = Number.isFinite(next.y) ? next.y : (ch.y || 0);
   const runSpeed = ch.bossRunSpeed || BOSS_RUN_SPEED;
-  const runDist = Math.hypot(next.x - ch.x, ny - (ch.y || 0), next.z - ch.z);
-  ch.bossMove = {
-    x0: ch.x, y0: ch.y || 0, z0: ch.z,
-    x1: next.x, y1: ny, z1: next.z,
-    t: 0, dur: Math.max(0.45, Math.min(4.5, runDist / runSpeed)),
-  };
+  const route = bossRoutePoints(ch.x, ch.y || 0, ch.z, next.x, ny, next.z);
+  let runDist = 0;
+  for (let i = 1; i < route.length; i++) {
+    runDist += Math.hypot(route[i].x - route[i - 1].x, (route[i].y || 0) - (route[i - 1].y || 0), route[i].z - route[i - 1].z);
+  }
+  ch.bossMove = pathMove(route, Math.max(0.45, Math.min(4.5, runDist / runSpeed)));
   ch.coverX = next.x; ch.coverY = ny; ch.coverZ = next.z;
   ch.coverGroup = next.group || ch.coverGroup;
   ch.peekX = Number.isFinite(next.peekX) ? next.peekX : next.x;
@@ -684,7 +729,11 @@ function disposeSceneTree(scn) {
 // Virtua Cop layouts are procedurally generated per wave, so the arcade scene
 // is built on demand for the layout the current wave carries (and the previous
 // generated stage is freed).
-function ensureVcopScene(locId, layout) {
+const PLAYER_COVER_BOX = {
+  busstop: [0.78, 0.34], fence: [0.78, 0.18], garbage: [0.7, 0.36],
+  crates: [0.8, 0.42], pillar: [0.62, 0.44], counter: [0.76, 0.34], car: [0.85, 1.1],
+};
+function ensureVcopScene(locId, layout, wave) {
   const lay = layout || VCOP_LAYOUT;
   const key = lay.id || 'vcop-static';
   const cur = VCOP_SCENES[locId];
@@ -692,6 +741,35 @@ function ensureVcopScene(locId, layout) {
   if (cur && cur.key && cur.scene && cur.key !== key) disposeSceneTree(cur.scene);
   const vsc = new THREE.Scene();
   const vref = buildVcopStage(vsc, locId, lay);
+  // The player's cover is real stage furniture at every rail stop: baked into
+  // the VCOP scene up front instead of popping in when the rail transition ends.
+  const cfgBase = choosePlayerCoverConfig(wave || { mode: 'vcop', location: locId, arcadeLayout: lay }, 'vcop');
+  const side = ((S.waveIdx + S.contractIdx) % 2) ? 1 : -1;
+  const cfg = Object.assign({}, cfgBase, { side });
+  const covers = [];
+  const navObstacles = [];
+  const hb = PLAYER_COVER_BOX[cfg.kind] || PLAYER_COVER_BOX.crates;
+  for (const sc of (Array.isArray(lay.scenes) ? lay.scenes : [])) {
+    if (!sc || !sc.cam || !sc.look) continue;
+    const g = buildPlayerCoverGroup(cfg);
+    placePlayerCoverAt(g, sc.cam, sc.look);
+    prepareCoverFade(g);
+    g.userData.stagedCover = true;
+    g.userData.peekKind = cfg.cameraKind || 'barricade';
+    g.userData.peekSide = side;
+    g.userData.label = cfg.label;
+    vsc.add(g);
+    covers.push(g);
+    const fx = sc.look.x - sc.cam.x, fz = sc.look.z - sc.cam.z;
+    const fl = Math.hypot(fx, fz) || 1;
+    navObstacles.push({
+      x: sc.cam.x + (fx / fl) * 2.15,
+      z: sc.cam.z + (fz / fl) * 2.15,
+      rot: Math.atan2(fx / fl, fz / fl), hw: hb[0], hd: hb[1],
+    });
+  }
+  vsc.userData.vcopPlayerCovers = covers;
+  vsc.userData.vcopNavObstacles = navObstacles;
   const entry = { scene: vsc, decor: vref.decor || [], updaters: vref.updaters || [], rain: vref.rain || null, key };
   VCOP_SCENES[locId] = entry;
   return entry;
@@ -712,7 +790,7 @@ function applyLocation(locId, wave) {
   const chaseMode = !!(wave && wave.mode === 'chase');
   setArcadeView(!!(wave && (chaseMode || wave.mode === 'vcop' || wave.arcade || (wave.vantage && wave.vantage.arcade))));
   if (chaseMode) ensureChaseScene();
-  else if (S.arcadeView) ensureVcopScene(locId, (wave && wave.arcadeLayout) || VCOP_LAYOUT);
+  else if (S.arcadeView) ensureVcopScene(locId, (wave && wave.arcadeLayout) || VCOP_LAYOUT, wave);
   CAM_V.set(cam.x, cam.y, cam.z);
   LOOK_V.set(look.x, look.y, look.z);
   wideCam.position.copy(CAM_V);
@@ -986,7 +1064,8 @@ function buildPlayerCoverGroup(cfg) {
     box(0.09, 0.54, 0.09, 0.55, 0.27, Z, metal);
     box(1.42, 0.06, 0.42, 0, 1.01, Z + 0.24, steel);
     box(0.6, 0.06, 0.1, -0.3, 0.69, Z - 0.16, steel);
-    const signSide = S.peekSide >= 0 ? -1 : 1;
+    const sideNow = Number.isFinite(cfg.side) ? cfg.side : S.peekSide;
+    const signSide = sideNow >= 0 ? -1 : 1;
     box(0.055, 1.98, 0.055, signSide * 0.84, 0.99, Z + 0.02, metal);
     box(0.46, 0.38, 0.055, signSide * 0.84, 1.97, Z + 0.015, blue);
     box(0.3, 0.05, 0.06, signSide * 0.84, 1.99, Z - 0.02, glowCyan);
@@ -1035,15 +1114,10 @@ function buildPlayerCoverGroup(cfg) {
   return g;
 }
 
-function setupPlayerCover(wave, areaMode) {
-  const cfg = choosePlayerCoverConfig(wave, areaMode);
-  if (areaMode === 'chase') S.peekSide = 1;
-  S.peekKind = cfg.cameraKind || 'barricade';
-  S.playerCoverLabel = cfg.label;
-  S.playerCover = buildPlayerCoverGroup(cfg);
+function prepareCoverFade(group) {
   const fadeMats = [];
   const seenMats = new Set();
-  S.playerCover.traverse((o) => {
+  group.traverse((o) => {
     if (!o.isMesh) return;
     const mats = Array.isArray(o.material) ? o.material : [o.material];
     for (const m of mats) {
@@ -1057,20 +1131,18 @@ function setupPlayerCover(wave, areaMode) {
       fadeMats.push(m);
     }
   });
-  S.playerCover.userData.fadeMats = fadeMats;
-  S.playerCover.visible = false;
-  if (S.crowdGroup) S.crowdGroup.add(S.playerCover);
+  group.userData.fadeMats = fadeMats;
 }
 
-function positionPlayerCoverProp() {
-  const g = S.playerCover;
-  if (!g) return;
-  const on = !!(S.wave && !S.rail && !(S.road && S.road.moving)
-    && (S.phase === 'playing' || S.phase === 'resolved' || S.phase === 'paused'));
-  if (!on) { g.visible = false; return; }
-  // Fade the whole cover prop out as the player leans into a peek so the
-  // barricade / pillar / car frame can never clip across the shooting view.
-  const fade = 1 - clamp(((S.peekVis || 0) - 0.04) / 0.34, 0, 1);
+function placePlayerCoverAt(group, cam, look) {
+  const fx = look.x - cam.x, fz = look.z - cam.z;
+  const fl = Math.hypot(fx, fz) || 1;
+  group.position.set(cam.x, cam.y - 1.62, cam.z);
+  group.rotation.y = Math.atan2(fx / fl, fz / fl);
+  group.visible = true;
+}
+
+function applyCoverFade(g, fade) {
   g.visible = fade > 0.015;
   for (const m of g.userData.fadeMats || []) {
     const b = m.userData.coverBase;
@@ -1085,6 +1157,48 @@ function positionPlayerCoverProp() {
       m.depthWrite = false;
     }
   }
+}
+
+function bindVcopPlayerCover(idx) {
+  const covers = scene && scene.userData && scene.userData.vcopPlayerCovers;
+  if (!Array.isArray(covers) || !covers.length) return false;
+  const g = covers[Math.max(0, Math.min(covers.length - 1, idx | 0))];
+  if (!g) return false;
+  S.playerCover = g;
+  S.peekKind = g.userData.peekKind || 'barricade';
+  S.peekSide = g.userData.peekSide || 1;
+  S.playerCoverLabel = g.userData.label || 'barricade';
+  return true;
+}
+
+function setupPlayerCover(wave, areaMode) {
+  const cfg = choosePlayerCoverConfig(wave, areaMode);
+  if (areaMode === 'vcop' && bindVcopPlayerCover(S.road ? S.road.idx : 0)) return;
+  if (areaMode === 'chase') S.peekSide = 1;
+  S.peekKind = cfg.cameraKind || 'barricade';
+  S.playerCoverLabel = cfg.label;
+  S.playerCover = buildPlayerCoverGroup(cfg);
+  prepareCoverFade(S.playerCover);
+  S.playerCover.visible = false;
+  if (S.crowdGroup) S.crowdGroup.add(S.playerCover);
+}
+
+function positionPlayerCoverProp() {
+  const g = S.playerCover;
+  if (!g) return;
+  const fade = 1 - clamp(((S.peekVis || 0) - 0.04) / 0.34, 0, 1);
+  // Staged VCOP covers are fixed stage geometry: never hide or re-anchor them
+  // during rail transitions; only fade them out while the player peeks.
+  if (g.userData && g.userData.stagedCover) {
+    applyCoverFade(g, fade);
+    return;
+  }
+  const on = !!(S.wave && !S.rail && !(S.road && S.road.moving)
+    && (S.phase === 'playing' || S.phase === 'resolved' || S.phase === 'paused'));
+  if (!on) { g.visible = false; return; }
+  // Fade the whole cover prop out as the player leans into a peek so the
+  // barricade / pillar / car frame can never clip across the shooting view.
+  applyCoverFade(g, fade);
   if (!g.visible) return;
   const fx = LOOK_V.x - CAM_V.x, fz = LOOK_V.z - CAM_V.z;
   const fl = Math.hypot(fx, fz) || 1;
@@ -2174,7 +2288,7 @@ function startContractFlee(ch) {
 }
 
 function beginWaveGunfire() {
-  if (!S.wave || S.wave.mode !== 'sniper' || S.wave.seekTarget) return;
+  if (!S.wave || S.wave.mode !== 'sniper') return;
   for (const ch of S.chars) {
     if (ch.role === 'contract' && ch.isTarget && !ch.down && !ch.escaped) startContractFlee(ch);
   }
@@ -2291,9 +2405,22 @@ function activateRoadGroup(g) {
 // own shuffled set so retreating to the next stop starts a fresh cover fight.
 function vcopBossPhaseCoverSet(wave, sceneIdx) {
   const lay = wave && wave.arcadeLayout;
-  const spots = lay && Array.isArray(lay.enemySpots)
+  const all = lay && Array.isArray(lay.enemySpots)
     ? lay.enemySpots.filter((s) => s.scene === sceneIdx)
     : [];
+  // Keep boss covers inside the section floor band, on real stage floor (some
+  // rear spots can fall past an elevated deck edge or into the stair landing).
+  const b = lay && Array.isArray(lay.floorBands) && lay.floorBands[sceneIdx];
+  const bzLo = b ? Math.min(b[0], b[1]) - 0.15 : -Infinity;
+  const bzHi = b ? Math.max(b[0], b[1]) + 0.15 : Infinity;
+  const onFloorSpots = lay ? all.filter((s) => {
+    const px = Number.isFinite(s.peekX) ? s.peekX : s.x;
+    const pz = Number.isFinite(s.peekZ) ? s.peekZ : s.z;
+    if (pz < bzLo || pz > bzHi) return false;
+    const f = vcopFloorAt(lay, px, pz, 0);
+    return !!f && Math.abs((s.y || 0) - f.y) <= 0.5;
+  }) : all;
+  const spots = onFloorSpots.length ? onFloorSpots : all;
   const pool = spots.slice();
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -2319,19 +2446,39 @@ function startVcopBossRetreat(ch) {
   const nextSet = ch.bossPhaseSets && ch.bossPhaseSets[next];
   if (!nextSet || !nextSet.length) return false;
   if (!beginRoadMove(r, next, { bossRetreat: true })) return false;
+  // Pick the first cover in the next section that has a walkable route from
+  // the boss's current spot so he never runs straight through stage props.
+  const lay = w.arcadeLayout;
+  const extra = vcopNavExtras();
+  let cv = nextSet[0], pts = null, cvIdx = 0;
+  if (lay) {
+    for (let i = 0; i < nextSet.length; i++) {
+      const c = nextSet[i];
+      const cx = Number.isFinite(c.peekX) ? c.peekX : c.x;
+      const cz = Number.isFinite(c.peekZ) ? c.peekZ : c.z;
+      const cy = Number.isFinite(c.y) ? c.y : (ch.y || 0);
+      const p = planVcopPath(lay, { x: ch.x, y: ch.y || 0, z: ch.z }, { x: cx, y: cy, z: cz }, extra);
+      if (p && p.length >= 2) { cv = c; pts = p; cvIdx = i; break; }
+    }
+  }
+  if (!pts) {
+    cv = nextSet[0];
+    const x = Number.isFinite(cv.peekX) ? cv.peekX : cv.x;
+    const z = Number.isFinite(cv.peekZ) ? cv.peekZ : cv.z;
+    const y = Number.isFinite(cv.y) ? cv.y : (ch.y || 0);
+    pts = [{ x: ch.x, y: ch.y || 0, z: ch.z }, { x, y, z }];
+  }
+  if (cvIdx !== 0) {
+    const tmp = nextSet[0]; nextSet[0] = nextSet[cvIdx]; nextSet[cvIdx] = tmp;
+  }
   ch.bossCovers = nextSet;
-  const cv = nextSet[0];
   const tx = Number.isFinite(cv.peekX) ? cv.peekX : cv.x;
   const tz = Number.isFinite(cv.peekZ) ? cv.peekZ : cv.z;
   const ty = Number.isFinite(cv.y) ? cv.y : (ch.y || 0);
   ch.bossPhaseIndex = next;
   ch.bossRetreating = true;
   ch.bossMove = null;
-  ch.bossRetreatMove = {
-    x0: ch.x, y0: ch.y || 0, z0: ch.z,
-    x1: tx, y1: ty, z1: tz,
-    t: 0, dur: Math.max(0.2, r.dur || 1.5),
-  };
+  ch.bossRetreatMove = pathMove(pts, Math.max(0.2, r.dur || 1.5));
   ch.aimT = ch.bossShootTime || BOSS_SHOOT_TIME;
   ch.aimAgain = ch.aimT;
   ch.inDanger = false;
@@ -2510,6 +2657,7 @@ function stepRoadCamera(dt) {
       const wasBossRetreat = !!r.bossRetreat;
       r.moving = false; r.idx = r.toIdx; r.t = 0; r.readyT = 0;
       r.aimHold = wasBossRetreat ? 0.35 : 1.0;
+      bindVcopPlayerCover(r.idx);
       const to = r.stops[r.idx];
       const lk = r.looks[r.idx] || r.looks[0];
       S.baseCam = { x: to.x, y: to.y, z: to.z };
@@ -3049,11 +3197,8 @@ function fire() {
 function finishWaveIfClear() {
   if (!S.wave || S.phase !== 'playing') return false;
   if (S.rail) return false;
-  if (S.wave.seekTarget) {
-    // Only the hidden target matters: armed guards can be dropped (or avoided)
-    // but they never gate a clear.
-    if (!S.chars.some((c) => c.role === 'contract' && c.down && !c.escaped)) return false;
-  } else if (S.targetsDown + (S.targetsEscaped || 0) < S.targetsTotal) return false;
+  // Every area clears the same way: wipe every armed target in the scene.
+  if (S.targetsDown < S.targetsTotal) return false;
   if (S.wave.bomb && !S.bombDone) return false;
   S.roundCallout = null;
   const lastWave = S.waveIdx + 1 >= S.contract.waves.length;
@@ -4416,15 +4561,13 @@ function update(dt) {
     }
     if (p.bossRetreatMove) {
       // VCOP boss chase: while the rail camera sweeps after him, the boss
-      // sprints ahead toward his next-section cover.
+      // follows a walkable route around covers toward his next-section cover.
       const rm = p.bossRetreatMove;
       rm.t += dt;
       const k = clamp(rm.t / Math.max(0.01, rm.dur), 0, 1);
       const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
-      p.x = rm.x0 + (rm.x1 - rm.x0) * e;
-      p.y = rm.y0 + (rm.y1 - rm.y0) * e;
-      p.z = rm.z0 + (rm.z1 - rm.z0) * e;
-      p.faceY = Math.atan2(rm.x1 - rm.x0, rm.z1 - rm.z0);
+      const dir = stepAlongPath(p, rm, e) || { dx: rm.x1 - rm.x0, dz: rm.z1 - rm.z0 };
+      p.faceY = Math.atan2(dir.dx, dir.dz);
       if (p.rig) {
         const sp = 3.4;
         setAnim(p.rig, 'Walk', { speed: sp / CHAR_SCALE });
@@ -4435,7 +4578,8 @@ function update(dt) {
         if (p.rig.rifle) poseArmedArms(p.rig);
       }
       if (k >= 1) {
-        p.x = rm.x1; p.y = rm.y1; p.z = rm.z1;
+        const last = rm.pts[rm.pts.length - 1];
+        p.x = last.x; p.y = last.y || 0; p.z = last.z;
         p.bossRetreatMove = null;
       }
       continue;
@@ -4444,13 +4588,11 @@ function update(dt) {
       const bm = p.bossMove;
       bm.t += dt;
       const k = clamp(bm.t / Math.max(0.01, bm.dur), 0, 1);
-      const e = k;
-      p.x = bm.x0 + (bm.x1 - bm.x0) * e;
-      p.y = bm.y0 + (bm.y1 - bm.y0) * e;
-      p.z = bm.z0 + (bm.z1 - bm.z0) * e;
+      stepAlongPath(p, bm, k);
       p.faceY = facePlayerY(p);
       if (k >= 1) {
-        p.x = bm.x1; p.y = bm.y1; p.z = bm.z1;
+        const last = bm.pts[bm.pts.length - 1];
+        p.x = last.x; p.y = last.y || 0; p.z = last.z;
         p.bossMove = null;
         // Reach the new cover, hide behind it for the boss hold bonus, then
         // stepAreaMode pops him back out with a fresh aim clock.
@@ -4495,14 +4637,19 @@ function update(dt) {
       // A round already in flight was aimed while the target was visible;
       // let it resolve against the trigger-pull snapshot before counting an escape.
       if (gone && (!S.shot || S.shot.resolved)) {
-        p.contractRun = false;
-        p.escaped = true;
-        if (p.rig) p.rig.root.visible = false;
-        S.roundCallout = null;
-        if (p.isTarget) S.targetsEscaped = Math.min(S.targetsTotal, (S.targetsEscaped || 0) + 1);
-        S.banner = { text: 'CONTRACT ESCAPED', sub: `${p.name || 'the contract'} got away - the contract kill is lost`, t: 0, life: 2.0, kind: 'bad' };
-        updateHud();
-        finishWaveIfClear();
+        // He dodges back inside the scene instead of escaping: the contract
+        // stays shootable so the wipe-all area clear is always achievable.
+        p.x -= (p.contractRx || 0) * step * 1.6;
+        p.z -= (p.contractRz || 0) * step * 1.6;
+        p.contractRx = -(p.contractRx || 0);
+        p.contractRz = -(p.contractRz || 0);
+        const side = Math.random() < 0.5 ? 1 : -1;
+        const tx = -p.contractRz * side, tz = p.contractRx * side;
+        p.contractRx = p.contractRx * 0.72 + tx * 0.28;
+        p.contractRz = p.contractRz * 0.72 + tz * 0.28;
+        const l = Math.hypot(p.contractRx, p.contractRz) || 1;
+        p.contractRx /= l; p.contractRz /= l;
+        p.faceY = Math.atan2(p.contractRx, p.contractRz);
         continue;
       }
     }
@@ -5340,7 +5487,7 @@ function drawFx() {
       }
     }
     for (const ch of S.chars) {
-      if (ch.role !== 'contract' || ch.down || ch.escaped || (S.wave && S.wave.seekTarget)) continue;
+      if (ch.role !== 'contract' || ch.down || ch.escaped) continue;
       const hy = (ch.y || 0) + ch.height + 0.16;
       _v2.set(ch.x, hy, ch.z).project(wideCam);
       let shown = false;
