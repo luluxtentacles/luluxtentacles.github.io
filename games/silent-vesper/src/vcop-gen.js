@@ -5,7 +5,7 @@
 // stairs/escalators/corridors), 6 cover props per section (each with a gunman
 // spot behind it), civilians off the firing lanes, and scene-0 pairs for
 // hostage / charge / medkit placement.
-import { VCOP_FOV, mulberry32 } from './config.js?v=sv69';
+import { VCOP_FOV, mulberry32 } from './config.js?v=sv70';
 
 export const VCOP_LABELS = {
   'vc-car': 'behind a car', 'vc-crates': 'behind crates', 'vc-barrier': 'behind a barrier',
@@ -513,102 +513,165 @@ export function generateVcopLayout(opts = {}) {
   const name = `the ${areaNames[0]} — ${areaNames[1]} — ${areaNames[2]}`;
   const id = `vc-${indoor ? 'rooms' : 'street'}-${locId}-${stageIndex}-${waveIndex}-${routeB ? 'b' : 'a'}-${rs.toString(36)}`;
 
-  // Mixed room chain: each leg picks forward (back into the scene), left, or
-  // right; floorYs carries stairs up/down. Rooms are real world-space boxes.
-  const lateralRooms = indoor;
-  const corridorGap = 4.4;
-  const stepX = roomHalf * 2 + corridorGap;
-  const depths = flatBands.map(([a, b]) => b - a);
-  const localCenters = flatBands.map(([a, b]) => (a + b) / 2);
-  const legMixes = [
-    ['forward', 'left'], ['forward', 'right'], ['left', 'forward'],
-    ['right', 'forward'], ['left', 'right'], ['right', 'left'],
+  // Three oriented blocks (indoor rooms or outdoor street chunks) on a real
+  // turning chain. Everything was generated in a canonical local strip looking
+  // local -z; each block is rigidly rotated onto its own facing, and each
+  // transition is a real L-shaped side-street / corridor with a corner.
+  const DIR = { forward: { x: 0, z: -1 }, left: { x: -1, z: 0 }, right: { x: 1, z: 0 } };
+  const yawOf = (name) => name === 'right' ? -Math.PI / 2 : name === 'left' ? Math.PI / 2 : 0;
+  const turnSets = [
+    ['forward', 'left', 'forward'], ['forward', 'right', 'forward'],
+    ['left', 'forward', 'right'], ['right', 'forward', 'left'],
+    ['left', 'forward', 'left'], ['right', 'forward', 'right'],
   ];
-  const legDirs = lateralRooms ? legMixes[Math.abs(rs) % legMixes.length] : ['forward', 'forward'];
+  const dirNames = turnSets[Math.abs(rs + (indoor ? 0 : 3)) % turnSets.length];
+  const localCenters = flatBands.map(([a, b]) => (a + b) * 0.5);
+  const localBounds = flatBands.map(([a, b]) => [Math.min(a, b), Math.max(a, b)]);
+  const geoHalfW = indoor ? roomHalf : sidewalkEdge + 4.8;
+  const walkHalfW = indoor ? roomHalf : sidewalkEdge;
+  const eyeH = indoor ? 1.62 : 1.65;
+  const chunkHalfD = localBounds.map(([a, b]) => (b - a) * 0.5);
+  const yaws = dirNames.map(yawOf);
+  const aabbFor = (c, yaw, hw, hd) => {
+    const cw = Math.abs(Math.cos(yaw)), sw = Math.abs(Math.sin(yaw));
+    const ex = cw * hw + sw * hd, ez = sw * hw + cw * hd;
+    return { x0: r2(c.x - ex), x1: r2(c.x + ex), z0: r2(c.z - ez), z1: r2(c.z + ez) };
+  };
+  const overlapsAabb = (a, b, pad = 1.2) =>
+    a.x0 < b.x1 + pad && a.x1 > b.x0 - pad && a.z0 < b.z1 + pad && a.z1 > b.z0 - pad;
+  const chunks = [];
   const centers = [{ x: 0, z: 0 }];
-  for (let i = 0; i < 2; i++) {
-    const prev = centers[i];
-    if (!lateralRooms) { centers.push({ x: 0, z: prev.z - 24 }); continue; }
-    const dir = legDirs[i];
-    if (dir === 'left') centers.push({ x: prev.x - stepX, z: prev.z });
-    else if (dir === 'right') centers.push({ x: prev.x + stepX, z: prev.z });
-    else centers.push({ x: prev.x, z: prev.z - (depths[i] + depths[i + 1]) * 0.5 - corridorGap });
-  }
-  const roomDx = lateralRooms ? centers.map((c) => c.x) : [0, 0, 0];
-  const roomDz = lateralRooms ? centers.map((c, i) => c.z - localCenters[i]) : [0, 0, 0];
-  if (lateralRooms) {
-    scenes.forEach((sc, i) => {
-      sc.cam.x = r2(sc.cam.x + roomDx[i]); sc.cam.z = r2(sc.cam.z + roomDz[i]);
-      sc.look.x = r2(sc.look.x + roomDx[i]); sc.look.z = r2(sc.look.z + roomDz[i]);
-    });
-    const shiftSpot = (o) => {
-      const i = o.scene || 0;
-      o.x = r2(o.x + roomDx[i]); o.z = r2(o.z + roomDz[i]);
-      if (Number.isFinite(o.peekX)) { o.peekX = r2(o.peekX + roomDx[i]); o.peekZ = r2((o.peekZ || 0) + roomDz[i]); }
+  const makeChunk = (scene, center) => {
+    const ch = {
+      scene, center: { x: r2(center.x), z: r2(center.z) },
+      dir: dirNames[scene], dirVec: DIR[dirNames[scene]], yaw: yaws[scene],
+      halfW: geoHalfW, walkHalfW, halfD: chunkHalfD[scene], floorY: floorYs[scene],
     };
-    covers.forEach(shiftSpot); enemySpots.forEach(shiftSpot); civSpots.forEach(shiftSpot); pairs.forEach(shiftSpot);
-    rooms = rooms.map((rm, i) => ({ ...rm, z0: r2(rm.z0 + roomDz[i]), z1: r2(rm.z1 + roomDz[i]), floorY: floorYs[i] }));
-    areas.forEach((a, i) => { a.zMin = r2(a.zMin + roomDz[i]); a.zMax = r2(a.zMax + roomDz[i]); a.ox = roomDx[i]; });
-    for (let i = 0; i < 3; i++) {
-      flatBands[i] = [r2(flatBands[i][0] + roomDz[i]), r2(flatBands[i][1] + roomDz[i])];
+    ch.aabb = aabbFor(ch.center, ch.yaw, geoHalfW, chunkHalfD[scene]);
+    return ch;
+  };
+  chunks.push(makeChunk(0, centers[0]));
+  const corridors = [];
+  for (let i = 0; i < 2; i++) {
+    const out = DIR[dirNames[i]], inn = DIR[dirNames[i + 1]];
+    const cur = chunks[i];
+    const exitPt = { x: cur.center.x + out.x * cur.halfD, z: cur.center.z + out.z * cur.halfD };
+    const gapB = indoor ? 4.2 : 5.2;
+    let armA = geoHalfW + (indoor ? 2.2 : 2.8);
+    let corner = null, entryPt = null, centerNext = null, nextChunk = null;
+    for (let tries = 0; tries < 18; tries++, armA += 2.0) {
+      corner = { x: exitPt.x + out.x * armA, z: exitPt.z + out.z * armA };
+      entryPt = { x: corner.x + inn.x * gapB, z: corner.z + inn.z * gapB };
+      centerNext = { x: entryPt.x + inn.x * chunkHalfD[i + 1], z: entryPt.z + inn.z * chunkHalfD[i + 1] };
+      nextChunk = makeChunk(i + 1, centerNext);
+      if (!chunks.some((c) => overlapsAabb(nextChunk.aabb, c.aabb))) break;
     }
-  }
-  transitions.forEach((t, i) => {
-    const y0 = floorYs[i] || 0, y1 = floorYs[i + 1] || 0;
-    if (lateralRooms) {
-      const dir = legDirs[i];
-      let exitPt, entryPt;
-      if (dir === 'left' || dir === 'right') {
-        const sign = dir === 'right' ? 1 : -1;
-        const zDoor = r2(centers[i].z);
-        exitPt = { x: r2(centers[i].x + sign * roomHalf), z: zDoor };
-        entryPt = { x: r2(centers[i + 1].x - sign * roomHalf), z: zDoor };
-        t.axis = 'x';
-      } else {
-        const xDoor = r2(centers[i].x);
-        exitPt = { x: xDoor, z: r2(centers[i].z - depths[i] * 0.5) };
-        entryPt = { x: xDoor, z: r2(centers[i + 1].z + depths[i + 1] * 0.5) };
-        t.axis = 'z';
-      }
-      const dx = entryPt.x - exitPt.x, dz = entryPt.z - exitPt.z;
-      const dl = Math.hypot(dx, dz) || 1;
-      const ux = dx / dl, uz = dz / dl;
-      t.exit = exitPt; t.entry = entryPt;
-      t.x = exitPt.x; t.x1 = entryPt.x; t.z0 = exitPt.z; t.z1 = entryPt.z;
-      t.worldAxis = t.axis;
-      t.route = [
-        { x: r2(exitPt.x - ux * 1.8), y: r2(y0 + 1.62), z: r2(exitPt.z - uz * 1.8) },
-        { x: r2((exitPt.x + entryPt.x) * 0.5), y: r2((y0 + y1) * 0.5 + 1.62), z: r2((exitPt.z + entryPt.z) * 0.5) },
-        { x: r2(entryPt.x + ux * 1.8), y: r2(y1 + 1.62), z: r2(entryPt.z + uz * 1.8) },
-      ];
-    } else {
-      t.worldAxis = 'z';
-      t.route = [
-        { x: 0, y: r2(y0 + 1.62), z: r2(t.z0) },
-        { x: 0, y: r2(y1 + 1.62), z: r2(t.z1) },
-      ];
+    for (let k = 1; k < 10; k++) {
+      if (!chunks.some((c) => overlapsAabb(nextChunk.aabb, c.aabb))) break;
+      const gb = gapB + k * 2.2;
+      entryPt = { x: corner.x + inn.x * gb, z: corner.z + inn.z * gb };
+      centerNext = { x: entryPt.x + inn.x * chunkHalfD[i + 1], z: entryPt.z + inn.z * chunkHalfD[i + 1] };
+      nextChunk = makeChunk(i + 1, centerNext);
     }
-  });
-
-  // Orient each room's camera along the leg the player takes next (and the
-  // last room along its arrival leg), so every room faces travel direction
-  // instead of the old sideways strafe view. The rail then yaws with the path.
-  if (lateralRooms) {
-    const dirVec = (d) => d === 'left' ? { x: -1, z: 0 } : d === 'right' ? { x: 1, z: 0 } : { x: 0, z: -1 };
-    scenes.forEach((sc, i) => {
-      const dv = dirVec(legDirs[Math.min(i, 1)]);
-      const dy = sc.look.y - sc.cam.y;
-      sc.look.x = r2(sc.cam.x + dv.x * 12);
-      sc.look.y = r2(sc.cam.y + dy);
-      sc.look.z = r2(sc.cam.z + dv.z * 12);
+    chunks.push(nextChunk); centers.push(nextChunk.center);
+    const armB = Math.hypot(entryPt.x - corner.x, entryPt.z - corner.z);
+    corridors.push({
+      exit: { x: r2(exitPt.x), z: r2(exitPt.z) }, corner: { x: r2(corner.x), z: r2(corner.z) },
+      entry: { x: r2(entryPt.x), z: r2(entryPt.z) }, dirOut: out, dirIn: inn, armA: r2(armA), armB: r2(armB),
     });
   }
+  const localPoint = (s, lx, lz) => {
+    const ch = chunks[s], c = Math.cos(ch.yaw), sn = Math.sin(ch.yaw);
+    return { x: r2(ch.center.x + lx * c + lz * sn), z: r2(ch.center.z - lx * sn + lz * c) };
+  };
+  const xf = (s, x, z) => localPoint(s, x, z - localCenters[s]);
+  const localCams = scenes.map((sc) => sc.cam.z);
+  const shiftObj = (o) => {
+    const s = o.scene || 0;
+    const q = xf(s, o.x, o.z); o.x = q.x; o.z = q.z;
+    if (Number.isFinite(o.peekX)) { const q2 = xf(s, o.peekX, o.peekZ || 0); o.peekX = q2.x; o.peekZ = q2.z; }
+    if (Number.isFinite(o.faceY)) o.faceY += yaws[s];
+    if (Number.isFinite(o.rot)) o.rot += yaws[s];
+  };
+  scenes.forEach((sc, s) => {
+    const cam = xf(s, sc.cam.x, sc.cam.z), look = xf(s, sc.look.x, sc.look.z);
+    sc.cam.x = cam.x; sc.cam.z = cam.z; sc.look.x = look.x; sc.look.z = look.z;
+  });
+  covers.forEach(shiftObj); enemySpots.forEach(shiftObj); civSpots.forEach(shiftObj); pairs.forEach(shiftObj);
+
+  const clamp01 = (v) => Math.max(0, Math.min(1, v));
+  const chainTransitions = corridors.map((co, i) => {
+    const y0 = floorYs[i] || 0, y1 = floorYs[i + 1] || 0, dy = y1 - y0;
+    let kind, label;
+    if (indoor) {
+      kind = dy > 0.3 ? (rand() < 0.35 ? 'escalator-up' : 'stairs-up')
+        : dy < -0.3 ? (rand() < 0.35 ? 'escalator-down' : 'stairs-down')
+          : (rand() < 0.5 ? 'archway' : 'corridor');
+    } else if (dy > 0.3) kind = 'pedestrian-bridge';
+    else if (dy < -0.3) kind = 'stairs-down';
+    else kind = rand() < 0.55 ? 'side-street' : 'alley';
+    label = transLabels[kind] || 'ADVANCING';
+    const halfW = indoor ? 2.15 : 2.6;
+    const E = co.exit, C = co.corner, N = co.entry, out = co.dirOut, inn = co.dirIn;
+    const r = Math.min(1.7, co.armA * 0.3, co.armB * 0.3);
+    const pre = { x: C.x - out.x * r, z: C.z - out.z * r };
+    const post = { x: C.x + inn.x * r, z: C.z + inn.z * r };
+    const startPt = { x: E.x - out.x * 2.2, z: E.z - out.z * 2.2 };
+    const endPt = { x: N.x + inn.x * 2.2, z: N.z + inn.z * 2.2 };
+    const raw = [startPt];
+    const iE = raw.length; raw.push(E);
+    const firstLen = Math.hypot(pre.x - E.x, pre.z - E.z);
+    if (firstLen > 1.2) raw.push({ x: E.x + out.x * firstLen * 0.5, z: E.z + out.z * firstLen * 0.5 });
+    raw.push(pre);
+    for (let k = 1; k <= 5; k++) {
+      const t = k / 5, u = 1 - t;
+      raw.push({ x: u * u * pre.x + 2 * u * t * C.x + t * t * post.x, z: u * u * pre.z + 2 * u * t * C.z + t * t * post.z });
+    }
+    const secondLen = Math.hypot(N.x - post.x, N.z - post.z);
+    if (secondLen > 1.4) raw.push({ x: post.x + inn.x * secondLen * 0.5, z: post.z + inn.z * secondLen * 0.5 });
+    const iN = raw.length; raw.push(N); raw.push(endPt);
+    const cum = [0];
+    for (let k = 1; k < raw.length; k++) cum.push(cum[k - 1] + Math.hypot(raw[k].x - raw[k - 1].x, raw[k].z - raw[k - 1].z));
+    const span = Math.max(0.001, cum[iN] - cum[iE]);
+    const route = raw.map((p, k) => ({
+      x: r2(p.x), z: r2(p.z),
+      y: r2(y0 + eyeH + (y1 - y0) * clamp01((cum[k] - cum[iE]) / span)),
+    }));
+    return {
+      from: i, to: i + 1, kind, label, y0: r2(y0), y1: r2(y1),
+      exit: co.exit, corner: co.corner, entry: co.entry, dirOut: out, dirIn: inn,
+      armA: co.armA, armB: co.armB, halfW, steps: 12, name: areaNames[i + 1], route,
+    };
+  });
+  const roomsWorld = chunks.map((ch, s) => {
+    const [lb0, lb1] = localBounds[s];
+    const insideFront = xf(s, 0, lb0 + 1.15);
+    const insideBack = xf(s, 0, lb1 - 1.15);
+    const exitDoor = s < 2 ? corridors[s].exit : localPoint(s, 0, -ch.halfD);
+    const entryDoor = s > 0 ? corridors[s - 1].entry : localPoint(s, 0, ch.halfD);
+    const fleeZ = Math.min(lb1 - 2.5, Math.max(lb0 + 2.5, localCams[s] + 4.5));
+    return {
+      scene: s, center: ch.center, yaw: ch.yaw, dir: ch.dir, dirVec: ch.dirVec,
+      halfW: ch.halfW, walkHalfW, halfD: ch.halfD, geoHalfW,
+      x0: ch.aabb.x0, x1: ch.aabb.x1, z0: ch.aabb.z0, z1: ch.aabb.z1,
+      floorY: floorYs[s], exitDoor, entryDoor, exitInside: insideFront, entryInside: insideBack,
+      fleeLeft: xf(s, -(sidewalkEdge - 0.65), fleeZ), fleeRight: xf(s, (sidewalkEdge - 0.65), fleeZ),
+    };
+  });
+  let bx0 = Infinity, bx1 = -Infinity, bz0 = Infinity, bz1 = -Infinity;
+  for (const ch of chunks) { bx0 = Math.min(bx0, ch.aabb.x0); bx1 = Math.max(bx1, ch.aabb.x1); bz0 = Math.min(bz0, ch.aabb.z0); bz1 = Math.max(bz1, ch.aabb.z1); }
+  for (const tr of chainTransitions) for (const p of [tr.exit, tr.corner, tr.entry]) {
+    bx0 = Math.min(bx0, p.x - 4); bx1 = Math.max(bx1, p.x + 4);
+    bz0 = Math.min(bz0, p.z - 4); bz1 = Math.max(bz1, p.z + 4);
+  }
+  const bounds = { xMin: r2(bx0 - 2), xMax: r2(bx1 + 2), zMin: r2(bz0 - 2), zMax: r2(bz1 + 2) };
 
   return {
     id, name, kind: indoor ? 'rooms' : 'street', theme, seed: rs, fov: VCOP_FOV,
-    lateralRooms, roomDx, roomDz, doorZ: 0, yaw: 0, legDirs,
-    worldXMin: lateralRooms ? Math.min(...roomDx) - roomHalf - 1 : undefined,
-    worldXMax: lateralRooms ? Math.max(...roomDx) + roomHalf + 1 : (indoor ? roomHalf : sidewalkEdge),
+    chain: true, lateralRooms: indoor,
+    dirs: dirNames.slice(), legDirs: dirNames.slice(0, 2),
+    roomDx: centers.map((c) => c.x), roomDz: centers.map((c) => c.z), doorZ: 0, yaw: 0,
+    worldXMin: bx0, worldXMax: bx1, bounds,
     scenes: scenes.map((sc) => ({ cam: { ...sc.cam }, look: { ...sc.look } })),
     railCtrl: railCtrl.map((c) => ({ ...c })),
     covers: covers.map((c) => ({ ...c })),
@@ -616,14 +679,17 @@ export function generateVcopLayout(opts = {}) {
     civSpots: civSpots.map((c) => ({ ...c })),
     spots: enemySpots.concat(civSpots).map((p) => ({ ...p })),
     pairs, routes: [], labels: { ...VCOP_LABELS },
-    areas: areas.map((a) => ({ scene: a.scene, name: a.name, theme: a.theme, floorY: a.floorY, zMin: a.zMin, zMax: a.zMax })),
+    areas: areas.map((a, i) => ({
+      scene: i, name: a.name, theme: a.theme, floorY: a.floorY,
+      zMin: chunks[i].aabb.z0, zMax: chunks[i].aabb.z1, center: chunks[i].center, yaw: chunks[i].yaw,
+    })),
     floors: floorYs.map((v) => r2(v)),
-    transitions: transitions.map((t) => ({ ...t })),
-    floorBands: flatBands.map((b) => [r2(b[0]), r2(b[1])]),
+    transitions: chainTransitions,
+    floorBands: chunks.map((ch) => [ch.aabb.z0, ch.aabb.z1]),
     roadHalf, sidewalkEdge, zNear, zFar,
     roomHalf, roomHeight,
     doorHalf: 2.3, doorHeight: 3.15,
-    rooms: rooms ? rooms.map((rm) => ({ ...rm })) : null,
-    env: { kind: indoor ? 'rooms' : 'street', theme, indoor, floors: floorYs.slice(), transitions: transitions.map((t) => ({ ...t })) },
+    rooms: roomsWorld,
+    env: { kind: indoor ? 'rooms' : 'street', theme, indoor, floors: floorYs.slice(), transitions: chainTransitions.map((t) => ({ ...t })) },
   };
 }

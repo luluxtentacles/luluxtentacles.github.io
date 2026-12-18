@@ -9,15 +9,15 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv69';
-import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv69';
-import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson } from './ballistics.js?v=sv69';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv69';
-import { buildLocation } from './world-builders.js?v=sv69';
-import { buildVcopStage } from './vcop-stage.js?v=sv69';
-import { buildChaseStage } from './chase-stage.js?v=sv69';
-import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv69';
-import { planVcopPath, vcopFloorAt, vcopLocalToWorld } from './vcop-nav.js?v=sv69';
+} from './config.js?v=sv70';
+import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv70';
+import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson } from './ballistics.js?v=sv70';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv70';
+import { buildLocation } from './world-builders.js?v=sv70';
+import { buildVcopStage } from './vcop-stage.js?v=sv70';
+import { buildChaseStage } from './chase-stage.js?v=sv70';
+import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv70';
+import { planVcopPath, vcopFloorAt, vcopLocalToWorld } from './vcop-nav.js?v=sv70';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -2010,6 +2010,31 @@ function vcopBackupEntry(ch, lay, sceneIdx) {
   const ux = fx / fl, uz = fz / fl;
   const sx = -uz, sz = ux;
   const y = Number.isFinite(ch.coverY) ? ch.coverY : (ch.y || 0);
+  if (L.chain && Array.isArray(L.rooms)) {
+    const covers = Array.isArray(L.covers) ? L.covers.filter((c) => c.scene === sceneIdx) : [];
+    const inSection = (x, z) => {
+      const f = vcopFloorAt(L, x, z, 0.12);
+      return !!f && !f.transition && f.zone === sceneIdx;
+    };
+    const clearSpot = (x, z) => inSection(x, z) && !covers.some((cv) => cv.group !== ch.coverGroup && Math.hypot(cv.x - x, cv.z - z) < 1.05);
+    const back = { x: ch.coverX + ux * 3.4, z: ch.coverZ + uz * 3.4 };
+    const sideA = { x: ch.coverX + sx * 3.8, z: ch.coverZ + sz * 3.8 };
+    const sideB = { x: ch.coverX - sx * 3.8, z: ch.coverZ - sz * 3.8 };
+    const valid = (p) => clearSpot(p.x, p.z) && Math.hypot(p.x - ch.coverX, p.z - ch.coverZ) >= 1.25;
+    const sides = [sideA, sideB].filter(valid).sort((a, b) => Math.hypot(b.x - cam.x, b.z - cam.z) - Math.hypot(a.x - cam.x, a.z - cam.z));
+    const preferSide = indoor || ((ch.vcopReserveOrder || 1) % 2 === 1);
+    let pick, kind;
+    if (preferSide && sides.length) { pick = sides[0]; kind = 'side'; }
+    else if (valid(back)) { pick = back; kind = 'back'; }
+    else if (sides.length) { pick = sides[0]; kind = 'side'; }
+    else {
+      const near = [{ x: ch.coverX + ux * 2.0, z: ch.coverZ + uz * 2.0 }, { x: ch.coverX - ux * 2.0, z: ch.coverZ - uz * 2.0 }]
+        .find((p) => inSection(p.x, p.z));
+      pick = near || { x: ch.coverX, z: ch.coverZ }; kind = 'back';
+    }
+    if (!indoor && ((ch.vcopReserveOrder || 1) % 2 === 0)) return { x: ch.coverX, y: y + 7.2, z: ch.coverZ, kind: 'rappel' };
+    return { x: pick.x, y, z: pick.z, kind };
+  }
   const halfX = indoor ? Math.max(2, (L.roomHalf || 7.4) - 0.85) : Math.max(3, (L.sidewalkEdge || 10.2) - 0.45);
   const zMin = indoor && room ? room.z0 + 0.8 : (area ? area.zMin - 1.1 : (L.zFar || -30) + 2);
   const zMax = indoor && room ? room.z1 - 0.8 : (area ? area.zMax + 1.1 : (L.zNear || 30) - 2);
@@ -2350,7 +2375,10 @@ function vcopFleePlan(c, gx, gz, lay) {
     const floors = Array.isArray(lay.floors) ? lay.floors : [0, 0, 0];
     const gy = Number.isFinite(floors[2]) ? floors[2] : 0;
     const lastRoom = Array.isArray(lay.rooms) && lay.rooms.length ? lay.rooms[lay.rooms.length - 1] : null;
-    if (lay.lateralRooms && lastRoom) {
+    if (lay.chain && lastRoom) {
+      const g = lastRoom.exitInside || { x: lastRoom.center.x + (lastRoom.dirVec ? lastRoom.dirVec.x : 0) * (lastRoom.halfD - 1.15), z: lastRoom.center.z + (lastRoom.dirVec ? lastRoom.dirVec.z : -1) * (lastRoom.halfD - 1.15) };
+      goal = { x: g.x, y: gy, z: g.z };
+    } else if (lay.lateralRooms && lastRoom) {
       const ox = lay.roomDx && Number.isFinite(lay.roomDx[2]) ? lay.roomDx[2] : 0;
       goal = { x: ox, y: gy, z: Math.min(lastRoom.z0, lastRoom.z1) + 1.15 };
     } else {
@@ -2359,11 +2387,20 @@ function vcopFleePlan(c, gx, gz, lay) {
     }
     mode = 'door';
   } else {
-    const side = c.x >= gx ? 1 : -1;
-    const edge = (lay.sidewalkEdge || 10.2) - 0.65;
-    const zNear = (lay.zNear || 42) - 2.0, zFar = (lay.zFar || -36) + 2.0;
     const f0 = vcopFloorAt(lay, c.x, c.z, 0);
-    goal = { x: side * edge, y: f0 ? f0.y : 0, z: clamp(c.z + (c.z >= gz ? 4.5 : -4.5), zFar, zNear) };
+    if (lay.chain && Array.isArray(lay.rooms) && lay.rooms.length) {
+      const zi = f0 && f0.zone < 3 ? f0.zone : 0;
+      const room = lay.rooms[zi] || lay.rooms[0];
+      const rvx = -(room.dirVec ? room.dirVec.z : -1), rvz = room.dirVec ? room.dirVec.x : 0;
+      const side = ((c.x - gx) * rvx + (c.z - gz) * rvz) >= 0 ? 1 : -1;
+      const lg = side > 0 ? room.fleeRight : room.fleeLeft;
+      goal = { x: lg.x, y: f0 ? f0.y : 0, z: lg.z };
+    } else {
+      const side = c.x >= gx ? 1 : -1;
+      const edge = (lay.sidewalkEdge || 10.2) - 0.65;
+      const zNear = (lay.zNear || 42) - 2.0, zFar = (lay.zFar || -36) + 2.0;
+      goal = { x: side * edge, y: f0 ? f0.y : 0, z: clamp(c.z + (c.z >= gz ? 4.5 : -4.5), zFar, zNear) };
+    }
     mode = 'edge';
   }
   let path = planVcopPath(lay, start, goal, extra);
@@ -2926,8 +2963,8 @@ function stepRoadCamera(dt) {
         cam.y += Math.abs(Math.sin(f * st * Math.PI)) * 0.035;
       }
       const toL = r.looks[r.toIdx] || r.fromLook;
-      // Follow the rail tangent through the doorway/stairs, then turn onto
-      // the next room's facing over the last 30% of the move.
+      // Follow the rail tangent through the doorway/stairs, easing in from the
+      // current view and turning onto the next block's facing at the end.
       let tx = b.x - a.x, tz = b.z - a.z;
       if (Math.hypot(tx, tz) < 0.01 && seg > 0) {
         const prev = r.pathPts[seg - 1];
@@ -2935,14 +2972,22 @@ function stepRoadCamera(dt) {
       }
       const tl = Math.hypot(tx, tz) || 1;
       const angA = Math.atan2(tz / tl, tx / tl);
+      const stopFrom = r.stops[r.idx] || cam;
+      const angFrom = Math.atan2(r.fromLook.z - stopFrom.z, r.fromLook.x - stopFrom.x);
+      let d0 = angA - angFrom;
+      while (d0 > Math.PI) d0 -= Math.PI * 2;
+      while (d0 < -Math.PI) d0 += Math.PI * 2;
+      const inBlend = clamp(e / 0.22, 0, 1);
+      const inSmooth = inBlend * inBlend * (3 - 2 * inBlend);
+      const angTangent = angFrom + d0 * inSmooth;
       const stopTo = r.stops[r.toIdx] || cam;
       const angB = Math.atan2(toL.z - stopTo.z, toL.x - stopTo.x);
-      let da = angB - angA;
+      let da = angB - angTangent;
       while (da > Math.PI) da -= Math.PI * 2;
       while (da < -Math.PI) da += Math.PI * 2;
       const blend = clamp((e - 0.7) / 0.3, 0, 1);
       const smooth = blend * blend * (3 - 2 * blend);
-      const ang = angA + da * smooth;
+      const ang = angTangent + da * smooth;
       look = _roadLook.set(
         cam.x + Math.cos(ang) * 12,
         cam.y + Math.tan(Math.atan2(toL.y - stopTo.y, 12)) * 12 * smooth,

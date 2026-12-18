@@ -74,6 +74,54 @@ function layoutMaxX(layout, r) {
 export function vcopFloorAt(layout, x, z, r = 0) {
   if (!layout) return null;
   const floors = Array.isArray(layout.floors) ? layout.floors : [0, 0, 0];
+  if (layout.chain && Array.isArray(layout.rooms)) {
+    const indoor = layout.kind === 'rooms';
+    const doorHalf = layout.doorHalf || 2.3;
+    for (let s = 0; s < layout.rooms.length; s++) {
+      const rm = layout.rooms[s];
+      if (!rm || !rm.center) continue;
+      const dx = x - rm.center.x, dz = z - rm.center.z;
+      const c = Math.cos(rm.yaw || 0), sn = Math.sin(rm.yaw || 0);
+      const lx = dx * c - dz * sn, lz = dx * sn + dz * c;
+      const rh = Number.isFinite(rm.walkHalfW) ? rm.walkHalfW : (layout.roomHalf || 7.4);
+      const fy = Number.isFinite(floors[s]) ? floors[s] : (rm.floorY || 0);
+      if (indoor) {
+        if (Math.abs(lx) <= rh - 0.14 - r && Math.abs(lz) <= rm.halfD - 0.06 - r) {
+          return { y: fy, zone: s, transition: false };
+        }
+        // doorways through the local back (+z) and front (-z) walls
+        if (Math.abs(lx) <= Math.max(0.2, doorHalf - r - 0.02) && Math.abs(lz) <= rm.halfD + 0.45) {
+          return { y: fy, zone: s, transition: false };
+        }
+      } else if (Math.abs(lx) <= rh - 0.05 - r && Math.abs(lz) <= rm.halfD + 0.15) {
+        return { y: fy, zone: s, transition: false };
+      }
+    }
+    const trs = Array.isArray(layout.transitions) ? layout.transitions : [];
+    for (let i = 0; i < trs.length; i++) {
+      const tr = trs[i];
+      if (!tr || !tr.exit || !tr.corner || !tr.entry) continue;
+      const hw = Math.max(0.25, (tr.halfW || 2.2) - r);
+      const span = Math.max(0.001, (tr.armA || 0) + (tr.armB || 0));
+      const y0 = tr.y0 || 0, y1 = tr.y1 || 0;
+      const yC = y0 + (y1 - y0) * ((tr.armA || 0) / span);
+      const arm = (a, b, ya, yb) => {
+        const axisX = Math.abs(b.x - a.x) >= Math.abs(b.z - a.z);
+        const along = axisX ? x : z, across = axisX ? z : x;
+        const aAlong = axisX ? a.x : a.z, bAlong = axisX ? b.x : b.z;
+        const aAcross = axisX ? a.z : a.x;
+        const lo = Math.min(aAlong, bAlong) - 0.9, hi = Math.max(aAlong, bAlong) + 0.9;
+        if (along < lo || along > hi || Math.abs(across - aAcross) > hw) return null;
+        const t = clamp01((along - aAlong) / ((bAlong - aAlong) || 1));
+        return { y: ya + (yb - ya) * t };
+      };
+      const f1 = arm(tr.exit, tr.corner, y0, yC);
+      if (f1) return { y: f1.y, zone: 3 + i, transition: true };
+      const f2 = arm(tr.corner, tr.entry, yC, y1);
+      if (f2) return { y: f2.y, zone: 3 + i, transition: true };
+    }
+    return null;
+  }
   if (layout.lateralRooms && Array.isArray(layout.rooms)) {
     const rms = layout.rooms, dxs = layout.roomDx || [], rh = layout.roomHalf || 7.4;
     const walk = Math.max(0.5, rh - 0.12 - (r || 0));
@@ -213,14 +261,20 @@ function reconstruct(came, idx, nz, xMin, zMin, step) {
 }
 
 function findPathWith(layout, boxes, start, goal, r, step) {
-  const maxX = layoutMaxX(layout, r);
-  const xMin = layout && Number.isFinite(layout.worldXMin) ? layout.worldXMin + r : -maxX;
-  const xMax = layout && Number.isFinite(layout.worldXMax) ? layout.worldXMax - r : maxX;
-  const pad = 2.6;
-  const roomZs = layout && layout.lateralRooms && Array.isArray(layout.rooms)
-    ? layout.rooms.flatMap((rm) => [rm.z0, rm.z1]) : [];
-  const zMin = Math.min(start.z, goal.z, ...roomZs) - pad;
-  const zMax = Math.max(start.z, goal.z, ...roomZs) + pad;
+  let xMin, xMax, zMin, zMax;
+  if (layout && layout.bounds) {
+    xMin = layout.bounds.xMin + r; xMax = layout.bounds.xMax - r;
+    zMin = layout.bounds.zMin + r; zMax = layout.bounds.zMax - r;
+  } else {
+    const maxX = layoutMaxX(layout, r);
+    xMin = layout && Number.isFinite(layout.worldXMin) ? layout.worldXMin + r : -maxX;
+    xMax = layout && Number.isFinite(layout.worldXMax) ? layout.worldXMax - r : maxX;
+    const pad = 2.6;
+    const roomZs = layout && layout.lateralRooms && Array.isArray(layout.rooms)
+      ? layout.rooms.flatMap((rm) => [rm.z0, rm.z1]) : [];
+    zMin = Math.min(start.z, goal.z, ...roomZs) - pad;
+    zMax = Math.max(start.z, goal.z, ...roomZs) + pad;
+  }
   const nx = Math.max(2, Math.floor((xMax - xMin) / step) + 1);
   const nz = Math.max(2, Math.floor((zMax - zMin) / step) + 1);
   const total = nx * nz;

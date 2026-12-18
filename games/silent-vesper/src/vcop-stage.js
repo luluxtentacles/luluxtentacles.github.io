@@ -75,7 +75,7 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
     return m;
   };
   const signWords = ['ARCADE', 'HOTEL', 'RAMEN', '24H', 'PAWN', 'CLUB', 'NEON', 'TAXI', 'NIGHT', 'VESPER'];
-  const signAt = (word, x, y, z, w, h, col, ry) => {
+  const signAt = (word, x, y, z, w, h, col, ry, parent = scene) => {
     const tex = kit.tex(384, 96, (g, cw, ch) => {
       g.fillStyle = 'rgba(6,4,14,0.92)'; g.fillRect(0, 0, cw, ch);
       g.strokeStyle = hex(col); g.lineWidth = 4; g.strokeRect(5, 5, cw - 10, ch - 10);
@@ -89,7 +89,7 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
     sign.position.set(x, y + yOff, z);
     if (ry) sign.rotation.y = ry;
-    scene.add(sign);
+    parent.add(sign);
     return sign;
   };
 
@@ -222,7 +222,217 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
     yOff = 0;
   }
 
-  if (indoors) {
+  if (layout.chain) {
+    // ---------- oriented block chain (rooms or street chunks) ----------
+    if (indoors) {
+      scene.background = new THREE.Color(roomPal.bg);
+      scene.fog = new THREE.Fog(roomPal.fog, 24, 96);
+      scene.add(new THREE.HemisphereLight(roomPal.light, roomPal.bg, 0.62));
+    } else {
+      scene.background = new THREE.Color(P.sky != null ? P.sky : 0x070314);
+      scene.fog = new THREE.Fog(0x140a28, 46, 240);
+      scene.add(new THREE.HemisphereLight(0x9a6bff, 0x1a0a2e, 1.15));
+      const sun = new THREE.DirectionalLight(0xffd0b0, 1.9);
+      sun.position.set(-18, 48, 44); scene.add(sun);
+      const cool = new THREE.DirectionalLight(0x7fb8ff, 0.65);
+      cool.position.set(22, 26, 8); scene.add(cool);
+    }
+    const chunks = Array.isArray(layout.rooms) ? layout.rooms : [];
+    const rh = layout.roomHalf || 7.4, H = layout.roomHeight || 4.4;
+    const doorH = layout.doorH || 3.1, doorHalf = layout.doorHalf || 2.3;
+    const trimMat = new THREE.MeshStandardMaterial({ color: roomPal.trim, roughness: 0.42, metalness: 0.45 });
+    const ceilMat = new THREE.MeshStandardMaterial({ color: indoors ? 0x0e0b16 : 0x1b2230, roughness: 0.9, metalness: 0.04 });
+    const doorGlow = new THREE.MeshBasicMaterial({ color: roomPal.accent, toneMapped: false });
+    const doorSide = new THREE.MeshBasicMaterial({ color: roomPal.side, toneMapped: false });
+    const roomWallMats = chunks.map((_, i) => new THREE.MeshStandardMaterial({
+      color: new THREE.Color(roomPal.wall).lerp(new THREE.Color(roomPal.trim), 0.12 + (i % 2) * 0.12).getHex(),
+      roughness: 0.86, metalness: 0.08,
+    }));
+    const roomFloorMats = chunks.map((_, i) => new THREE.MeshStandardMaterial({
+      color: new THREE.Color(roomPal.floor).lerp(new THREE.Color(roomPal.trim), 0.14 + (i % 2) * 0.08).getHex(),
+      roughness: 0.74, metalness: 0.16,
+    }));
+    const glowPick = (c) => new THREE.MeshBasicMaterial({ color: c != null ? c : pick(), toneMapped: false });
+
+    chunks.forEach((rm, idx) => {
+      const g = new THREE.Group();
+      g.position.set(rm.center.x, 0, rm.center.z);
+      g.rotation.y = rm.yaw || 0;
+      scene.add(g);
+      const fy = Number.isFinite(floorYs[idx]) ? floorYs[idx] : (rm.floorY || 0);
+      const hd = rm.halfD || 9;
+      yOff = 0;
+      if (indoors) {
+        const wm = roomWallMats[idx % roomWallMats.length], fm = roomFloorMats[idx % roomFloorMats.length];
+        addBox(g, rh * 2, 0.16, hd * 2, 0, fy - 0.08, 0, fm);
+        addBox(g, rh * 2 + 0.4, 0.22, hd * 2, 0, fy + H + 0.11, 0, ceilMat);
+        addBox(g, 0.24, H, hd * 2, -(rh - 0.12), fy + H / 2, 0, wm);
+        addBox(g, 0.24, H, hd * 2, (rh - 0.12), fy + H / 2, 0, wm);
+        const endWall = (zWall, sideSign, withDoor) => {
+          const wz = zWall + sideSign * 0.18;
+          if (!withDoor) { addBox(g, rh * 2 + 0.6, H + 0.25, 0.36, 0, fy + (H + 0.25) / 2 - 0.05, wz, wm); return; }
+          const head = H - doorH, wing = rh - doorHalf;
+          if (wing > 0.08) {
+            addBox(g, wing, H, 0.36, -(doorHalf + wing / 2), fy + H / 2, wz, wm);
+            addBox(g, wing, H, 0.36, (doorHalf + wing / 2), fy + H / 2, wz, wm);
+          }
+          if (head > 0.08) addBox(g, doorHalf * 2, head, 0.36, 0, fy + doorH + head / 2, wz, wm);
+          addBox(g, 0.16, doorH, 0.12, -doorHalf, fy + doorH / 2, wz, doorGlow);
+          addBox(g, 0.16, doorH, 0.12, doorHalf, fy + doorH / 2, wz, doorGlow);
+          addBox(g, doorHalf * 2 + 0.16, 0.16, 0.12, 0, fy + doorH, wz, doorSide);
+        };
+        endWall(-hd, -1, idx < 2);
+        endWall(hd, 1, idx > 0);
+        for (const side of [-1, 1]) {
+          addBox(g, 0.06, 0.07, Math.max(2, hd * 1.45), side * (rh - 0.3), fy + 1.12, 0, glowPick());
+          for (let k = 0; k < 2; k++) {
+            const pz = (k ? 1 : -1) * Math.min(4.8, hd * 0.45);
+            addBox(g, 0.06, 1.9, 2.9, side * (rh - 0.3), fy + 2.25, pz, new THREE.MeshStandardMaterial({ color: 0x0f0c18, roughness: 0.7, metalness: 0.25 }));
+            addBox(g, 0.04, 0.1, 2.6, side * (rh - 0.35), fy + 3.2, pz, glowPick());
+          }
+        }
+        for (const lx of [-rh * 0.46, 0, rh * 0.46]) {
+          addBox(g, 0.12, 0.08, Math.max(2, hd * 1.2), lx, fy + H - 0.05, 0, darkMetal);
+          addBox(g, 0.72, 0.07, 1.8, lx, fy + H - 0.1, 0, new THREE.MeshBasicMaterial({ color: roomPal.light, toneMapped: false }));
+        }
+        const pl1 = new THREE.PointLight(roomPal.light, 12, 23, 2); pl1.position.set(-rh * 0.35, fy + H - 0.55, hd * 0.28); g.add(pl1);
+        const pl2 = new THREE.PointLight(roomPal.accent, 10, 21, 2); pl2.position.set(rh * 0.35, fy + H - 0.55, -hd * 0.28); g.add(pl2);
+        const areaWord = layout.areas && layout.areas[idx] && layout.areas[idx].name
+          ? layout.areas[idx].name.replace(/^the /i, '').toUpperCase().slice(0, 16)
+          : ['SUITE', 'OFFICE', 'GALLERY'][idx % 3];
+        signAt(areaWord, 0, fy + H - 0.75, -hd + 0.22, 3.8, 0.95, pick(), 0, g);
+      } else {
+        addBox(g, roadHalf * 2, 0.12, hd * 2, 0, -0.06, 0, asphalt);
+        const swW = edge - roadHalf;
+        for (const side of [-1, 1]) {
+          addBox(g, swW, 0.16, hd * 2, side * (roadHalf + swW / 2), 0, 0, sidewalkMat);
+          addBox(g, 0.24, 0.2, hd * 2, side * roadHalf, 0.02, 0, curbMat);
+        }
+        for (let z = -hd + 3.6; z < hd - 2.4; z += 5.2) addBox(g, 0.14, 0.03, 2.3, 0, 0.02, z, laneMat);
+        let bIdx = idx * 9;
+        for (const side of [-1, 1]) {
+          for (let z = -hd + 4.0; z < hd - 2.6; z += 6.9 + rand() * 1.1) {
+            const bh = 8.2 + rand() * 11.5, bw = 4.5, bd = 6.1 + rand() * 0.7;
+            const bg = new THREE.MeshStandardMaterial({ color: 0x17122b, roughness: 0.86, metalness: 0.12, emissive: 0x0a0718, emissiveIntensity: 0.4 });
+            addBox(g, bw, bh, bd, side * (edge + 2.45), bh / 2, z, bg);
+            const ac = streetNeon[bIdx % streetNeon.length];
+            addBox(g, 0.42, 0.14, bd * 0.86, side * (edge + 0.15), 2.9, z, new THREE.MeshStandardMaterial({ color: ac, roughness: 0.5, metalness: 0.2, emissive: ac, emissiveIntensity: 0.35 }));
+            addBox(g, 0.08, 1.45, bd - 2.0, side * (edge - 0.02), 1.3, z, new THREE.MeshStandardMaterial({ color: 0xffe2b0, roughness: 0.4, metalness: 0.1, emissive: 0xffca7a, emissiveIntensity: 0.75 }));
+            const word = signWords[(bIdx + (side > 0 ? 3 : 0)) % signWords.length];
+            signAt(word, side * (edge - 0.16), 4.35 + (bIdx % 3) * 0.62, z, 3.7, 0.9, ac, side > 0 ? -Math.PI / 2 : Math.PI / 2, g);
+            bIdx++;
+          }
+        }
+      }
+    });
+
+    const trFloorMat = (i) => indoors ? roomFloorMats[i % roomFloorMats.length] : asphalt;
+    const armFloor = (a, b, ya, yb, hw, mat) => {
+      const axisX = Math.abs(b.x - a.x) >= Math.abs(b.z - a.z);
+      const len = Math.abs(axisX ? b.x - a.x : b.z - a.z);
+      if (len < 0.05) return;
+      const sloped = Math.abs(yb - ya) > 0.18;
+      const steps = sloped ? Math.max(4, Math.ceil(len / 0.55)) : 1;
+      for (let k = 0; k < steps; k++) {
+        const t0 = k / steps, t1 = (k + 1) / steps, tm = (t0 + t1) * 0.5;
+        const top = ya + (yb - ya) * t1;
+        const yCenter = sloped ? top - 0.1 : ya - 0.1;
+        if (axisX) {
+          const cx = a.x + (b.x - a.x) * tm;
+          addBox(scene, len / steps + 0.025, 0.2, hw * 2, cx, yCenter, a.z, mat);
+          if (sloped && (k % 3 === 0 || k === steps - 1)) addBox(scene, len / steps - 0.02, 0.035, hw * 2 - 0.3, cx, top + 0.015, a.z, concreteTop);
+        } else {
+          const cz = a.z + (b.z - a.z) * tm;
+          addBox(scene, hw * 2, 0.2, len / steps + 0.025, a.x, yCenter, cz, mat);
+          if (sloped && (k % 3 === 0 || k === steps - 1)) addBox(scene, hw * 2 - 0.3, 0.035, len / steps - 0.02, a.x, top + 0.015, cz, concreteTop);
+        }
+      }
+    };
+    const armShell = (a, b, ya, yb, hw, tr, idx) => {
+      const axisX = Math.abs(b.x - a.x) >= Math.abs(b.z - a.z);
+      const len = Math.abs(axisX ? b.x - a.x : b.z - a.z);
+      if (len < 0.05) return;
+      const cx = (a.x + b.x) * 0.5, cz = (a.z + b.z) * 0.5;
+      const lo = Math.min(ya, yb), hi = Math.max(ya, yb), dy = Math.abs(yb - ya);
+      const midY = (ya + yb) * 0.5;
+      const kind = tr.kind || (indoors ? 'corridor' : 'side-street');
+      if (indoors) {
+        const wallH = H + dy + 0.4, wallMid = lo + wallH / 2 - 0.1;
+        const wm = roomWallMats[idx % roomWallMats.length];
+        for (const s of [-1, 1]) {
+          if (axisX) {
+            addBox(scene, len + 0.45, wallH, 0.24, cx, wallMid, a.z + s * (hw + 0.12), wm);
+            addBox(scene, len, 0.07, 0.06, cx, midY + 0.92, a.z + s * (hw + 0.02), glowPick());
+            addBox(scene, len, 0.12, 0.08, cx, midY + 2.0, a.z + s * (hw + 0.04), chromeMat);
+          } else {
+            addBox(scene, 0.24, wallH, len + 0.45, a.x + s * (hw + 0.12), wallMid, cz, wm);
+            addBox(scene, 0.06, 0.07, len, a.x + s * (hw + 0.02), midY + 0.92, cz, glowPick());
+            addBox(scene, 0.08, 0.12, len, a.x + s * (hw + 0.04), midY + 2.0, cz, chromeMat);
+          }
+        }
+        const ceilY = hi + H + 0.05;
+        if (axisX) addBox(scene, len + 0.45, 0.2, hw * 2 + 0.5, cx, ceilY, cz, ceilMat);
+        else addBox(scene, hw * 2 + 0.5, 0.2, len + 0.45, cx, ceilY, cz, ceilMat);
+      } else if (kind === 'pedestrian-bridge' || kind === 'stairs-down') {
+        for (const s of [-1, 1]) {
+          const across = hw - 0.08;
+          for (let k = 0; k <= 4; k++) {
+            const t = k / 4, yy = ya + (yb - ya) * t;
+            if (axisX) addBox(scene, 0.08, 1.0, 0.08, a.x + (b.x - a.x) * t, yy + 0.5, a.z + s * across, chromeMat);
+            else addBox(scene, 0.08, 1.0, 0.08, a.x + s * across, yy + 0.5, a.z + (b.z - a.z) * t, chromeMat);
+          }
+          if (axisX) {
+            const rail = addBox(scene, len + 0.12, 0.07, 0.07, cx, midY + 0.98, a.z + s * across, kind === 'pedestrian-bridge' ? chromeMat : glowPick());
+            rail.rotation.z = Math.atan2(yb - ya, b.x - a.x);
+          } else {
+            const rail = addBox(scene, 0.07, 0.07, len + 0.12, a.x + s * across, midY + 0.98, cz, kind === 'pedestrian-bridge' ? chromeMat : glowPick());
+            rail.rotation.x = -Math.atan2(yb - ya, b.z - a.z);
+          }
+        }
+      } else {
+        const wallH = 5.2 + dy, m1 = new THREE.MeshStandardMaterial({ color: 0x1a1730, roughness: 0.85, metalness: 0.1 });
+        for (const s of [-1, 1]) {
+          if (axisX) {
+            addBox(scene, len + 0.5, wallH, 0.42, cx, lo + wallH / 2, a.z + s * (hw + 0.3), m1);
+            addBox(scene, len * 0.8, 0.14, 0.08, cx, midY + 1.9, a.z + s * (hw + 0.06), glowPick());
+          } else {
+            addBox(scene, 0.42, wallH, len + 0.5, a.x + s * (hw + 0.3), lo + wallH / 2, cz, m1);
+            addBox(scene, 0.08, 0.14, len * 0.8, a.x + s * (hw + 0.06), midY + 1.9, cz, glowPick());
+          }
+        }
+      }
+    };
+    transitions.forEach((tr, i) => {
+      if (!tr || !tr.exit || !tr.corner || !tr.entry) return;
+      yOff = 0;
+      const y0 = tr.y0 || 0, y1 = tr.y1 || 0;
+      const totalSpan = Math.max(0.001, (tr.armA || 0) + (tr.armB || 0));
+      const yCorner = y0 + (y1 - y0) * ((tr.armA || 0) / totalSpan);
+      const hw = tr.halfW || (indoors ? 2.15 : 2.6);
+      const mat = trFloorMat(i);
+      armFloor(tr.exit, tr.corner, y0, yCorner, hw, mat);
+      armFloor(tr.corner, tr.entry, yCorner, y1, hw, mat);
+      armShell(tr.exit, tr.corner, y0, yCorner, hw, tr, i);
+      armShell(tr.corner, tr.entry, yCorner, y1, hw, tr, i);
+      // corner landing + ceiling so the turn reads as a real junction
+      addBox(scene, hw * 2 + 0.28, 0.2, hw * 2 + 0.28, tr.corner.x, yCorner - 0.1, tr.corner.z, mat);
+      if (indoors) {
+        addBox(scene, hw * 2 + 0.6, 0.2, hw * 2 + 0.6, tr.corner.x, Math.max(y0, y1) + H + 0.05, tr.corner.z, ceilMat);
+      }
+      const inn = tr.dirIn || { x: 0, z: -1 };
+      const lbl = (tr.label || '').slice(0, 13);
+      if (lbl) signAt(lbl, tr.entry.x - inn.x * 0.42, y1 + (indoors ? doorH + 0.42 : 3.1), tr.entry.z - inn.z * 0.42,
+        Math.min(4.6, hw * 2 + 0.6), 0.62, pick(), Math.atan2(-inn.x, -inn.z));
+    });
+    if (!indoors) {
+      const b = layout.bounds || { xMin: -20, xMax: 20, zMin: -20, zMax: 20 };
+      const rain = kit.addRain(scene, { count: 700, xHalf: 26, yMax: 32, zNear: 34, zFar: -34, opacity: 0.2, len: 1.1, wind: 1.8, speedMin: 26, speedMax: 42 });
+      if (rain) rain.position.set((b.xMin + b.xMax) * 0.5, 0, (b.zMin + b.zMax) * 0.5);
+      out.rain = rain;
+      if (rain && rain.userData && typeof rain.userData.tick === 'function') out.updaters.push(rain.userData.tick);
+    }
+    yOff = 0;
+  } else if (indoors) {
     // ---------- indoor room-to-room run ----------
     scene.background = new THREE.Color(roomPal.bg);
     scene.fog = new THREE.Fog(roomPal.fog, 24, 96);
