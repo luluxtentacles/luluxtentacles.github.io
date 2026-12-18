@@ -4,9 +4,9 @@ import { register } from 'node:module';
 
 register('./three-loader.mjs', import.meta.url);
 
-const { makeStageContract } = await import('../src/contracts.js?v=sv63');
-const { hitTestPerson } = await import('../src/ballistics.js?v=sv63');
-const { hashSeed } = await import('../src/config.js?v=sv63');
+const { makeStageContract } = await import('../src/contracts.js?v=sv64');
+const { hitTestPerson, effectiveCoverTop } = await import('../src/ballistics.js?v=sv64');
+const { hashSeed, BOSS_POST_PEEK_AIM, BOSS_VCOP_POST_PEEK_AIM } = await import('../src/config.js?v=sv64');
 
 let failures = 0;
 const ok = (cond, msg) => {
@@ -56,6 +56,19 @@ ok(hitTestPerson({ ...base, coverK: 0.25 }, { x: 0.22, y: 0.7, z: -10 }) === nul
 ok(hitTestPerson({ ...base, coverK: 1 }, { x: 0, y: 0.85, z: -10 }) === 'head', 'fully tucked crown above cover is a head hit');
 ok(hitTestPerson({ ...base, coverK: 1 }, { x: 0, y: 0.4, z: -10 }) === null, 'fully tucked body below cover is shielded');
 ok(hitTestPerson({ ...base, coverK: 0 }, { x: 0.22, y: 1.0, z: -10 }) === 'body', 'upright exposed body is hittable');
+
+// Perspective cover line: a barrier in front projects lower on the target's
+// plane from an elevated camera, so exposed torso below the prop's world top
+// must still be hittable (the sniper-roof case).
+const sniperHidden = { ...base, x: 0, z: 0, y: 0, coverTop: 0.9, coverFront: 0.95, coverK: 1 };
+const roofCam = { x: 0, y: 20, z: 30 };
+const roofShield = effectiveCoverTop(sniperHidden, roofCam);
+ok(roofShield < 0.35, `roof camera projects cover lip low (${roofShield.toFixed(2)}m)`);
+const loweredTorso = { x: 0.2, y: 0.40, z: 0 };
+ok(hitTestPerson(sniperHidden, loweredTorso, roofShield) === 'body', 'visible crouched torso below physical cover top is hittable');
+ok(hitTestPerson(sniperHidden, loweredTorso) === null, 'without camera projection the physical cover lip still shields');
+ok(BOSS_POST_PEEK_AIM === 2.0, 'sniper boss post-peek aim tell is a full 2 seconds');
+ok(BOSS_VCOP_POST_PEEK_AIM === 2.5, 'VCOP boss post-peek aim tell is a full 2.5 seconds');
 
 console.log(failures ? `FAILURES: ${failures}` : 'ALL LOGIC TESTS PASSED');
 process.exit(failures ? 1 : 0);

@@ -2,22 +2,22 @@
 import * as THREE from 'three';
 import {
   WAVES_PER_STAGE, MAX_HP, MAG_SIZE, SNIPER_MAG_SIZE, magSizeForMode, RELOAD_TIME,
-  BOSS_HP, BOSS_SHOOT_TIME, BOSS_HEADSHOT_DAMAGE, BOSS_COVER_AIM_LOSS, BOSS_MIN_SHOOT_TIME, BOSS_RUN_SPEED, VCOP_INITIAL_CREW,
+  BOSS_HP, BOSS_SHOOT_TIME, BOSS_POST_PEEK_AIM, BOSS_VCOP_POST_PEEK_AIM, BOSS_HEADSHOT_DAMAGE, BOSS_RUN_SPEED, VCOP_INITIAL_CREW,
   SNIPER_REACTION_BASE, SNIPER_REACTION_STEP, SNIPER_REACTION_CAP, VCOP_HIT_COVER_CHANCE,
   ZOOM_MIN, ZOOM_MAX, ZOOM_DEFAULT, SHOT_SPEED,
   DANGER_LEAD, FOV_WIDE, VCOP_FOV, TAU, CAM_V, LOOK_V, UP_V,
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv63';
-import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv63';
-import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson } from './ballistics.js?v=sv63';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv63';
-import { buildLocation } from './world-builders.js?v=sv63';
-import { buildVcopStage } from './vcop-stage.js?v=sv63';
-import { buildChaseStage } from './chase-stage.js?v=sv63';
-import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv63';
-import { planVcopPath, vcopFloorAt } from './vcop-nav.js?v=sv63';
+} from './config.js?v=sv64';
+import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv64';
+import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson } from './ballistics.js?v=sv64';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv64';
+import { buildLocation } from './world-builders.js?v=sv64';
+import { buildVcopStage } from './vcop-stage.js?v=sv64';
+import { buildChaseStage } from './chase-stage.js?v=sv64';
+import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv64';
+import { planVcopPath, vcopFloorAt } from './vcop-nav.js?v=sv64';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -45,6 +45,13 @@ const COVER_TOPS = {
   'vc-pillar': 2.5, 'vc-foundation': 2.5, 'vc-adstand': 1.02, 'vc-planter': 0.98,
   barrier: 1.04, car: 0.99, adstand: 1.04, crates: 0.90, planter: 1.0,
 };
+// How far in front of the raider the cover prop sits (metres toward camera).
+const COVER_FRONTS = {
+  'vc-car': 2.05, 'vc-skip': 1.55, 'vc-crates': 1.45, 'vc-barrier': 1.45,
+  'vc-desk': 1.35, 'vc-counter': 1.45, 'vc-sofa': 1.35, 'vc-shelf': 1.5,
+  'vc-pillar': 0.95, 'vc-adstand': 1.35, 'vc-planter': 1.35, 'vc-foundation': 0.95,
+  barrier: 0.95, car: 0.95, adstand: 0.95, crates: 0.95, planter: 0.95,
+};
 function coverTopForGroup(group) {
   if (group && COVER_TOPS[group] != null) return COVER_TOPS[group];
   return 0.95;
@@ -54,8 +61,10 @@ function setCoverMeta(ch) {
     if (ch) { ch.coverTop = 0; ch.coverHittable = false; }
     return;
   }
-  const top = coverTopForGroup(ch.coverStyle || ch.coverGroup || ch.spotGroup);
+  const key = ch.coverStyle || ch.coverGroup || ch.spotGroup;
+  const top = coverTopForGroup(key);
   ch.coverTop = top;
+  ch.coverFront = COVER_FRONTS[key] != null ? COVER_FRONTS[key] : 0.95;
   // Part of the standing hit volume peeks above the cover line.
   ch.coverHittable = top < (ch.height || 1.9) * 0.9;
 }
@@ -188,8 +197,10 @@ function popFromCover(ch) {
   ch.inDanger = false;
   ch.reactT = 0;
   if (ch.role === 'boss' && ch.bossBattle) {
-    ch.aimT = ch.bossShootTime || BOSS_SHOOT_TIME;
-    ch.aimAgain = ch.bossShootTime || BOSS_SHOOT_TIME;
+    const sniperBoss = !!(S.wave && S.wave.mode === 'sniper');
+    const wait = sniperBoss ? BOSS_POST_PEEK_AIM : BOSS_VCOP_POST_PEEK_AIM;
+    ch.aimT = wait;
+    ch.aimAgain = wait;
     ch.vcopAimOn = false;
   }
   // A pop-out always buys the player at least one full second of aim tell,
@@ -275,9 +286,12 @@ function beginBossCoverShift(ch) {
   if (!(ch.coverState === 'exposed' || (ch.coverState === 'cover' && ch.popUp && !ch.hidden))) return false;
   const covers = Array.isArray(ch.bossCovers) ? ch.bossCovers : null;
   if (!covers || covers.length < 2) return false;
-  // Going to cover costs the boss 0.5s of its next aim fuse.
-  ch.bossShootTime = Math.max(BOSS_MIN_SHOOT_TIME,
-    (ch.bossShootTime ?? BOSS_SHOOT_TIME) - BOSS_COVER_AIM_LOSS);
+  // Bosses never shorten their post-peek aim tell with cover switches.
+  if (S.wave && S.wave.mode === 'sniper') {
+    ch.bossShootTime = BOSS_POST_PEEK_AIM;
+  } else {
+    ch.bossShootTime = BOSS_VCOP_POST_PEEK_AIM;
+  }
   let nextIdx = (Number.isFinite(ch.bossCoverIdx) ? ch.bossCoverIdx : 0) + 1;
   if (nextIdx >= covers.length) nextIdx = 0;
   if (nextIdx === ch.bossCoverIdx) nextIdx = (nextIdx + 1) % covers.length;
@@ -1603,13 +1617,14 @@ function loadWave(wave, opts) {
       }
     }
     ch.maxHp = phaseHp; ch.hp = phaseHp; ch.armor = 0;
-    ch.aimT = BOSS_SHOOT_TIME; ch.aimAgain = BOSS_SHOOT_TIME;
+    const bossWait = bossMode === 'vcop' ? BOSS_VCOP_POST_PEEK_AIM : BOSS_POST_PEEK_AIM;
+    ch.aimT = bossWait; ch.aimAgain = bossWait;
     ch.inDanger = false;
     ch.vcopAimOn = bossMode === 'vcop';
     ch.bossCoverIdx = Number.isFinite(ch.bossCoverIdx) ? ch.bossCoverIdx : 0;
     ch.bossHeadshotDamage = BOSS_HEADSHOT_DAMAGE;
     ch.bossRunSpeed = BOSS_RUN_SPEED;
-    ch.bossShootTime = BOSS_SHOOT_TIME;
+    ch.bossShootTime = bossWait;
   }
   S.wave = wave;
   if (wave.bomb) {
@@ -1907,7 +1922,7 @@ function vcopFuseFor(ch) {
 function resetVcopAim(ch) {
   if (!S.wave || S.wave.mode !== 'vcop') return;
   if (ch.role === 'boss' && ch.bossBattle) {
-    const wait = (ch.bossShootTime || BOSS_SHOOT_TIME) * (0.72 + Math.random() * 0.56);
+    const wait = ch.bossShootTime || BOSS_VCOP_POST_PEEK_AIM;
     ch.aimT = wait;
     ch.aimAgain = wait;
     ch.inDanger = false;
@@ -2394,6 +2409,7 @@ function startCombatPanic() {
 function startContractFlee(ch) {
   if (!ch || ch.role !== 'contract' || ch.down || ch.escaped || ch.contractRun) return false;
   ch.contractRun = true;
+  ch.contractRunT = 0;
   ch.walk = null; ch.off = 0; ch.panicT = 0; ch.panicKind = null;
   const fx = LOOK_V.x - CAM_V.x, fz = LOOK_V.z - CAM_V.z;
   const fl = Math.hypot(fx, fz) || 1;
@@ -2409,6 +2425,25 @@ function startContractFlee(ch) {
   ch.contractRx = dx / dl;
   ch.contractRz = dz / dl;
   ch.contractSpeed = 5.6 + Math.random() * 0.8;
+  return true;
+}
+
+function despawnContractRunner(ch) {
+  if (!ch || ch.role !== 'contract' || ch.down || ch.escaped) return false;
+  ch.contractRun = false;
+  ch.contractRx = 0; ch.contractRz = 0;
+  ch.walk = null; ch.off = 0; ch.panicT = 0; ch.panicKind = null;
+  ch.escaped = true;
+  if (ch.rig && ch.rig.root) ch.rig.root.visible = false;
+  S.targetsEscaped = (S.targetsEscaped || 0) + 1;
+  S.targetsDown = Math.min(S.targetsTotal || 0, (S.targetsDown || 0) + 1);
+  addPopup(S.cssW * 0.5, S.cssH * 0.34, 'CONTRACT ESCAPED', 'bad', 1.8);
+  renderTargets();
+  const cleared = finishWaveIfClear();
+  if (!cleared && S.phase === 'playing') {
+    S.banner = { text: 'CONTRACT ESCAPED', sub: 'the target slipped the frame - finish the armed targets', t: 0, life: 1.8, kind: 'bad' };
+    updateHud();
+  }
   return true;
 }
 
@@ -2655,10 +2690,10 @@ function arriveVcopBossPhase(sceneIdx) {
   boss.bossMove = null;
   boss.down = false; boss.dying = false; boss.escaped = false; boss.armor = 0;
   boss.roadGroup = sceneIdx; boss.sceneReady = true;
-  boss.bossShootTime = BOSS_SHOOT_TIME;
+  boss.bossShootTime = BOSS_VCOP_POST_PEEK_AIM;
   initBossCoverMeta(boss);
   boss.hp = boss.maxHp;
-  boss.aimT = BOSS_SHOOT_TIME; boss.aimAgain = BOSS_SHOOT_TIME;
+  boss.aimT = BOSS_VCOP_POST_PEEK_AIM; boss.aimAgain = BOSS_VCOP_POST_PEEK_AIM;
   boss.inDanger = false; boss.vcopAimOn = false; boss.kick = 0; boss.flinch = 0;
   boss.x = boss.peekX; boss.z = boss.peekZ;
   boss.y = Number.isFinite(boss.coverY) ? boss.coverY : (boss.y || 0);
@@ -3177,10 +3212,12 @@ function enemyShoot(ch) {
   const sc = worldToScreen(_v.set(ch.x, (ch.y || 0) + ch.height + 0.25, ch.z));
   const ap = aimPoint();
   if (!playerPeeking()) {
-    // Rounds into your cover chew the cover. They do not wait for the next
-    // peek: after a random re-aim delay they can light you up again.
+    // Rounds into your cover chew the cover. Bosses restart their full aim
+    // tell instead of a short random fuse; raiders may re-aim sooner.
     ch.waitPeek = false;
-    ch.aimT = Math.max(1.0, (ch.aimAgain || AIM_AGAIN) * (0.65 + Math.random() * 0.85));
+    ch.aimT = (ch.role === 'boss' && ch.bossBattle)
+      ? (ch.bossShootTime || BOSS_SHOOT_TIME)
+      : Math.max(1.0, (ch.aimAgain || AIM_AGAIN) * (0.65 + Math.random() * 0.85));
     S.tracers.push({ x0: sc.x, y0: sc.y, x1: ap.x, y1: ap.y, t: 0, life: 0.3, kind: 'blocked' });
     addPopup(sc.x, sc.y - 14, 'COVER BLOCKED THE SHOT', 'good', 1.25);
     spawnImpactFx(new THREE.Vector3(CAM_V.x, CAM_V.y - 0.35, CAM_V.z - 1.1), 'armor');
@@ -3306,6 +3343,7 @@ function snapshotShotPoses() {
     snap.set(ch, {
       x: hp.x, y: ch.y || 0, z: hp.z, height: ch.height,
       hidden: !!ch.hidden, coverHittable: !!ch.coverHittable, coverTop: ch.coverTop || 0,
+      coverFront: Number.isFinite(ch.coverFront) ? ch.coverFront : 0.95,
       coverK: clamp(ch.coverK || 0, 0, 1),
       down: !!ch.down, dying: !!ch.dying, escaped: !!ch.escaped,
       car: !!ch.car, role: ch.role, wheels: ch.wheels ? ch.wheels.map((w) => ({ x: w.x, y: w.y, z: w.z })) : null,
@@ -4857,22 +4895,11 @@ function update(dt) {
       p.walk = null; p.off = 0; p.panicT = 0;
       _v2.set(p.x, (p.y || 0) + 1, p.z).project(wideCam);
       const gone = _v2.z < -1 || _v2.z > 1 || Math.abs(_v2.x) > 1.12 || Math.abs(_v2.y) > 1.12;
+      p.contractRunT = (p.contractRunT || 0) + dt;
       // A round already in flight was aimed while the target was visible;
-      // let it resolve against the trigger-pull snapshot before counting an escape.
-      if (gone && (!S.shot || S.shot.resolved)) {
-        // He dodges back inside the scene instead of escaping: the contract
-        // stays shootable so the wipe-all area clear is always achievable.
-        p.x -= (p.contractRx || 0) * step * 1.6;
-        p.z -= (p.contractRz || 0) * step * 1.6;
-        p.contractRx = -(p.contractRx || 0);
-        p.contractRz = -(p.contractRz || 0);
-        const side = Math.random() < 0.5 ? 1 : -1;
-        const tx = -p.contractRz * side, tz = p.contractRx * side;
-        p.contractRx = p.contractRx * 0.72 + tx * 0.28;
-        p.contractRz = p.contractRz * 0.72 + tz * 0.28;
-        const l = Math.hypot(p.contractRx, p.contractRz) || 1;
-        p.contractRx /= l; p.contractRz /= l;
-        p.faceY = Math.atan2(p.contractRx, p.contractRz);
+      // let it resolve against the trigger-pull snapshot before despawning.
+      if ((gone || p.contractRunT > 5.0) && (!S.shot || S.shot.resolved)) {
+        despawnContractRunner(p);
         continue;
       }
     }

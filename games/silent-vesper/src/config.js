@@ -26,6 +26,10 @@ export const BOSS_HP = { sniper: 10, vcop: 30 };
 export const BOSS_HEADSHOT_DAMAGE = 2;
 // Bosses go from popping out of cover to firing within two seconds.
 export const BOSS_SHOOT_TIME = 2.0;
+// Sniper bosses always give a full 2s post-peek aim tell, regardless of hits.
+export const BOSS_POST_PEEK_AIM = 2.0;
+// Virtua Cop bosses give a longer 2.5s post-peek aim tell.
+export const BOSS_VCOP_POST_PEEK_AIM = 2.5;
 // Each boss cover switch shaves 0.5s off its next aim fuse.
 export const BOSS_COVER_AIM_LOSS = 0.5;
 export const BOSS_MIN_SHOOT_TIME = 0.5;

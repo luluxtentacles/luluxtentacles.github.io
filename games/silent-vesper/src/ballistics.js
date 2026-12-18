@@ -1,6 +1,6 @@
 // ---------- ballistics (pure) ----------
 import * as THREE from 'three';
-import { SHOT_SPEED, GRAVITY, WIND_F } from './config.js?v=sv63';
+import { SHOT_SPEED, GRAVITY, WIND_F } from './config.js?v=sv64';
 
 export function bulletAt(cam, dir, right, s, wind) {
   // Dead-straight arcade round: no gravity, no wind drift.
@@ -22,8 +22,24 @@ export function groundImpactDistance(cam, dir) {
   return s;
 }
 
+// Effective cover lip at the target's depth from the camera's eye. A barrier
+// 0.95m in front of a distant raider projects its top lower on the raider's
+// own vertical plane when the camera is above it (especially sniper roofs),
+// so clipping at the physical cover height would block exposed bodies.
+export function effectiveCoverTop(person, cam) {
+  const baseY = person.y || 0;
+  const coverH = person.coverTop > 0 ? person.coverTop : 0;
+  if (!coverH || !cam) return coverH;
+  const d = Math.max(0, Number.isFinite(person.coverFront) ? person.coverFront : 0.95);
+  const D = Math.hypot((person.x || 0) - cam.x, (person.z || 0) - cam.z);
+  if (D <= d + 0.25) return coverH;
+  const k = D / (D - d);
+  const apparentY = cam.y + (baseY + coverH - cam.y) * k;
+  return Math.max(0, apparentY - baseY);
+}
+
 // Pursuit cars can be wrecked by wheels, body shots or the cabin/driver zone.
-export function hitTestPerson(person, point) {
+export function hitTestPerson(person, point, occluderTop) {
   const dx = point.x - person.x;
   const dz = point.z - person.z;
   const rr = Math.hypot(dx, dz);
@@ -50,7 +66,8 @@ export function hitTestPerson(person, point) {
     // coverK blends from 0 (still upright, mid duck/pop) to 1 (fully tucked),
     // so a body caught while taking cover is not treated as a head-only target.
     const coverH = person.coverTop > 0 ? person.coverTop : 0;
-    if (!coverH || point.y < baseY + coverH) return null;
+    const shieldH = occluderTop == null ? coverH : Math.max(0, occluderTop);
+    if (!coverH || point.y < baseY + shieldH) return null;
     const k = Math.max(0, Math.min(1, person.coverK == null ? 1 : person.coverK));
     const drop = Math.max(0.72 * (h / 1.8), h - coverH - 0.06) * k;
     const headY = baseY + h * 0.85 - drop;
@@ -59,7 +76,7 @@ export function hitTestPerson(person, point) {
     const dy = point.y - headY;
     if ((rr * rr) / (headRx * headRx) + (dy * dy) / (headRy * headRy) <= 1) return 'head';
     // Shoulders/torso/arms poking above the cover line also count as body hits.
-    const bodyLo = Math.max(baseY + coverH, baseY + h * 0.015 - drop);
+    const bodyLo = Math.max(baseY + shieldH, baseY + h * 0.015 - drop);
     const bodyHi = baseY + h * 0.79 - drop;
     const bodyR = 0.17 * h;
     if (point.y >= bodyLo && point.y <= bodyHi && rr <= bodyR) return 'body';
@@ -87,7 +104,8 @@ export function findAllHits(cam, dir, right, wind, people, poseOf) {
     const s = (pose.z - cam.z) / dir.z;
     if (s < 3 || s > 800) continue; // 4.5x world: targets up to ~400m away
     const pt = bulletAt(cam, dir, right, s, wind);
-    const zone = hitTestPerson(pose, pt);
+    const shieldTop = pose.hidden && pose.coverHittable ? effectiveCoverTop(pose, cam) : undefined;
+    const zone = hitTestPerson(pose, pt, shieldTop);
     if (zone) hits.push({ p, s, zone, head: zone === 'head', point: pt });
   }
   hits.sort((a, b) => a.s - b.s);
