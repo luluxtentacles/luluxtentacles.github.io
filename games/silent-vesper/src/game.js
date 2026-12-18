@@ -9,15 +9,15 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv65';
-import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv65';
-import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson } from './ballistics.js?v=sv65';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv65';
-import { buildLocation } from './world-builders.js?v=sv65';
-import { buildVcopStage } from './vcop-stage.js?v=sv65';
-import { buildChaseStage } from './chase-stage.js?v=sv65';
-import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv65';
-import { planVcopPath, vcopFloorAt } from './vcop-nav.js?v=sv65';
+} from './config.js?v=sv66';
+import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv66';
+import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson } from './ballistics.js?v=sv66';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv66';
+import { buildLocation } from './world-builders.js?v=sv66';
+import { buildVcopStage } from './vcop-stage.js?v=sv66';
+import { buildChaseStage } from './chase-stage.js?v=sv66';
+import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv66';
+import { planVcopPath, vcopFloorAt } from './vcop-nav.js?v=sv66';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -1358,6 +1358,7 @@ function walkInPos(base, fwd, sign, amt) {
 function loadWave(wave, opts) {
   if (!scene) return;
   const keepClock = !!(opts && opts.keepClock);
+  const areaMode = wave.mode || 'sniper';
   S.rail = null;
   S.road = null;
   S.waveT = 0;
@@ -1443,7 +1444,6 @@ function loadWave(wave, opts) {
   // Sniper: every gunman gets a low cover prop at their spot and starts beside
   // it. When a soldier drops they duck or run back behind cover and start
   // peeking/ducking. Sniper aim clocks tick through cover.
-  const areaMode = wave.mode || 'sniper';
   setupPlayerCover(wave, areaMode);
   S.allyDeaths = 0;
   S.combatPanic = false;
@@ -3237,6 +3237,26 @@ function togglePause(force) {
   }
 }
 
+// Leave the current run from the Escape pause screen and return to the start
+// screen without reloading the page (models and built scenes stay loaded).
+function returnToMenu() {
+  if (!S.ready) { setPhase('intro'); return; }
+  stopMusic();
+  releasePeekInputs();
+  S.pausedFrom = null;
+  S.rail = null;
+  S.transition = 0;
+  S.transitionAction = null;
+  S.mouseAim = null;
+  clearAreaProps();
+  S.peekVis = 0;
+  S.wasPeeking = false;
+  if (S.playerCover) S.playerCover.visible = false;
+  previewStage(pickedStage());
+  setPhase('intro');
+  updateHud();
+}
+
 function addPopup(x, y, text, kind, life) {
   S.popups.push({ x, y, text, kind, t: 0, life: life || 1.2 });
 }
@@ -4419,6 +4439,7 @@ function bindEvents() {
     beginRun(ns, keep);
   });
   ui.resumeBtn.addEventListener('click', () => togglePause());
+  if (ui.menuBtn) ui.menuBtn.addEventListener('click', () => returnToMenu());
   if (ui.routeABtn) ui.routeABtn.addEventListener('click', () => chooseRoute('a'));
   if (ui.routeBBtn) ui.routeBBtn.addEventListener('click', () => chooseRoute('b'));
   ui.copyBtn.addEventListener('click', () => {
@@ -6218,6 +6239,7 @@ function init() {
     againBtn: document.getElementById('again-btn'),
     copyBtn: document.getElementById('copy-btn'),
     resumeBtn: document.getElementById('resume-btn'),
+    menuBtn: document.getElementById('menu-btn'),
     routeABtn: document.getElementById('route-a-btn'),
     routeBBtn: document.getElementById('route-b-btn'),
     routeEyebrow: document.getElementById('route-eyebrow'),
