@@ -9,14 +9,14 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv57';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv57';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv57';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv57';
-import { buildLocation } from './world-builders.js?v=sv57';
-import { buildVcopStage } from './vcop-stage.js?v=sv57';
-import { buildChaseStage } from './chase-stage.js?v=sv57';
-import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv57';
+} from './config.js?v=sv58';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv58';
+import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv58';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv58';
+import { buildLocation } from './world-builders.js?v=sv58';
+import { buildVcopStage } from './vcop-stage.js?v=sv58';
+import { buildChaseStage } from './chase-stage.js?v=sv58';
+import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv58';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -914,31 +914,66 @@ function buildPlayerCoverGroup(cfg) {
   }
 
   if (cfg.kind === 'car') {
-    // Back-seat view: low rear bench/parcel shelf, slim pillars and clear
-    // tinted glass framing the pursuit road. No windshield slab or hood wall.
-    const glass = new THREE.MeshBasicMaterial({ color: 0xa8dcff, transparent: true, opacity: 0.055, depthWrite: false, side: THREE.DoubleSide });
-    const seat = new THREE.MeshStandardMaterial({ color: 0x252c3a, roughness: 0.88, metalness: 0.05 });
-    const trim = new THREE.MeshStandardMaterial({ color: 0x3f5268, roughness: 0.55, metalness: 0.35 });
-    box(1.42, 0.075, 0.44, 0, 1.01, 1.15, dark);
-    box(1.34, 0.04, 0.07, 0, 1.075, 1.39, steel);
-    box(0.12, 0.22, 1.4, -0.7, 1.0, 1.15, seat);
-    box(0.12, 0.22, 1.4, 0.7, 1.0, 1.15, seat);
-    box(0.13, 0.045, 1.4, -0.7, 1.14, 1.15, trim);
-    box(0.13, 0.045, 1.4, 0.7, 1.14, 1.15, trim);
-    box(0.085, 0.95, 0.1, -0.66, 1.47, 1.4, teal);
-    box(0.085, 0.95, 0.1, 0.66, 1.47, 1.4, teal);
-    box(1.39, 0.1, 0.12, 0, 1.96, 1.4, teal);
-    box(0.09, 0.1, 1.7, -0.71, 1.97, 0.2, teal);
-    box(0.09, 0.1, 1.7, 0.71, 1.97, 0.2, teal);
-    box(0.12, 0.72, 0.1, -0.71, 1.35, -0.32, seat);
-    box(0.12, 0.72, 0.1, 0.71, 1.35, -0.32, seat);
-    box(0.46, 0.08, 0.34, -0.38, 1.25, -0.22, seat);
-    box(0.46, 0.08, 0.34, 0.38, 1.25, -0.22, seat);
-    box(1.27, 0.86, 0.015, 0, 1.47, 1.405, glass);
-    box(0.015, 0.78, 1.25, -0.705, 1.47, 0.36, glass);
-    box(0.015, 0.78, 1.25, 0.705, 1.47, 0.36, glass);
-    box(0.4, 0.03, 0.05, -0.34, 1.1, 1.28, glowWarm);
-    box(0.4, 0.03, 0.05, 0.34, 1.1, 1.28, glowCyan);
+    // Real cabin volume around the back seat: floor pan, roof headliner, rear
+    // door cards, seat bolsters, carpeted parcel shelf with speakers, thick
+    // C-pillars and an open framed rear window. Windows are rolled down, so no
+    // flat glass cards cover the pursuit road.
+    const leather = new THREE.MeshStandardMaterial({ color: 0x242a36, roughness: 0.86, metalness: 0.05 });
+    const headliner = new THREE.MeshStandardMaterial({ color: 0x4b4b55, roughness: 0.95, metalness: 0.02 });
+    const carpet = new THREE.MeshStandardMaterial({ color: 0x151922, roughness: 0.98, metalness: 0.02 });
+    const shell = new THREE.MeshStandardMaterial({ color: 0x2f8aa2, roughness: 0.4, metalness: 0.55 });
+    const lamp = new THREE.MeshBasicMaterial({ color: 0xffe1a8, toneMapped: false });
+    const brakelight = new THREE.MeshBasicMaterial({ color: 0xff3b36, toneMapped: false });
+
+    // Floor pan and roof / headliner overhead.
+    box(1.54, 0.07, 2.2, 0, 0.63, 0.25, carpet);
+    box(1.46, 0.08, 1.35, 0, 1.86, 0.55, headliner);
+    box(1.52, 0.06, 1.56, 0, 1.94, 1.05, shell);
+
+    // Rear door cards, window sills, armrests and chrome handles.
+    box(0.08, 0.5, 1.5, -0.77, 0.9, 0.62, leather);
+    box(0.08, 0.5, 1.5, 0.77, 0.9, 0.62, leather);
+    box(0.12, 0.055, 1.5, -0.77, 1.165, 0.62, trim);
+    box(0.12, 0.055, 1.5, 0.77, 1.165, 0.62, trim);
+    box(0.16, 0.075, 0.48, -0.69, 1.02, 0.74, trim);
+    box(0.16, 0.075, 0.48, 0.69, 1.02, 0.74, trim);
+    box(0.045, 0.12, 0.16, -0.735, 1.03, 0.28, steel);
+    box(0.045, 0.12, 0.16, 0.735, 1.03, 0.28, steel);
+
+    // Rear-seat bolsters framing the centre seat the player is sitting in.
+    box(0.32, 0.3, 0.6, -0.48, 0.9, 0.35, leather);
+    box(0.32, 0.3, 0.6, 0.48, 0.9, 0.35, leather);
+    box(0.34, 0.16, 0.22, -0.48, 1.08, 0.08, leather);
+    box(0.34, 0.16, 0.22, 0.48, 1.08, 0.08, leather);
+    // Seat-belt straps and buckles.
+    box(0.035, 0.44, 0.025, -0.3, 1.13, 0.09, steel);
+    box(0.035, 0.44, 0.025, 0.3, 1.13, 0.09, steel);
+
+    // Carpeted parcel shelf below the rear window + speaker grilles.
+    box(1.5, 0.09, 0.58, 0, 1.04, 1.22, carpet);
+    box(1.44, 0.035, 0.5, 0, 1.105, 1.22, dark);
+    for (const sx of [-0.44, 0.44]) {
+      const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.025, 18), trim);
+      sp.rotation.x = Math.PI / 2;
+      sp.position.set(sx, 1.13, 1.25);
+      g.add(sp);
+    }
+
+    // Thick C-pillars (body + inner trim) and roof header framing the open rear window.
+    box(0.14, 0.84, 0.18, -0.68, 1.49, 1.28, shell);
+    box(0.14, 0.84, 0.18, 0.68, 1.49, 1.28, shell);
+    box(0.07, 0.82, 0.14, -0.6, 1.49, 1.34, headliner);
+    box(0.07, 0.82, 0.14, 0.6, 1.49, 1.34, headliner);
+    box(1.48, 0.15, 0.22, 0, 1.88, 1.27, shell);
+    box(1.34, 0.07, 0.12, 0, 1.79, 1.3, headliner);
+    // Rubber window seals + high-mount brake light.
+    box(1.16, 0.035, 0.07, 0, 1.12, 1.43, dark);
+    box(1.16, 0.035, 0.07, 0, 1.74, 1.43, dark);
+    box(0.22, 0.035, 0.035, 0, 1.77, 1.44, brakelight);
+    // Roof grab handles and rear dome light on the headliner.
+    box(0.08, 0.07, 0.26, -0.57, 1.78, 0.95, trim);
+    box(0.08, 0.07, 0.26, 0.57, 1.78, 0.95, trim);
+    box(0.3, 0.025, 0.16, 0, 1.77, 1.0, lamp);
     return g;
   }
 
@@ -1005,6 +1040,23 @@ function setupPlayerCover(wave, areaMode) {
   S.peekKind = cfg.cameraKind || 'barricade';
   S.playerCoverLabel = cfg.label;
   S.playerCover = buildPlayerCoverGroup(cfg);
+  const fadeMats = [];
+  const seenMats = new Set();
+  S.playerCover.traverse((o) => {
+    if (!o.isMesh) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of mats) {
+      if (!m || seenMats.has(m)) continue;
+      seenMats.add(m);
+      m.userData.coverBase = {
+        opacity: m.opacity == null ? 1 : m.opacity,
+        transparent: !!m.transparent,
+        depthWrite: m.depthWrite !== false,
+      };
+      fadeMats.push(m);
+    }
+  });
+  S.playerCover.userData.fadeMats = fadeMats;
   S.playerCover.visible = false;
   if (S.crowdGroup) S.crowdGroup.add(S.playerCover);
 }
@@ -1015,7 +1067,24 @@ function positionPlayerCoverProp() {
   const on = !!(S.wave && !S.rail && !(S.road && S.road.moving)
     && (S.phase === 'playing' || S.phase === 'resolved' || S.phase === 'paused'));
   if (!on) { g.visible = false; return; }
-  g.visible = true;
+  // Fade the whole cover prop out as the player leans into a peek so the
+  // barricade / pillar / car frame can never clip across the shooting view.
+  const fade = 1 - clamp(((S.peekVis || 0) - 0.04) / 0.34, 0, 1);
+  g.visible = fade > 0.015;
+  for (const m of g.userData.fadeMats || []) {
+    const b = m.userData.coverBase;
+    if (!b) continue;
+    if (fade >= 0.999) {
+      m.transparent = b.transparent;
+      m.opacity = b.opacity;
+      m.depthWrite = b.depthWrite;
+    } else {
+      m.transparent = true;
+      m.opacity = b.opacity * fade;
+      m.depthWrite = false;
+    }
+  }
+  if (!g.visible) return;
   const fx = LOOK_V.x - CAM_V.x, fz = LOOK_V.z - CAM_V.z;
   const fl = Math.hypot(fx, fz) || 1;
   const chase = !!(S.wave && S.wave.mode === 'chase');

@@ -1,11 +1,11 @@
 // ---------- contracts: stages of waves (pure, seeded) ----------
 import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SNIPER_CAST, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES, BOSS_HP,
-  GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SNIPER_LOOK_DROP, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
+  GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, WAVES_PER_STAGE, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SNIPER_LOOK_DROP, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel,
-} from './config.js?v=sv57';
-import { generateVcopLayout } from './vcop-gen.js?v=sv57';
-import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv57';
+} from './config.js?v=sv58';
+import { generateVcopLayout } from './vcop-gen.js?v=sv58';
+import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv58';
 
 function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mode) {
   const chars = [];
@@ -535,6 +535,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
   let scenario = wcfg.scenario || (wantHostage ? 'rescue' : wcfg.bomb ? 'bomb' : wcfg.boss ? 'boss' : wcfg.contract ? 'contract' : 'assault');
   if (areaMode !== 'sniper' && (scenario === 'contract' || scenario === 'duel' || scenario === 'rescue')) scenario = 'assault';
   const sinfo = SCENARIO_INFO[scenario] || SCENARIO_INFO.assault;
+  const contractAll = areaMode === 'sniper' && wcfg.contract && !wcfg.seekTarget && wcfg.sniperVariant === 'contractAll';
   const scenarioMult = (scenario === 'assault' || scenario === 'airstrike' || scenario === 'duel') ? 1.2 : scenario === 'bomb' ? 1.1 : 1;
   let objectiveShort = sinfo.short;
   if (scenario === 'rescue') objectiveShort = `Free the hostage - drop ${captorCount} captor${captorCount === 1 ? '' : 's'} first`;
@@ -544,7 +545,9 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
   else if (scenario === 'boss' && bossCast) objectiveShort = bossBattle
     ? `BOSS BATTLE - take down ${bossCast.name || 'the boss'} (${BOSS_HP[areaMode === 'vcop' ? 'vcop' : 'sniper']} HP, headshots x2)`
     : `Take down ${bossCast.name || 'the boss'}${bomb ? ' and defuse the charge' : ''} - protect the crowd`;
-  else if (scenario === 'contract' && contractName) objectiveShort = `Find and eliminate ${contractName}`;
+  else if (scenario === 'contract' && contractName) objectiveShort = contractAll
+    ? `Drop ${contractName} AND every armed guard`
+    : `Find and eliminate ${contractName}`;
   const modeLabel = areaMode === 'vcop' ? 'VIRTUA COP' : areaMode === 'chase' ? 'CAR CHASE' : 'SNIPER';
   if (areaMode === 'vcop') objectiveShort = `VIRTUA COP - hold the crosshair: ${objectiveShort}`;
   else if (areaMode === 'chase') objectiveShort = 'CAR CHASE - wreck the pursuit cars or shoot out their wheels and drop the window gunners';
@@ -552,15 +555,21 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
   const objectives = [];
   if (areaMode === 'vcop') objectives.push({ kind: 'mode', text: 'Virtua Cop street - raiders pop from cover and sprint between spots; ducking resets their aim; close calls pay x1.5' });
   if (areaMode === 'chase') objectives.push({ kind: 'mode', text: 'Car chase - you are in the back seat of your own car; hold Space to lean out the window. Wreck pursuit cars with body shots or shoot out a wheel to crash them, and drop their window gunners' });
+  if (contractAll) objectives.push({ kind: 'mode', text: 'Contract sweep - drop the hidden contract and every armed guard; the area clears only when every target is down' });
   if (wcfg.seekTarget) objectives.push({ kind: 'mode', text: 'Target hunt - find and kill the hidden target. Use the enemy description in the contract strip; guards and bystanders do not end the hunt.' });
   if (wantHostage) objectives.push({ kind: 'rescue', text: `Hostage rescue - drop ${captorCount} captors` });
   if (bomb) objectives.push({ kind: 'bomb', text: `Disarm the charge - ${bomb.timer}s` });
   if (sniperCount) objectives.push({ kind: 'sniper', text: `Enemy sniper${sniperCount === 1 ? '' : 's'} - take down first` });
-  if (wcfg.contract && !wcfg.seekTarget) objectives.push({ kind: 'contract', text: `Hidden contract - ${contractName}` });
+  if (wcfg.contract && !wcfg.seekTarget) objectives.push({ kind: 'contract', text: contractAll ? `Contract target - ${contractName} (all armed guards must also drop)` : `Hidden contract - ${contractName}` });
   if (wcfg.boss && bossCast) objectives.push({ kind: 'boss', text: bossBattle ? `Boss battle - ${bossCast.name || 'target'} (${BOSS_HP[areaMode === 'vcop' ? 'vcop' : 'sniper']} HP) - every hit cancels aim and forces a cover change; headshots deal 2` : `Boss - ${bossCast.name || 'target'}` });
   if (wcfg.subboss) objectives.push({ kind: 'subboss', text: 'Armoured sub-boss - headshot' });
 
-  const note = (wcfg.seekTarget ? 'One objective: find and kill the hidden target. Use the enemy description in the contract strip and take your shot; guards and bystanders do not end the hunt.' : def.note) + (wantHostage ? ` the kneeling hostage must not be hit; captors are counting down to executing them, so drop every captor before the timer runs out.` : '')
+  const note = (wcfg.seekTarget ? 'One objective: find and kill the hidden target. Use the enemy description in the contract strip and take your shot; guards and bystanders do not end the hunt.'
+    : contractAll
+      ? 'Contract sweep: drop the hidden contract and every armed guard in the area; the area only clears when every target is down. Use the description in the contract strip.'
+      : areaMode === 'sniper' && wcfg.sniperVariant === 'killAll'
+        ? 'Kill-all sweep: no contract this time - clear every armed enemy in the area and keep the civilians out of your sights.'
+        : def.note) + (wantHostage ? ` the kneeling hostage must not be hit; captors are counting down to executing them, so drop every captor before the timer runs out.` : '')
     + (bomb ? ' a planted charge is ticking down - put a round through the pulsing device before the timer ends.' : '')
     + (medkit ? ' a green medkit floats in the scene - shoot it to recover a strike.' : '')
     + (wcfg.contract ? ' a high-value target is hiding among the civilians - find them by description.' : '')
@@ -579,6 +588,8 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
     hostageTime: wantHostage ? (wcfg.hostageTime || 32) : 0,
     bomb, bombTimer: bomb ? bomb.timer : 0, medkit,
     seekTarget: !!wcfg.seekTarget,
+    contract: !!wcfg.contract,
+    sniperVariant: wcfg.sniperVariant || null,
     vantage: { name: vp.name, cam: vp.cam, look: vp.look, roadStops: vp.roadStops || null, road: !!vp.road, roadLooks: vp.roadLooks || null, roadCtrl: vp.roadCtrl || null, roadTransitions: vp.roadTransitions || null, roadAreas: vp.roadAreas || null, roadFloors: vp.roadFloors || null, arcade: !!vp.arcade, arcadeLayout: vp.arcadeLayout || null },
   };
 }
@@ -590,14 +601,16 @@ export function makeStageContract(seed, index, route) {
   const def = STAGES[poolIndex];
   const routeB = route === 'b';
   const r = mulberry32(((seed ^ Math.imul(si + 1, 0x9e3779b1)) ^ (routeB ? 0x5bd1e995 : 0)) >>> 0);
-  // Every stage now runs one hidden-target sniper hunt, one wheel-shooting car
-  // chase and the VCOP boss finale. The two non-boss areas shuffle per stage.
-  const flank = shuffle(['sniper', 'chase'], r);
-  const modeOrder = [flank[0], flank[1], 'vcop'];
+  // Every stage runs four areas: one normal Virtua Cop fight, one sniper area
+  // and one car chase in seeded order, then a boss finale that alternates
+  // between VCOP and sniper bosses across the stage rotation.
+  const mobileModes = shuffle(['vcop', 'sniper', 'chase'], r);
+  const finalMode = (si + (routeB ? 1 : 0)) % 2 ? 'sniper' : 'vcop';
+  const modeOrder = [...mobileModes, finalMode];
 
   const wind = 0;   // arcade rounds fly dead straight: no wind drift
 
-  // One mission = a big three-area route: the home district plus two other
+  // One mission = a big four-area route: the home district plus three other
   // districts, all different scenes. Each area uses a seeded vantage of its own
   // district; the camera turns and walks automatically to the next area.
   const routeInfo = stageRoute(seed, poolIndex, def.location, routeB ? 'b' : 'a');
@@ -607,9 +620,16 @@ export function makeStageContract(seed, index, route) {
   // an outdoor street, the other an indoor room-to-room run, in seeded order.
   const vcopStyles = shuffle(['street', 'rooms'], r);
   let vcopSlot = 0;
-  const waves = def.waves.map((wcfg, wi) => {
+  const waveCount = Math.max(WAVES_PER_STAGE, modeOrder.length);
+  const waves = Array.from({ length: waveCount }, (_, wi) => {
+    const isBossWave = wi === waveCount - 1;
+    // Non-boss areas only draw from the stage's ordinary wave templates; the
+    // final area uses the last template and then becomes that mode's boss.
+    const templateCount = Math.max(1, def.waves.length - 1);
+    const baseCfg = isBossWave ? def.waves[def.waves.length - 1] : def.waves[wi % templateCount];
+    let wcfg = Object.assign({}, baseCfg);
     // The final area of every stage is a boss battle in that area's mode.
-    if (wi === def.waves.length - 1) {
+    if (isBossWave) {
       wcfg = Object.assign({}, wcfg, {
         boss: true, bossBattle: true, subboss: false, contract: false, hostage: false,
         captors: 0, bomb: false, bombTime: 0, sniper: 0, gunmen: 0,
@@ -619,14 +639,36 @@ export function makeStageContract(seed, index, route) {
     const waveLocId = routeLocs[wi % routeLocs.length];
     let waveLoc = LOCATIONS[waveLocId] || LOCATIONS.avenue;
     const waveMode = modeOrder[wi % modeOrder.length];
-    if (waveMode === 'sniper') {
-      // Dense target hunt: only the target ends the area; its description is
-      // shown in the contract strip, while the extra guards are just hazards.
-      wcfg = Object.assign({}, wcfg, {
-        contract: true, seekTarget: true, gunmen: 2, sniper: 0, boss: false, bossBattle: false,
-        subboss: false, bomb: false, hostage: false, captors: 0, civilians: 17,
-        scenario: 'contract', time: Math.max(wcfg.time || 60, 80),
-      });
+    let sniperVariant = null;
+    if (waveMode === 'sniper' && !isBossWave) {
+      // Sniper areas rotate through three rulesets across the stage list:
+      // target-only, contract + full armed sweep, and no-contract kill-all.
+      const variants = ['contractOnly', 'contractAll', 'killAll'];
+      sniperVariant = variants[(si + (routeB ? 1 : 0)) % variants.length];
+      const baseCiv = Math.min(20, Math.max(14, Number(wcfg.civilians) || 16));
+      const baseTime = Math.max(Number(wcfg.time) || 60, 82);
+      if (sniperVariant === 'contractOnly') {
+        wcfg = Object.assign({}, wcfg, {
+          contract: true, seekTarget: true, gunmen: 2, sniper: 0, boss: false, bossBattle: false,
+          subboss: 0, bomb: false, hostage: false, captors: 0, civilians: 17,
+          scenario: 'contract', time: baseTime,
+        });
+      } else if (sniperVariant === 'contractAll') {
+        wcfg = Object.assign({}, wcfg, {
+          contract: true, seekTarget: false, gunmen: Math.max(4, Number(wcfg.gunmen) || 4),
+          sniper: Number(wcfg.sniper) || 0, boss: false, bossBattle: false,
+          subboss: Number(wcfg.subboss) || 0, bomb: false, hostage: false, captors: 0,
+          civilians: baseCiv, scenario: 'contract', time: baseTime,
+        });
+      } else {
+        wcfg = Object.assign({}, wcfg, {
+          contract: false, seekTarget: false, gunmen: Math.max(4, Number(wcfg.gunmen) || 4),
+          sniper: Number(wcfg.sniper) || 0, boss: false, bossBattle: false,
+          subboss: Number(wcfg.subboss) || 0, bomb: false, hostage: false, captors: 0,
+          civilians: baseCiv, scenario: 'assault', time: baseTime,
+        });
+      }
+      wcfg.sniperVariant = sniperVariant;
     }
     let vpIdx = -1, vp;
     if (waveMode === 'chase') {
@@ -670,6 +712,7 @@ export function makeStageContract(seed, index, route) {
       });
     }
     const w = makeWave(def, waveLoc, waveLocId, poolIndex, wi, wcfg, r, routeB, vp, waveMode);
+    if (sniperVariant) w.sniperVariant = sniperVariant;
     w.arcade = !!(vp && vp.arcade);
     w.arcadeLayout = (vp && vp.arcadeLayout) || null;
     const cam = vp.cam;

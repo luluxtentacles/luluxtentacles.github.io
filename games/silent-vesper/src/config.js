@@ -13,7 +13,7 @@
 import * as THREE from 'three';
 
 // ---------- constants ----------
-export const WAVES_PER_STAGE = 3;
+export const WAVES_PER_STAGE = 4;
 export const MAX_HP = 5;
 export const MAX_STRIKES = MAX_HP;
 export const MAG_SIZE = 10;
@@ -912,17 +912,18 @@ export function runStageOrder(seed) {
   shuffle(idx, r);
   return idx.slice(0, RUN_STAGES);
 }
-// Each mission is a big three-area route across the city: the stage's home
-// district plus two other districts, each with its own scene and vantage. The
-// low and high roads take two disjoint pairs of districts after the shared
-// opening area; the camera turns and walks automatically between areas.
+// Each mission is a four-area route across the city: the stage's home district
+// plus three other districts, each with its own scene and vantage. The low and
+// high roads take disjoint triples after the home area; the camera turns and
+// walks automatically between areas.
 export function stageRoute(seed, poolIndex, homeLoc, road) {
   const home = LOCATIONS[homeLoc] ? homeLoc : 'avenue';
   const others = Object.keys(LOCATIONS).filter((id) => id !== home);
   const r = mulberry32((((seed >>> 0) ^ Math.imul(poolIndex + 1, 0x85ebca6b) ^ 0x2f6e2b1)) >>> 0);
   shuffle(others, r);
-  const pair = road === 'b' ? [others[2], others[3]] : [others[0], others[1]];
-  const locs = [home, pair[0], pair[1]];
+  const offset = road === 'b' ? 3 : 0;
+  const picks = [0, 1, 2].map((k) => others[(offset + k) % others.length]);
+  const locs = [home, ...picks];
   return {
     location: home,
     locations: locs,
