@@ -9,15 +9,15 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv60';
-import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv60';
-import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv60';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv60';
-import { buildLocation } from './world-builders.js?v=sv60';
-import { buildVcopStage } from './vcop-stage.js?v=sv60';
-import { buildChaseStage } from './chase-stage.js?v=sv60';
-import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv60';
-import { planVcopPath, vcopFloorAt } from './vcop-nav.js?v=sv60';
+} from './config.js?v=sv61';
+import { makeStageContract, initialAimT, stepAims } from './contracts.js?v=sv61';
+import { bulletAt, groundImpactDistance, findAllHits } from './ballistics.js?v=sv61';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv61';
+import { buildLocation } from './world-builders.js?v=sv61';
+import { buildVcopStage } from './vcop-stage.js?v=sv61';
+import { buildChaseStage } from './chase-stage.js?v=sv61';
+import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv61';
+import { planVcopPath, vcopFloorAt } from './vcop-nav.js?v=sv61';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -587,6 +587,36 @@ function noiseBurst(dur, gain, f0, f1) {
   src.start(t0); src.stop(t0 + dur + 0.02);
 }
 function sfxRail() { noiseBurst(1.5, 0.16, 150, 760); tone(68, 1.1, 'sine', 0.05, 118); }
+// Barrel detonation: deep pitch-dropping boom, low-passed noise blast and a
+// short debris crackle so it clearly reads bigger than a gunshot.
+function sfxExplosion() {
+  if (!AC || S.muted) return;
+  const t0 = AC.currentTime;
+  const dur = 1.05;
+  const len = Math.max(1, Math.floor(AC.sampleRate * dur));
+  const buf = AC.createBuffer(1, len, AC.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) {
+    const k = i / len;
+    const env = Math.pow(1 - k, 2.4) * (1 + 0.35 * Math.sin(k * 46));
+    data[i] = (Math.random() * 2 - 1) * env;
+  }
+  const src = AC.createBufferSource(); src.buffer = buf;
+  const flt = AC.createBiquadFilter();
+  flt.type = 'lowpass';
+  flt.frequency.setValueAtTime(1800, t0);
+  flt.frequency.exponentialRampToValueAtTime(90, t0 + dur);
+  flt.Q.value = 0.7;
+  const g = AC.createGain();
+  g.gain.setValueAtTime(0.55, t0);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  src.connect(flt); flt.connect(g); g.connect(master);
+  src.start(t0); src.stop(t0 + dur + 0.04);
+  tone(118, 0.9, 'sine', 0.42, 30);
+  tone(62, 1.15, 'triangle', 0.3, 22, 0.03);
+  noiseBurst(0.16, 0.28, 2600, 420);
+  tone(46, 0.55, 'sine', 0.22, 24, 0.14);
+}
 function startMusic() {
   if (S.muted || !music) return;
   try { music.play().catch(() => {}); } catch (e) { /* ignore */ }
@@ -730,8 +760,8 @@ function disposeSceneTree(scn) {
 // is built on demand for the layout the current wave carries (and the previous
 // generated stage is freed).
 const PLAYER_COVER_BOX = {
-  busstop: [0.78, 0.34], fence: [0.78, 0.18], garbage: [0.7, 0.36],
-  crates: [0.8, 0.42], pillar: [0.62, 0.44], counter: [0.76, 0.34], car: [0.85, 1.1],
+  lowbarricade: [2.35, 0.34], doorwall: [2.2, 0.28], counters: [2.35, 0.38],
+  car: [0.85, 1.1],
 };
 function ensureVcopScene(locId, layout, wave) {
   const lay = layout || VCOP_LAYOUT;
@@ -743,14 +773,16 @@ function ensureVcopScene(locId, layout, wave) {
   const vref = buildVcopStage(vsc, locId, lay);
   // The player's cover is real stage furniture at every rail stop: baked into
   // the VCOP scene up front instead of popping in when the rail transition ends.
-  const cfgBase = choosePlayerCoverConfig(wave || { mode: 'vcop', location: locId, arcadeLayout: lay }, 'vcop');
-  const side = ((S.waveIdx + S.contractIdx) % 2) ? 1 : -1;
-  const cfg = Object.assign({}, cfgBase, { side });
   const covers = [];
   const navObstacles = [];
-  const hb = PLAYER_COVER_BOX[cfg.kind] || PLAYER_COVER_BOX.crates;
-  for (const sc of (Array.isArray(lay.scenes) ? lay.scenes : [])) {
+  const scenes = Array.isArray(lay.scenes) ? lay.scenes : [];
+  for (let si = 0; si < scenes.length; si++) {
+    const sc = scenes[si];
     if (!sc || !sc.cam || !sc.look) continue;
+    const cfgBase = choosePlayerCoverConfig(wave || { mode: 'vcop', location: locId, arcadeLayout: lay }, 'vcop', si);
+    const side = ((S.waveIdx + S.contractIdx + si) % 2) ? 1 : -1;
+    const cfg = Object.assign({}, cfgBase, { side });
+    const hb = PLAYER_COVER_BOX[cfg.kind] || PLAYER_COVER_BOX.lowbarricade;
     const g = buildPlayerCoverGroup(cfg);
     placePlayerCoverAt(g, sc.cam, sc.look);
     prepareCoverFade(g);
@@ -939,27 +971,32 @@ function buildCoverBarrier(ch, cam, variant) {
 // The old 2D slab sat on the FX canvas over the WebGL enemies (aim timers
 // painted above it) so bodies looked missing. This prop lives in the scene at
 // the player's feet; the camera starts behind it and leans clear on Space.
-function choosePlayerCoverConfig(wave, areaMode) {
-  if (areaMode === 'chase') return { kind: 'car', label: 'back-seat window', cameraKind: 'car', perch: false };
+function playerCoverIndoors(wave, areaMode) {
   const layout = wave && wave.arcadeLayout;
-  const indoors = areaMode === 'vcop' && !!(layout && (layout.kind === 'rooms' || (layout.env && layout.env.indoor)));
-  if (indoors) {
-    const pick = ((S.stage || 0) + (S.waveIdx || 0) + (S.contractIdx || 0)) % 3;
-    return pick === 0
-      ? { kind: 'pillar', label: 'pillar', cameraKind: 'pillar', perch: false }
-      : { kind: 'counter', label: 'counter', cameraKind: 'barricade', perch: false };
-  }
+  if (areaMode === 'vcop') return !!(layout && (layout.kind === 'rooms' || (layout.env && layout.env.indoor)));
   const loc = String((wave && wave.location) || 'avenue');
-  const perch = areaMode === 'sniper';
-  if (loc === 'docks' || loc === 'bazaar') return { kind: 'crates', label: 'crates', cameraKind: 'barricade', perch };
-  if (loc === 'bridge' || loc === 'metro') return { kind: 'fence', label: 'fence', cameraKind: 'barricade', perch };
-  if (loc === 'rooftop' || loc === 'skyline') return { kind: 'garbage', label: 'rubbish bins', cameraKind: 'barricade', perch };
-  if (loc === 'tower') {
-    return areaMode === 'vcop'
-      ? { kind: 'pillar', label: 'pillar', cameraKind: 'pillar', perch: false }
-      : { kind: 'counter', label: 'counter', cameraKind: 'barricade', perch: true };
+  return loc === 'tower';
+}
+function choosePlayerCoverConfig(wave, areaMode, sectionIdx) {
+  if (areaMode === 'chase') return { kind: 'car', label: 'back-seat window', cameraKind: 'car', perch: false };
+  const section = sectionIdx || 0;
+  const indoor = playerCoverIndoors(wave, areaMode);
+  if (indoor) {
+    const layout = wave && wave.arcadeLayout;
+    // Indoors: take cover behind the wall beside a doorway, or behind a row of
+    // counters. Follow the section's enemy cover set where possible, and
+    // alternate across rail stops so every area gets fresh room furniture.
+    const covers = layout && Array.isArray(layout.covers)
+      ? layout.covers.filter((c) => c.scene === section) : [];
+    const roomCounters = covers.filter((c) => c.kind === 'counter' || c.kind === 'desk').length;
+    const pick = roomCounters >= 2 ? 1 : (((S.stage || 0) + (S.waveIdx || 0) + (S.contractIdx || 0) + section) % 2);
+    return pick === 0
+      ? { kind: 'doorwall', label: 'doorway wall', cameraKind: 'barricade', perch: areaMode === 'sniper' }
+      : { kind: 'counters', label: 'counter row', cameraKind: 'barricade', perch: areaMode === 'sniper' };
   }
-  return { kind: 'busstop', label: 'bus stop bench', cameraKind: 'barricade', perch };
+  // Outdoors the player hides behind a low barricade only - never pillars,
+  // benches, bins, crates or fences.
+  return { kind: 'lowbarricade', label: 'low barricade', cameraKind: 'barricade', perch: areaMode === 'sniper' };
 }
 
 function buildPlayerCoverGroup(cfg) {
@@ -1094,14 +1131,76 @@ function buildPlayerCoverGroup(cfg) {
     box(0.3, 0.06, 0.04, 0.12, 0.86, Z - 0.29, glowWarm);
     box(0.04, 0.62, 0.04, -0.48, 0.36, Z - 0.33, steel);
     box(0.04, 0.62, 0.04, 0.48, 0.36, Z - 0.33, steel);
-  } else if (cfg.kind === 'pillar') {
-    box(1.02, 2.36, 0.68, 0, 1.18, Z, concrete);
-    box(1.2, 0.16, 0.84, 0, 0.08, Z, dark);
-    box(1.12, 0.12, 0.76, 0, 2.42, Z, steel);
-    box(0.065, 1.75, 0.04, -0.3, 1.28, Z - 0.36, glowCyan);
-    box(0.98, 0.18, 0.04, 0, 0.42, Z - 0.36, glowPink);
+  } else if (cfg.kind === 'lowbarricade') {
+    // Wide low concrete barricade row across the foreground: long enough to
+    // read as real street furniture, low enough to lean over.
+    for (const [bx, h] of [[-1.45, 0.82], [0, 0.9], [1.45, 0.82]]) {
+      box(1.5, h, 0.34, bx, h * 0.5, Z, concrete);
+      box(1.56, 0.07, 0.4, bx, h + 0.035, Z, steel);
+      box(1.5, 0.13, 0.37, bx, h * 0.68, Z, new THREE.MeshStandardMaterial({ color: 0xff8a3c, roughness: 0.55, metalness: 0.12, emissive: 0xff6a20, emissiveIntensity: 0.35 }));
+      box(1.08, 0.045, 0.02, bx, h * 0.68, Z - 0.186, glowWarm);
+      box(0.28, 0.06, 0.44, bx - 0.42, 0.03, Z, dark);
+      box(0.28, 0.06, 0.44, bx + 0.42, 0.03, Z, dark);
+    }
+    box(0.1, 0.42, 0.05, -0.76, 0.5, Z - 0.19, glowCyan);
+    box(0.1, 0.42, 0.05, 0.76, 0.5, Z - 0.19, glowCyan);
+  } else if (cfg.kind === 'doorwall') {
+    // Interior wall with a real doorway: the player takes cover behind the
+    // wall next to the door and peeks around / through the opening.
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x2c2a3a, roughness: 0.86, metalness: 0.05 });
+    const panelMat = new THREE.MeshStandardMaterial({ color: 0x1d1b28, roughness: 0.7, metalness: 0.12 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0x4b4a62, roughness: 0.55, metalness: 0.35 });
+    const wallH = 2.95, doorW = 1.12, doorH = 2.3, wallW = 4.4;
+    const sideW = (wallW - doorW) * 0.5;
+    for (const sx of [-1, 1]) {
+      const cx = sx * (doorW * 0.5 + sideW * 0.5);
+      box(sideW, wallH, 0.24, cx, wallH * 0.5, Z, wallMat);
+      box(sideW + 0.02, 0.92, 0.27, cx, 0.46, Z, panelMat);
+      box(sideW + 0.04, 0.1, 0.3, cx, 0.05, Z, dark);
+      box(sideW + 0.03, 0.07, 0.29, cx, 0.95, Z, trimMat);
+      box(0.05, 0.78, 0.28, cx, 0.52, Z, trimMat);
+      box(0.12, doorH, 0.34, sx * (doorW * 0.5 + 0.03), doorH * 0.5, Z, trimMat);
+      box(0.045, doorH - 0.34, 0.36, sx * (doorW * 0.5 - 0.035), doorH * 0.5, Z, glowCyan);
+    }
+    box(doorW + 0.26, wallH - doorH, 0.24, 0, doorH + (wallH - doorH) * 0.5, Z, wallMat);
+    box(doorW + 0.24, 0.14, 0.34, 0, doorH + 0.04, Z, trimMat);
+    box(doorW - 0.1, 0.05, 0.36, 0, doorH - 0.1, Z, glowWarm);
+    box(wallW + 0.1, 0.1, 0.32, 0, wallH - 0.05, Z, trimMat);
+    // Kicked-open door leaf angled into the doorway on one side.
+    const leaf = new THREE.Group();
+    const leafMesh = new THREE.Mesh(new THREE.BoxGeometry(0.52, doorH - 0.16, 0.06), panelMat);
+    leafMesh.position.x = 0.26;
+    leaf.add(leafMesh);
+    const leafTrim = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.06, 0.07), trimMat);
+    leafTrim.position.set(0.26, 0.18, 0);
+    leaf.add(leafTrim);
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.12), steel);
+    handle.position.set(0.46, -0.08, 0);
+    leaf.add(handle);
+    leaf.position.set(-doorW * 0.5 + 0.05, (doorH - 0.16) * 0.5 + 0.05, Z + 0.2);
+    leaf.rotation.y = 0.95;
+    g.add(leaf);
+    box(0.2, 0.1, 0.08, -1.45, 1.85, Z - 0.16, glowWarm);
+  } else if (cfg.kind === 'counters') {
+    // A row of linked reception counters across the foreground, not one lone
+    // prop in the middle of the room.
+    const counterMat = new THREE.MeshStandardMaterial({ color: 0x231c2e, roughness: 0.62, metalness: 0.22 });
+    const counterMat2 = new THREE.MeshStandardMaterial({ color: 0x2b253a, roughness: 0.58, metalness: 0.2 });
+    const rows = [[-1.45, 0.92, 0.52, counterMat, glowCyan], [0, 1.02, 0.58, counterMat2, glowWarm], [1.45, 0.92, 0.52, counterMat, glowPink]];
+    for (const [bx, h, depth, mat, accent] of rows) {
+      box(1.42, h, depth, bx, h * 0.5, Z, mat);
+      box(1.46, 0.075, depth + 0.08, bx, h + 0.035, Z, steel);
+      box(1.3, 0.07, 0.035, bx, h * 0.68, Z - depth * 0.5 - 0.02, accent);
+      box(1.34, 0.09, depth + 0.02, bx, 0.06, Z, dark);
+      box(0.5, 0.26, 0.06, bx - 0.28, h + 0.21, Z + 0.05, dark);
+      box(0.44, 0.19, 0.04, bx - 0.28, h + 0.2, Z + 0.015, glowCyan);
+      box(0.46, 0.025, 0.3, bx + 0.25, h + 0.085, Z - 0.02, steel);
+      box(0.12, 0.11, 0.12, bx + 0.08, h + 0.15, Z - 0.04, dark);
+    }
+    box(0.7, 0.95, 0.09, -0.72, 0.48, Z + 0.32, dark);
+    box(0.7, 0.95, 0.09, 0.72, 0.48, Z + 0.32, dark);
   } else {
-    // Reception counter / indoor barricade.
+    // Fallback: a plain reception counter.
     box(1.34, 0.96, 0.44, 0, 0.49, Z, dark);
     box(1.44, 0.086, 0.58, 0, 1.02, Z, steel);
     box(1.2, 0.34, 0.05, 0, 0.76, Z - 0.25, woodDark);
@@ -1172,7 +1271,7 @@ function bindVcopPlayerCover(idx) {
 }
 
 function setupPlayerCover(wave, areaMode) {
-  const cfg = choosePlayerCoverConfig(wave, areaMode);
+  const cfg = choosePlayerCoverConfig(wave, areaMode, 0);
   if (areaMode === 'vcop' && bindVcopPlayerCover(S.road ? S.road.idx : 0)) return;
   if (areaMode === 'chase') S.peekSide = 1;
   S.peekKind = cfg.cameraKind || 'barricade';
@@ -1290,7 +1389,7 @@ function loadWave(wave, opts) {
   S.barrels = [];
   S.playerCover = null;
   S.rappelHelis = [];
-  S.peekKind = ((S.stage + S.waveIdx + S.contractIdx) % 2) ? 'pillar' : 'barricade';
+  S.peekKind = 'barricade';
   S.peekSide = ((S.waveIdx + S.contractIdx) % 2) ? 1 : -1;
   if (S.crowdGroup) scene.remove(S.crowdGroup);
   if (S.bombGroup) { scene.remove(S.bombGroup); S.bombGroup = null; S.bombGlowMat = null; }
@@ -1467,6 +1566,7 @@ function loadWave(wave, opts) {
       ch.popUp = true;
       ch.hidden = false;
       ch.coverK = 0;
+      ch.popT = 2.6 + Math.random() * 3.2;
       ch.coverX = ch.x; ch.coverY = ch.y || 0; ch.coverZ = ch.z;
       const variant = coverVariants[Math.abs(Math.round(ch.x * 3.1 + ch.z * 1.7 + (ch.y || 0) * 2.3 + ci * 1.9)) % coverVariants.length];
       ch.coverStyle = variant;
@@ -1493,7 +1593,8 @@ function loadWave(wave, opts) {
       let bi = 0;
       for (const cv of ch.bossCovers) {
         const variant = coverVariants[Math.abs(Math.round(cv.x * 3.1 + cv.z * 1.7 + (cv.y || 0) * 2.3 + bi * 1.9)) % coverVariants.length];
-        const barrier = buildCoverBarrier({ x: cv.x, y: cv.y || ch.y || 0, z: cv.z }, wave.vantage.cam, variant);
+        const coverY = Number.isFinite(cv.y) ? cv.y : (Number.isFinite(ch.y) ? ch.y : 0);
+        const barrier = buildCoverBarrier({ x: cv.x, y: coverY, z: cv.z }, wave.vantage.cam, variant);
         if (S.crowdGroup) S.crowdGroup.add(barrier);
         bi++;
       }
@@ -1694,7 +1795,7 @@ function detonateBarrel(b) {
   if (!b || b.exploded) return;
   b.exploded = true; if (b.mesh) b.mesh.visible = false;
   spawnBlastFx(new THREE.Vector3(b.x, (b.y || 0) + 0.6, b.z));
-  sfxBad(); startCombatPanic();
+  sfxExplosion(); startCombatPanic();
   const sc = worldToScreen(_v.set(b.x, (b.y || 0) + 1.0, b.z));
   addPopup(sc.x, sc.y - 18, 'BOOM - BARREL DETONATED', 'bad', 1.35);
   for (const ch of S.chars) blastKillTarget(ch, b);
@@ -2029,6 +2130,15 @@ function tryReleaseVcopReserves(roadIdx) {
 // leaves the body above coverTop shootable. In Virtua Cop areas entering
 // cover resets the aim to a fresh countdown (and hidden raiders do not run
 // their clock in the update loop); sniper aim clocks still tick in stepAims.
+// An enemy in the middle of an aim never randomly ducks - only incoming fire
+// (near miss or a hit, 25% each) can break their aim into cover.
+function enemyMidAim(ch) {
+  if (!ch) return false;
+  if (ch.role === 'boss' && ch.bossBattle) return true;
+  if (S.wave && S.wave.mode === 'vcop') return !!ch.vcopAimOn;
+  if (S.wave && S.wave.mode === 'sniper') return !!ch.inDanger || (Number.isFinite(ch.aimT) && ch.aimT <= DANGER_LEAD);
+  return false;
+}
 function stepAreaMode(dt) {
   const w = S.wave;
   if (!w) return;
@@ -2094,13 +2204,27 @@ function stepAreaMode(dt) {
       ch.popUp = true;
       ch.hidden = false;
       ch.coverK = 0;
+      if (ch.role === 'boss' && ch.bossBattle) continue;
+      // Idle guards (sniper areas start exposed) may wander back behind cover
+      // when they are not aiming; the opening sniper hold keeps them still
+      // until the first round is fired.
+      if (w.mode === 'sniper' && !S.waveShot) continue;
+      ch.popT = (ch.popT || 0) - dt;
+      if (ch.popT <= 0) {
+        if (enemyMidAim(ch)) { ch.popT = 0.2; continue; }
+        const base = vcop ? 0.32 + Math.random() * 0.38 : 0.55 + Math.random() * 0.65;
+        duckIntoCover(ch, base);
+      }
       continue;
     }
     // peek / duck cycle behind cover; ducking into cover adds the take-cover
-    // time bonus (2s raiders, 1s bosses).
+    // time bonus (2s raiders, 1s bosses). Random ducking is allowed only while
+    // the raider is NOT aiming; an aim in progress holds the peek until it
+    // fires or is broken by incoming fire.
     ch.popT = (ch.popT || 0) - dt;
     if (ch.popT <= 0) {
       if (ch.popUp) {
+        if (enemyMidAim(ch)) { ch.popT = 0.2; continue; }
         const base = vcop ? 0.32 + Math.random() * 0.38 : 0.55 + Math.random() * 0.65;
         duckIntoCover(ch, base);
       } else {
@@ -2163,9 +2287,9 @@ function beginCoverMove(ch, vcop, roadIdx) {
   duckIntoCover(ch, 0.14 + Math.random() * 0.22);
 }
 
-// A soldier just dropped: sniper soldiers duck / run back to cover. In Virtua
-// Cop each surviving raider has a 25% chance to break for another cover spot
-// in the active street section.
+// A soldier just dropped: Virtua Cop releases backup reserves. Survivors no
+// longer react to an ally's death by diving for cover - cover is triggered by
+// bullets flying near them, hits, or the idle peek/duck cycle while not aiming.
 function onAllyDown(slain) {
   const w = S.wave;
   if (!w) return;
@@ -2174,15 +2298,6 @@ function onAllyDown(slain) {
   const roadIdx = S.road ? S.road.idx : 0;
   S.allyDeaths = (S.allyDeaths || 0) + 1;
   if (vcop) tryReleaseVcopReserves(roadIdx);
-  for (const c of S.chars) {
-    if (!c.isTarget || c.down || c.escaped || !c.hasCover || c.captor) continue;
-    if (c.role === 'boss' && c.bossBattle) continue; // bosses shift only when hit
-    if (vcop && (typeof c.roadGroup !== 'number' || c.roadGroup !== roadIdx || !c.sceneReady)) continue;
-    if (c.runT > 0) continue;
-    if (vcop && Math.random() >= VCOP_HIT_COVER_CHANCE) continue;
-    const delay = (vcop ? 0.06 : 0.16) + Math.random() * (vcop ? 0.3 : 0.5);
-    c.reactT = c.reactT > 0 ? Math.min(c.reactT, delay) : delay;
-  }
 }
 
 // Plan a civilian escape: street runners bolt past the pavement edge, indoor
@@ -3126,6 +3241,7 @@ function snapshotShotPoses() {
     snap.set(ch, {
       x: ch.x, y: ch.y || 0, z: ch.z, height: ch.height,
       hidden: !!ch.hidden, coverHittable: !!ch.coverHittable, coverTop: ch.coverTop || 0,
+      coverK: clamp(ch.coverK || 0, 0, 1),
       down: !!ch.down, dying: !!ch.dying, escaped: !!ch.escaped,
       car: !!ch.car, role: ch.role, wheels: ch.wheels ? ch.wheels.map((w) => ({ x: w.x, y: w.y, z: w.z })) : null,
     });
@@ -3324,7 +3440,7 @@ function takeCoverFromFire(ch, chance) {
     if (ch.rig) ch.rig.root.visible = false;
     return true;
   }
-  if (!ch.hasCover || ch.runT > 0) return false;
+  if (!ch.hasCover || ch.runT > 0 || ch.hidden) return false;
   if (ch.role === 'boss' && ch.bossBattle) return false;
   if (chance != null && Math.random() >= chance) return false;
   const vcop = !!(S.wave && S.wave.mode === 'vcop');
@@ -3335,19 +3451,20 @@ function takeCoverFromFire(ch, chance) {
   return true;
 }
 
-function alertNearMiss(shot) {
+function alertNearMiss(shot, exclude) {
   const covered = [];
   const alerted = [];
   const prox = 3.0;
   for (const ch of S.chars) {
     if (!ch.isTarget || ch.down || ch.escaped || ch.hidden || ch.role === 'contract' || ch.car) continue;
+    if (exclude && exclude.has(ch)) continue;
     const cy = (ch.y || 0) + (ch.height || 1.8) * 0.55;
     const vx = ch.x - CAM_V.x, vy = cy - CAM_V.y, vz = ch.z - CAM_V.z;
     const along = vx * shot.dir.x + vy * shot.dir.y + vz * shot.dir.z;
     if (along < 4) continue;
     const px = CAM_V.x + shot.dir.x * along, py = CAM_V.y + shot.dir.y * along, pz = CAM_V.z + shot.dir.z * along;
     if (Math.hypot(ch.x - px, cy - py, ch.z - pz) > prox) continue;
-    if (takeCoverFromFire(ch, null)) covered.push(ch);
+    if (takeCoverFromFire(ch, VCOP_HIT_COVER_CHANCE)) covered.push(ch);
     else {
       const cap = DANGER_LEAD + 0.45;
       ch.aimT = Math.min(Number.isFinite(ch.aimT) ? ch.aimT : cap, cap);
@@ -3426,6 +3543,8 @@ function resolveShot() {
       return true;
     });
   }
+  const hitSet = new Set(hits.map((h) => h.p));
+  alertNearMiss(shot, hitSet);
   const medT = medkitHitDistance(shot);
   const bombT = bombHitDistance(shot);
   const barrelHit = nearestBarrelShot(shot);
@@ -3434,7 +3553,6 @@ function resolveShot() {
   if (barrelHit) detonateBarrel(barrelHit.b);
   if (!hits.length) {
     if (barrelHit) { updateHud(); return; }
-    alertNearMiss(shot);
     S.streak = 0;
     S.comboHits = 0; S.comboId = null; S.comboT = 0;
     {
@@ -3681,6 +3799,7 @@ function resolveShot() {
       S.streak = 0;
       sfxMiss();
       enrageArmoured(ch);
+      if (ch.hasCover) takeCoverFromFire(ch, VCOP_HIT_COVER_CHANCE);
       if (!(S.wave && S.wave.mode === 'sniper')) panicCiviliansAt(ch.x, ch.z, 9);
       continue;
     }
@@ -5745,7 +5864,7 @@ function drawFx() {
   if (kickPx > 2) lines.push(`RECOIL ${Math.min(99, Math.round(kickPx / 2.4))}%`);
   if (S.wave && !S.rail) {
     const sideWord = S.peekSide >= 0 ? 'right' : 'left';
-    const kindWord = S.playerCoverLabel || (S.peekKind === 'car' ? 'car' : S.peekKind === 'pillar' ? 'pillar' : 'barricade');
+    const kindWord = S.playerCoverLabel || (S.peekKind === 'car' ? 'car' : 'barricade');
     if (playerPeeking()) lines.push(`PEEKING \u00b7 ${kindWord} ${sideWord}`);
     else if (S.phase === 'playing') lines.push(`IN COVER \u00b7 ${S.touchMode ? 'hold SCREEN' : 'hold SPACE'} \u00b7 ${kindWord} ${sideWord}`);
   }

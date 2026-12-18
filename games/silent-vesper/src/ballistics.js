@@ -1,6 +1,6 @@
 // ---------- ballistics (pure) ----------
 import * as THREE from 'three';
-import { SHOT_SPEED, GRAVITY, WIND_F } from './config.js?v=sv60';
+import { SHOT_SPEED, GRAVITY, WIND_F } from './config.js?v=sv61';
 
 export function bulletAt(cam, dir, right, s, wind) {
   // Dead-straight arcade round: no gravity, no wind drift.
@@ -45,14 +45,25 @@ export function hitTestPerson(person, point) {
   const h = person.height || 1.8;
   const tucked = !!(person.hidden && person.coverHittable);
   if (tucked) {
-    // Physically crouched behind low cover: below the cover lip is shielded;
-    // only a quarter-head crown is exposed above it.
-    if (!(person.coverTop > 0) || point.y < baseY + person.coverTop) return null;
-    const headY = baseY + person.coverTop - 0.095 * h;
-    const headRx = 0.18 * h;
-    const headRy = 0.13 * h;
+    // Physically crouched behind low cover: anything below the cover lip is
+    // shielded, but every revealed part of the body above it is hittable.
+    // coverK blends from 0 (still upright, mid duck/pop) to 1 (fully tucked),
+    // so a body caught while taking cover is not treated as a head-only target.
+    const coverH = person.coverTop > 0 ? person.coverTop : 0;
+    if (!coverH || point.y < baseY + coverH) return null;
+    const k = Math.max(0, Math.min(1, person.coverK == null ? 1 : person.coverK));
+    const drop = Math.max(0.72 * (h / 1.8), h - coverH - 0.06) * k;
+    const headY = baseY + h * 0.85 - drop;
+    const headRx = 0.19 * h;
+    const headRy = 0.17 * h;
     const dy = point.y - headY;
-    return ((rr * rr) / (headRx * headRx) + (dy * dy) / (headRy * headRy) <= 1) ? 'head' : null;
+    if ((rr * rr) / (headRx * headRx) + (dy * dy) / (headRy * headRy) <= 1) return 'head';
+    // Shoulders/torso/arms poking above the cover line also count as body hits.
+    const bodyLo = Math.max(baseY + coverH, baseY + h * 0.015 - drop);
+    const bodyHi = baseY + h * 0.79 - drop;
+    const bodyR = 0.17 * h;
+    if (point.y >= bodyLo && point.y <= bodyHi && rr <= bodyR) return 'body';
+    return null;
   }
   // Standing body/head hitboxes measured on the Quaternius rig.
   const headY = baseY + h * 0.85;
