@@ -89,8 +89,9 @@ export function vcopFloorAt(layout, x, z, r = 0) {
         if (Math.abs(lx) <= rh - 0.14 - r && Math.abs(lz) <= rm.halfD - 0.06 - r) {
           return { y: fy, zone: s, transition: false };
         }
-        // doorways through the local back (+z) and front (-z) walls
-        if (Math.abs(lx) <= Math.max(0.2, doorHalf - r - 0.02) && Math.abs(lz) <= rm.halfD + 0.45) {
+        // doorways through the local back (+z) and front (-z) walls; the
+        // connector arm overlaps through the wall and owns the ramp outside
+        if (Math.abs(lx) <= Math.max(0.2, doorHalf - r - 0.02) && Math.abs(lz) <= rm.halfD - 0.02) {
           return { y: fy, zone: s, transition: false };
         }
       } else if (Math.abs(lx) <= rh - 0.05 - r && Math.abs(lz) <= rm.halfD + 0.15) {
@@ -115,8 +116,9 @@ export function vcopFloorAt(layout, x, z, r = 0) {
         const t = clamp01((along - aAlong) / ((bAlong - aAlong) || 1));
         return { y: ya + (yb - ya) * t };
       };
-      const f1 = arm(tr.exit, tr.corner, y0, yC);
+      const f1 = tr.straight ? arm(tr.exit, tr.entry, y0, y1) : arm(tr.exit, tr.corner, y0, yC);
       if (f1) return { y: f1.y, zone: 3 + i, transition: true };
+      if (tr.straight) continue;
       const f2 = arm(tr.corner, tr.entry, yC, y1);
       if (f2) return { y: f2.y, zone: 3 + i, transition: true };
     }

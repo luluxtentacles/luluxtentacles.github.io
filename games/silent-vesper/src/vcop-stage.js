@@ -410,14 +410,19 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
       const yCorner = y0 + (y1 - y0) * ((tr.armA || 0) / totalSpan);
       const hw = tr.halfW || (indoors ? 2.15 : 2.6);
       const mat = trFloorMat(i);
-      armFloor(tr.exit, tr.corner, y0, yCorner, hw, mat);
-      armFloor(tr.corner, tr.entry, yCorner, y1, hw, mat);
-      armShell(tr.exit, tr.corner, y0, yCorner, hw, tr, i);
-      armShell(tr.corner, tr.entry, yCorner, y1, hw, tr, i);
-      // corner landing + ceiling so the turn reads as a real junction
-      addBox(scene, hw * 2 + 0.28, 0.2, hw * 2 + 0.28, tr.corner.x, yCorner - 0.1, tr.corner.z, mat);
-      if (indoors) {
-        addBox(scene, hw * 2 + 0.6, 0.2, hw * 2 + 0.6, tr.corner.x, Math.max(y0, y1) + H + 0.05, tr.corner.z, ceilMat);
+      if (tr.straight) {
+        armFloor(tr.exit, tr.entry, y0, y1, hw, mat);
+        armShell(tr.exit, tr.entry, y0, y1, hw, tr, i);
+      } else {
+        armFloor(tr.exit, tr.corner, y0, yCorner, hw, mat);
+        armFloor(tr.corner, tr.entry, yCorner, y1, hw, mat);
+        armShell(tr.exit, tr.corner, y0, yCorner, hw, tr, i);
+        armShell(tr.corner, tr.entry, yCorner, y1, hw, tr, i);
+        // corner landing + ceiling so the turn reads as a real junction
+        addBox(scene, hw * 2 + 0.28, 0.2, hw * 2 + 0.28, tr.corner.x, yCorner - 0.1, tr.corner.z, mat);
+        if (indoors) {
+          addBox(scene, hw * 2 + 0.6, 0.2, hw * 2 + 0.6, tr.corner.x, Math.max(y0, y1) + H + 0.05, tr.corner.z, ceilMat);
+        }
       }
       const inn = tr.dirIn || { x: 0, z: -1 };
       const lbl = (tr.label || '').slice(0, 13);

@@ -5,7 +5,7 @@
 // stairs/escalators/corridors), 6 cover props per section (each with a gunman
 // spot behind it), civilians off the firing lanes, and scene-0 pairs for
 // hostage / charge / medkit placement.
-import { VCOP_FOV, mulberry32 } from './config.js?v=sv70';
+import { VCOP_FOV, mulberry32 } from './config.js?v=sv71';
 
 export const VCOP_LABELS = {
   'vc-car': 'behind a car', 'vc-crates': 'behind crates', 'vc-barrier': 'behind a barrier',
@@ -519,12 +519,19 @@ export function generateVcopLayout(opts = {}) {
   // transition is a real L-shaped side-street / corridor with a corner.
   const DIR = { forward: { x: 0, z: -1 }, left: { x: -1, z: 0 }, right: { x: 1, z: 0 } };
   const yawOf = (name) => name === 'right' ? -Math.PI / 2 : name === 'left' ? Math.PI / 2 : 0;
-  const turnSets = [
-    ['forward', 'left', 'forward'], ['forward', 'right', 'forward'],
-    ['left', 'forward', 'right'], ['right', 'forward', 'left'],
-    ['left', 'forward', 'left'], ['right', 'forward', 'right'],
+  const chainPlans = [
+    { dirs: ['forward', 'forward', 'left'], shapes: ['straight', 'corner'] },
+    { dirs: ['forward', 'left', 'left'], shapes: ['corner', 'straight'] },
+    { dirs: ['left', 'left', 'forward'], shapes: ['straight', 'corner'] },
+    { dirs: ['right', 'forward', 'forward'], shapes: ['corner', 'straight'] },
+    { dirs: ['forward', 'left', 'forward'], shapes: ['corner', 'corner'] },
+    { dirs: ['left', 'forward', 'right'], shapes: ['corner', 'corner'] },
+    { dirs: ['forward', 'right', 'forward'], shapes: ['corner', 'corner'] },
+    { dirs: ['right', 'forward', 'left'], shapes: ['corner', 'corner'] },
   ];
-  const dirNames = turnSets[Math.abs(rs + (indoor ? 0 : 3)) % turnSets.length];
+  const plan = chainPlans[Math.abs(rs + (indoor ? 0 : 3)) % chainPlans.length];
+  const dirNames = plan.dirs.slice();
+  const shapes = plan.shapes.slice();
   const localCenters = flatBands.map(([a, b]) => (a + b) * 0.5);
   const localBounds = flatBands.map(([a, b]) => [Math.min(a, b), Math.max(a, b)]);
   const geoHalfW = indoor ? roomHalf : sidewalkEdge + 4.8;
@@ -556,10 +563,28 @@ export function generateVcopLayout(opts = {}) {
     const out = DIR[dirNames[i]], inn = DIR[dirNames[i + 1]];
     const cur = chunks[i];
     const exitPt = { x: cur.center.x + out.x * cur.halfD, z: cur.center.z + out.z * cur.halfD };
-    const gapB = indoor ? 4.2 : 5.2;
-    let armA = geoHalfW + (indoor ? 2.2 : 2.8);
+    if (shapes[i] === 'straight') {
+      let gap = indoor ? 3.2 : 4.4;
+      let entryPt = null, centerNext = null, nextChunk = null;
+      for (let tries = 0; tries < 14; tries++, gap += 1.4) {
+        entryPt = { x: exitPt.x + out.x * gap, z: exitPt.z + out.z * gap };
+        centerNext = { x: entryPt.x + inn.x * chunkHalfD[i + 1], z: entryPt.z + inn.z * chunkHalfD[i + 1] };
+        nextChunk = makeChunk(i + 1, centerNext);
+        if (!chunks.some((c) => overlapsAabb(nextChunk.aabb, c.aabb))) break;
+      }
+      chunks.push(nextChunk); centers.push(nextChunk.center);
+      const midpoint = { x: r2((exitPt.x + entryPt.x) * 0.5), z: r2((exitPt.z + entryPt.z) * 0.5) };
+      corridors.push({
+        exit: { x: r2(exitPt.x), z: r2(exitPt.z) }, corner: midpoint,
+        entry: { x: r2(entryPt.x), z: r2(entryPt.z) }, dirOut: out, dirIn: inn,
+        armA: r2(gap * 0.5), armB: r2(gap * 0.5), straight: true,
+      });
+      continue;
+    }
+    const gapB = indoor ? 3.8 : 4.8;
+    let armA = geoHalfW + (indoor ? 0.9 : 1.0);
     let corner = null, entryPt = null, centerNext = null, nextChunk = null;
-    for (let tries = 0; tries < 18; tries++, armA += 2.0) {
+    for (let tries = 0; tries < 24; tries++, armA += 1.0) {
       corner = { x: exitPt.x + out.x * armA, z: exitPt.z + out.z * armA };
       entryPt = { x: corner.x + inn.x * gapB, z: corner.z + inn.z * gapB };
       centerNext = { x: entryPt.x + inn.x * chunkHalfD[i + 1], z: entryPt.z + inn.z * chunkHalfD[i + 1] };
@@ -568,7 +593,7 @@ export function generateVcopLayout(opts = {}) {
     }
     for (let k = 1; k < 10; k++) {
       if (!chunks.some((c) => overlapsAabb(nextChunk.aabb, c.aabb))) break;
-      const gb = gapB + k * 2.2;
+      const gb = gapB + k * 1.6;
       entryPt = { x: corner.x + inn.x * gb, z: corner.z + inn.z * gb };
       centerNext = { x: entryPt.x + inn.x * chunkHalfD[i + 1], z: entryPt.z + inn.z * chunkHalfD[i + 1] };
       nextChunk = makeChunk(i + 1, centerNext);
@@ -577,7 +602,8 @@ export function generateVcopLayout(opts = {}) {
     const armB = Math.hypot(entryPt.x - corner.x, entryPt.z - corner.z);
     corridors.push({
       exit: { x: r2(exitPt.x), z: r2(exitPt.z) }, corner: { x: r2(corner.x), z: r2(corner.z) },
-      entry: { x: r2(entryPt.x), z: r2(entryPt.z) }, dirOut: out, dirIn: inn, armA: r2(armA), armB: r2(armB),
+      entry: { x: r2(entryPt.x), z: r2(entryPt.z) }, dirOut: out, dirIn: inn,
+      armA: r2(armA), armB: r2(armB), straight: false,
     });
   }
   const localPoint = (s, lx, lz) => {
@@ -600,36 +626,54 @@ export function generateVcopLayout(opts = {}) {
   covers.forEach(shiftObj); enemySpots.forEach(shiftObj); civSpots.forEach(shiftObj); pairs.forEach(shiftObj);
 
   const clamp01 = (v) => Math.max(0, Math.min(1, v));
+  const paceFor = {
+    archway: 1.35, corridor: 1.22, 'side-street': 1.16, alley: 1.28,
+    'pedestrian-bridge': 1.06, 'escalator-up': 1.32, 'escalator-down': 1.32,
+    'stairs-up': 0.96, 'stairs-down': 0.96,
+  };
   const chainTransitions = corridors.map((co, i) => {
     const y0 = floorYs[i] || 0, y1 = floorYs[i + 1] || 0, dy = y1 - y0;
+    const straight = !!co.straight;
     let kind, label;
     if (indoor) {
-      kind = dy > 0.3 ? (rand() < 0.35 ? 'escalator-up' : 'stairs-up')
-        : dy < -0.3 ? (rand() < 0.35 ? 'escalator-down' : 'stairs-down')
-          : (rand() < 0.5 ? 'archway' : 'corridor');
+      if (dy > 0.3) kind = (straight && rand() < 0.55) || rand() < 0.28 ? 'escalator-up' : 'stairs-up';
+      else if (dy < -0.3) kind = (straight && rand() < 0.55) || rand() < 0.28 ? 'escalator-down' : 'stairs-down';
+      else kind = straight ? (rand() < 0.6 ? 'corridor' : 'archway') : (rand() < 0.65 ? 'archway' : 'corridor');
     } else if (dy > 0.3) kind = 'pedestrian-bridge';
     else if (dy < -0.3) kind = 'stairs-down';
-    else kind = rand() < 0.55 ? 'side-street' : 'alley';
+    else kind = straight ? (rand() < 0.5 ? 'alley' : 'side-street') : (rand() < 0.55 ? 'alley' : 'side-street');
     label = transLabels[kind] || 'ADVANCING';
-    const halfW = indoor ? 2.15 : 2.6;
+    const halfW = indoor ? 2.15 : (kind === 'alley' ? 2.25 : 2.8);
+    const pace = paceFor[kind] || 1;
     const E = co.exit, C = co.corner, N = co.entry, out = co.dirOut, inn = co.dirIn;
-    const r = Math.min(1.7, co.armA * 0.3, co.armB * 0.3);
-    const pre = { x: C.x - out.x * r, z: C.z - out.z * r };
-    const post = { x: C.x + inn.x * r, z: C.z + inn.z * r };
-    const startPt = { x: E.x - out.x * 2.2, z: E.z - out.z * 2.2 };
-    const endPt = { x: N.x + inn.x * 2.2, z: N.z + inn.z * 2.2 };
-    const raw = [startPt];
-    const iE = raw.length; raw.push(E);
-    const firstLen = Math.hypot(pre.x - E.x, pre.z - E.z);
-    if (firstLen > 1.2) raw.push({ x: E.x + out.x * firstLen * 0.5, z: E.z + out.z * firstLen * 0.5 });
-    raw.push(pre);
-    for (let k = 1; k <= 5; k++) {
-      const t = k / 5, u = 1 - t;
-      raw.push({ x: u * u * pre.x + 2 * u * t * C.x + t * t * post.x, z: u * u * pre.z + 2 * u * t * C.z + t * t * post.z });
+    const fromCam = scenes[i].cam, toCam = scenes[i + 1].cam;
+    const fromClear = Math.max(0.8, localCams[i] - localBounds[i][0]);
+    const toBehind = Math.max(0.5, localBounds[i + 1][1] - localCams[i + 1]);
+    const fromDist = clampN(fromClear * 0.32, 0.85, 2.4);
+    const toDist = clampN(toBehind * 0.35, 0.55, 2.2);
+    const startPt = { x: fromCam.x + out.x * fromDist, z: fromCam.z + out.z * fromDist };
+    const endPt = { x: toCam.x - inn.x * toDist, z: toCam.z - inn.z * toDist };
+    let raw, iE, iN;
+    if (straight) {
+      raw = [startPt, E, N, endPt];
+      iE = 1; iN = 2;
+    } else {
+      const r = Math.min(1.7, co.armA * 0.3, co.armB * 0.3);
+      const pre = { x: C.x - out.x * r, z: C.z - out.z * r };
+      const post = { x: C.x + inn.x * r, z: C.z + inn.z * r };
+      raw = [startPt];
+      iE = raw.length; raw.push(E);
+      const firstLen = Math.hypot(pre.x - E.x, pre.z - E.z);
+      if (firstLen > 1.2) raw.push({ x: E.x + out.x * firstLen * 0.5, z: E.z + out.z * firstLen * 0.5 });
+      raw.push(pre);
+      for (let k = 1; k <= 5; k++) {
+        const t = k / 5, u = 1 - t;
+        raw.push({ x: u * u * pre.x + 2 * u * t * C.x + t * t * post.x, z: u * u * pre.z + 2 * u * t * C.z + t * t * post.z });
+      }
+      const secondLen = Math.hypot(N.x - post.x, N.z - post.z);
+      if (secondLen > 1.4) raw.push({ x: post.x + inn.x * secondLen * 0.5, z: post.z + inn.z * secondLen * 0.5 });
+      iN = raw.length; raw.push(N); raw.push(endPt);
     }
-    const secondLen = Math.hypot(N.x - post.x, N.z - post.z);
-    if (secondLen > 1.4) raw.push({ x: post.x + inn.x * secondLen * 0.5, z: post.z + inn.z * secondLen * 0.5 });
-    const iN = raw.length; raw.push(N); raw.push(endPt);
     const cum = [0];
     for (let k = 1; k < raw.length; k++) cum.push(cum[k - 1] + Math.hypot(raw[k].x - raw[k - 1].x, raw[k].z - raw[k - 1].z));
     const span = Math.max(0.001, cum[iN] - cum[iE]);
@@ -638,7 +682,8 @@ export function generateVcopLayout(opts = {}) {
       y: r2(y0 + eyeH + (y1 - y0) * clamp01((cum[k] - cum[iE]) / span)),
     }));
     return {
-      from: i, to: i + 1, kind, label, y0: r2(y0), y1: r2(y1),
+      from: i, to: i + 1, kind, label, shape: straight ? 'straight' : 'corner', straight,
+      pace, y0: r2(y0), y1: r2(y1),
       exit: co.exit, corner: co.corner, entry: co.entry, dirOut: out, dirIn: inn,
       armA: co.armA, armB: co.armB, halfW, steps: 12, name: areaNames[i + 1], route,
     };
@@ -669,7 +714,7 @@ export function generateVcopLayout(opts = {}) {
   return {
     id, name, kind: indoor ? 'rooms' : 'street', theme, seed: rs, fov: VCOP_FOV,
     chain: true, lateralRooms: indoor,
-    dirs: dirNames.slice(), legDirs: dirNames.slice(0, 2),
+    dirs: dirNames.slice(), shapes: shapes.slice(), legDirs: dirNames.slice(0, 2),
     roomDx: centers.map((c) => c.x), roomDz: centers.map((c) => c.z), doorZ: 0, yaw: 0,
     worldXMin: bx0, worldXMax: bx1, bounds,
     scenes: scenes.map((sc) => ({ cam: { ...sc.cam }, look: { ...sc.look } })),

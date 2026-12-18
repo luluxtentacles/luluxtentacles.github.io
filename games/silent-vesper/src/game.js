@@ -9,15 +9,15 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv70';
-import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv70';
-import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson } from './ballistics.js?v=sv70';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv70';
-import { buildLocation } from './world-builders.js?v=sv70';
-import { buildVcopStage } from './vcop-stage.js?v=sv70';
-import { buildChaseStage } from './chase-stage.js?v=sv70';
-import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv70';
-import { planVcopPath, vcopFloorAt, vcopLocalToWorld } from './vcop-nav.js?v=sv70';
+} from './config.js?v=sv71';
+import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv71';
+import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson } from './ballistics.js?v=sv71';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv71';
+import { buildLocation } from './world-builders.js?v=sv71';
+import { buildVcopStage } from './vcop-stage.js?v=sv71';
+import { buildChaseStage } from './chase-stage.js?v=sv71';
+import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv71';
+import { planVcopPath, vcopFloorAt, vcopLocalToWorld } from './vcop-nav.js?v=sv71';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -52,6 +52,18 @@ const COVER_FRONTS = {
   'vc-pillar': 0.95, 'vc-adstand': 1.35, 'vc-planter': 1.35, 'vc-foundation': 0.95,
   barrier: 0.95, car: 0.95, adstand: 0.95, crates: 0.95, planter: 0.95,
 };
+// Side-step clearance around a cover prop: half the prop width plus a body
+// margin, so a peeking raider never looks wedged inside the cover object.
+const COVER_PEEK_CLEAR = {
+  barrier: 1.42, car: 1.48, adstand: 1.14, crates: 1.48, planter: 1.34,
+  'vc-car': 1.46, 'vc-crates': 1.3, 'vc-barrier': 1.52, 'vc-skip': 1.42,
+  'vc-desk': 1.42, 'vc-counter': 1.54, 'vc-sofa': 1.42, 'vc-shelf': 1.32,
+  'vc-pillar': 1.32, 'vc-adstand': 1.2, 'vc-planter': 1.34, 'vc-foundation': 1.32,
+};
+function coverPeekSide(ch) {
+  const key = ch && (ch.coverStyle || ch.coverGroup || ch.spotGroup);
+  return (key && COVER_PEEK_CLEAR[key]) || 1.32;
+}
 function coverTopForGroup(group) {
   if (group && COVER_TOPS[group] != null) return COVER_TOPS[group];
   return 0.95;
@@ -161,18 +173,20 @@ function chooseCoverPeek(ch) {
   };
   if (isPillarCover(ch)) {
     const prev = Number.isFinite(ch.peekSide) && ch.peekSide ? ch.peekSide : 1;
-    add(prev === 1 ? -1 : 1, 1.08, 0);
-    add(prev, 1.08, 0.015);
+    const sideOff = coverPeekSide(ch);
+    add(prev === 1 ? -1 : 1, sideOff, 0);
+    add(prev, sideOff, 0.015);
   } else {
+    const sideOff = coverPeekSide(ch);
     const roll = Math.random();
     if (roll < 0.42) {
       add(0, 0, 0);
-      add(-1, 0.92, 0.015);
-      add(1, 0.92, 0.015);
+      add(-1, sideOff, 0.015);
+      add(1, sideOff, 0.015);
     } else {
       const side = roll < 0.71 ? -1 : 1;
-      add(side, 0.92, 0);
-      add(-side, 0.92, 0.015);
+      add(side, sideOff, 0);
+      add(-side, sideOff, 0.015);
       add(0, 0, 0.03);
     }
   }
@@ -1846,7 +1860,8 @@ function playerViewPoint() {
 }
 function facePlayerY(ch) {
   const v = playerViewPoint();
-  return Math.atan2(v.x - ch.x, v.z - ch.z);
+  const rp = charHitXZ(ch);
+  return Math.atan2(v.x - rp.x, v.z - rp.z);
 }
 function isPillarCover(ch) {
   return !!(ch && (ch.coverGroup === 'vc-pillar' || ch.coverGroup === 'vc-foundation'));
@@ -2885,9 +2900,9 @@ function beginRoadMove(r, next, opts) {
     r.pathCum = cum;
     r.pathLen = cum[cum.length - 1];
     const climb = Math.abs((tr.y1 || 0) - (tr.y0 || 0)) > 0.25;
-    const lateral = r.pathLen > 22;
-    r.dur = clamp(r.pathLen / (climb ? 7.5 : 9.5), climb ? 2.25 : 1.5,
-      lateral ? 3.4 : (climb ? 3.0 : 2.4));
+    const pace = Number.isFinite(tr.pace) ? tr.pace : 1;
+    const baseSpeed = climb ? 7.5 : 9.5;
+    r.dur = clamp(r.pathLen / (baseSpeed * pace), 1.15, 3.3);
   } else {
     r.pathPts = [];
     r.p0.set(from.x, from.y, from.z);
@@ -2973,7 +2988,9 @@ function stepRoadCamera(dt) {
       const tl = Math.hypot(tx, tz) || 1;
       const angA = Math.atan2(tz / tl, tx / tl);
       const stopFrom = r.stops[r.idx] || cam;
-      const angFrom = Math.atan2(r.fromLook.z - stopFrom.z, r.fromLook.x - stopFrom.x);
+      const fdx = r.fromLook.x - stopFrom.x, fdy = r.fromLook.y - stopFrom.y, fdz = r.fromLook.z - stopFrom.z;
+      const angFrom = Math.atan2(fdz, fdx);
+      const pitchFrom = Math.atan2(fdy, Math.hypot(fdx, fdz) || 1);
       let d0 = angA - angFrom;
       while (d0 > Math.PI) d0 -= Math.PI * 2;
       while (d0 < -Math.PI) d0 += Math.PI * 2;
@@ -2981,17 +2998,22 @@ function stepRoadCamera(dt) {
       const inSmooth = inBlend * inBlend * (3 - 2 * inBlend);
       const angTangent = angFrom + d0 * inSmooth;
       const stopTo = r.stops[r.toIdx] || cam;
-      const angB = Math.atan2(toL.z - stopTo.z, toL.x - stopTo.x);
+      const tdx = toL.x - stopTo.x, tdy = toL.y - stopTo.y, tdz = toL.z - stopTo.z;
+      const angB = Math.atan2(tdz, tdx);
+      const pitchTo = Math.atan2(tdy, Math.hypot(tdx, tdz) || 1);
       let da = angB - angTangent;
       while (da > Math.PI) da -= Math.PI * 2;
       while (da < -Math.PI) da += Math.PI * 2;
       const blend = clamp((e - 0.7) / 0.3, 0, 1);
       const smooth = blend * blend * (3 - 2 * blend);
       const ang = angTangent + da * smooth;
+      const pitchA = pitchFrom * (1 - inSmooth);
+      const pitch = pitchA + (pitchTo - pitchA) * smooth;
+      const cp = Math.cos(pitch);
       look = _roadLook.set(
-        cam.x + Math.cos(ang) * 12,
-        cam.y + Math.tan(Math.atan2(toL.y - stopTo.y, 12)) * 12 * smooth,
-        cam.z + Math.sin(ang) * 12
+        cam.x + Math.cos(ang) * 12 * cp,
+        cam.y + Math.sin(pitch) * 12,
+        cam.z + Math.sin(ang) * 12 * cp
       );
       roll = Math.sin(k * Math.PI) * (climbing ? 0.02 : 0.01);
     } else {
@@ -3402,10 +3424,11 @@ function enemyShoot(ch) {
   if (ch.hasCover && ch.coverState === 'cover' && !ch.popUp) return;
   if (ch.role === 'boss' && ch.bossBattle && (ch.bossRetreating || ch.bossMove || ch.coverState === 'run')) return;
   startCombatPanic();
-  if (!(S.wave && S.wave.mode === 'sniper')) panicCiviliansAt(ch.x, ch.z, 9.5);
+  const rp = charHitXZ(ch);
+  if (!(S.wave && S.wave.mode === 'sniper')) panicCiviliansAt(rp.x, rp.z, 9.5);
   ch.kick = 1;
   sfxEnemyShot();
-  const sc = worldToScreen(_v.set(ch.x, (ch.y || 0) + ch.height + 0.25, ch.z));
+  const sc = worldToScreen(_v.set(rp.x, (ch.y || 0) + ch.height + 0.25, rp.z));
   const ap = aimPoint();
   if (!playerPeeking()) {
     // Rounds into your cover chew the cover. Next aim starts only after the
@@ -3428,7 +3451,7 @@ function enemyShoot(ch) {
   S.hurt = 1;
   S.tracers.push({ x0: sc.x, y0: sc.y, x1: ap.x, y1: ap.y, t: 0, life: 0.3, kind: 'hit' });
   addPopup(sc.x, sc.y - 14, 'DANGER! YOU WERE SHOT  -1 HP', 'bad', 1.7);
-  spawnImpactFx(new THREE.Vector3(ch.x, (ch.y || 0) + ch.height * 0.72, ch.z + 0.22 * CHAR_SCALE), 'bad');
+  spawnImpactFx(new THREE.Vector3(rp.x, (ch.y || 0) + ch.height * 0.72, rp.z + 0.22 * CHAR_SCALE), 'bad');
   if (S.strikes >= MAX_HP) {
     S.strikes = MAX_HP;
     S.banner = { text: 'YOU WERE SHOT', sub: `${ch.role === 'boss' ? 'the boss' : ch.role === 'subboss' ? 'the sub-boss' : 'a gunman'} fired before you dropped them`, t: 0, life: 1.6, kind: 'bad' };
@@ -5299,13 +5322,9 @@ function update(dt) {
       p.coverK = clamp((p.coverK || 0) + (p.popUp ? -stepK : stepK), 0, 1);
     }
     if (p.rig) {
-      const usingCover = p.hasCover && p.popCycle && p.coverState === 'cover'
-        && Number.isFinite(p.coverX) && Number.isFinite(p.coverZ)
-        && Number.isFinite(p.peekX) && Number.isFinite(p.peekZ)
-        && (p.hidden || p.popUp);
-      const slide = usingCover ? clamp(1 - (p.coverK || 0), 0, 1) : 0;
-      const rigX = usingCover ? p.coverX + (p.peekX - p.coverX) * slide : p.x;
-      const rigZ = usingCover ? p.coverZ + (p.peekZ - p.coverZ) * slide : p.z;
+      const rp = charHitXZ(p);
+      const rigX = rp.x;
+      const rigZ = rp.z;
       const crouchY = p.y || 0;
       if (S.wave && S.wave.mode === 'sniper' && p.isTarget && p.role !== 'contract' && !p.down) p.faceY = facePlayerY(p);
       p.rig.root.position.set(rigX, crouchY, rigZ);
@@ -5925,10 +5944,11 @@ function drawFx() {
   if (!S.arcadeView && S.wave && (S.phase === 'playing' || S.phase === 'paused' || S.phase === 'resolved')) {
     for (const ch of S.chars) {
       if (!ch.isTarget || ch.down || ch.escaped || ch.hidden || ch.role === 'contract' || !isAimingAtPlayer(ch)) continue;
+      const rp = charHitXZ(ch);
       const cy = (ch.y || 0) + (ch.height || 1.8) * 0.55;
       const aimSpan = aimDisplaySpan(ch);
       const frac = clamp(ch.aimT / aimSpan, 0, 1);
-      _v2.set(ch.x, cy, ch.z).project(scopeCam);
+      _v2.set(rp.x, cy, rp.z).project(scopeCam);
       const scopeFront = _v2.z > -1 && _v2.z < 1;
       const sdx = scopeFront ? _v2.x * R : 0;
       const sdy = scopeFront ? -_v2.y * R : 0;
@@ -5938,7 +5958,7 @@ function drawFx() {
         inward = true;
         ang = scopeDist > Math.max(10, R * 0.12) ? Math.atan2(sdy, sdx) : -Math.PI / 2;
       } else {
-        _v2.set(ch.x, cy, ch.z).project(wideCam);
+        _v2.set(rp.x, cy, rp.z).project(wideCam);
         let dx, dy;
         if (_v2.z > -1 && _v2.z < 1) {
           dx = (_v2.x * 0.5 + 0.5) * w - lx;
@@ -5961,7 +5981,8 @@ function drawFx() {
     for (const ch of S.chars) {
       if (!ch.isTarget || ch.down || ch.escaped || ch.hidden || ch.role === 'contract') continue;
       if (!(ch.maxHp > 0)) continue;
-      _v2.set(ch.x, (ch.y || 0) + ch.height + 0.34, ch.z).project(wideCam);
+      const rp = charHitXZ(ch);
+      _v2.set(rp.x, (ch.y || 0) + ch.height + 0.34, rp.z).project(wideCam);
       if (_v2.z <= -1 || _v2.z >= 1) continue;
       const sx = (_v2.x * 0.5 + 0.5) * w;
       const sy = (-_v2.y * 0.5 + 0.5) * h;
@@ -5991,7 +6012,8 @@ function drawFx() {
       if (!danger) continue;
       const hy = (ch.y || 0) + ch.height + 0.16;
       const aimSpan = aimDisplaySpan(ch);
-      _v2.set(ch.x, hy, ch.z).project(wideCam);
+      const rp = charHitXZ(ch);
+      _v2.set(rp.x, hy, rp.z).project(wideCam);
       if (_v2.z > -1 && _v2.z < 1) {
         const sx = (_v2.x * 0.5 + 0.5) * w;
         const sy = (-_v2.y * 0.5 + 0.5) * h;
@@ -6001,7 +6023,7 @@ function drawFx() {
         }
       }
       if (!S.arcadeView) {
-        _v2.set(ch.x, hy, ch.z).project(scopeCam);
+        _v2.set(rp.x, hy, rp.z).project(scopeCam);
         if (_v2.z > -1 && _v2.z < 1) {
           const dx = _v2.x * R;
           const dy = -_v2.y * R;
@@ -6015,7 +6037,8 @@ function drawFx() {
       if (ch.role !== 'contract' || ch.down || ch.escaped) continue;
       if ((S.contractMarkT || 0) <= 1.0) continue;
       const hy = (ch.y || 0) + ch.height + 0.04;
-      _v2.set(ch.x, hy, ch.z).project(wideCam);
+      const rp = charHitXZ(ch);
+      _v2.set(rp.x, hy, rp.z).project(wideCam);
       let shown = false;
       if (_v2.z > -1 && _v2.z < 1) {
         const sx = (_v2.x * 0.5 + 0.5) * w;
@@ -6027,7 +6050,7 @@ function drawFx() {
         }
       }
       if (!shown) {
-        _v2.set(ch.x, hy, ch.z).project(scopeCam);
+        _v2.set(rp.x, hy, rp.z).project(scopeCam);
         if (_v2.z > -1 && _v2.z < 1) {
           const dx = _v2.x * R;
           const dy = -_v2.y * R;
@@ -6038,8 +6061,9 @@ function drawFx() {
     for (const ch of S.chars) {
       if (ch.role !== 'hostage' || ch.down || ch.escaped) continue;
       const hy = (ch.y || 0) + ch.height + 0.18;
+      const rp = charHitXZ(ch);
       let shown = false;
-      _v2.set(ch.x, hy, ch.z).project(wideCam);
+      _v2.set(rp.x, hy, rp.z).project(wideCam);
       if (_v2.z > -1 && _v2.z < 1) {
         const sx = (_v2.x * 0.5 + 0.5) * w;
         const sy = (-_v2.y * 0.5 + 0.5) * h;
@@ -6050,7 +6074,7 @@ function drawFx() {
         }
       }
       if (!S.arcadeView && !shown) {
-        _v2.set(ch.x, hy, ch.z).project(scopeCam);
+        _v2.set(rp.x, hy, rp.z).project(scopeCam);
         if (_v2.z > -1 && _v2.z < 1) {
           const dx = _v2.x * R;
           const dy = -_v2.y * R;

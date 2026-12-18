@@ -67,26 +67,50 @@ for (const code of ['TVCOP', 'TVBOSS', 'TSBOSS', 'TCONTR']) {
   }
 }
 
-// Both families: every generated VCOP layout is a real turning chain whose
-// rooms/street chunks are rotated together and connected by cornered arms.
+// Both families: every generated VCOP layout is a coherent chain whose rooms/
+// street chunks are rotated together and connected by straight or cornered
+// arms, with camera-anchored routes and mix across generated layouts.
+let seenStraight = 0, seenCorner = 0;
+const planVariety = new Set();
 for (const style of ['rooms', 'street']) {
   for (const seed of [11, 23, 37, 41, 59, 67, 83, 97]) {
     const lay = generateVcopLayout({ seed, stageIndex: seed % 5, waveIndex: seed % 4, style });
-    const okDirs = lay.chain === true && Array.isArray(lay.dirs) && lay.dirs.length === 3
-      && lay.dirs.every((d) => ['forward', 'left', 'right'].includes(d))
-      && lay.dirs[0] !== lay.dirs[1] && lay.dirs[1] !== lay.dirs[2];
-    const okTurns = lay.transitions.length === 2 && lay.transitions.every((t) => {
-      if (!t.exit || !t.entry || !t.corner || !t.dirOut || !t.dirIn || !(t.armA > 2) || !(t.armB > 2)) return false;
+    const dirs = lay.dirs || [], trs = lay.transitions || [];
+    let dirsOk = lay.chain === true && dirs.length === 3 && dirs.every((d) => ['forward', 'left', 'right'].includes(d))
+      && Array.isArray(lay.shapes) && lay.shapes.length === 2 && new Set(dirs).size >= 2;
+    if (dirsOk) {
+      for (let i = 0; i < 2; i++) {
+        if (lay.shapes[i] === 'straight') dirsOk = dirsOk && dirs[i] === dirs[i + 1];
+        else dirsOk = dirsOk && dirs[i] !== dirs[i + 1]
+          && !((dirs[i] === 'left' && dirs[i + 1] === 'right') || (dirs[i] === 'right' && dirs[i + 1] === 'left'));
+      }
+    }
+    const okTurns = trs.length === 2 && trs.every((t, i) => {
+      if (!t.exit || !t.entry || !t.corner || !t.dirOut || !t.dirIn || !(t.armA > 0) || !(t.armB > 0)) return false;
+      const r = t.route || [], sc0 = lay.scenes[i], sc1 = lay.scenes[i + 1];
+      if (r.length < 4) return false;
+      // route starts along the current camera facing and arrives behind the
+      // next camera along its facing, so the rail never drifts in sideways
+      const f0 = Math.hypot(sc0.look.x - sc0.cam.x, sc0.look.z - sc0.cam.z) || 1;
+      const a0 = Math.hypot(r[0].x - sc0.cam.x, r[0].z - sc0.cam.z) || 1;
+      const startDot = ((sc0.look.x - sc0.cam.x) * (r[0].x - sc0.cam.x) + (sc0.look.z - sc0.cam.z) * (r[0].z - sc0.cam.z)) / (f0 * a0);
+      const last = r[r.length - 1];
+      const f1 = Math.hypot(sc1.look.x - sc1.cam.x, sc1.look.z - sc1.cam.z) || 1;
+      const a1 = Math.hypot(sc1.cam.x - last.x, sc1.cam.z - last.z) || 1;
+      const endDot = ((sc1.look.x - sc1.cam.x) * (sc1.cam.x - last.x) + (sc1.look.z - sc1.cam.z) * (sc1.cam.z - last.z)) / (f1 * a1);
+      if (!(startDot > 0.9 && endDot > 0.9)) return false;
+      if (t.shape === 'straight' || t.straight) {
+        return t.shape === 'straight' && t.straight === true
+          && t.dirOut.x === t.dirIn.x && t.dirOut.z === t.dirIn.z;
+      }
       const dot = t.dirOut.x * t.dirIn.x + t.dirOut.z * t.dirIn.z;
-      const r = t.route || [];
       if (Math.abs(dot) > 0.01 || r.length < 8) return false;
-      // the route truly travels along the corner rather than sliding sideways
       const farOut = r.some((p) => (p.x - t.exit.x) * t.dirOut.x + (p.z - t.exit.z) * t.dirOut.z > t.armA * 0.75);
       const farIn = r.some((p) => (p.x - t.corner.x) * t.dirIn.x + (p.z - t.corner.z) * t.dirIn.z > t.armB * 0.75);
       return farOut && farIn;
     });
     const faceOk = lay.scenes.every((sc, i) => {
-      const dv = lay.dirs[i] === 'left' ? { x: -1, z: 0 } : lay.dirs[i] === 'right' ? { x: 1, z: 0 } : { x: 0, z: -1 };
+      const dv = dirs[i] === 'left' ? { x: -1, z: 0 } : dirs[i] === 'right' ? { x: 1, z: 0 } : { x: 0, z: -1 };
       const lx = sc.look.x - sc.cam.x, lz = sc.look.z - sc.cam.z, l = Math.hypot(lx, lz) || 1;
       return (lx / l) * dv.x + (lz / l) * dv.z > 0.96;
     });
@@ -97,10 +121,15 @@ for (const style of ['rooms', 'street']) {
     const p2 = { x: rs[2].exitInside.x, y: lay.floors[2] || 0, z: rs[2].exitInside.z };
     const path = planVcopPath(lay, p0, p2, []);
     const navOk = !!path && path.length > 3 && Math.hypot(path[path.length - 1].x - p2.x, path[path.length - 1].z - p2.z) < 0.4;
-    ok(okDirs && okTurns && faceOk && noOverlap && navOk,
-      `${style}/${seed} turning chain (${lay.dirs?.join('>')}) dirs=${okDirs} turns=${okTurns} face=${faceOk} clear=${noOverlap} nav=${navOk}`);
+    if (trs.some((t) => t.straight)) seenStraight++;
+    if (trs.some((t) => !t.straight)) seenCorner++;
+    planVariety.add(`${dirs.join('>')}:${(lay.shapes || []).join('/')}`);
+    ok(dirsOk && okTurns && faceOk && noOverlap && navOk,
+      `${style}/${seed} chain (${dirs.join('>')}/${(lay.shapes || []).join('+')}) dirs=${dirsOk} turns=${okTurns} face=${faceOk} clear=${noOverlap} nav=${navOk}`);
   }
 }
+ok(seenStraight > 0 && seenCorner > 0 && planVariety.size >= 4,
+  `VCOP transition shapes vary (straight=${seenStraight}, corner=${seenCorner}, plans=${planVariety.size})`);
 
 console.log(fails ? `FAILURES: ${fails}` : 'ALL SCENARIO TESTS PASSED');
 process.exit(fails ? 1 : 0);
