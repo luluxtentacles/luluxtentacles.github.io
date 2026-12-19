@@ -247,7 +247,7 @@ export function createPersonRig(cast, height, opts = {}) {
   if (bones.hand_l) bones.fistl = bones.hand_l;
   const mixer = new THREE.AnimationMixer(model);
   const actions = {};
-  for (const nm of ['Idle', 'IdleLook', 'IdleTalk', 'IdleCheck', 'Walk', 'Run', 'Alert', 'Death', 'SitDown']) {
+  for (const nm of ['Idle', 'IdleLook', 'IdleTalk', 'IdleCheck', 'Walk', 'Run', 'StrafeL', 'StrafeR', 'Alert', 'Death', 'SitDown']) {
     if (tpl.clips[nm]) actions[nm] = mixer.clipAction(tpl.clips[nm]);
   }
   const rig = { root, model, bones, mixer, actions, gait: tpl.gait, crouch:tpl.crouch, modelScale: height / tpl.height * (opts.charScale ?? CHAR_SCALE), animName: null, weaponRig: null, rifle: null };
@@ -287,7 +287,7 @@ export function setAnim(rig, name, opts) {
     else prev.fadeOut(0.16);
   }
   const next = rig.actions[name];
-  const stridePhase = prev && ['Walk','Run'].includes(rig.animName) && ['Walk','Run'].includes(name)
+  const stridePhase = prev && ['Walk','Run','StrafeL','StrafeR'].includes(rig.animName) && ['Walk','Run','StrafeL','StrafeR'].includes(name)
     ? (prev.time / prev.getClip().duration) % 1 : null;
   next.reset();
   if (stridePhase != null) next.time = stridePhase * next.getClip().duration;
@@ -344,10 +344,12 @@ function measureGait(root, clips) {
   mixer.uncacheRoot(copy);
   return speeds;
 }
-export function updateLocomotion(rig, speed, dt, moving) {
+export function updateLocomotion(rig, speed, dt, moving, strafe = null) {
   if (!rig) return;
   if (moving) {
-    const name = speed >= (rig.animName === 'Run' ? 1.9 : 2.15) && rig.actions.Run ? 'Run' : 'Walk';
+    const name = strafe && rig.actions[strafe]
+      ? strafe
+      : (speed >= (rig.animName === 'Run' ? 1.9 : 2.15) && rig.actions.Run ? 'Run' : 'Walk');
     const nominal = (rig.gait[name] || 1.25) * rig.modelScale;
     setAnim(rig, name, { rate: clamp(speed / nominal, 0.12, 2.65) });
   }

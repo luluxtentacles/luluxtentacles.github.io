@@ -96,6 +96,45 @@ export function buildGaitClips(root,idle) {
     clips[name]=new THREE.AnimationClip(name,duration,tracks);
     speeds[name]=stride/(duration*stance);
   }
+  // Lateral side-step cycles: the chest stays square to the front while the
+  // feet track along local X, so a raider strafing between covers keeps facing
+  // the player instead of turning their back to run.
+  for(const [name,dir] of [['StrafeL',1],['StrafeR',-1]]) {
+    const duration=0.92, stance=0.58, stride=length*0.56, lift=length*0.16;
+    const names=Object.keys(b), quats=Object.fromEntries(names.map(n=>[n,[]])), pelvis=[];
+    const times=[];
+    for(let i=0;i<=44;i++) {
+      const t=i/44, phase=t*TAU;times.push(t*duration);
+      for(const n of names){b[n].position.copy(base[n].p);b[n].quaternion.copy(base[n].q)}
+      copy.updateMatrixWorld(true);
+      const bob=length*0.018*Math.cos(phase*2-Math.PI);
+      const drop=length*0.062;
+      const P=pelvis0.clone().add(v(dir*length*0.018*Math.sin(phase),-drop+bob,0));
+      b.pelvis.position.copy(b.pelvis.parent.worldToLocal(P));
+      rotateWorld(b.pelvis,v(0,1,0),dir*Math.sin(phase)*0.055);
+      rotateWorld(b.pelvis,v(0,0,1),dir*0.045);
+      rotateWorld(b.spine_01,v(1,0,0),0.05);
+      rotateWorld(b.spine_02,v(0,1,0),-dir*Math.sin(phase)*0.05);
+      rotateWorld(b.head,v(1,0,0),-0.03);
+      for(const l of legs) {
+        const f=gaitFoot(t+(l.side==='r'?0.5:0),stance,stride,lift);
+        const target=l.foot.clone();
+        target.x=l.foot.x*0.82+dir*f.z;
+        target.z=l.foot.z*0.88+length*0.045;
+        target.y+=f.lift;
+        const roll=new THREE.Quaternion().setFromAxisAngle(v(0,0,1),dir*f.pitch*0.8);
+        const toeHeightChange=l.toeOffset.clone().applyQuaternion(roll).y-l.toeOffset.y;
+        target.y-=Math.min(0,toeHeightChange);
+        legIK(l.hip,l.knee,l.ankle,target,l.footQ.clone().premultiply(roll),l.L1,l.L2);
+      }
+      for(const n of names)quats[n].push(...b[n].quaternion.toArray());
+      pelvis.push(...b.pelvis.position.toArray());
+    }
+    const tracks=names.map(n=>new THREE.QuaternionKeyframeTrack(n+'.quaternion',times,quats[n]));
+    tracks.push(new THREE.VectorKeyframeTrack('pelvis.position',times,pelvis));
+    clips[name]=new THREE.AnimationClip(name,duration,tracks);
+    speeds[name]=stride/(duration*stance);
+  }
   // Unarmed NPCs have three distinct natural idle performances. They
   // retain a grounded stance and use differently phased upper-body gestures.
   for(const [name,duration,kind] of [['IdleLook',5.3,0],['IdleTalk',4.5,1],['IdleCheck',6.1,2]]) {

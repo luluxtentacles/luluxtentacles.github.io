@@ -48,7 +48,7 @@ const COVER_TOPS = {
   barrier: 1.04, car: 0.99, adstand: 1.04, crates: 0.90, planter: 1.0,
 };
 // How far in front of the raider the cover prop sits (metres toward camera).
-const COVER_FRONTS = {
+export const COVER_FRONTS = {
   'vc-car': 2.05, 'vc-skip': 1.55, 'vc-crates': 1.45, 'vc-barrier': 1.45,
   'vc-desk': 1.35, 'vc-counter': 1.45, 'vc-sofa': 1.35, 'vc-shelf': 1.5,
   'vc-pillar': 0.95, 'vc-adstand': 1.35, 'vc-planter': 1.35, 'vc-foundation': 0.95,
@@ -62,7 +62,7 @@ const COVER_PEEK_CLEAR = {
   'vc-desk': 1.42, 'vc-counter': 1.54, 'vc-sofa': 1.42, 'vc-shelf': 1.32,
   'vc-pillar': 1.32, 'vc-adstand': 1.2, 'vc-planter': 1.34, 'vc-foundation': 1.32,
 };
-function coverPeekSide(ch) {
+export function coverPeekSide(ch) {
   const key = ch && (ch.coverStyle || ch.coverGroup || ch.spotGroup);
   return (key && COVER_PEEK_CLEAR[key]) || 1.32;
 }
@@ -70,7 +70,7 @@ function coverTopForGroup(group) {
   if (group && COVER_TOPS[group] != null) return COVER_TOPS[group];
   return 0.95;
 }
-function setCoverMeta(ch) {
+export function setCoverMeta(ch) {
   if (!ch || !ch.isTarget || ch.role === 'contract' || ch.captor) {
     if (ch) { ch.coverTop = 0; ch.coverHittable = false; }
     return;
@@ -171,7 +171,7 @@ function crouchV5(rig, b, kk) {
 }
 
 // Real crouch: bend knees, drop the hips and hunch the spine. No rig scaling.
-function applyCoverCrouch(p, k) {
+export function applyCoverCrouch(p, k) {
   const rig = p && p.rig, b = rig && rig.bones;
   if (!b) return;
   const kk = clamp(k || 0, 0, 1);
@@ -207,6 +207,29 @@ function applyCoverCrouch(p, k) {
     bone.quaternion.multiply(_crouchQ);
   }
 }
+// Lean the upper body around the cover edge and, while out of cover, publish
+// the exposed head/chest hit volumes. Shared by the game loop and the peek bench.
+export function applyPeekPose(p) {
+  const rig = p && p.rig, b = rig && rig.bones;
+  if (!p) return;
+  p.peekHit = null;
+  if (!b || !b.spine_01 || p.coverState !== 'cover' || !p.peekStyle) return;
+  const lean = p.coverLean || 0;
+  const axis = new THREE.Vector3(0, 0, 1).applyQuaternion(rig.root.quaternion).normalize();
+  rotateBoneWorld(b.spine_01, axis, -lean * 0.80);
+  rotateBoneWorld(b.spine_02, axis, -lean * 0.20);
+  rig.root.updateMatrixWorld(true);
+  if (p.popUp || p.coverMotion) {
+    const head = b.head.getWorldPosition(new THREE.Vector3());
+    head.y += p.height * 0.045;
+    const torso = b.spine_03.getWorldPosition(new THREE.Vector3());
+    const chest = torso.clone().lerp(b.spine_02.getWorldPosition(new THREE.Vector3()), 0.35);
+    p.peekHit = { head, torso: chest, headR: p.height * 0.115, bodyR: p.height * 0.18,
+      coverX: p.coverX, coverZ: p.coverZ, coverY: p.coverY || 0, coverTop: p.coverTop,
+      coverFront: p.coverFront || 0.95, coverWidth: isPillarCover(p) ? 0.52 : Math.max(0.52, coverPeekSide(p) - 0.54) };
+  }
+}
+
 const BOSS_COVER_TAKE_TIME_BONUS = 0.45;
 function coverTimeBonus(ch) {
   return ch && ch.role === 'boss' && ch.bossBattle ? BOSS_COVER_TAKE_TIME_BONUS : COVER_TAKE_TIME_BONUS;
@@ -261,7 +284,7 @@ function peekScreenCost(ch, x, z) {
   return worst;
 }
 
-function chooseCoverPeek(ch) {
+export function chooseCoverPeek(ch) {
   const cx = Number.isFinite(ch.coverX) ? ch.coverX : ch.x;
   const cz = Number.isFinite(ch.coverZ) ? ch.coverZ : ch.z;
   const cam = playerViewPoint();
@@ -300,7 +323,7 @@ function chooseCoverPeek(ch) {
   ch.peekStyle=best.style;ch.peekK=best.k;ch.peekLeanTarget=best.lean;
 }
 
-function beginCoverTransition(ch,x,z,targetK,lean=0) {
+export function beginCoverTransition(ch,x,z,targetK,lean=0) {
   const distance=Math.hypot(x-ch.x,z-ch.z);
   const ducking=!ch.popUp;
   ch.coverMotion={x0:ch.x,z0:ch.z,x1:x,z1:z,
@@ -308,7 +331,7 @@ function beginCoverTransition(ch,x,z,targetK,lean=0) {
     l0:ch.coverLean||0,l1:lean,elapsed:0,
     duration:Math.max(ducking?0.15:0.20, distance/(ducking?5.8:3.8))};
 }
-function stepCoverTransition(ch,dt) {
+export function stepCoverTransition(ch,dt) {
   const m=ch.coverMotion;if(!m)return;
   m.elapsed+=dt;
   const t=clamp(m.elapsed/m.duration,0,1),e=t*t*(3-2*t);
@@ -318,7 +341,7 @@ function stepCoverTransition(ch,dt) {
   if(t>=1)ch.coverMotion=null;
 }
 
-function popFromCover(ch) {
+export function popFromCover(ch) {
   chooseCoverPeek(ch);
   ch.coverState = 'cover';
   ch.popUp = true;
@@ -345,7 +368,7 @@ function popFromCover(ch) {
   if (ch.rig) setAnim(ch.rig, 'Idle');
 }
 
-function duckIntoCover(ch, baseDelay) {
+export function duckIntoCover(ch, baseDelay) {
   ch.coverState = 'cover';
   ch.popUp = false;
   beginCoverTransition(ch, Number.isFinite(ch.coverX) ? ch.coverX : ch.x,
@@ -385,7 +408,7 @@ function pathMove(pts, dur) {
     t: 0, dur: Math.max(0.05, dur),
   };
 }
-function stepAlongPath(p, mv, ease) {
+export function stepAlongPath(p, mv, ease) {
   const pts = mv && mv.pts;
   if (!Array.isArray(pts) || pts.length < 2) return null;
   const target = clamp(ease, 0, 1) * mv.len;
@@ -1991,17 +2014,17 @@ function playerViewPoint() {
   }
   return CAM_V;
 }
-function facePlayerY(ch) {
+export function facePlayerY(ch) {
   const v = playerViewPoint();
   const rp = charHitXZ(ch);
   return Math.atan2(v.x - rp.x, v.z - rp.z);
 }
-function wrapAngle(a) {
+export function wrapAngle(a) {
   a = (a + Math.PI) % (Math.PI * 2);
   return (a < 0 ? a + Math.PI * 2 : a) - Math.PI;
 }
 // Turn in shortest-arc, damped yaw instead of snapping to a new world angle.
-function easeRigYaw(p, dt, rate = 11) {
+export function easeRigYaw(p, dt, rate = 11) {
   const target = Number.isFinite(p.faceY) ? p.faceY : 0;
   if (!Number.isFinite(p.rigYaw)) p.rigYaw = target;
   const delta = wrapAngle(target - p.rigYaw);
@@ -2059,20 +2082,33 @@ function stepCivilianLoiter(c,dt) {
   const step=Math.min(d,(0.78+((c.phase||0)%1)*0.30)*dt);
   c.x+=dx/d*step;c.z+=dz/d*step;
 }
-function animateCharacterMotion(p, dt) {
+export function animateCharacterMotion(p, dt) {
   if (!p.rig) return false;
   const previous = p.motionPos || {x:p.x,z:p.z};
   const dx = p.x-previous.x, dz = p.z-previous.z;
   const speed = Math.hypot(dx,dz)/Math.max(0.001,dt);
   p.motionPos = {x:p.x,z:p.z};
   const moving = speed > 0.06 && speed < 16 && !p.down && !p.coverMotion && !(p.coverState === 'cover' && p.peekStyle);
-  if (moving) p.faceY = Math.atan2(dx,dz);
-  else if (p.coverMotion || (p.coverState === 'cover' && p.peekStyle)) p.faceY = facePlayerY(p);
-  else if (p.rig.animName === 'Walk' || p.rig.animName === 'Run') setAnim(p.rig,isAmbientCivilian(p)?civilianIdleName(p):'Idle');
-  updateLocomotion(p.rig,speed,dt,moving);
+  // Cover raiders keep their chest on the player while re-positioning to the
+  // next cover: only the legs strafe sideways. The boss's retreat run down the
+  // rail keeps facing its route instead.
+  const strafeCover = moving && p.isTarget && p.hasCover && p.role !== 'contract' && !p.bossRetreatMove;
+  let strafe = null;
+  if (strafeCover) {
+    p.faceY = facePlayerY(p);
+    const sideRight = -dx * Math.cos(p.faceY) + dz * Math.sin(p.faceY);
+    strafe = sideRight >= 0 ? 'StrafeR' : 'StrafeL';
+  } else if (moving) {
+    p.faceY = Math.atan2(dx,dz);
+  } else if (p.coverMotion || (p.coverState === 'cover' && p.peekStyle)) {
+    p.faceY = facePlayerY(p);
+  } else if (['Walk','Run','StrafeL','StrafeR'].includes(p.rig.animName)) {
+    setAnim(p.rig,isAmbientCivilian(p)?civilianIdleName(p):'Idle');
+  }
+  updateLocomotion(p.rig,speed,dt,moving,strafe);
   return moving;
 }
-function isPillarCover(ch) {
+export function isPillarCover(ch) {
   return !!(ch && (ch.coverGroup === 'vc-pillar' || ch.coverGroup === 'vc-foundation'));
 }
 function peekHeld() { return !!(S.peekKey || S.peekHold || (S.touchStick && S.touchStick.active)); }
@@ -2535,7 +2571,7 @@ function stepAreaMode(dt) {
   }
 }
 
-function startCoverRun(ch, x, y, z, speed) {
+export function startCoverRun(ch, x, y, z, speed) {
   ch.walk = null; // abandon the old lane: the sprint to cover takes over
   ch.off = 0;
   ch.runFromX = ch.x; ch.runFromY = ch.y || 0; ch.runFromZ = ch.z;
@@ -5573,24 +5609,7 @@ function update(dt) {
       const crouchK = (p.hasCover && p.popCycle && p.coverState === 'cover' && !isPillarCover(p))
         ? clamp(p.coverK || 0, 0, 1) : 0;
       applyCoverCrouch(p, crouchK);
-      p.peekHit=null;
-      if (p.coverState === 'cover' && p.peekStyle && p.rig.bones.spine_01) {
-        const lean=p.coverLean || 0;
-        const axis=new THREE.Vector3(0,0,1).applyQuaternion(p.rig.root.quaternion).normalize();
-        rotateBoneWorld(p.rig.bones.spine_01,axis,-lean*0.80);
-        rotateBoneWorld(p.rig.bones.spine_02,axis,-lean*0.20);
-        p.rig.root.updateMatrixWorld(true);
-        if(p.popUp || p.coverMotion) {
-          const b=p.rig.bones;
-          const head=b.head.getWorldPosition(new THREE.Vector3());
-          head.y+=p.height*0.045;
-          const torso=b.spine_03.getWorldPosition(new THREE.Vector3());
-          const chest=torso.clone().lerp(b.spine_02.getWorldPosition(new THREE.Vector3()),0.35);
-          p.peekHit={head,torso:chest,headR:p.height*0.115,bodyR:p.height*0.18,
-            coverX:p.coverX,coverZ:p.coverZ,coverY:p.coverY||0,coverTop:p.coverTop,
-            coverFront:p.coverFront||0.95,coverWidth:isPillarCover(p)?0.52:Math.max(0.52,coverPeekSide(p)-0.54)};
-        }
-      }
+      applyPeekPose(p);
       if (p.rig.rifle) poseArmedArms(p.rig, dt, aimingNow, p.kick, wideCam.position);
     }
   }

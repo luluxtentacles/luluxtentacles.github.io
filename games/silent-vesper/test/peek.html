@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<base href="../">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>silent vesper &middot; peek bench</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+<style>
+  :root { --bg:#050712; --panel:#0b1020; --line:#23304a; --ink:#ece6d2; --dim:#8f97ad; --amber:#ecb96d; --cyan:#4fe6ff; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font-family: ui-monospace, "SF Mono", Consolas, "Courier New", monospace; overflow: hidden; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #panel { position: fixed; left: 12px; top: 12px; max-width: min(430px, calc(100vw - 24px)); background: rgba(8,12,24,.86); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 11px; line-height: 1.45; backdrop-filter: blur(6px); }
+  #panel h1 { margin: 0 0 6px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--amber); }
+  #panel .row { display: flex; flex-wrap: wrap; gap: 5px; margin: 5px 0; align-items: center; }
+  #panel button { font: 600 10px/1 ui-monospace, Consolas, monospace; letter-spacing: .05em; text-transform: lowercase; color: var(--ink); background: #10182c; border: 1px solid #30415f; border-radius: 3px; padding: 5px 7px; cursor: pointer; }
+  #panel button:hover { border-color: var(--amber); color: var(--amber); }
+  #panel button.on { background: var(--amber); color: #060912; border-color: var(--amber); }
+  #panel label { color: var(--dim); display: flex; gap: 5px; align-items: center; }
+  #stats { margin: 7px 0 0; white-space: pre-wrap; color: #c3c8d6; font-size: 10.5px; line-height: 1.4; border-top: 1px solid var(--line); padding-top: 6px; }
+  #stats b { color: var(--ink); }
+  .hint { color: var(--dim); margin: 4px 0 0; font-size: 10px; }
+  #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 8px; background: var(--bg); z-index: 4; }
+  #loading.hidden { display: none; }
+  #loading .bar { width: 240px; height: 4px; background: #142036; border-radius: 2px; overflow: hidden; }
+  #loading .bar i { display: block; height: 100%; width: 0%; background: var(--amber); transition: width .15s linear; }
+  @media (prefers-reduced-motion: reduce) { #loading .bar i { transition: none; } }
+  #loading .msg { color: var(--dim); font-size: 11px; }
+  #loading .err { color: #ff6a7a; font-size: 11px; max-width: 80vw; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="loading">
+  <p class="msg" id="load-msg">loading cast&hellip;</p>
+  <div class="bar"><i id="load-bar"></i></div>
+  <p class="err" id="load-err"></p>
+</div>
+<div id="panel">
+  <h1>silent vesper &middot; peek bench</h1>
+  <div class="row">
+    <button type="button" data-cover="0" class="on">tall pillar</button>
+    <button type="button" data-cover="1">low barrier</button>
+    <button type="button" id="btn-swap">change cover</button>
+  </div>
+  <div class="row">
+    <button type="button" id="btn-pause">pause</button>
+    <button type="button" id="btn-slow">slow 0.2&times;</button>
+    <button type="button" id="btn-step">step</button>
+    <button type="button" id="btn-loop" class="on">peek loop</button>
+    <button type="button" id="btn-pose" title="manual pop out / duck">peek / duck</button>
+  </div>
+  <div class="row">
+    <button type="button" id="btn-cast">next soldier</button>
+    <span class="hint" id="hint">one soldier, one cover, the game's own cover/pose code</span>
+  </div>
+  <pre id="stats">booting&hellip;</pre>
+</div>
+<script>globalThis.__SV_TEST__ = true;</script>
+<script type="module" src="/games/silent-vesper/test/peek.js?v=sv77"></script>
+</body>
+</html>
