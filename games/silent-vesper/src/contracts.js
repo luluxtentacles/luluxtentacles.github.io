@@ -3,11 +3,11 @@ import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SUBBOSS_CAST_FEMALE, SNIPER_CAST, SNIPER_CAST_FEMALE, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES, BOSS_HP,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, WAVES_PER_STAGE, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SNIPER_LOOK_DROP, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel, hashSeed,
-} from './config.js?v=sv82';
-import { generateVcopLayout } from './vcop-gen.js?v=sv82';
-import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv82';
-import { SHOTGUN_RUSHER_HP, SNIPER_HABITS, splitSniperPatrols } from './engagement.js?v=sv82';
-import { vcopFloorAt } from './vcop-nav.js?v=sv82';
+} from './config.js?v=sv83';
+import { generateVcopLayout } from './vcop-gen.js?v=sv83';
+import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv83';
+import { SHOTGUN_RUSHER_HP, SNIPER_HABITS, splitSniperPatrols } from './engagement.js?v=sv83';
+import { vcopFloorAt } from './vcop-nav.js?v=sv83';
 
 // Balance each encounter rather than exhausting an all-male prefix of the
 // cast list. The first gender and the actors are seeded independently of

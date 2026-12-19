@@ -8,22 +8,22 @@ import {
   DANGER_LEAD, FOV_WIDE, VCOP_FOV, TAU, CAM_V, LOOK_V, UP_V,
   STAGES, STAGE_COUNT, LOCATIONS, CAST, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
-  VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, enemyWeaponKind, enemyFireMode, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv82';
-import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv82';
-import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=sv82';
-import { rushViews, rushInFrame, rushDestinations, rushArrived, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv82';
-import { reportSamples, reportWav } from './player-report.js?v=sv82';
-import { touchAimPoint, touchPress, touchRelease, touchOffset, TOUCH_OFFSET_DEFAULT } from './touch-controls.js?v=sv82';
-import { poseRappelGrip } from './weapons.js?v=sv82';
-import { describeAppearance } from './appearance.js?v=sv82';
-import { loadModels, createPersonRig, setAnim, poseArmedArms, updateLocomotion } from './characters.js?v=sv82';
-import { buildLocation } from './world-builders.js?v=sv82';
-import { buildVcopStage } from './vcop-stage.js?v=sv82';
-import { buildChaseStage } from './chase-stage.js?v=sv82';
-import { createUrbanVehicle } from './vehicle-art.js?v=sv82';
-import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart } from './chase.js?v=sv82';
-import { planVcopPath, vcopFloorAt, vcopLocalToWorld, vcopObstacleBoxes, vcopPointBlocked } from './vcop-nav.js?v=sv82';
+  VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, CONTRACT_LEAVE_TIME, enemyWeaponKind, enemyFireMode, clamp, hashSeed, randomSeed, rankForScore,
+} from './config.js?v=sv83';
+import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv83';
+import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=sv83';
+import { rushViews, rushInFrame, rushDestinations, rushArrived, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv83';
+import { reportSamples, reportWav } from './player-report.js?v=sv83';
+import { touchAimPoint, touchPress, touchRelease, touchOffset, TOUCH_OFFSET_DEFAULT } from './touch-controls.js?v=sv83';
+import { poseRappelGrip } from './weapons.js?v=sv83';
+import { describeAppearance } from './appearance.js?v=sv83';
+import { loadModels, createPersonRig, setAnim, poseArmedArms, updateLocomotion } from './characters.js?v=sv83';
+import { buildLocation } from './world-builders.js?v=sv83';
+import { buildVcopStage } from './vcop-stage.js?v=sv83';
+import { buildChaseStage } from './chase-stage.js?v=sv83';
+import { createUrbanVehicle } from './vehicle-art.js?v=sv83';
+import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart } from './chase.js?v=sv83';
+import { planVcopPath, vcopFloorAt, vcopLocalToWorld, vcopObstacleBoxes, vcopPointBlocked } from './vcop-nav.js?v=sv83';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -1566,6 +1566,8 @@ function loadWave(wave, opts) {
   S.waveShot = false;
   S.sniperAwake = false;
   S.contractMarkT = 0;
+  S.contractRevealed = false;
+  S.contractLeaveT = 0;
   S.sniperReactionShots = 0;
   S.mouseAim = null;
   releasePeekInputs();
@@ -2302,7 +2304,12 @@ function vcopFuseFor(ch) {
 
 // Random idle beat before a target starts its next aim fuse: regular enemies
 // 1-5s, bosses 1-2s. aimWait gates stepAims so the fuse only starts after it.
+// In sniper rounds the non-marksmen keep a full 1-5s notice beat even when a
+// cover habit also defines their patrol pacing.
 function nextAimDelay(ch) {
+  if (S.wave && S.wave.mode === 'sniper' && ch && ch.role !== 'sniper'
+      && !(ch.role === 'boss' && ch.bossBattle))
+    return 1 + Math.random() * 4;
   const habit=sniperHabit(ch);if(habit)return habitTime(habit.wait);
   return (ch && ch.role === 'boss' && ch.bossBattle)
     ? 1 + Math.random()
@@ -2978,8 +2985,8 @@ function startCombatPanic() {
   }
 }
 
-// Contract target bolts diagonally out of the sniper frame when gunfire
-// starts; they stay hittable until they cross the edge, then escape for good.
+// Contract target bolts diagonally out of the sniper frame when its 20-second
+// callout expires; they stay hittable until they cross the edge, then escape.
 function startContractFlee(ch) {
   if (!ch || ch.role !== 'contract' || ch.down || ch.escaped || ch.contractRun) return false;
   ch.contractRun = true;
@@ -3030,14 +3037,19 @@ function beginWaveGunfire() {
   for (const ch of S.chars) {
     if (!ch.isTarget || ch.down || ch.escaped || ch.role === 'contract' || ch.role === 'boss') continue;
     const habit=sniperHabit(ch);
-    ch.aimT = DANGER_LEAD*(habit?.fuse||1);
-    ch.aimAgain = DANGER_LEAD*(habit?.fuse||1);
     if(habit)ch.popT=habitTime(habit.show);
-    ch.aimWait = nextAimDelay(ch);
+    if (ch.role === 'sniper') {
+      // Marksmen begin lining up their single shot at once, and never spray:
+      // the only round that leaves the rifle is the one fired at aimT 0.
+      ch.aimWait = 0;
+      ch.aimT = ch.aimAgain = Math.min(DANGER_LEAD, DANGER_LEAD*(habit?.fuse||1));
+    } else {
+      // Other gunmen take 1-5s to notice the shooter before aiming; from then
+      // on they spray cosmetic suppress fire until the aim clock hits zero.
+      ch.aimWait = 1 + Math.random() * 4;
+      ch.aimT = ch.aimAgain = DANGER_LEAD;
+    }
     ch.inDanger = false;
-  }
-  for (const ch of S.chars) {
-    if (ch.role === 'contract' && ch.isTarget && !ch.down && !ch.escaped) startContractFlee(ch);
   }
 }
 
@@ -3065,6 +3077,7 @@ function startRoundCallout() {
   const w = S.wave;
   if (!w || w.mode !== 'sniper') return;
   if (!(w.targetsInfo || []).some((t) => t.contract)) return;
+  S.contractLeaveT = CONTRACT_LEAVE_TIME;
   S.roundCallout = {
     text: 'CONTRACT KILL',
     kicker: 'SNIPER ROUND \u00b7 CONTRACT TARGET',
@@ -4006,24 +4019,24 @@ function enemySuppressShot(ch) {
   sfxEnemyShot(enemyWeaponKind(enemyWeaponSpec(ch)));
 }
 // Non-sniper enemies keep shooting at the player while aiming: assault rifles
-// in 2-3 round bursts, pistols semi-auto single shots.
+// in 2-3 round bursts, pistols semi-auto single shots. Sniper sections use the
+// same cosmetic support fire during the DANGER clock; only the zero-timer
+// shot from stepAims() can actually hurt the player.
 function stepSuppressFire(dt) {
   const w = S.wave;
-  if (!w || w.mode === 'sniper') return;
+  if (!w) return;
   if (S.rail || (S.road && S.road.moving)) return;
   for (const ch of S.chars) {
     if(ch.shotgunner||ch.pendingChase||ch.role==='sniper')continue;
+    const mode = enemyFireMode(enemyWeaponSpec(ch));
+    if (mode === 'sniper') continue;
     const aiming = ch.isTarget && !ch.down && !ch.escaped && !ch.hidden && ch.role !== 'contract' && !ch.car && isAimingAtPlayer(ch);
     if (!aiming) { ch.fireT = 0; ch.burstLeft = 0; continue; }
-    const mode = enemyFireMode(enemyWeaponSpec(ch));
     ch.fireT = (ch.fireT || 0) - dt;
     if (ch.fireT > 0) continue;
     if (mode === 'semi') {
       enemySuppressShot(ch);
       ch.fireT = 0.30 + Math.random() * 0.18;
-    } else if (mode === 'sniper') {
-      enemySuppressShot(ch);
-      ch.fireT = 0.9 + Math.random() * 0.5;
     } else {
       if (!(ch.burstLeft > 0)) ch.burstLeft = 2 + (Math.random() < 0.5 ? 1 : 0);
       enemySuppressShot(ch);
@@ -4189,8 +4202,10 @@ function aimLineHitsPerson(ch) {
 }
 function updateContractMarkDwell(dt) {
   const ch = S.chars.find((c) => c.role === 'contract' && !c.down && !c.escaped);
+  if (S.contractRevealed) { S.contractMarkT = Math.max(S.contractMarkT || 0, 1.01); return; }
   const on = !!(ch && S.phase === 'playing' && aimLineHitsPerson(ch));
   S.contractMarkT = on ? Math.max(0, (S.contractMarkT || 0) + dt) : 0;
+  if (S.contractMarkT > 1.0) S.contractRevealed = true;
 }
 
 function snapshotShotPoses() {
@@ -6063,6 +6078,13 @@ function update(dt) {
   }
 
   if (S.phase === 'playing') {
+    if (S.contractLeaveT > 0) {
+      S.contractLeaveT = Math.max(0, S.contractLeaveT - dt);
+      if (S.contractLeaveT <= 0) {
+        const ch = S.chars.find((c) => c.role === 'contract' && c.isTarget && !c.down && !c.escaped);
+        if (ch) startContractFlee(ch);
+      }
+    }
     S.waveT += dt;
     stepBarrels();
     stepVcopHelis(dt);
@@ -6400,15 +6422,14 @@ function drawMedkitMarker(g, x, y, s) {
   g.restore();
 }
 
-function drawDangerArrow(g, lx, ly, R, ang, secs, frac, inward, bounds) {
+function drawDangerArrow(g, lx, ly, R, ang, secs, bounds) {
   const pulse = 0.55 + 0.45 * Math.abs(Math.sin(S.clock * 9));
   const rad = R + 20 + pulse * 5;
   const ax = Math.cos(ang), ay = Math.sin(ang);
+  // Arrow sits around the scope ring and points outward at the off-scope target.
   g.save();
   g.translate(lx + ax * rad, ly + ay * rad);
-  // arrow points outward for off-lens targets; inward for targets already in the scope
-  g.save();
-  g.rotate(ang + (inward ? Math.PI : 0));
+  g.rotate(ang);
   g.shadowColor = 'rgba(0,0,0,0.92)';
   g.shadowBlur = 6;
   g.fillStyle = `rgba(255,58,76,${0.72 + 0.28 * pulse})`;
@@ -6420,12 +6441,13 @@ function drawDangerArrow(g, lx, ly, R, ang, secs, frac, inward, bounds) {
   g.restore();
   // Same countdown as the target circles: one decimal place until the shot lands.
   const txt = Math.max(0, secs || 0).toFixed(1);
+  g.save();
   g.font = '800 11px ui-monospace, "Courier New", monospace';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   const padX = 5, pillW = Math.max(30, g.measureText(txt).width + padX * 2), pillH = 16;
-  const off = inward ? -1 : 1;
-  let px = lx + ax * (rad + off * 17), py = ly + ay * (rad + off * 17);
+  const along = rad + 15 + pillW / 2 + 2;
+  let px = lx + ax * along, py = ly + ay * along;
   if (bounds) {
     px = Math.max(pillW / 2 + 4, Math.min(bounds.w - pillW / 2 - 4, px));
     py = Math.max(pillH / 2 + 4, Math.min(bounds.h - pillH / 2 - 4, py));
@@ -6651,37 +6673,31 @@ function drawFx() {
   }
 
   // Scope areas: red arrows outside the scope ring point at every enemy in DANGER.
-  // Virtua Cop areas show the numbered DANGER ring directly on each target instead.
+  // Enemies already inside the scope show their own countdown ring instead; the
+  // arrow (and its timer pill) is only for targets outside the scope view.
   if (!S.arcadeView && S.wave && (S.phase === 'playing' || S.phase === 'paused' || S.phase === 'resolved')) {
     for (const ch of S.chars) {
       if (!ch.isTarget || ch.down || ch.escaped || ch.hidden || ch.role === 'contract' || !isAimingAtPlayer(ch)) continue;
       const rp = charHitXZ(ch);
       const cy = (ch.y || 0) + (ch.height || 1.8) * 0.55;
-      const aimSpan = aimDisplaySpan(ch);
-      const frac = clamp(ch.aimT / aimSpan, 0, 1);
       _v2.set(rp.x, cy, rp.z).project(scopeCam);
       const scopeFront = _v2.z > -1 && _v2.z < 1;
       const sdx = scopeFront ? _v2.x * R : 0;
       const sdy = scopeFront ? -_v2.y * R : 0;
       const scopeDist = Math.hypot(sdx, sdy);
-      let ang, inward = false;
-      if (scopeFront && scopeDist < R - 2) {
-        inward = true;
-        ang = scopeDist > Math.max(10, R * 0.12) ? Math.atan2(sdy, sdx) : -Math.PI / 2;
+      if (scopeFront && scopeDist < R - 2) continue; // already in the scope
+      let dx, dy;
+      _v2.set(rp.x, cy, rp.z).project(wideCam);
+      if (_v2.z > -1 && _v2.z < 1) {
+        dx = (_v2.x * 0.5 + 0.5) * w - lx;
+        dy = (-_v2.y * 0.5 + 0.5) * h - ly;
+      } else if (scopeFront) {
+        dx = sdx; dy = sdy;
       } else {
-        _v2.set(rp.x, cy, rp.z).project(wideCam);
-        let dx, dy;
-        if (_v2.z > -1 && _v2.z < 1) {
-          dx = (_v2.x * 0.5 + 0.5) * w - lx;
-          dy = (-_v2.y * 0.5 + 0.5) * h - ly;
-        } else if (scopeFront) {
-          dx = sdx; dy = sdy;
-        } else {
-          continue;
-        }
-        ang = Math.hypot(dx, dy) > 1 ? Math.atan2(dy, dx) : -Math.PI / 2;
+        continue;
       }
-      drawDangerArrow(g, lx, ly, R, ang, ch.aimT, frac, inward, { w, h });
+      const ang = Math.hypot(dx, dy) > 1 ? Math.atan2(dy, dx) : -Math.PI / 2;
+      drawDangerArrow(g, lx, ly, R, ang, ch.aimT, { w, h });
     }
   }
 
