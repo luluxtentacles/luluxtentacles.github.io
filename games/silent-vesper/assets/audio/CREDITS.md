@@ -13,3 +13,8 @@ New sounds added for the Silent Vesper FPS-feel pass:
   - https://mixkit.co/free-sound-effects/gun/
   - preview: https://assets.mixkit.co/active_storage/sfx/1660/1660-preview.mp3
   - used for the empty-magazine dry-fire click, under the Mixkit Sound Effects Free License (https://mixkit.co/license/#sfxFree).
+
+- `enemy-pistol.mp3`, `player-pistol.mp3`, `enemy-heavy.mp3`, `enemy-sniper.mp3` — trimmed single shots from the OpenGameArt “Gunshot Sounds” pack by Vincent Sevedge (field recordings of a CZ-52 pistol, an SKS and a Mosin-Nagant rifle):
+  - https://opengameart.org/content/gunshot-sounds
+  - The archive's `creativecommons.txt` states Creative Commons Attribution 3.0 Unported (CC-BY 3.0): http://creativecommons.org/licenses/by/3.0/
+  - `enemy-pistol.mp3` and `player-pistol.mp3` are two separate CZ-52 single shots (enemy sidearm / the player's sidearm in the VCOP sections); `enemy-heavy.mp3` is the SKS report (tactical/heavy rifle); `enemy-sniper.mp3` is the Mosin-Nagant report (sniper rifle). Each clip is cropped to one shot, faded and level-matched to `enemy-shot.mp3`.

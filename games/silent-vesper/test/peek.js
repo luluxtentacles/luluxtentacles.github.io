@@ -2,13 +2,13 @@
 // Served from the site root: /games/silent-vesper/test/peek.html
 // It imports game.js with __SV_TEST__ set (see peek.html) so init() never boots.
 import * as THREE from 'three';
-import { ENEMY_CASTS, CHAR_SCALE, CAM_V, clamp } from '../src/config.js?v=sv77';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from '../src/characters.js?v=sv77';
+import { ENEMY_CASTS, CHAR_SCALE, CAM_V, clamp } from '../src/config.js?v=sv78';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from '../src/characters.js?v=sv78';
 import {
   COVER_FRONTS, setCoverMeta, facePlayerY, easeRigYaw, animateCharacterMotion,
   stepCoverTransition, popFromCover, duckIntoCover, applyCoverCrouch, applyPeekPose,
   isPillarCover, startCoverRun, stepAlongPath,
-} from '../src/game.js?v=sv77';
+} from '../src/game.js?v=sv78';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('view');

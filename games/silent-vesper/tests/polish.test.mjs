@@ -1,12 +1,13 @@
 import { register } from 'node:module';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 register('./three-loader.mjs', import.meta.url);
-const {touchAimPoint,touchPress,touchRelease}=await import('../src/touch-controls.js?v=sv77');
-const {describeAppearance,CIVILIAN_LOOKS}=await import('../src/appearance.js?v=sv77');
-const {CAST,ENEMY_CASTS,targetLabel}=await import('../src/config.js?v=sv77');
-const {soldierOrder}=await import('../src/contracts.js?v=sv77');
-const {generateVcopLayout}=await import('../src/vcop-gen.js?v=sv77');
-const {planVcopPath,vcopFloorAt}=await import('../src/vcop-nav.js?v=sv77');
+const {touchAimPoint,touchPress,touchRelease}=await import('../src/touch-controls.js?v=sv78');
+const {describeAppearance,CIVILIAN_LOOKS}=await import('../src/appearance.js?v=sv78');
+const {CAST,ENEMY_CASTS,targetLabel,enemyWeaponKind,enemyFireMode}=await import('../src/config.js?v=sv78');
+const {soldierOrder}=await import('../src/contracts.js?v=sv78');
+const {generateVcopLayout}=await import('../src/vcop-gen.js?v=sv78');
+const {planVcopPath,vcopFloorAt}=await import('../src/vcop-nav.js?v=sv78');
 const state={primaryId:null}, rect={left:20,top:30,width:300,height:200};
 assert.equal(touchPress(state,1),'aim');
 assert.deepEqual(touchAimPoint(100,114,rect,16),{x:80,y:68});
@@ -41,7 +42,7 @@ for(const style of ['rooms','street']){
  assert.ok(path && path.length > 2,style+' underground route');
  for(const p of path)assert.ok(vcopFloorAt(layout,p.x,p.z,0),style+' on-floor route');
 }
-const {partialPeekHit,peekCoverBlocks,rayCastBoxes,boxesBlockSegment}=await import('../src/ballistics.js?v=sv77');
+const {partialPeekHit,peekCoverBlocks,rayCastBoxes,boxesBlockSegment}=await import('../src/ballistics.js?v=sv78');
 const cam={x:0,y:1.5,z:0};
 const cover={coverX:0,coverZ:10,coverY:0,coverTop:2.4,coverFront:1,coverWidth:0.55};
 assert.equal(peekCoverBlocks(cover,{x:0.1,y:1.5,z:10},cam),true);
@@ -65,4 +66,20 @@ assert.equal(boxesBlockSegment([box],{x:0,y:1.2,z:2},{x:0,y:1.5,z:9}),true);
 assert.equal(boxesBlockSegment([box],{x:0,y:1.2,z:2},{x:0,y:1.5,z:4}),false); // stops short of prop
 assert.equal(boxesBlockSegment([box],{x:0,y:1.2,z:6},{x:0,y:1.5,z:9}),false); // prop behind both
 assert.equal(boxesBlockSegment([box],{x:0,y:2.5,z:2},{x:0,y:2.5,z:9}),false); // passes above
+// Enemy trigger discipline + gunshot class follow the weapon they carry.
+assert.equal(enemyFireMode({category:'pistol',id:'pistol_tactical'}),'semi');
+assert.equal(enemyFireMode({category:'assault',id:'rifle_carbine'}),'burst');
+assert.equal(enemyFireMode({category:'assault',id:'rifle_tactical'}),'burst');
+assert.equal(enemyFireMode({category:'sniper',id:'sniper_marksman'}),'sniper');
+assert.equal(enemyFireMode(null),'burst');
+assert.equal(enemyWeaponKind({category:'pistol',id:'pistol_tactical'}),'pistol');
+assert.equal(enemyWeaponKind({category:'assault',id:'rifle_carbine'}),'assault');
+assert.equal(enemyWeaponKind({category:'assault',id:'rifle_tactical'}),'heavy');
+assert.equal(enemyWeaponKind({category:'sniper',id:'sniper_marksman'}),'sniper');
+assert.equal(enemyWeaponKind(null),'assault');
+const weaponManifest=JSON.parse(readFileSync(new URL('../assets/v5/assets/weapons/manifest.json',import.meta.url),'utf8'));
+for(const w of weaponManifest){
+ assert.ok(['pistol','assault','heavy','sniper'].includes(enemyWeaponKind(w)),w.id+' sound class');
+ assert.ok(['semi','burst','sniper'].includes(enemyFireMode(w)),w.id+' fire mode');
+}
 console.log('ALL POLISH TESTS PASSED');

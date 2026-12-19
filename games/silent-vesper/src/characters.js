@@ -1,12 +1,12 @@
 // V5 modular cast service: preloads the fitted character/weapon templates in
 // loadModels(), then spawns clones synchronously from createPersonRig().
 import * as THREE from 'three';
-import { buildGaitClips } from './gait.js?v=sv77';
-import { CIVILIAN_LOOKS } from './appearance.js?v=sv77';
+import { buildGaitClips } from './gait.js?v=sv78';
+import { CIVILIAN_LOOKS } from './appearance.js?v=sv78';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
-import { CAST, ENEMY_CASTS, SUBBOSS_CAST, SUBBOSS_CAST_FEMALE, SNIPER_CAST, SNIPER_CAST_FEMALE, BOSS_CASTS, HOSTAGE_CASTS, CHAR_SCALE, clamp } from './config.js?v=sv77';
-import { WardrobeLibrary } from './wardrobe.js?v=sv77';
-import { WeaponLibrary, WeaponRig } from './weapons.js?v=sv77';
+import { CAST, ENEMY_CASTS, SUBBOSS_CAST, SUBBOSS_CAST_FEMALE, SNIPER_CAST, SNIPER_CAST_FEMALE, BOSS_CASTS, HOSTAGE_CASTS, CHAR_SCALE, clamp } from './config.js?v=sv78';
+import { WardrobeLibrary } from './wardrobe.js?v=sv78';
+import { WeaponLibrary, WeaponRig } from './weapons.js?v=sv78';
 
 // Explicit per-cast looks (manifest IDs only). A cast may override any field
 // with cast.wardrobe = { body, outfit, hair, weapon, tone, hairTint, clothingTint }.
