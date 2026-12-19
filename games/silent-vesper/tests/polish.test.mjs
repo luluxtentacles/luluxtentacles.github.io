@@ -41,7 +41,7 @@ for(const style of ['rooms','street']){
  assert.ok(path && path.length > 2,style+' underground route');
  for(const p of path)assert.ok(vcopFloorAt(layout,p.x,p.z,0),style+' on-floor route');
 }
-const {partialPeekHit,peekCoverBlocks}=await import('../src/ballistics.js?v=sv77');
+const {partialPeekHit,peekCoverBlocks,rayCastBoxes,boxesBlockSegment}=await import('../src/ballistics.js?v=sv77');
 const cam={x:0,y:1.5,z:0};
 const cover={coverX:0,coverZ:10,coverY:0,coverTop:2.4,coverFront:1,coverWidth:0.55};
 assert.equal(peekCoverBlocks(cover,{x:0.1,y:1.5,z:10},cam),true);
@@ -50,4 +50,19 @@ const peek={...cover,head:{x:0.9,y:1.5,z:10},torso:{x:0.2,y:1,z:10},headR:0.18,b
 const d=Math.hypot(0.9,10);
 assert.equal(partialPeekHit(peek,cam,{x:0.9/d,y:0,z:10/d}).zone,'head');
 assert.equal(partialPeekHit(peek,cam,{x:0,y:0,z:1}),null);
+// Cover-box ray casting: bullet stops on the first prop it meets, and a box
+// blocks the segment between an enemy and the camera when it lies between them.
+const box={x:0,y:0,z:5,rot:0,hw:1,hd:0.5,h:2};
+const boxHit=rayCastBoxes([box],{x:0,y:1,z:0},{x:0,y:0,z:1},50);
+assert.ok(boxHit && Math.abs(boxHit.t-4.5)<1e-6);
+assert.equal(rayCastBoxes([box],{x:0,y:3,z:0},{x:0,y:0,z:1},50),null); // over the top
+assert.equal(rayCastBoxes([box],{x:3,y:1,z:0},{x:0,y:0,z:1},50),null); // beside it
+assert.equal(rayCastBoxes([box],{x:0,y:1,z:8},{x:0,y:0,z:1},50),null); // behind the ray
+const rotBox={x:0,y:0,z:5,rot:Math.PI/2,hw:1,hd:0.5,h:2};
+assert.equal(rayCastBoxes([rotBox],{x:0.8,y:1,z:0},{x:0,y:0,z:1},50),null); // 90-deg turn narrows X
+assert.ok(rayCastBoxes([rotBox],{x:0.2,y:1,z:0},{x:0,y:0,z:1},50));
+assert.equal(boxesBlockSegment([box],{x:0,y:1.2,z:2},{x:0,y:1.5,z:9}),true);
+assert.equal(boxesBlockSegment([box],{x:0,y:1.2,z:2},{x:0,y:1.5,z:4}),false); // stops short of prop
+assert.equal(boxesBlockSegment([box],{x:0,y:1.2,z:6},{x:0,y:1.5,z:9}),false); // prop behind both
+assert.equal(boxesBlockSegment([box],{x:0,y:2.5,z:2},{x:0,y:2.5,z:9}),false); // passes above
 console.log('ALL POLISH TESTS PASSED');

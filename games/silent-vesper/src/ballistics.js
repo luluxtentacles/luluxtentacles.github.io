@@ -120,6 +120,47 @@ export function partialPeekHit(peek,cam,dir) {
   return candidates.find(c=>c.zone==='head') || candidates[0] || null;
 }
 
+// Cover props are boxes rotated about Y: { x, y, z, rot, hw, hd, h }, where y
+// is the floor the prop sits on, hw/hd are half-extents along its local X/Z
+// axes and h its height. Cast origin + dir * t (dir normalised) against them
+// and return the nearest entry { t, box }, or null.
+export function rayCastBoxes(boxes, origin, dir, maxT = 800) {
+  if (!boxes || !boxes.length) return null;
+  let best = null;
+  for (const b of boxes) {
+    const c = Math.cos(b.rot || 0), s = Math.sin(b.rot || 0);
+    const rx = origin.x - b.x, rz = origin.z - b.z;
+    const ox = rx * c - rz * s, oz = rx * s + rz * c, oy = origin.y - (b.y || 0);
+    const ldx = dir.x * c - dir.z * s, ldz = dir.x * s + dir.z * c, ldy = dir.y;
+    let t0 = 0, t1 = maxT, miss = false;
+    for (const [o, d, lo, hi] of [[ox, ldx, -b.hw, b.hw], [oy, ldy, 0, b.h], [oz, ldz, -b.hd, b.hd]]) {
+      if (Math.abs(d) < 1e-9) {
+        if (o < lo || o > hi) { miss = true; break; }
+        continue;
+      }
+      let a = (lo - o) / d, z = (hi - o) / d;
+      if (a > z) { const tmp = a; a = z; z = tmp; }
+      if (a > t0) t0 = a;
+      if (z < t1) t1 = z;
+      if (t0 > t1) { miss = true; break; }
+    }
+    if (miss || t0 < 0 || t0 > maxT) continue;
+    if (!best || t0 < best.t) best = { t: t0, box: b };
+  }
+  return best;
+}
+
+// True when a cover prop blocks the segment from a to b (enemy line of sight).
+export function boxesBlockSegment(boxes, a, b) {
+  if (!boxes || !boxes.length) return false;
+  const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+  const len = Math.hypot(dx, dy, dz);
+  if (len < 0.05) return false;
+  const dir = { x: dx / len, y: dy / len, z: dz / len };
+  const hit = rayCastBoxes(boxes, a, dir, len);
+  return !!hit && hit.t < len - 0.05;
+}
+
 export function findAllHits(cam, dir, right, wind, people, poseOf) {
   const hits = [];
   for (const p of people) {

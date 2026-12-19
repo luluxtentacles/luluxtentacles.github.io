@@ -11,7 +11,7 @@ import {
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, clamp, hashSeed, randomSeed, rankForScore,
 } from './config.js?v=sv77';
 import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv77';
-import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson } from './ballistics.js?v=sv77';
+import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment } from './ballistics.js?v=sv77';
 import { touchAimPoint, touchPress, touchRelease } from './touch-controls.js?v=sv77';
 import { describeAppearance } from './appearance.js?v=sv77';
 import { loadModels, createPersonRig, setAnim, poseArmedArms, updateLocomotion } from './characters.js?v=sv77';
@@ -65,6 +65,30 @@ const COVER_PEEK_CLEAR = {
 export function coverPeekSide(ch) {
   const key = ch && (ch.coverStyle || ch.coverGroup || ch.spotGroup);
   return (key && COVER_PEEK_CLEAR[key]) || 1.32;
+}
+// Cover prop boxes for bullet blocking and enemy line of sight: half-width
+// (local X), half-depth (local Z) and height in metres. `y` is the prop floor.
+const VCOP_COVER_BOX = {
+  car: { hw: 0.94, hd: 2.02, h: 1.08 }, crates: { hw: 1.0, hd: 0.48, h: 0.95 },
+  barrier: { hw: 1.13, hd: 0.23, h: 0.92 }, dumpster: { hw: 0.98, hd: 0.54, h: 1.0 },
+  pillar: { hw: 0.58, hd: 0.48, h: 2.47 }, adstand: { hw: 0.68, hd: 0.25, h: 1.03 },
+  planter: { hw: 0.8, hd: 0.4, h: 1.0 }, foundation: { hw: 0.53, hd: 0.44, h: 2.47 },
+  desk: { hw: 1.0, hd: 0.43, h: 0.78 }, counter: { hw: 1.17, hd: 0.35, h: 1.02 },
+  sofa: { hw: 1.0, hd: 0.43, h: 0.91 }, shelf: { hw: 0.85, hd: 0.23, h: 0.95 },
+};
+const SNIPER_COVER_BOX = {
+  barrier: { hw: 0.87, hd: 0.25, h: 1.08 }, car: { hw: 0.87, hd: 0.36, h: 0.98 },
+  adstand: { hw: 0.64, hd: 0.27, h: 1.02 }, crates: { hw: 0.8, hd: 0.38, h: 0.92 },
+  planter: { hw: 0.8, hd: 0.4, h: 1.0 },
+};
+// Mirror buildCoverBarrier's placement: the prop sits 0.95m in front of the
+// anchor along the camera ray, turned to face the camera.
+function sniperCoverBox(anchor, cam, variant) {
+  const dims = SNIPER_COVER_BOX[variant] || SNIPER_COVER_BOX.barrier;
+  const dx = anchor.x - cam.x, dz = anchor.z - cam.z;
+  const len = Math.hypot(dx, dz) || 1;
+  const ux = dx / len, uz = dz / len;
+  return { x: anchor.x - ux * 0.95, y: anchor.y || 0, z: anchor.z - uz * 0.95, rot: Math.atan2(ux, uz), ...dims };
 }
 function coverTopForGroup(group) {
   if (group && COVER_TOPS[group] != null) return COVER_TOPS[group];
@@ -1531,6 +1555,7 @@ function walkInPos(base, fwd, sign, amt) {
 function loadWave(wave, opts) {
   if (!scene) scene = new THREE.Scene();
   clearEnemyTracers();
+  const losBoxes = []; // cover-prop boxes that block bullets / line of sight
   const keepClock = !!(opts && opts.keepClock);
   const areaMode = wave.mode || 'sniper';
   S.rail = null;
@@ -1759,6 +1784,7 @@ function loadWave(wave, opts) {
       setCoverMeta(ch);
       const barrier = buildCoverBarrier(ch, wave.vantage.cam, variant);
       if (S.crowdGroup) S.crowdGroup.add(barrier);
+      losBoxes.push(sniperCoverBox(ch, wave.vantage.cam, variant));
       if (ci % 3 === 1) {
         // Some gunmen open the area already crouched behind their cover.
         ch.coverState = 'cover';
@@ -1782,6 +1808,7 @@ function loadWave(wave, opts) {
         const coverY = Number.isFinite(cv.y) ? cv.y : (Number.isFinite(ch.y) ? ch.y : 0);
         const barrier = buildCoverBarrier({ x: cv.x, y: coverY, z: cv.z }, wave.vantage.cam, variant);
         if (S.crowdGroup) S.crowdGroup.add(barrier);
+        losBoxes.push(sniperCoverBox({ x: cv.x, y: coverY, z: cv.z }, wave.vantage.cam, variant));
         bi++;
       }
     }
@@ -1835,6 +1862,14 @@ function loadWave(wave, opts) {
     ch.bossRunSpeed = BOSS_RUN_SPEED;
     ch.bossShootTime = bossWait;
   }
+  // Cover props that block bullets and enemy line of sight for this wave.
+  if (wave.arcadeLayout && Array.isArray(wave.arcadeLayout.covers)) {
+    for (const c of wave.arcadeLayout.covers) {
+      if (!Number.isFinite(c.x) || !Number.isFinite(c.z)) continue;
+      losBoxes.push({ x: c.x, y: c.y || 0, z: c.z, rot: c.rot || 0, ...(VCOP_COVER_BOX[c.kind] || VCOP_COVER_BOX.crates) });
+    }
+  }
+  S.losBoxes = losBoxes;
   S.wave = wave;
   if (wave.bomb) {
     const bp = buildBombProp(wave.bomb);
@@ -2132,6 +2167,22 @@ function releasePeekInputs() {
   S.peekingTouch = false;
   syncPeekButtons();
 }
+// Sight point for an enemy: the posed head while leaning out of cover,
+// otherwise the standing eye line.
+function enemyEyePoint(ch) {
+  if (ch.peekHit && ch.peekHit.head) return ch.peekHit.head;
+  return { x: ch.x, y: (ch.y || 0) + (ch.height || 1.8) * 0.85, z: ch.z };
+}
+function seesPlayerFrom(eye) {
+  const boxes = S.losBoxes;
+  if (!boxes || !boxes.length) return true;
+  const target = (wideCam && wideCam.position) || CAM_V;
+  return !boxesBlockSegment(boxes, eye, target);
+}
+// Cover props block an enemy's line of sight to the player camera.
+export function enemySeesPlayer(ch) {
+  return seesPlayerFrom(enemyEyePoint(ch));
+}
 function isAimingAtPlayer(c) {
   if (!c || c.role === 'contract' || c.role === 'car' || c.hidden || c.coverMotion || c.runT > 0 || c.bossMove || c.bossRetreatMove) return false;
   if (c.aimWait > 0) return false; // idle beat before the next aim starts
@@ -2140,6 +2191,7 @@ function isAimingAtPlayer(c) {
   if (c.role === 'boss' && c.bossBattle && (c.bossRetreating || S.rail || c.bossMove || c.coverState === 'run')) return false;
   if (!(c.aimT <= DANGER_LEAD)) return false;
   if (S.wave && S.wave.mode === 'sniper' && !S.waveShot && !(c.role === 'boss' && c.bossBattle)) return false;
+  if (!enemySeesPlayer(c)) return false;
   if (S.wave && S.wave.mode === 'vcop') return !!c.vcopAimOn;
   return true;
 }
@@ -2172,12 +2224,12 @@ function assignVcopAimSlots(chars) {
       // Bosses ignore the two-slot cap, but only while out of cover: they
       // cannot aim during a cover run or while hidden behind cover.
       const out = !c.hidden && !c.coverMotion && !c.bossMove && !c.bossRetreating && c.coverState !== 'run'
-        && !(c.hasCover && c.coverState === 'cover' && !c.popUp);
+        && !(c.hasCover && c.coverState === 'cover' && !c.popUp) && enemySeesPlayer(c);
       if (out) { c.vcopAimOn = true; bosses.push(c); }
       else c.vcopAimOn = false;
       continue;
     }
-    const active = !c.hidden && !c.coverMotion && !(c.runT > 0) && (
+    const active = !c.hidden && !c.coverMotion && !(c.runT > 0) && enemySeesPlayer(c) && (
       !c.hasCover ? (c.roadGroup == null || c.roadGroup === cur)
       : (c.sceneReady && c.roadGroup === cur)
     );
@@ -2529,6 +2581,14 @@ function stepAreaMode(dt) {
       }
       continue;
     }
+    // A peeking raider with no line of sight past the cover props breaks for
+    // another cover instead of holding a dead angle.
+    if (!ch.hidden && ch.popUp && ch.reactT <= 0
+        && !(ch.role === 'boss' && ch.bossBattle)
+        && !(w.mode === 'sniper' && !S.waveShot)
+        && !enemySeesPlayer(ch)) {
+      ch.reactT = 0.2;
+    }
     // an ally dropped: react after a short beat
     if (ch.reactT > 0) {
       ch.reactT -= dt;
@@ -2609,7 +2669,15 @@ function beginCoverMove(ch, vcop, roadIdx) {
     const arcLayout = (S.wave && S.wave.arcadeLayout) || VCOP_LAYOUT;
     const spots = arcLayout.enemySpots.filter((s) => s.scene === curScene && Math.hypot(s.x - ch.coverX, s.z - ch.coverZ) > 0.6);
     const free = spots.filter((s) => !occupied.some((o) => Math.hypot(o.x - s.x, o.z - s.z) < 0.5));
-    const pool = free.length ? free : spots;
+    // Prefer a free spot whose peek point can actually see the player; if none
+    // clears, use the free pool anyway so the raider still changes position.
+    const visible = free.filter((s) => {
+      const px = Number.isFinite(s.peekX) ? s.peekX : s.x;
+      const pz = Number.isFinite(s.peekZ) ? s.peekZ : s.z;
+      const py = Number.isFinite(s.y) ? s.y : (ch.coverY || 0);
+      return seesPlayerFrom({ x: px, y: py + 1.5, z: pz });
+    });
+    const pool = visible.length ? visible : (free.length ? free : spots);
     if (pool.length) {
       const pick = pool[Math.floor(Math.random() * pool.length)];
       const py = Number.isFinite(pick.y) ? pick.y : (Number.isFinite(ch.coverY) ? ch.coverY : (ch.y || 0));
@@ -3743,6 +3811,7 @@ function enemyShoot(ch) {
   if (S.phase !== 'playing' || ch.down || ch.escaped || ch.hidden) return;
   if (ch.hasCover && ch.coverState === 'cover' && !ch.popUp) return;
   if (ch.role === 'boss' && ch.bossBattle && (ch.bossRetreating || ch.bossMove || ch.coverState === 'run')) return;
+  if (!enemySeesPlayer(ch)) return;
   startCombatPanic();
   const rp = charHitXZ(ch);
   if (!(S.wave && S.wave.mode === 'sniper')) panicCiviliansAt(rp.x, rp.z, 9.5);
@@ -4108,7 +4177,7 @@ function takeCoverFromFire(ch, chance) {
   return true;
 }
 
-function alertNearMiss(shot, exclude) {
+function alertNearMiss(shot, exclude, maxT = Infinity) {
   const covered = [];
   const alerted = [];
   const prox = 3.0;
@@ -4119,6 +4188,7 @@ function alertNearMiss(shot, exclude) {
     const vx = ch.x - CAM_V.x, vy = cy - CAM_V.y, vz = ch.z - CAM_V.z;
     const along = vx * shot.dir.x + vy * shot.dir.y + vz * shot.dir.z;
     if (along < 4) continue;
+    if (along >= maxT) continue; // an obstacle stopped the round before it got here
     const px = CAM_V.x + shot.dir.x * along, py = CAM_V.y + shot.dir.y * along, pz = CAM_V.z + shot.dir.z * along;
     if (Math.hypot(ch.x - px, cy - py, ch.z - pz) > prox) continue;
     if (takeCoverFromFire(ch, VCOP_HIT_COVER_CHANCE)) covered.push(ch);
@@ -4165,6 +4235,9 @@ function detachDeadGunner(g) {
 function resolveShot() {
   const shot = S.shot;
   if (!shot) return;
+  // Cover props stop the round: nothing behind the first obstacle can be hit.
+  const blockHit = rayCastBoxes(S.losBoxes || [], CAM_V, shot.dir, 800);
+  const blockT = blockHit ? blockHit.t : Infinity;
   const snap = shot.snap || null;
   let hits = findAllHits(CAM_V, shot.dir, shot.right, S.wind, S.chars, snap ? (p) => snap.get(p) || p : null);
   if (snap) {
@@ -4179,6 +4252,7 @@ function resolveShot() {
     }
     hits.sort((a, b) => a.s - b.s);
   }
+  if (Number.isFinite(blockT)) hits = hits.filter((h) => h.s < blockT);
   if (S.wave && S.wave.mode === 'vcop') {
     // Crosshair stage: a raider in front shields anyone lined up behind him,
     // so rounds meant for a gunman never clip a bystander standing behind him.
@@ -4191,10 +4265,13 @@ function resolveShot() {
     });
   }
   const hitSet = new Set(hits.map((h) => h.p));
-  alertNearMiss(shot, hitSet);
-  const medT = medkitHitDistance(shot);
-  const bombT = bombHitDistance(shot);
-  const barrelHit = nearestBarrelShot(shot);
+  alertNearMiss(shot, hitSet, blockT);
+  let medT = medkitHitDistance(shot);
+  let bombT = bombHitDistance(shot);
+  let barrelHit = nearestBarrelShot(shot);
+  if (medT != null && medT >= blockT) medT = null;
+  if (bombT != null && bombT >= blockT) bombT = null;
+  if (barrelHit && barrelHit.t >= blockT) barrelHit = null;
   if (medT != null && (!hits.length || medT < hits[0].s) && (bombT == null || medT < bombT) && (!barrelHit || medT < barrelHit.t)) { collectMedkit(); return; }
   if (bombT != null && (!hits.length || bombT < hits[0].s) && (!barrelHit || bombT < barrelHit.t)) { defuseBomb(); return; }
   if (barrelHit) detonateBarrel(barrelHit.b);
@@ -4202,6 +4279,16 @@ function resolveShot() {
     if (barrelHit) { updateHud(); return; }
     S.streak = 0;
     S.comboHits = 0; S.comboId = null; S.comboT = 0;
+    if (Number.isFinite(blockT)) {
+      // The round thudded into cover; nothing behind it reacts.
+      const bp = bulletAt(CAM_V, shot.dir, shot.right, blockT, S.wind);
+      spawnImpactFx(bp, 'miss');
+      const bsc = worldToScreen(bp);
+      addPopup(bsc.x, bsc.y - 12, 'COVER BLOCKED', 'miss', 0.9);
+      sfxMiss();
+      updateHud();
+      return;
+    }
     {
       const sgP = shot.dir.y < -0.01 ? groundImpactDistance(CAM_V, shot.dir) : null;
       const ptP = sgP ? bulletAt(CAM_V, shot.dir, shot.right, sgP, S.wind) : null;
@@ -5746,6 +5833,7 @@ function update(dt) {
       ? assignVcopAimSlots(aimReady)
       : aimReady.filter((c) => {
           if (c.hidden) return false;
+          if (!enemySeesPlayer(c)) return false;
           const isBoss = c.role === 'boss' && c.bossBattle;
           if (isBoss) return !(c.bossRetreating || S.rail || c.bossMove || c.coverState === 'run');
           if (S.wave && S.wave.mode === 'sniper' && !S.sniperAwake) return false;
@@ -5756,7 +5844,8 @@ function update(dt) {
       if (S.phase !== 'playing') break;
       // Nobody fires from behind cover, and bosses don't fire mid-cover-run.
       if (ch.hidden || (ch.hasCover && ch.coverState === 'cover' && !ch.popUp)
-          || (ch.role === 'boss' && ch.bossBattle && (ch.bossMove || ch.coverState === 'run'))) {
+          || (ch.role === 'boss' && ch.bossBattle && (ch.bossMove || ch.coverState === 'run'))
+          || !enemySeesPlayer(ch)) {
         ch.aimT = 0.35;
         continue;
       }
