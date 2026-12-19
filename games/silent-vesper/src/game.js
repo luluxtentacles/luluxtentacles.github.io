@@ -9,15 +9,15 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv73';
-import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv73';
-import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson } from './ballistics.js?v=sv73';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv73';
-import { buildLocation } from './world-builders.js?v=sv73';
-import { buildVcopStage } from './vcop-stage.js?v=sv73';
-import { buildChaseStage } from './chase-stage.js?v=sv73';
-import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv73';
-import { planVcopPath, vcopFloorAt, vcopLocalToWorld } from './vcop-nav.js?v=sv73';
+} from './config.js?v=sv74';
+import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv74';
+import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson } from './ballistics.js?v=sv74';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv74';
+import { buildLocation } from './world-builders.js?v=sv74';
+import { buildVcopStage } from './vcop-stage.js?v=sv74';
+import { buildChaseStage } from './chase-stage.js?v=sv74';
+import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv74';
+import { planVcopPath, vcopFloorAt, vcopLocalToWorld } from './vcop-nav.js?v=sv74';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -84,11 +84,100 @@ function setCoverMeta(ch) {
 const COVER_TAKE_TIME_BONUS = 2.0;
 const _crouchQ = new THREE.Quaternion();
 const _crouchX = new THREE.Vector3(1, 0, 0);
+function rotateBoneWorld(bone, axis, angle) {
+  if (!bone || !bone.parent || Math.abs(angle) < 1e-6) return;
+  const q = bone.getWorldQuaternion(new THREE.Quaternion())
+    .premultiply(new THREE.Quaternion().setFromAxisAngle(axis, angle));
+  bone.quaternion.copy(bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q)).normalize();
+  bone.updateMatrixWorld(true);
+}
+function crouchIdleBase(rig) {
+  if (rig._crouchIdleBase) return rig._crouchIdleBase;
+  const base = { q: new Map(), pelvisPos: null };
+  if (rig.actions.Idle) {
+    const clip = rig.actions.Idle.getClip();
+    for (const nm of ['thigh_l', 'thigh_r', 'calf_l', 'calf_r', 'foot_l', 'foot_r', 'spine_01']) {
+      const tr = clip.tracks.find((t) => t.name === nm + '.quaternion');
+      if (tr && tr.values && tr.values.length >= 4) {
+        base.q.set(nm, new THREE.Quaternion(tr.values[0], tr.values[1], tr.values[2], tr.values[3]).normalize());
+      }
+    }
+    const pt = clip.tracks.find((t) => t.name === 'pelvis.position');
+    if (pt && pt.values && pt.values.length >= 3) {
+      base.pelvisPos = new THREE.Vector3(pt.values[0], pt.values[1], pt.values[2]);
+    }
+  }
+  rig._crouchIdleBase = base;
+  return base;
+}
+
+function crouchV5(rig, b, kk) {
+  rig.root.updateMatrixWorld(true);
+  const spine = b.spine_01;
+  if (kk <= 0.001) {
+    if (spine && rig._crouchSpineOn) {
+      const ib = crouchIdleBase(rig);
+      const q = ib.q.get('spine_01');
+      if (q) spine.quaternion.copy(q);
+      rig._crouchSpineOn = false;
+      rig.root.updateMatrixWorld(true);
+    }
+    return;
+  }
+  const ke = kk * kk * (3 - 2 * kk);
+  const live = 1 - ke;
+  const base = crouchIdleBase(rig);
+  // Blend the canonical Idle stance into the live clip pose as coverK goes
+  // down. At full crouch the lower body is fixed to that stance (so Idle's
+  // own leg sway cannot bob the crouch), and when standing it is pure clip.
+  for (const nm of ['thigh_l', 'thigh_r', 'calf_l', 'calf_r', 'foot_l', 'foot_r', 'spine_01']) {
+    const bone = b[nm], bq = base.q.get(nm);
+    if (!bone || !bq) continue;
+    const cur = bone.quaternion.clone();
+    bone.quaternion.copy(bq).slerp(cur, live);
+  }
+  if (spine) rig._crouchSpineOn = true;
+  if (base.pelvisPos) b.pelvis.position.copy(base.pelvisPos).lerp(b.pelvis.position.clone(), live);
+  rig.root.updateMatrixWorld(true);
+
+  const rootQ = rig.root.getWorldQuaternion(new THREE.Quaternion());
+  const axisX = new THREE.Vector3(1, 0, 0).applyQuaternion(rootQ).normalize();
+  const sole = () => Math.min(
+    b.ball_l ? b.ball_l.getWorldPosition(new THREE.Vector3()).y : Infinity,
+    b.ball_r ? b.ball_r.getWorldPosition(new THREE.Vector3()).y : Infinity,
+  );
+  const baseSole = sole();
+  // Deep grounded squat: thighs fold forward, shins fold back, feet stay
+  // level and directly under the hips instead of the old raw-name no-op.
+  const A = 1.5 * ke, B = 2.7 * ke;
+  for (const side of ['l', 'r']) rotateBoneWorld(b['thigh_' + side], axisX, -A);
+  for (const side of ['l', 'r']) rotateBoneWorld(b['calf_' + side], axisX, B);
+  for (const side of ['l', 'r']) rotateBoneWorld(b['foot_' + side], axisX, -(B - A));
+  rig.root.updateMatrixWorld(true);
+  const lift = Math.max(0, sole() - baseSole);
+  const pelvis = b.pelvis;
+  const pw = pelvis.getWorldPosition(new THREE.Vector3());
+  pw.y -= lift;
+  pelvis.parent.updateMatrixWorld(true);
+  pelvis.parent.worldToLocal(pw);
+  pelvis.position.copy(pw);
+  rig.root.updateMatrixWorld(true);
+  // Hunch the whole upper body at the waist; the aim solver owns the
+  // spine/neck/head above this joint, so keep that chain untouched here.
+  if (spine) rotateBoneWorld(spine, axisX, 0.72 * ke);
+  rig.root.updateMatrixWorld(true);
+}
+
 // Real crouch: bend knees, drop the hips and hunch the spine. No rig scaling.
 function applyCoverCrouch(p, k) {
   const rig = p && p.rig, b = rig && rig.bones;
-  if (!b || !b.hips) return;
+  if (!b) return;
   const kk = clamp(k || 0, 0, 1);
+  if (b.pelvis && b.thigh_l && b.calf_l && b.foot_l) {
+    crouchV5(rig, b, kk);
+    return;
+  }
+  if (!b.hips) return;
   if (kk <= 0.001) return;
   const ms = (rig.model && rig.model.scale.x) || 1;
   const hWorld = p.height || 1.8 * CHAR_SCALE;
@@ -230,7 +319,6 @@ function popFromCover(ch) {
 function duckIntoCover(ch, baseDelay) {
   ch.coverState = 'cover';
   ch.popUp = false;
-  ch.coverK = 1;
   ch.x = Number.isFinite(ch.coverX) ? ch.coverX : ch.x;
   ch.z = Number.isFinite(ch.coverZ) ? ch.coverZ : ch.z;
   ch.y = Number.isFinite(ch.coverY) ? ch.coverY : (ch.y || 0);
@@ -1421,7 +1509,7 @@ function loadWave(wave, opts) {
       else if (ch.pose === 'sit') setAnim(rig, 'SitDown', { freeze: true });
       else setAnim(rig, 'Idle');
     }
-    const mapped = Object.assign({}, ch, { height: modelH * CHAR_SCALE, rig, car, carMesh: null, wheels: [], waitPeek: false, down: false, dying: false, dyingT: 0, overkill: 0, escaped: false, escaping: false, aimT: 0, aimWait: 0, inDanger: false, vcopAimOn: false, kick: 0, hidden: false, popCycle: false, popUp: false, popT: 0, coverK: 0, hasCover: false, coverState: 'exposed', coverX: ch.x, coverY: ch.y || 0, coverZ: ch.z, reactT: 0, runT: 0, runDur: 0, runFromX: ch.x, runFromY: ch.y || 0, runFromZ: ch.z, panicT: 0, panicKind: null, fleeX: ch.x, fleeZ: ch.z, fleeSpeed: 0, fleeDirX: 0, fleeDirZ: 0, fleeMode: null, coverGroup: ch.spotGroup || null, coverTop: 0, coverHittable: false, peekX: Number.isFinite(ch.peekX) ? ch.peekX : ch.x, peekZ: Number.isFinite(ch.peekZ) ? ch.peekZ : ch.z, peekSide: ch.peekSide || 1, flinch: 0, flinchSide: 1 });
+    const mapped = Object.assign({}, ch, { height: modelH * CHAR_SCALE, rig, rigYaw: ch.faceY || 0, car, carMesh: null, wheels: [], waitPeek: false, down: false, dying: false, dyingT: 0, overkill: 0, escaped: false, escaping: false, aimT: 0, aimWait: 0, inDanger: false, vcopAimOn: false, kick: 0, hidden: false, popCycle: false, popUp: false, popT: 0, coverK: 0, hasCover: false, coverState: 'exposed', coverX: ch.x, coverY: ch.y || 0, coverZ: ch.z, reactT: 0, runT: 0, runDur: 0, runFromX: ch.x, runFromY: ch.y || 0, runFromZ: ch.z, panicT: 0, panicKind: null, fleeX: ch.x, fleeZ: ch.z, fleeSpeed: 0, fleeDirX: 0, fleeDirZ: 0, fleeMode: null, coverGroup: ch.spotGroup || null, coverTop: 0, coverHittable: false, peekX: Number.isFinite(ch.peekX) ? ch.peekX : ch.x, peekZ: Number.isFinite(ch.peekZ) ? ch.peekZ : ch.z, peekSide: ch.peekSide || 1, flinch: 0, flinchSide: 1 });
     if (car) { mapped.carHp = 3; mapped.carMesh = buildChaseCar(mapped, S.crowdGroup); syncChaseCar(mapped); }
     return mapped;
   });
@@ -1663,6 +1751,7 @@ function loadWave(wave, opts) {
       if (ch.rig && ch.rig.root) {
         ch.rig.root.position.set(ch.x, ch.y || 0, ch.z);
         ch.rig.root.rotation.y = ch.faceY;
+        ch.rigYaw = ch.faceY;
         ch.rig.root.visible = true;
         setAnim(ch.rig, 'Idle');
       }
@@ -1862,6 +1951,19 @@ function facePlayerY(ch) {
   const v = playerViewPoint();
   const rp = charHitXZ(ch);
   return Math.atan2(v.x - rp.x, v.z - rp.z);
+}
+function wrapAngle(a) {
+  a = (a + Math.PI) % (Math.PI * 2);
+  return (a < 0 ? a + Math.PI * 2 : a) - Math.PI;
+}
+// Turn in shortest-arc, damped yaw instead of snapping to a new world angle.
+function easeRigYaw(p, dt, rate = 11) {
+  const target = Number.isFinite(p.faceY) ? p.faceY : 0;
+  if (!Number.isFinite(p.rigYaw)) p.rigYaw = target;
+  const delta = wrapAngle(target - p.rigYaw);
+  p.rigYaw = wrapAngle(p.rigYaw + delta * (1 - Math.exp(-Math.max(0, dt || 0) * rate)));
+  if (p.rig && p.rig.root) p.rig.root.rotation.y = p.rigYaw;
+  return p.rigYaw;
 }
 function isPillarCover(ch) {
   return !!(ch && (ch.coverGroup === 'vc-pillar' || ch.coverGroup === 'vc-foundation'));
@@ -2647,6 +2749,7 @@ function activateRoadGroup(g) {
       if (ch.rig && ch.rig.root) {
         ch.rig.root.position.set(ch.x, ch.y || 0, ch.z);
         ch.rig.root.rotation.y = ch.faceY;
+        ch.rigYaw = ch.faceY;
         setAnim(ch.rig, 'Idle');
       }
       continue;
@@ -2855,6 +2958,7 @@ function arriveVcopBossPhase(sceneIdx) {
     boss.rig.root.visible = true;
     boss.rig.root.position.set(boss.x, boss.y, boss.z);
     boss.rig.root.rotation.set(0, boss.faceY, 0);
+    boss.rigYaw = boss.faceY;
     boss.rig.root.scale.setScalar(CHAR_SCALE);
     setAnim(boss.rig, 'Idle');
   }
@@ -5099,7 +5203,9 @@ function update(dt) {
         const wa = p.rig.actions.Walk;
         if (wa) wa.timeScale = clamp(sp / (0.95 * CHAR_SCALE), 0.65, 2.4);
         p.rig.root.position.set(p.x, p.y || 0, p.z);
-        p.rig.root.rotation.set(0, p.faceY, 0);
+        p.rig.root.rotation.x = 0;
+        p.rig.root.rotation.z = 0;
+        easeRigYaw(p, dt);
         if (p.rig.rifle) poseArmedArms(p.rig, dt, 0, p.kick);
       }
       if (k >= 1) {
@@ -5198,7 +5304,7 @@ function update(dt) {
         const wa = p.rig.actions.Walk;
         if (wa) wa.timeScale = clamp(escSpeed / (0.95 * CHAR_SCALE), 0.55, 2.4);
         p.rig.root.position.set(p.x, p.y || 0, p.z);
-        p.rig.root.rotation.y = p.faceY;
+        easeRigYaw(p, dt);
       }
       continue;
     }
@@ -5259,7 +5365,7 @@ function update(dt) {
       }
       if (p.rig) {
         p.rig.root.position.set(p.x, p.y || 0, p.z);
-        p.rig.root.rotation.y = p.faceY;
+        easeRigYaw(p, dt);
       }
       if (p.panicT <= 0) {
         p.panicKind = null;
@@ -5330,7 +5436,7 @@ function update(dt) {
       if (!p.rig.weaponRig && p.kick > 0) p.rig.rifle.position.z -= p.kick * 0.12;
     }
     if (p.popCycle) {
-      const stepK = dt * 7;
+      const stepK = dt * 4.8;
       p.coverK = clamp((p.coverK || 0) + (p.popUp ? -stepK : stepK), 0, 1);
     }
     if (p.rig) {
@@ -5340,7 +5446,7 @@ function update(dt) {
       const crouchY = p.y || 0;
       if (S.wave && S.wave.mode === 'sniper' && p.isTarget && p.role !== 'contract' && !p.down) p.faceY = facePlayerY(p);
       p.rig.root.position.set(rigX, crouchY, rigZ);
-      p.rig.root.rotation.y = p.faceY;
+      easeRigYaw(p, dt);
       p.rig.root.scale.setScalar(CHAR_SCALE);
       // Hit flinch: struck raiders reel back and tilt before settling, so every
       // non-lethal round on a multi-HP raider visibly registers.
@@ -5358,7 +5464,7 @@ function update(dt) {
       }
       // Crouched / behind-cover raiders stay physically in the scene (no
       // wholesale mesh hiding) — a pillar or low cover does the concealing.
-      const crouchK = (p.hasCover && p.popCycle && p.coverState === 'cover' && !isPillarCover(p) && !p.popUp)
+      const crouchK = (p.hasCover && p.popCycle && p.coverState === 'cover' && !isPillarCover(p))
         ? clamp(p.coverK || 0, 0, 1) : 0;
       applyCoverCrouch(p, crouchK);
       if (p.rig.rifle) poseArmedArms(p.rig, dt, aimingNow, p.kick);
