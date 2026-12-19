@@ -5,7 +5,7 @@
 // stairs/escalators/corridors), 6 cover props per section (each with a gunman
 // spot behind it), civilians off the firing lanes, and scene-0 pairs for
 // hostage / charge / medkit placement.
-import { VCOP_FOV, mulberry32 } from './config.js?v=sv79';
+import { VCOP_FOV, mulberry32 } from './config.js?v=sv80';
 
 export const VCOP_LABELS = {
   'vc-car': 'behind a car', 'vc-crates': 'behind crates', 'vc-barrier': 'behind a barrier',
@@ -149,7 +149,7 @@ export function generateVcopLayout(opts = {}) {
   const themePool = indoor ? ROOM_THEMES : STREET_THEMES;
   const areaNames = shuffleWith(areaPool, rand).slice(0, 3);
   const areaThemes = shuffleWith(themePool, rand);
-  const underground = rs % 4 === 0 || locId === 'metro';
+  const underground = rs % (indoor ? 2 : 3) === 0 || locId === 'metro';
   const mixed = !indoor && underground;
   if (underground) {
     areaNames[0] = indoor ? 'station concourse' : 'street entrance';

@@ -9,18 +9,19 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, CAST, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, enemyWeaponKind, enemyFireMode, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv79';
-import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv79';
-import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment } from './ballistics.js?v=sv79';
-import { touchAimPoint, touchPress, touchRelease } from './touch-controls.js?v=sv79';
-import { describeAppearance } from './appearance.js?v=sv79';
-import { loadModels, createPersonRig, setAnim, poseArmedArms, updateLocomotion } from './characters.js?v=sv79';
-import { buildLocation } from './world-builders.js?v=sv79';
-import { buildVcopStage } from './vcop-stage.js?v=sv79';
-import { buildChaseStage } from './chase-stage.js?v=sv79';
-import { createUrbanVehicle } from './vehicle-art.js?v=sv79';
-import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart } from './chase.js?v=sv79';
-import { planVcopPath, vcopFloorAt, vcopLocalToWorld } from './vcop-nav.js?v=sv79';
+} from './config.js?v=sv80';
+import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv80';
+import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment } from './ballistics.js?v=sv80';
+import { rushViews, rushInFrame, rushDestinations } from './engagement.js?v=sv80';
+import { touchAimPoint, touchPress, touchRelease, touchOffset, TOUCH_OFFSET_DEFAULT } from './touch-controls.js?v=sv80';
+import { describeAppearance } from './appearance.js?v=sv80';
+import { loadModels, createPersonRig, setAnim, poseArmedArms, updateLocomotion } from './characters.js?v=sv80';
+import { buildLocation } from './world-builders.js?v=sv80';
+import { buildVcopStage } from './vcop-stage.js?v=sv80';
+import { buildChaseStage } from './chase-stage.js?v=sv80';
+import { createUrbanVehicle } from './vehicle-art.js?v=sv80';
+import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart } from './chase.js?v=sv80';
+import { planVcopPath, vcopFloorAt, vcopLocalToWorld } from './vcop-nav.js?v=sv80';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -585,6 +586,7 @@ const S = {
   zoom: ZOOM_DEFAULT,
   pointer: { x: 0, y: 0 },
   touchStick: { active: false, primaryId: null },
+  touchScopeOffset: TOUCH_OFFSET_DEFAULT,
   dir: new THREE.Vector3(0, -0.2, -1).normalize(),
   right: new THREE.Vector3(1, 0, 0),
   keys: Object.create(null),
@@ -1712,7 +1714,7 @@ function loadWave(wave, opts) {
       // active per section; hold the rest off-stage as backup reinforcements.
       const crewByGroup = new Map();
       for (const ch of S.chars) {
-        if (!ch.isTarget || ch.role !== 'enemy' || ch.captor || ch.walk || !ch.popCycle) continue;
+        if (!ch.isTarget || !['enemy','sniper'].includes(ch.role) || ch.captor || ch.walk || !ch.popCycle) continue;
         const g = ch.roadGroup;
         if (!crewByGroup.has(g)) crewByGroup.set(g, []);
         crewByGroup.get(g).push(ch);
@@ -2533,7 +2535,10 @@ function stepShotgunRusher(ch,dt){
   const dist=Math.hypot(cam.x-ch.x,cam.z-ch.z);
   if(ch.rushWait>0){ch.rushWait=Math.max(0,ch.rushWait-dt);return;}
   if(ch.rushPump>0){const old=ch.rushPump;ch.rushPump=Math.max(0,ch.rushPump-dt);if(old>.52&&ch.rushPump<=.52){ch.pumpTime=.52;sfxShotgunPump();}return;}
-  ch.rushClose=dist<=4.0 && Math.abs((ch.y||0)-(cam.y-1.62))<1.4;
+  const look=S.road?.looks?.[S.road.idx]||S.baseLook;
+  const frame=rushViews(cam,look,S.peekSide||1,S.peekKind==='pillar'?PEEK_PILLAR_SHIFT:PEEK_BARRICADE_SHIFT,S.peekKind==='pillar'?.22:.32,wideCam?.fov||VCOP_FOV,wideCam?.aspect||16/9);
+  const visible=(p)=>rushInFrame(frame,p)&&frame.views.every(v=>!boxesBlockSegment(S.losBoxes||[],{x:p.x,y:(p.y||0)+1.5,z:p.z},v));
+  ch.rushClose=dist<=Math.max(Math.min(8.5,Math.max(5.5,2.8/frame.aspect+1.5)),ch.rushGoalRange||0) && Math.abs((ch.y||0)-(cam.y-1.62))<1.4 && visible(ch);
   if(ch.rushClose){
     ch.rushPath=null;ch.faceY=facePlayerY(ch);
     ch.aimT=Math.max(0,(ch.aimT||0)-dt);
@@ -2546,17 +2551,18 @@ function stepShotgunRusher(ch,dt){
   ch.aimT=1.1;
   if(!ch.rushPath){
     if((ch.rushReplan||0)>0){ch.rushReplan-=dt;return;}
-    const dx=ch.x-cam.x,dz=ch.z-cam.z,d=Math.hypot(dx,dz)||1;
     let pts=null;
-    for(const a of [0,.55,-.55,1.05,-1.05]){
-      const ca=Math.cos(a),sa=Math.sin(a),gx=cam.x+(dx*ca-dz*sa)/d*3.55,gz=cam.z+(dz*ca+dx*sa)/d*3.55;
-      const f=layout&&vcopFloorAt(layout,gx,gz,.15);
+    for(const p of rushDestinations(cam,frame)){
+      const f=layout&&vcopFloorAt(layout,p.x,p.z,.35);
       if(layout&&!f)continue;
-      const goal={x:gx,y:f?f.y:ch.y||0,z:gz};
+      const goal={...p,y:f?f.y:ch.y||0,height:ch.height};
+      if(!visible(goal)||Math.abs(goal.y-(cam.y-1.62))>1.4||Math.hypot(goal.x-cam.x,goal.z-cam.z)>8.5)continue;
       pts=layout?planVcopPath(layout,{x:ch.x,y:ch.y||0,z:ch.z},goal,vcopNavExtras()):[{x:ch.x,y:ch.y||0,z:ch.z},goal];
-      if(pts&&pts.length>=2)break;
+      if(pts&&pts.length>=2&&Math.hypot(pts.at(-1).x-goal.x,pts.at(-1).z-goal.z)<.65)break;
+      pts=null;
     }
     if(!pts||pts.length<2){ch.rushReplan=1.2;return;}
+    ch.rushGoalRange=Math.hypot(pts.at(-1).x-cam.x,pts.at(-1).z-cam.z)+.15;
     const m=pathMove(pts,1);m.dur=Math.max(.1,m.len/4.8);ch.rushPath=m;
   }
   const m=ch.rushPath;m.t+=dt;const k=clamp(m.t/m.dur,0,1);stepAlongPath(ch,m,k);
@@ -3847,7 +3853,48 @@ function addEnemyTracer(from,to,blocked) {
   scene.add(mesh);
   S.tracers.push({mesh,mat,from:from.clone(),dir:d,length,t:0,life:0.19});
 }
+const sniperLasers=new Map();
+function removeSniperLaser(ch,laser){
+  laser.mesh.removeFromParent();laser.mesh.geometry.dispose();laser.mesh.material.dispose();
+  laser.dot.removeFromParent();laser.dot.geometry.dispose();laser.dot.material.dispose();
+  ch.laserAim=null;sniperLasers.delete(ch);
+}
+function stepSniperLasers(dt){
+  if(!scene||!wideCam)return;
+  const active=new Set();
+  for(const ch of S.chars){
+    if(S.phase!=='playing'||S.rail||S.road?.moving||ch.role!=='sniper'||!ch.isTarget||ch.down||ch.escaped||ch.pendingChase||!isAimingAtPlayer(ch))continue;
+    active.add(ch);
+    let l=sniperLasers.get(ch);
+    if(!l){
+      const mat=new THREE.MeshBasicMaterial({color:0xff1735,transparent:true,opacity:.85,depthWrite:false,toneMapped:false,blending:THREE.AdditiveBlending});
+      const mesh=new THREE.Mesh(new THREE.CylinderGeometry(.009,.018,1,6),mat);
+      const dot=new THREE.Mesh(new THREE.SphereGeometry(.018,8,6),mat.clone());
+      scene.add(mesh,dot);l={mesh,dot,start:Math.max(.15,ch.aimT),side:(ch.tag%2?1:-1),progress:0};sniperLasers.set(ch,l);
+    }
+    const progress=Math.max(l.progress,clamp(1-ch.aimT/l.start,0,1));l.progress=progress;
+    const f=wideCam.getWorldDirection(new THREE.Vector3()).normalize();
+    const right=new THREE.Vector3(1,0,0).applyQuaternion(wideCam.quaternion);
+    const up=new THREE.Vector3(0,1,0).applyQuaternion(wideCam.quaternion);
+    const sweep=(1-progress)**1.25;
+    const depth=1.4;
+    const target=wideCam.position.clone().addScaledVector(f,depth)
+      .addScaledVector(right,l.side*sweep*depth*Math.tan(wideCam.fov*Math.PI/360)*wideCam.aspect*.84)
+      .addScaledVector(up,sweep*.30);
+    ch.laserAim=target;
+    const from=ch.rig?.weaponRig?.muzzleWorld(new THREE.Vector3())||new THREE.Vector3(ch.x,(ch.y||0)+1.5,ch.z);
+    const ray=target.clone().sub(from),distance=ray.length();
+    const block=distance>.01?rayCastBoxes(S.losBoxes||[],from,ray.clone().normalize(),distance):null;
+    const end=block?from.clone().addScaledVector(ray.normalize(),block.t):target;
+    const delta=end.clone().sub(from),len=delta.length();
+    l.mesh.position.copy(from).addScaledVector(delta,.5);l.mesh.scale.y=Math.max(.001,len);
+    if(len>.001)l.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize());
+    l.dot.position.copy(end);l.dot.scale.setScalar(.8+progress*.65);
+  }
+  for(const [ch,l] of sniperLasers)if(!active.has(ch))removeSniperLaser(ch,l);
+}
 function clearEnemyTracers() {
+  for(const [ch,l] of sniperLasers)removeSniperLaser(ch,l);
   for(const tr of S.tracers){if(tr.mesh){tr.mesh.removeFromParent();tr.mesh.geometry.dispose();tr.mat.dispose();}}
   S.tracers=[];
 }
@@ -3903,7 +3950,7 @@ function stepSuppressFire(dt) {
   if (!w || w.mode === 'sniper') return;
   if (S.rail || (S.road && S.road.moving)) return;
   for (const ch of S.chars) {
-    if(ch.shotgunner||ch.pendingChase)continue;
+    if(ch.shotgunner||ch.pendingChase||ch.role==='sniper')continue;
     const aiming = ch.isTarget && !ch.down && !ch.escaped && !ch.hidden && ch.role !== 'contract' && !ch.car && isAimingAtPlayer(ch);
     if (!aiming) { ch.fireT = 0; ch.burstLeft = 0; continue; }
     const mode = enemyFireMode(enemyWeaponSpec(ch));
@@ -4820,6 +4867,21 @@ function toggleMute() {
   }
 }
 
+function bindAimSettings(){
+  const controls=Array.from(document.querySelectorAll('[data-touch-offset]'));
+  const labels=Array.from(document.querySelectorAll('[data-touch-offset-value]'));
+  try{S.touchScopeOffset=touchOffset(localStorage.getItem('silent-vesper-touch-offset-em'));}catch(e){S.touchScopeOffset=TOUCH_OFFSET_DEFAULT;}
+  const sync=()=>{
+    for(const el of controls)el.value=String(S.touchScopeOffset);
+    for(const el of labels)el.textContent=S.touchScopeOffset+' em';
+  };
+  for(const el of controls)el.addEventListener('input',()=>{
+    S.touchScopeOffset=touchOffset(el.value);sync();
+    try{localStorage.setItem('silent-vesper-touch-offset-em',String(S.touchScopeOffset));}catch(e){}
+  });
+  sync();
+  document.getElementById('pause-hud-btn')?.addEventListener('click',()=>togglePause());
+}
 function bindEvents() {
   const isTouchPointer = (e) => e.pointerType === 'touch' || e.pointerType === 'pen';
   const interactiveTarget = (e) => {
@@ -4852,7 +4914,7 @@ function bindEvents() {
     }
     if (touch) {
       const em = parseFloat(getComputedStyle(stageEl).fontSize) || 16;
-      Object.assign(S.pointer, touchAimPoint(e.clientX,e.clientY,r,em));
+      Object.assign(S.pointer, touchAimPoint(e.clientX,e.clientY,r,em,S.touchScopeOffset));
     } else {
       S.pointer.x = clamp(rawX,2,r.width-2);
       S.pointer.y = clamp(rawY,2,r.height-2);
@@ -4931,6 +4993,7 @@ function bindEvents() {
   };
   window.addEventListener('keydown', (e) => {
     const k = e.key;
+    if(e.target?.matches?.('[data-touch-offset]')&&k!=='Escape')return;
     const space = k === ' ' || k === 'Spacebar' || e.code === 'Space';
     // Keep Space inside the game for the whole session, including route /
     // transition screens: a held peek must never scroll the page or activate
@@ -5414,7 +5477,7 @@ function update(dt) {
       }
     }
   } else {
-    if (S.hover) {
+    if (S.hover && S.wave?.mode !== 'sniper') {
       const t = S.clock, h = S.hover;
       CAM_V.set(
         S.baseCam.x + Math.sin(t * h.speed) * h.ax,
@@ -5426,7 +5489,7 @@ function update(dt) {
     }
     LOOK_V.set(S.baseLook.x, S.baseLook.y, S.baseLook.z);
     // visible on-rail push-in along the sight line over the wave (ease-out)
-    if (S.phase === 'playing' && S.wave && S.wave.mode!=='chase') {
+    if (S.phase === 'playing' && S.wave && S.wave.mode!=='chase' && S.wave.mode!=='sniper') {
       const dk = clamp(S.waveT / Math.max(1, S.wave.time), 0, 1);
       const drift = RAIL_WAVE_DRIFT * (1 - Math.pow(1 - dk, 2));
       const fx = LOOK_V.x - CAM_V.x, fy = LOOK_V.y - CAM_V.y, fz = LOOK_V.z - CAM_V.z;
@@ -5459,7 +5522,7 @@ function update(dt) {
     CAM_V.x+=.77*S.peekVis;CAM_V.y+=.14*S.peekVis;
     LOOK_V.x+=.22*S.peekVis;LOOK_V.y+=.10*S.peekVis;
     if(wideCam){wideCam.position.copy(CAM_V);wideCam.lookAt(LOOK_V);wideCam.updateMatrixWorld(true);}
-  } else if (coverShown && S.peekVis > 0.001) {
+  } else if (coverShown && S.wave.mode !== 'sniper' && S.peekVis > 0.001) {
     const fx = LOOK_V.x - CAM_V.x, fz = LOOK_V.z - CAM_V.z;
     const fl = Math.hypot(fx, fz) || 1;
     const rx = -fz / fl, rz = fx / fl;
@@ -5830,11 +5893,12 @@ function update(dt) {
       if (p.rig.rifle) {
         const pump=p.rig.weaponRig.current?.root.getObjectByName('PumpSlide');
         if(pump){p.pumpTime=Math.max(0,(p.pumpTime||0)-dt);pump.position.x=.26-.12*Math.sin(Math.PI*(p.pumpTime/.52));}
-        poseArmedArms(p.rig, dt, aimingNow, p.kick, wideCam.position);
+        poseArmedArms(p.rig, dt, aimingNow, p.kick, p.laserAim||wideCam.position);
       }
     }
   }
 
+  if(S.phase!=='playing')for(const [ch,l] of sniperLasers)removeSniperLaser(ch,l);
   for (const e of S.effects) e.t += dt;
   S.effects = S.effects.filter((e) => {
     if (e.t >= e.life) {
@@ -5990,6 +6054,7 @@ function update(dt) {
       enemyShoot(ch);
     }
     stepSuppressFire(dt);
+    stepSniperLasers(dt);
     if (S.phase === 'playing') {
       let dangerKey = '';
       let anyDanger = false;
@@ -7042,6 +7107,7 @@ async function init() {
   // Districts are built only when entered, not all at startup.
   scene = null;
 
+  bindAimSettings();
   bindEvents();
   resize();
 

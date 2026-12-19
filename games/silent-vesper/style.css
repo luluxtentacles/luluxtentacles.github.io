@@ -789,3 +789,11 @@ header .rite { color: var(--dim); font-style: italic; margin: 0 0 1.3rem; max-wi
   .hud, .timebar i, .btn { transition: none; }
   .target-chip .tdanger { animation: none; }
 }
+
+/* Shared start/pause settings: native range control also works on touch. */
+.aim-settings { margin:.8rem auto .25rem; padding:.55rem .7rem; border:1px solid var(--line); border-radius:4px; text-align:left; max-width:420px; }
+.aim-settings summary { color:var(--amber); cursor:pointer; font-weight:600; padding:.2rem 0; }
+.aim-settings label { display:flex; justify-content:space-between; align-items:center; gap:.5rem; margin-top:.5rem; font-size:.78rem; }
+.aim-settings output { color:var(--amber); white-space:nowrap; }
+.aim-settings input { display:block; width:100%; min-height:32px; accent-color:var(--amber); touch-action:pan-x; }
+.aim-settings p { margin:0; font-size:.68rem; color:#a9b2c0; }

@@ -1,9 +1,9 @@
 // Pursuit vehicles: original modular mesh, exact wheel and driver volumes.
 import * as THREE from 'three';
-import {clamp} from './config.js?v=sv79';
-import {createUrbanVehicle} from './vehicle-art.js?v=sv79';
-import {createPersonRig,setAnim} from './characters.js?v=sv79';
-import {chaseRoadOffset,chaseRoadYaw} from './chase-stage.js?v=sv79';
+import {clamp} from './config.js?v=sv80';
+import {createUrbanVehicle} from './vehicle-art.js?v=sv80';
+import {createPersonRig,setAnim} from './characters.js?v=sv80';
+import {chaseRoadPose} from './chase-stage.js?v=sv80';
 export function loadChaseModel(){return Promise.resolve();}
 export function buildChaseCar(ch,parent){
  const colors=[0x285d70,0x6e3339,0x74674b,0x46555b,0x35374d,0x56665c,0x626975,0x392f41];
@@ -61,9 +61,9 @@ export function stepChase(S, dt) {
     const sway=Math.sin(t*(ch.chaseWob||.55)+(ch.chasePhase||0))*.7;
     let z=(ch.chaseZ||-10)+Math.sin(t*.42+(ch.chasePhase||0)*.7)*1.6;
     if(ch.arrivalT!=null){ch.arrivalT+=dt;z-=Math.max(0,1-ch.arrivalT/3.0)**2*31;}
-    const bend=chaseRoadOffset(z,elapsed),yaw=chaseRoadYaw(z,elapsed);
-    ch.x=clamp((ch.chaseLane||0)+sway,-7.2,7.2)+bend;
-    ch.z=z;ch.y=Number.isFinite(ch.baseY)?ch.baseY:0;ch.faceY=Math.PI+yaw+Math.cos(t*.65)*.045;
+    const pose=chaseRoadPose(z,elapsed,clamp((ch.chaseLane||0)+sway,-7.2,7.2)),yaw=pose.yaw;
+    ch.x=pose.x;
+    ch.z=pose.z;ch.y=Number.isFinite(ch.baseY)?ch.baseY:0;ch.faceY=Math.PI+yaw+Math.cos(t*.65)*.045;
     syncChaseCar(ch);
     if(ch.carMesh)for(const w of ch.carMesh.userData.wheels){w.spin.rotation.x-=dt*26/.34;w.pivot.rotation.y=w.front?yaw*.4:0;}
   }
@@ -114,14 +114,15 @@ export function stepChase(S, dt) {
     if (wantOut && g.hidden) {
       g.hidden = false;
       // Fresh random re-aim delay after every duck or previous shot.
-      g.aimT = 1.6 + Math.random() * 2.6;
+      g.aimT = g.role==='sniper'?1.8+Math.random()*.55:1.6+Math.random()*2.6;
+      g.aimWait=0;
     } else if (!wantOut && !g.hidden) {
       g.hidden = true;
     }
     g.gunLean = clamp((g.gunLean || 0) + ((wantOut ? 1 : 0) - (g.gunLean || 0)) * Math.min(1, dt * 7), 0, 1);
     const wp=car.carMesh.localToWorld(new THREE.Vector3(side*(.38+.57*g.gunLean),0,.35));
     g.x=wp.x;g.y=wp.y;g.z=wp.z;
-    g.faceY = 0;
+    g.faceY = Math.atan2(S.baseCam.x-g.x,S.baseCam.z-g.z);
     if (g.rig) {
       g.rig.root.position.set(g.x, g.y, g.z);
       // Facial yaw is set by the character animation/aim pass.

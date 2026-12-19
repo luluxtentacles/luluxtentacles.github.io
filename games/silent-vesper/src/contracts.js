@@ -3,10 +3,10 @@ import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SUBBOSS_CAST_FEMALE, SNIPER_CAST, SNIPER_CAST_FEMALE, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES, BOSS_HP,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, WAVES_PER_STAGE, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SNIPER_LOOK_DROP, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel, hashSeed,
-} from './config.js?v=sv79';
-import { generateVcopLayout } from './vcop-gen.js?v=sv79';
-import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv79';
-import { vcopFloorAt } from './vcop-nav.js?v=sv79';
+} from './config.js?v=sv80';
+import { generateVcopLayout } from './vcop-gen.js?v=sv80';
+import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv80';
+import { vcopFloorAt } from './vcop-nav.js?v=sv80';
 
 // Balance each encounter rather than exhausting an all-male prefix of the
 // cast list. The first gender and the actors are seeded independently of
@@ -343,7 +343,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
 
   // Armed walkers share a lane group so cohorts stay spaced instead of
   // spawning inside each other; extra walkers get deterministic offsets.
-  const sniperCount = Math.max(0, wcfg.sniper || 0);
+  let sniperCount = Math.max(0, wcfg.sniper || 0);
   for (let i = 0; i < sniperCount; i++) {
     const sp = takeSpots(1, (s) => s.place === 'elevated', true)[0] || takeSpots(1, null, true)[0];
     if (sp) spotChar(sniperCast, sp, { role: 'sniper', isTarget: true, sniper: true, name: 'sniper', armoured: false });
@@ -557,12 +557,28 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
   const weaponChoices=['rifle_carbine','rifle_field','rifle_tactical','pistol_compact','pistol_service','pistol_tactical'];
   const regular=chars.filter(c=>c.role==='enemy'&&!c.captor);
   regular.forEach((c,i)=>{c.weapon=weaponChoices[(castSeed+i*5)%weaponChoices.length];});
-  for(const c of chars.filter(c=>c.role==='sniper'))c.weapon=['sniper_marksman','sniper_urban','sniper_heavy'][castSeed%3];
+
   if(isVcop&&!bossBattle){
     const groups=new Map();
     for(const c of regular){if(!c.walk&&Number.isFinite(c.arcadeScene)){const a=groups.get(c.arcadeScene)||[];a.push(c);groups.set(c.arcadeScene,a);}}
     for(const [g,a] of groups)if(a.length>=2){const c=a[(castSeed+g)%a.length];c.shotgunner=true;c.weapon='shotgun_pump';c.name='shotgun rusher';}
   }
+  // A sniper is a weapon/AI role, independent of the mission camera mode.
+  // Keep the original total and avoid converting a shotgun rusher or captor.
+  const candidates=regular.filter(c=>!c.shotgunner);
+  const byScene=new Map();
+  for(const c of candidates){
+    const key=isVcop?(c.arcadeScene??0):isChase?(c.chaseReserve?1:0):0;
+    const list=byScene.get(key)||[];list.push(c);byScene.set(key,list);
+  }
+  for(const [key,list] of byScene){
+    const already=chars.some(c=>c.role==='sniper'&& (isVcop?(c.arcadeScene??0)===key:isChase?(c.chaseReserve?1:0)===key:true));
+    if(!already&&list.length>=1&&(list.length>=2||isVcop&&regular.some(c=>c.shotgunner&&c.arcadeScene===key))){
+      const c=list[(castSeed+key)%list.length];c.role='sniper';c.sniper=true;c.name=c.carGunner?'pursuit sniper':'sniper';
+    }
+  }
+  sniperCount=chars.filter(c=>c.role==='sniper').length;
+  for(const c of chars.filter(c=>c.role==='sniper'))c.weapon=['sniper_marksman','sniper_urban','sniper_heavy'][castSeed%3];
   const targets = [];
   chars.forEach((ch, i) => { if (ch.isTarget) targets.push(i); });
   // dossier order: gunmen, snipers, sub-boss, boss, then the hidden contract

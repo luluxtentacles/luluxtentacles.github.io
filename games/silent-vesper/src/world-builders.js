@@ -1,8 +1,8 @@
-import {finishEnvironment} from './scene-art.js?v=sv79';
+import {finishEnvironment} from './scene-art.js?v=sv80';
 // ---------- textures ----------
 import * as THREE from 'three';
-import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv79';
-import { makeCityKit } from './city-kit.js?v=sv79';
+import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv80';
+import { makeCityKit } from './city-kit.js?v=sv80';
 
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');
@@ -399,16 +399,36 @@ export function buildAvenue(scene) {
   box(scene, 22, 0.07, 0.07, 0, 9.96, -29.47, railMat);
   box(scene, 20, 0.05, 0.3, 0, 11.58, -30.5, matBasic(0xffe0b0));
   box(scene, 22, 0.05, 0.06, 0, 9.43, -29.44, matBasic(0x3fe8ff));
+  // Load-bearing lower girders and rear truss; keep the front glass-free
+  // at the actual combat perches so elevated characters have clear silhouettes.
+  const beamBetween=(a,b,w,mat)=>{
+    const av=new THREE.Vector3(...a),bv=new THREE.Vector3(...b),d=bv.clone().sub(av);
+    const m=box(scene,w,d.length(),w,(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2,mat);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());
+  };
+  for(const z of [-31.36,-29.68])box(scene,22,.38,.16,0,9.06,z,frameMat);
+  for(let x=-10.8;x<10.7;x+=2.7){
+    box(scene,.14,.23,1.9,x,9.08,-30.5,frameMat);
+    beamBetween([x,9.49,-31.43],[Math.min(10.8,x+2.7),11.55,-31.43],.13,frameMat);
+    box(scene,.12,2.22,.12,x,10.57,-31.43,frameMat);
+  }
+  // Human-scale stair risers, wide landings and continuous handrails.
   for (const sx of [-1, 1]) {
-    const stairX = sx * 9.65;
-    const steps = 18, run = 8.4, rise = 9.25;
-    for (let k = 0; k < steps; k++) {
-      const t = (k + 1) / steps;
-      const z = -21.8 - run * ((k + 0.5) / steps);
-      box(scene, 1.5, 0.2, run / steps + 0.03, stairX, rise * t - 0.1, z, slabMat, { recv: true });
-      if (k % 3 === 0 || k === steps - 1) box(scene, 1.3, 0.035, 0.09, stairX, rise * t + 0.015, z, matBasic(0x3fe8ff));
+    const stairX=sx*9.75,steps=54,run=18.1,rise=9.25,start=-11.95;
+    for(let k=0;k<steps;k++){
+      const t=(k+1)/steps,z=start-run*(k+.5)/steps;
+      box(scene,1.55,.20,run/steps+.015,stairX,rise*t-.10,z,slabMat,{recv:true});
+      box(scene,1.50,.023,.035,stairX,rise*t+.012,z+run/steps*.46,matStd(0xb7a68b,.7,.22));
     }
-    for (const rz of [-29.9, -21.9]) box(scene, 1.5, 0.08, 0.08, stairX, rz < -25 ? 9.85 : 0.9, rz, railMat);
+    for(const x of [stairX-.74,stairX+.74]){
+      beamBetween([x,.87,start],[x,rise+.87,start-run],.055,railMat);
+      beamBetween([x,-.10,start],[x,rise-.10,start-run],.17,frameMat);
+      for(let k=0;k<=steps;k+=6){const t=k/steps;box(scene,.055,.87,.055,x,rise*t+.435,start-run*t,railMat);}
+    }
+    for(const t of [.33,.66,1]){
+      box(scene,.24,rise*t,.24,stairX,rise*t/2,start-run*t,frameMat);
+    }
+    box(scene,1.65,.22,1.0,stairX,9.31,-30.30,slabMat);
   }
 
   // balconies and window alcoves
@@ -416,6 +436,11 @@ export function buildAvenue(scene) {
     if (sp.place !== 'elevated') continue;
     const sign = Math.sign(sp.x);
     if (sp.group === 'balcony') {
+      box(scene,1.61,.24,2.5,sign*10.3,sp.y-.17,sp.z,frameMat);
+      box(scene,.08,2.13,1.66,sign*11.04,sp.y+1.08,sp.z,frameMat);
+      box(scene,.09,1.94,1.46,sign*10.99,sp.y+1.08,sp.z,matStd(0x38616b,.33,.6));
+      box(scene,.11,1.94,.055,sign*10.94,sp.y+1.08,sp.z,railMat);
+      for(const dz of [-.96,.96])beamBetween([sign*10.93,sp.y-.83,sp.z+dz],[sign*9.63,sp.y-.17,sp.z+dz],.13,frameMat);
       box(scene, 1.55, 0.12, 2.5, sign * 10.3, sp.y - 0.06, sp.z, slabMat, { recv: true });
       box(scene, 0.05, 0.05, 2.5, sign * 9.56, sp.y + 0.86, sp.z, railMat);
       box(scene, 0.04, 0.04, 2.5, sign * 9.56, sp.y + 0.45, sp.z, railMat);
@@ -1164,6 +1189,17 @@ export function buildBridge(scene) {
     for (const side of [-1, 1]) box(scene, 1.6, 0.12, 0.12, side * 4.9, 9.1, pz, steel);
   }
 
+  // Continuous longitudinal beams and diagonal overhead braces give the
+  // portals a connected load-bearing structure rather than isolated arches.
+  for(const side of [-1,1]){
+    box(scene,.27,.42,139,side*5.6,9.99,37,steel);
+    box(scene,.31,.62,139,side*4.95,-.36,37,steel);
+    for(let z=97;z>-27;z-=10){
+      const a=new THREE.Vector3(side*5.6,7.0,z),b=new THREE.Vector3(side*5.6,10.1,z-10),d=b.clone().sub(a);
+      const m=box(scene,.20,d.length(),.20,a.x,(a.y+b.y)/2,(a.z+b.z)/2,steel);
+      m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());
+    }
+  }
   // maintenance perches on the z=-8 portal, platform top y=3.2
   for (const side of [-1, 1]) {
     box(scene, 2.0, 0.2, 2.4, side * 6.4, 3.1, -7.0, matStd(0x1b223c, 0.55, 0.35), { recv: true });
@@ -1618,6 +1654,40 @@ function pruneToVantageViews(scene, id) {
   }
 }
 
+function enrichDistrict(scene,id){
+  const metal=matStd(0x48515c,.55,.60),concrete=matStd(0x777780,.84,.1),warm=matBasic(0xffe5b9),cool=matBasic(0xa1dfea);
+  if(id==='tower'){
+    for(let y of [3.78,7.78])for(let x=-12;x<=12;x+=4){
+      box(scene,.24,.5,3.0,x,y-.15,-12,metal);
+      box(scene,2.7,.07,.38,x,y-.43,-11.6,warm);
+    }
+  }else if(id==='metro'){
+    for(const side of [-1,1])for(let z=64;z>-36;z-=4.2){
+      box(scene,2.0,.09,.19,side*11.2,-.025,z,metal);
+      box(scene,.14,.05,.55,side*8.7,.03,z,concrete);
+      box(scene,.16,.11,2.2,side*12.1,10.37,z,cool);
+    }
+  }else if(id==='rooftop'||id==='skyline'){
+    const y=id==='skyline'?-.38:-.13;
+    for(const side of [-1,1])for(let z=-10;z<=10;z+=4){
+      box(scene,.31,.58,2.9,side*13.1,y-.22,z,metal);
+      box(scene,.12,.07,2.8,side*13.12,y+.09,z,cool);
+    }
+  }else if(id==='docks'){
+    for(const x of [-13.8,13.8])for(let z=-12;z<10;z+=3.3){
+      box(scene,.38,.33,2.8,x,-.22,z,metal);
+      box(scene,.24,.19,.24,x,.12,z,concrete);
+    }
+  }else if(id==='bazaar'){
+    for(const sp of LOCATIONS.bazaar.spots.filter(s=>s.group==='balcony')){
+      const side=Math.sign(sp.x);
+      box(scene,2.2,.22,2.6,sp.x+side*.65,sp.y-.17,sp.z,metal);
+      box(scene,.12,2.16,1.7,sp.x+side*1.65,sp.y+1.06,sp.z,metal);
+      box(scene,.14,1.97,1.52,sp.x+side*1.57,sp.y+1.06,sp.z,matStd(0x633e3c,.66,.22));
+      for(const dz of [-1.1,1.1])box(scene,.18,.68,.16,sp.x+side*.8,sp.y-.47,sp.z+dz,metal);
+    }
+  }
+}
 export function buildLocation(scene, id) {
   let ref;
   if (id === 'rooftop') ref = buildRooftop(scene);
@@ -1628,6 +1698,7 @@ export function buildLocation(scene, id) {
   else if (id === 'bazaar') ref = buildBazaar(scene);
   else if (id === 'metro') ref = buildMetro(scene);
   else ref = buildAvenue(scene);
+  enrichDistrict(scene,id);
   pruneToVantageViews(scene, id);
   finishEnvironment(scene);
   if (ref && ref.rain && ref.rain.userData && typeof ref.rain.userData.tick === 'function') {

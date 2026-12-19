@@ -1,5 +1,5 @@
-import {makeCityKit} from './city-kit.js?v=sv79';
-import {finishEnvironment} from './scene-art.js?v=sv79';
+import {makeCityKit} from './city-kit.js?v=sv80';
+import {finishEnvironment} from './scene-art.js?v=sv80';
 // Dedicated car-chase stage. The player is in the back seat of their own car
 // looking back down an endless streaming neon highway at pursuing cars.
 // Every prop wraps individually beyond the fog line; nothing is group-reset.
@@ -8,8 +8,36 @@ import * as THREE from 'three';
 export const CHASE_CAM = { x: 0.54, y: 1.31, z: 24 };
 export const CHASE_LOOK = { x: 0.54, y: 1.12, z: -24 };
 // Camera-relative sweeping highway bends, shared with vehicles and scenery.
-export function chaseRoadOffset(z,t){const d=Math.max(0,24-z);return Math.sin(t*.14+.5)*.0018*d*d/(1+d/115);}
-export function chaseRoadYaw(z,t){return Math.atan2(chaseRoadOffset(z+.5,t)-chaseRoadOffset(z-.5,t),1);}
+// Authored long straights and alternating sweeping corners. Positions are
+// distance along the road, not Cartesian Z, so lanes remain perpendicular
+// and cars, markings, barriers and architecture all follow the same route.
+const headings=[0,0,.76,.76,.03,-.76,-.76,0];
+const step=58, period=headings.length*step;
+function routeHeading(s){
+  const q=((s%period)+period)%period/step,i=Math.floor(q),u=q-i;
+  const ease=u*u*(3-2*u);
+  return headings[i]+(headings[(i+1)%headings.length]-headings[i])*ease;
+}
+let frameTime=NaN,centerCache=new Map();
+function roadCenter(z,t){
+  if(t!==frameTime){frameTime=t;centerCache=new Map();}
+  if(centerCache.has(z))return centerCache.get(z);
+  const d=24-z,s=t*27.5,base=routeHeading(s);
+  const count=Math.max(1,Math.ceil(Math.abs(d)/5)),ds=d/count;
+  let x=0,wz=24;
+  for(let i=0;i<count;i++){
+    const a=Math.max(-.94,Math.min(.94,routeHeading(s-(i+.5)*ds)-base));
+    x+=Math.sin(a)*ds;wz-=Math.cos(a)*ds;
+  }
+  const yaw=-Math.max(-.94,Math.min(.94,routeHeading(s-d)-base));
+  const p={x,z:wz,yaw};centerCache.set(z,p);return p;
+}
+export function chaseRoadPose(z,t,lane=0){
+  const p=roadCenter(z,t);
+  return {x:p.x+Math.cos(p.yaw)*lane,z:p.z-Math.sin(p.yaw)*lane,yaw:p.yaw};
+}
+export function chaseRoadOffset(z,t){return roadCenter(z,t).x;}
+export function chaseRoadYaw(z,t){return roadCenter(z,t).yaw;}
 
 function rng(seed) {
   let s = seed >>> 0;
@@ -47,18 +75,38 @@ export function buildChaseStage(scene) {
     return m;
   };
 
-  // Continuous segments rotate about the road tangent as the highway turns.
-  const roadPieces=[];
-  for(let z=130;z>-260;z-=9){
-    const g=new THREE.Group();g.position.z=z;scene.add(g);roadPieces.push(g);
-    box(g,21.6,.4,9.4,0,-.22,0,roadMat);
-    for(const sx of [-11.2,11.2]){
-      box(g,.5,.32,9.4,sx,.08,0,kerbMat);
-      box(g,.13,.12,9.4,sx*.94,.75,0,railMat);
-      for(const zz of [-3,0,3])box(g,.09,.7,.09,sx*.94,.37,zz,railMat);
-    }
-    for(const x of [-8.1,8.1])box(g,.07,.026,9.4,x,.02,0,stripAmber);
+  // A continuous quad ribbon, with shared vertices at every joint: no cracks
+  // or overlapping slabs when the road takes a bend.
+  const roadStrips=[], zs=[];
+  for(let z=130;z>=-260;z-=5)zs.push(z);
+  function strip(left,right,y,mat){
+    const pos=new Float32Array(zs.length*6),idx=[];
+    for(let i=0;i<zs.length-1;i++){const j=i*2;idx.push(j,j+1,j+2,j+1,j+3,j+2);}
+    const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(pos,3));geo.setIndex(idx);
+    const mesh=new THREE.Mesh(geo,mat);mesh.frustumCulled=false;scene.add(mesh);
+    const rec={left,right,y,geo,pos};roadStrips.push(rec);return rec;
   }
+  strip(-10.8,10.8,-.02,roadMat);
+  for(const side of [-1,1]){
+    strip(side*11.4-.28,side*11.4+.28,.10,kerbMat);
+    strip(side*8.1-.045,side*8.1+.045,.018,stripAmber);
+    strip(side*10.55-.07,side*10.55+.07,.77,railMat);
+  }
+  const posts=[];
+  for(let z=130;z>=-250;z-=5)for(const side of [-1,1]){
+    const m=box(scene,.12,.76,.12,0,.38,0,railMat);posts.push({m,z,lane:side*10.55});
+  }
+  function updateRoad(clock){
+    for(const rec of roadStrips){
+      for(let i=0;i<zs.length;i++)for(let k=0;k<2;k++){
+        const p=chaseRoadPose(zs[i],clock,k?rec.right:rec.left),j=(i*2+k)*3;
+        rec.pos[j]=p.x;rec.pos[j+1]=rec.y;rec.pos[j+2]=p.z;
+      }
+      rec.geo.attributes.position.needsUpdate=true;rec.geo.computeVertexNormals();
+    }
+    for(const {m,z,lane} of posts){const p=chaseRoadPose(z,clock,lane);m.position.set(p.x,.38,p.z);m.rotation.y=p.yaw;}
+  }
+  updateRoad(0);
   // Far skyline silhouettes, static behind the fog.
   for (let i = 0; i < 14; i++) {
     const sx = i % 2 ? 1 : -1;
@@ -72,11 +120,11 @@ export function buildChaseStage(scene) {
   function addStreamer(obj, speed, span, z, onWrap) {
     obj.position.z = z;
     scene.add(obj);
-    streamers.push({ obj, speed, span, onWrap, baseX:obj.position.x });
+    streamers.push({ obj, speed, span, onWrap, baseX:obj.position.x, roadZ:z });
   }
   const wrapZ = (rec) => {
     // Re-enters well behind the camera (z > 90), then streams into the fog.
-    rec.obj.position.z += rec.span;
+    rec.roadZ += rec.span;
     if (rec.onWrap) {rec.obj.position.x=rec.baseX;rec.onWrap(rec.obj);rec.baseX=rec.obj.position.x;}
   };
 
@@ -190,11 +238,11 @@ export function buildChaseStage(scene) {
   const updater = (dt,t=0) => {
     // The same signed bend is used for geometry and vehicle coordinates.
     const clock=scene.userData.chaseClock??t;
-    for(const g of roadPieces){g.position.x=chaseRoadOffset(g.position.z,clock);g.rotation.y=chaseRoadYaw(g.position.z,clock);}
+    updateRoad(clock);
     for (const rec of streamers) {
-      rec.obj.position.z -= rec.speed * dt;
-      if (rec.obj.position.z < MIN_Z) wrapZ(rec);
-      rec.obj.position.x=rec.baseX+chaseRoadOffset(rec.obj.position.z,clock);rec.obj.rotation.y=chaseRoadYaw(rec.obj.position.z,clock);
+      rec.roadZ -= 27.5 * dt;
+      if (rec.roadZ < MIN_Z) wrapZ(rec);
+      const p=chaseRoadPose(rec.roadZ,clock,rec.baseX);rec.obj.position.x=p.x;rec.obj.position.z=p.z;rec.obj.rotation.y=p.yaw;
     }
   };
   finishEnvironment(scene);

@@ -4,9 +4,9 @@ import { register } from 'node:module';
 
 register('./three-loader.mjs', import.meta.url);
 
-const { makeStageContract } = await import('../src/contracts.js?v=sv79');
-const { hitTestPerson, effectiveCoverTop } = await import('../src/ballistics.js?v=sv79');
-const { hashSeed, BOSS_POST_PEEK_AIM, BOSS_VCOP_POST_PEEK_AIM } = await import('../src/config.js?v=sv79');
+const { makeStageContract } = await import('../src/contracts.js?v=sv80');
+const { hitTestPerson, effectiveCoverTop } = await import('../src/ballistics.js?v=sv80');
+const { hashSeed, BOSS_POST_PEEK_AIM, BOSS_VCOP_POST_PEEK_AIM } = await import('../src/config.js?v=sv80');
 
 let failures = 0;
 const ok = (cond, msg) => {
@@ -29,7 +29,7 @@ for (const seed of SEEDS) {
     ok(bossWave.bossBattle === true, `${tag} final area is a boss battle`);
     const boss = bossWave.chars.find((ch) => ch.role === 'boss' && ch.bossBattle);
     ok(!!boss, `${tag} has a boss actor`);
-    const regulars = bossWave.chars.filter((ch) => ch.isTarget && ch.role === 'enemy');
+    const regulars = bossWave.chars.filter((ch) => ch.isTarget && ['enemy','sniper'].includes(ch.role));
     if (bossWave.mode === 'vcop') {
       ok(regulars.length === 9, `${tag} VCOP boss has 9 regular raiders (${regulars.length})`);
       const byRoom = [0, 1, 2].map((room) => regulars.filter((ch) => ch.arcadeScene === room).length);

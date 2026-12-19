@@ -1,9 +1,9 @@
 // Fast no-render checks for test seeds, zigzag VCOP routes and escape paths.
 import { register } from 'node:module';
 register('./three-loader.mjs', import.meta.url);
-const { makeTestContract, testScenarioForSeed } = await import('../src/contracts.js?v=sv79');
-const { planVcopPath, vcopFloorAt, vcopLocalToWorld } = await import('../src/vcop-nav.js?v=sv79');
-const { generateVcopLayout } = await import('../src/vcop-gen.js?v=sv79');
+const { makeTestContract, testScenarioForSeed } = await import('../src/contracts.js?v=sv80');
+const { planVcopPath, vcopFloorAt, vcopLocalToWorld } = await import('../src/vcop-nav.js?v=sv80');
+const { generateVcopLayout } = await import('../src/vcop-gen.js?v=sv80');
 
 let fails = 0;
 const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails++; };
@@ -52,17 +52,17 @@ for (const code of ['TVCOP', 'TVBOSS', 'TSBOSS', 'TCONTR']) {
     ok(!!path && path.length >= 2 && Math.hypot(path[path.length - 1].x - exit.x, path[path.length - 1].z - exit.z) < 0.3, `indoor civilian has a door/stairs escape path (${path ? path.length : 0} pts)`);
   }
   if (code === 'TVBOSS') {
-    const regs = w.chars.filter((ch) => ch.isTarget && ch.role === 'enemy');
+    const regs = w.chars.filter((ch) => ch.isTarget && ['enemy','sniper'].includes(ch.role));
     ok(w.bossBattle && w.targets.length === 10 && regs.length === 9, 'TVBOSS = boss + 3 raiders x 3 rooms');
     ok(Array.isArray(w.bossCoverSets) && w.bossCoverSets.every((s) => s.length === 3), 'TVBOSS reserves 3 boss covers per room');
   }
   if (code === 'TSBOSS') {
-    const regs = w.chars.filter((ch) => ch.isTarget && ch.role === 'enemy');
+    const regs = w.chars.filter((ch) => ch.isTarget && ['enemy','sniper'].includes(ch.role));
     ok(w.bossBattle && w.mode === 'sniper' && regs.length === 4 && w.targets.length === 5, 'TSBOSS = sniper boss + 4 guards');
   }
   if (code === 'TCONTR') {
     ok(w.mode === 'sniper' && w.chars.some((ch) => ch.role === 'contract' && ch.isTarget), 'TCONTR has a sniper contract target');
-    ok(w.chars.filter((ch) => ch.isTarget && ch.role === 'enemy').length >= 4, 'TCONTR has guards');
+    ok(w.chars.filter((ch) => ch.isTarget && ['enemy','sniper'].includes(ch.role)).length >= 4, 'TCONTR has guards');
     ok(w.chars.every((ch) => (ch.y || 0) >= 0), 'TCONTR actors have non-negative spawn heights');
   }
 }
