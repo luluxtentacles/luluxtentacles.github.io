@@ -296,14 +296,16 @@ export function chooseCoverPeek(ch) {
   const add = (side, style, bias) => {
     // Edge peeks move the hips only a little; the spine bends around the
     // remaining distance. Feet and most of the legs stay behind the prop.
-    const off = style === 'lean' ? (tall ? 0.40 : Math.min(0.40,coverPeekSide(ch)*0.29)) : 0;
+    const off = style === 'lean' ? (tall ? 0.50 : Math.min(0.40,coverPeekSide(ch)*0.29)) : 0;
     const x = cx + rx * side * off, z = cz + rz * side * off;
     const layout = S.wave && S.wave.arcadeLayout;
     if (layout && side) {
       const f = vcopFloorAt(layout,x,z,0.2);
       if (!f || Math.abs(f.y-(ch.coverY||0))>0.3) return;
     }
-    const lean = style === 'lean' ? side * (tall ? 0.95 : 0.54) : 0;
+    // A tall pillar only needs enough shoulder lean to clear its edge; a huge
+    // waist roll reads as the torso flopping out and back up every peek.
+    const lean = style === 'lean' ? side * (tall ? 0.50 : 0.54) : 0;
     const k = tall ? 0 : style === 'lean' ? 0.37 : style === 'high' ? 0.10 : 0.42;
     const cost=peekScreenCost(ch,x+rx*lean*0.35,z+rz*lean*0.35)+bias;
     candidates.push({side,x,z,cost,style,k,lean});
