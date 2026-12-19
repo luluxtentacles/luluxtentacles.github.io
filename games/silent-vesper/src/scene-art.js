@@ -2,6 +2,7 @@
 // roadway aggregate, ceramic panels, wood grain and upholstery. DataTexture
 // assets are generated once without network/decode overhead or extra draws.
 import * as THREE from 'three';
+import {artSurface} from './art-images.js?v=sv85';
 const tiles=new Map(),materials=new WeakMap();
 function hash(x,y){let n=Math.imul(x+19,73856093)^Math.imul(y+41,19349663);n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967295;}
 function surface(kind){
@@ -23,14 +24,14 @@ function surface(kind){
  const create=(data,color)=>{const t=new THREE.DataTexture(data,size,size);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.colorSpace=color?THREE.SRGBColorSpace:THREE.NoColorSpace;t.needsUpdate=true;return t;};
  const out={map:create(a,true),bump:create(b,false)};tiles.set(kind,out);return out;
 }
-function tileMaterial(original,kind,repeat){
+export function tileMaterial(original,kind,repeat=1){
  let cache=materials.get(original);if(!cache){cache=new Map();materials.set(original,cache);}
  const key=kind+':'+repeat;if(cache.has(key))return cache.get(key);
- const base=surface(kind),m=original.clone();
+ const base=artSurface(kind)||surface(kind),m=original.clone();
  m.map=base.map.clone();m.bumpMap=base.bump.clone();m.map.repeat.setScalar(repeat);m.bumpMap.repeat.setScalar(repeat);m.map.needsUpdate=m.bumpMap.needsUpdate=true;
- m.bumpScale=kind==='asphalt'?.045:kind==='panel'?.024:kind==='masonry'?.035:kind==='concrete'?.025:.009;
+ m.bumpScale=kind==='asphalt'?.045:kind==='panel'?.024:kind==='masonry'?.035:kind==='concrete'?.025:kind==='carpaint'?.003:kind==='leather'?.012:.009;
  if(kind==='asphalt'){m.roughness=Math.max(.58,m.roughness);m.metalness=Math.min(.12,m.metalness);}
- if(['concrete','panel','masonry'].includes(kind)){const c=m.color,gray=(c.r+c.g+c.b)/3;c.lerp(new THREE.Color().setRGB(gray,gray,gray),.24);}
+ if(['concrete','panel','masonry','plaster','pavers','garage'].includes(kind)){const c=m.color,gray=(c.r+c.g+c.b)/3;c.lerp(new THREE.Color().setRGB(gray,gray,gray),.24);}
  cache.set(key,m);return m;
 }
 // Apply only to previously untextured environment solids, preserve art atlases,
@@ -44,14 +45,21 @@ export function finishEnvironment(root){
   const m=o.material;if(!m?.isMeshStandardMaterial||m.map||m.transparent||m.emissiveIntensity>0.65&&m.emissive?.getHex()!==0)return;
   const p=o.geometry.parameters||{},w=Math.abs((p.width||1)*o.scale.x),h=Math.abs((p.height||1)*o.scale.y),d=Math.abs((p.depth||1)*o.scale.z);
   if(Math.max(w,h,d)<.3)return;
-  let kind='concrete';
-  if(m.metalness>.38)kind='steel';
+  let kind=o.userData.surfaceKind||m.userData?.surfaceKind||'concrete';
+  if(!o.userData.surfaceKind&&!m.userData?.surfaceKind){
+  if(m.metalness>.38)kind='painted';
   if(m.roughness>.83&&Math.max(w,h,d)<2.5)kind='fabric';
   if(m.color.r>m.color.g*1.6&&m.color.g>m.color.b*1.15&&m.metalness<.2)kind='wood';
-  if((h<.4&&w>4&&d>4)||(o.geometry.type==='PlaneGeometry'&&Math.abs(o.rotation.x)>1&&w>4&&h>4))kind=m.color.getHex()<0x303b45?'asphalt':'panel';
-  if(h>2&&Math.min(w,d)<.6)kind=m.color.r>m.color.b*1.15?'masonry':'panel';
-  const extent=Math.max(w,h,d),repeat=extent>20?8:extent>8?4:extent>3?2:1;
+  if((h<.4&&w>4&&d>4)||(o.geometry.type==='PlaneGeometry'&&Math.abs(o.rotation.x)>1&&w>4&&h>4))kind=m.color.getHex()<0x42494d?'asphalt':'pavers';
+  if(h>2&&Math.min(w,d)<.6)kind=m.color.r>m.color.b*1.15?'masonry':'plaster';
+  }
+  const extent=Math.max(w,h,d),repeat=extent>80?24:extent>40?16:extent>20?8:extent>8?4:extent>3?2:1;
   o.material=tileMaterial(m,kind,repeat);
+  if((kind==='asphalt'||kind==='pavers'||kind==='garage')&&o.geometry.type==='BoxGeometry'&&h<.4&&w>0&&d>0){
+    o.geometry=o.geometry.clone();const uv=o.geometry.attributes.uv;
+    for(let f=2;f<=3;f++)for(let k=0;k<4;k++){const i=f*4+k;uv.setXY(i,uv.getX(i)*Math.min(1,w/d),uv.getY(i)*Math.min(1,d/w));}
+    uv.needsUpdate=true;
+  }
   
  });
 }

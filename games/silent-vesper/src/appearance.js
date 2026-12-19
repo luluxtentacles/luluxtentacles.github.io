@@ -28,7 +28,7 @@ export function describeAppearance(cast) {
   const female = look.body ? look.body.startsWith('f_') : /female/i.test(cast.model || '');
   const gender = female ? 'Woman' : 'Man';
   const garment = ({ street: female ? 'T-shirt' : 'street jacket', blouse: 'blouse', suit: 'suit',
-    sports: 'sportswear', tee: 'T-shirt', worker: 'workwear', buttonup: 'button-up shirt' })[look.outfit] || cast.garment || 'shirt';
+    double:'double-breasted suit', heavy:'armoured uniform', assassin:'tactical jacket', sports: 'sportswear', tee: 'T-shirt', worker: 'workwear', buttonup: 'button-up shirt' })[look.outfit] || cast.garment || 'shirt';
   const hair = look.hair === 'bald' ? 'bald' : cast.hair + ' ' + (HAIR_NAMES[look.hair] || 'hair');
   return { gender, hair, garment, hairHex: look.hair === 'bald' ? null : (look.hairTint || cast.hairHex),
     clothingHex: look.clothingTint || cast.jacketHex, label: gender + ' · ' + hair + ', ' + cast.jacket + ' ' + garment };

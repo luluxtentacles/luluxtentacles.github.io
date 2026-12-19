@@ -1,9 +1,10 @@
+import {facadeArt,facadeTexture} from './art-images.js?v=sv85';
 // ---------- procedural neon-city kit (clean-room, inspired by neon-zenith) ----------
 // Reusable detail systems lifted from the worldtest study into the playable
 // districts: seeded facade atlases, sign/board catalogues, building grammar,
 // rooftop clutter, wet-street reflections, rain and sky-life.
 import * as THREE from 'three';
-import { mulberry32, clamp } from './config.js?v=sv84';
+import { mulberry32, clamp } from './config.js?v=sv85';
 
 export const NEON = [0xff4fd8, 0x4fe6ff, 0xffd166, 0xb388ff, 0xff6a5a, 0x6bf0d0];
 
@@ -96,6 +97,17 @@ export function makeCityKit(seed, themeName) {
       for (let r = 0; r < 6; r++) for (let c = 0; c < 4; c++) {
         const cell = cells[r * 4 + c];
         const x = c * cw, y = r * ch;
+        const artwork=facadeArt(glass?(variant%2?'towerwindow':'officewindow'):(variant%2?'brickwindow':'apartment'));
+        if(artwork){
+          if(!emissive){
+            g.drawImage(artwork,x,y,cw,ch);
+            g.fillStyle=cell.lit?cell.col:'#070c15';g.globalAlpha=cell.lit?.12:.28;
+            g.fillRect(x+cw*.24,y+ch*.25,cw*.52,ch*.46);g.globalAlpha=1;
+          }else if(cell.lit){
+            g.fillStyle=cell.col;g.globalAlpha=cell.dim?.23:.43;g.fillRect(x+cw*.26,y+ch*.27,cw*.48,ch*.40);g.globalAlpha=1;
+          }
+          continue;
+        }
         if (glass) {
           if (!emissive) {
             g.fillStyle = 'rgba(8,12,26,0.92)'; g.fillRect(x + 2, y + 2, cw - 4, ch - 4);
@@ -127,8 +139,8 @@ export function makeCityKit(seed, themeName) {
       }
     };
     return {
-      albedo: tex(256, 384, (g, w, h) => draw(g, w, h, false)),
-      emissive: tex(256, 384, (g, w, h) => draw(g, w, h, true)),
+      albedo: tex(384, 576, (g, w, h) => draw(g, w, h, false)),
+      emissive: tex(384, 576, (g, w, h) => draw(g, w, h, true)),
       glass, base, accent,
     };
   }
@@ -257,9 +269,11 @@ export function makeCityKit(seed, themeName) {
     neonMatCache.set(hex, m);
     return m;
   }
-  const shopMats = SHOP_COLS.map((hex) => new THREE.MeshBasicMaterial({
-    color: hex, transparent: true, opacity: 0.92, side: THREE.DoubleSide, toneMapped: false,
-  }));
+  const shopMats = SHOP_COLS.map((hex,i) => {
+    const map=facadeTexture(['retail','cafe','closedshop','retail','ticket'][i%5]);
+    return map?new THREE.MeshStandardMaterial({map,color:0xffffff,roughness:.78,metalness:.08,emissive:0xffffff,emissiveMap:map,emissiveIntensity:.16,side:THREE.DoubleSide}):
+      new THREE.MeshBasicMaterial({color:hex,transparent:true,opacity:.92,side:THREE.DoubleSide,toneMapped:false});
+  });
   const awningMats = AWNING_COLS.map((hex) => new THREE.MeshStandardMaterial({
     color: hex, roughness: 0.68, metalness: 0.04,
   }));

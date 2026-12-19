@@ -1,14 +1,15 @@
 // Pursuit vehicles: original modular mesh, exact wheel and driver volumes.
 import * as THREE from 'three';
-import {clamp} from './config.js?v=sv84';
-import {createUrbanVehicle} from './vehicle-art.js?v=sv84';
-import {createPersonRig,setAnim} from './characters.js?v=sv84';
-import {chaseRoadPose} from './chase-stage.js?v=sv84';
+import {clamp} from './config.js?v=sv85';
+import {createUrbanVehicle,mountConvoyGun} from './vehicle-art.js?v=sv85';
+import {createPersonRig,setAnim} from './characters.js?v=sv85';
+import {chaseRoadPose} from './chase-stage.js?v=sv85';
 export function loadChaseModel(){return Promise.resolve();}
 export function buildChaseCar(ch,parent){
  const colors=[0x285d70,0x6e3339,0x74674b,0x46555b,0x35374d,0x56665c,0x626975,0x392f41];
  const i=Number.parseInt(String(ch.id||'0').replace(/[^0-9]/g,''))||0;
- const g=createUrbanVehicle({color:colors[i%colors.length],variant:i});
+ const g=createUrbanVehicle({color:colors[i%colors.length],variant:i,kind:ch.vehicleKind});
+ if(ch.bossVehicle)g.userData.mountedGun=mountConvoyGun(g);
  const driver=createPersonRig(ch.cast,1.72,{armed:false});
  if(driver){
    setAnim(driver,'SitDown',{freeze:true});driver.mixer.update(.02);
@@ -49,7 +50,7 @@ export function stepChase(S, dt) {
   const elapsed=S.waveT||0;
   const active=S.chars.filter(c=>c.car&&!c.down&&!c.pendingChase).length;
   const reserve=S.chars.find(c=>c.car&&!c.down&&c.pendingChase);
-  if(reserve&&(active<2||elapsed>=reserve.chaseDelay)&&(!S.lastChaseArrival||elapsed-S.lastChaseArrival>2.0)){
+  if(reserve&&(active<(S.wave.forwardChase?1:2)||elapsed>=reserve.chaseDelay)&&(!S.lastChaseArrival||elapsed-S.lastChaseArrival>2.0)){
     S.lastChaseArrival=elapsed;reserve.pendingChase=false;reserve.hidden=false;reserve.carMesh.visible=true;
     reserve.arrivalT=0;reserve.chaseT=0;
     for(const g of S.chars)if(g.carOwner===reserve.id){g.pendingChase=false;g.hidden=true;g.gunCycleT=0;}
@@ -61,11 +62,11 @@ export function stepChase(S, dt) {
     const sway=Math.sin(t*(ch.chaseWob||.55)+(ch.chasePhase||0))*.7;
     let z=(ch.chaseZ||-10)+Math.sin(t*.42+(ch.chasePhase||0)*.7)*1.6;
     if(ch.arrivalT!=null){ch.arrivalT+=dt;z-=Math.max(0,1-ch.arrivalT/3.0)**2*31;}
-    const pose=chaseRoadPose(z,elapsed,clamp((ch.chaseLane||0)+sway,-7.2,7.2)),yaw=pose.yaw;
+    const pose=chaseRoadPose(z,elapsed,clamp((ch.chaseLane||0)+sway,-7.2,7.2),!!S.wave.forwardChase),yaw=pose.yaw;
     ch.x=pose.x;
-    ch.z=pose.z;ch.y=Number.isFinite(ch.baseY)?ch.baseY:0;ch.faceY=Math.PI+yaw+Math.cos(t*.65)*.045;
+    ch.z=pose.z;ch.y=Number.isFinite(ch.baseY)?ch.baseY:0;ch.faceY=(S.wave.forwardChase?0:Math.PI)+yaw+Math.cos(t*.65)*.045;
     syncChaseCar(ch);
-    if(ch.carMesh)for(const w of ch.carMesh.userData.wheels){w.spin.rotation.x-=dt*26/w.radius;w.pivot.rotation.y=w.front?yaw*.4:0;}
+    if(ch.carMesh)for(const w of ch.carMesh.userData.wheels){w.spin.rotation.x-=(S.wave.forwardChase?1:-1)*dt*26/w.radius;w.pivot.rotation.y=w.front?yaw*.4:0;}
   }
   // Each pursuit car carries a gunner who leans out of its window, aims on a
   // fresh clock and fires with the normal enemy rules, then ducks back in.
@@ -97,6 +98,17 @@ export function stepChase(S, dt) {
       S.targetsDown = Math.min(S.targetsTotal || 0, (S.targetsDown || 0) + 1);
       continue;
     }
+    if(g.mountedGunner&&car.carMesh.userData.mountedGun){
+      const gun=car.carMesh.userData.mountedGun;
+      const local=car.carMesh.worldToLocal(new THREE.Vector3(S.baseCam.x,S.baseCam.y,S.baseCam.z));
+      gun.mount.rotation.y=Math.atan2(local.x-gun.mount.position.x,local.z-gun.mount.position.z);
+      const wp=car.carMesh.localToWorld(new THREE.Vector3(0,.92,1.18));
+      g.x=wp.x;g.y=wp.y;g.z=wp.z;g.faceY=Math.atan2(S.baseCam.x-g.x,S.baseCam.z-g.z);
+      g.mountedMuzzle=gun.muzzle.getWorldPosition(new THREE.Vector3());
+      if(g.hidden){g.aimT=2.7;g.aimWait=0;}
+      g.hidden=false;if(g.rig){g.rig.root.visible=true;g.rig.root.position.set(g.x,g.y,g.z);}
+      continue;
+    }
     g.chaseT = (g.chaseT || 0) + dt;
     g.gunCycleT = (g.gunCycleT || 0) + dt;
     if (g.duckT > 0) {
@@ -104,7 +116,7 @@ export function stepChase(S, dt) {
       g.hidden = true;
       g.gunLean = clamp((g.gunLean || 0) - dt * 8, 0, 1);
       g.x = car.x + side * (0.2 + 0.68 * g.gunLean);
-      g.y = car.y + 0.22; g.z = car.z + 0.12;
+      g.y = car.y + Math.max(.22,(car.carBounds?.hi||.88)-.66); g.z = car.z + 0.12;
       if (g.rig) g.rig.root.visible = false;
       if (g.duckT > 0) continue;
     }
@@ -120,7 +132,7 @@ export function stepChase(S, dt) {
       g.hidden = true;
     }
     g.gunLean = clamp((g.gunLean || 0) + ((wantOut ? 1 : 0) - (g.gunLean || 0)) * Math.min(1, dt * 7), 0, 1);
-    const wp=car.carMesh.localToWorld(new THREE.Vector3(side*(.38+.57*g.gunLean),0,.35));
+    const wp=car.carMesh.localToWorld(new THREE.Vector3(side*(.40+.58*g.gunLean),Math.max(.05,(car.carBounds?.hi||.88)-.83),.35));
     g.x=wp.x;g.y=wp.y;g.z=wp.z;
     g.faceY = Math.atan2(S.baseCam.x-g.x,S.baseCam.z-g.z);
     if (g.rig) {

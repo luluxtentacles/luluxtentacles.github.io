@@ -17,3 +17,5 @@
   code in `src/chase-stage.js` and `src/chase.js`.
 - City/environment code remains under its original CC0 / MIT terms in this
   directory.
+
+- `assets/environment/surface-atlas.jpg` and `facade-atlas.jpg` — original generated material artwork, integrated into the procedural city and vehicle models.

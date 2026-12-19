@@ -1,5 +1,5 @@
-import {makeCityKit} from './city-kit.js?v=sv84';
-import {finishEnvironment} from './scene-art.js?v=sv84';
+import {makeCityKit} from './city-kit.js?v=sv85';
+import {finishEnvironment} from './scene-art.js?v=sv85';
 // Dedicated car-chase stage. The player is in the back seat of their own car
 // looking back down an endless streaming neon highway at pursuing cars.
 // Every prop wraps individually beyond the fog line; nothing is group-reset.
@@ -19,21 +19,21 @@ function routeHeading(s){
   return headings[i]+(headings[(i+1)%headings.length]-headings[i])*ease;
 }
 let frameTime=NaN,centerCache=new Map();
-function roadCenter(z,t){
+function roadCenter(z,t,forward=false){
   if(t!==frameTime){frameTime=t;centerCache=new Map();}
-  if(centerCache.has(z))return centerCache.get(z);
+  const key=(forward?"f":"r")+z,sign=forward?1:-1; if(centerCache.has(key))return centerCache.get(key);
   const d=24-z,s=t*27.5,base=routeHeading(s);
   const count=Math.max(1,Math.ceil(Math.abs(d)/5)),ds=d/count;
   let x=0,wz=24;
   for(let i=0;i<count;i++){
-    const a=Math.max(-.94,Math.min(.94,routeHeading(s-(i+.5)*ds)-base));
+    const a=Math.max(-.94,Math.min(.94,routeHeading(s+sign*(i+.5)*ds)-base));
     x+=Math.sin(a)*ds;wz-=Math.cos(a)*ds;
   }
-  const yaw=-Math.max(-.94,Math.min(.94,routeHeading(s-d)-base));
-  const p={x,z:wz,yaw};centerCache.set(z,p);return p;
+  const yaw=-Math.max(-.94,Math.min(.94,routeHeading(s+sign*d)-base));
+  const p={x,z:wz,yaw};centerCache.set(key,p);return p;
 }
-export function chaseRoadPose(z,t,lane=0){
-  const p=roadCenter(z,t);
+export function chaseRoadPose(z,t,lane=0,forward=false){
+  const p=roadCenter(z,t,forward);
   return {x:p.x+Math.cos(p.yaw)*lane,z:p.z-Math.sin(p.yaw)*lane,yaw:p.yaw};
 }
 export function chaseRoadOffset(z,t){return roadCenter(z,t).x;}
@@ -51,7 +51,7 @@ function rng(seed) {
 
 const NEON = [0xff4fd8, 0x4fe6ff, 0xffc857, 0x9d7bff, 0xff6a5a, 0x6bf0d0];
 
-export function buildChaseStage(scene) {
+export function buildChaseStage(scene,{forward=false}={}) {
   const rand = rng(0x5a17c0de);
   const kit=makeCityKit(0x5a17c0de,'avenue');
   scene.background = new THREE.Color(0x04060e);
@@ -100,12 +100,12 @@ export function buildChaseStage(scene) {
   function updateRoad(clock){
     for(const rec of roadStrips){
       for(let i=0;i<zs.length;i++)for(let k=0;k<2;k++){
-        const p=chaseRoadPose(zs[i],clock,k?rec.right:rec.left),j=(i*2+k)*3;
+        const p=chaseRoadPose(zs[i],clock,k?rec.right:rec.left,forward),j=(i*2+k)*3;
         rec.pos[j]=p.x;rec.pos[j+1]=rec.y;rec.pos[j+2]=p.z;
       }
       rec.geo.attributes.position.needsUpdate=true;rec.geo.computeVertexNormals();
     }
-    for(const {m,z,lane} of posts){const p=chaseRoadPose(z,clock,lane);m.position.set(p.x,.38,p.z);m.rotation.y=p.yaw;}
+    for(const {m,z,lane} of posts){const p=chaseRoadPose(z,clock,lane,forward);m.position.set(p.x,.38,p.z);m.rotation.y=p.yaw;}
   }
   updateRoad(0);
   // Far skyline silhouettes, static behind the fog.
@@ -125,7 +125,7 @@ export function buildChaseStage(scene) {
   }
   const wrapZ = (rec) => {
     // Re-enters well behind the camera (z > 90), then streams into the fog.
-    rec.roadZ += rec.span;
+    rec.roadZ += forward?-rec.span:rec.span;
     if (rec.onWrap) {rec.obj.position.x=rec.baseX;rec.onWrap(rec.obj);rec.baseX=rec.obj.position.x;}
   };
 
@@ -241,9 +241,9 @@ export function buildChaseStage(scene) {
     const clock=scene.userData.chaseClock??t;
     updateRoad(clock);
     for (const rec of streamers) {
-      rec.roadZ -= 27.5 * dt;
-      if (rec.roadZ < MIN_Z) wrapZ(rec);
-      const p=chaseRoadPose(rec.roadZ,clock,rec.baseX);rec.obj.position.x=p.x;rec.obj.position.z=p.z;rec.obj.rotation.y=p.yaw;
+      rec.roadZ += (forward?1:-1)*27.5*dt;
+      if (forward?rec.roadZ>130:rec.roadZ<MIN_Z) wrapZ(rec);
+      const p=chaseRoadPose(rec.roadZ,clock,rec.baseX,forward);rec.obj.position.x=p.x;rec.obj.position.z=p.z;rec.obj.rotation.y=p.yaw;
     }
   };
   finishEnvironment(scene);

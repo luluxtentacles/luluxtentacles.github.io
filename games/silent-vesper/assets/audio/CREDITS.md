@@ -20,3 +20,5 @@ New sounds added for the Silent Vesper FPS-feel pass:
   - `enemy-pistol.mp3` and `player-pistol.mp3` are two separate CZ-52 single shots (enemy sidearm / the player's sidearm in the VCOP sections); `enemy-heavy.mp3` is the SKS report (tactical/heavy rifle); `enemy-sniper.mp3` is the Mosin-Nagant report (sniper rifle). Each clip is cropped to one shot, faded and level-matched to `enemy-shot.mp3`.
 
 - `shotgun-report.wav`, `shotgun-pump.wav` — original procedural sound effects synthesized for Silent Vesper; no third-party recording used.
+
+- `explosion.wav` — original layered explosion sound designed for Silent Vesper; pressure, debris and reverberant decay rendered to PCM.

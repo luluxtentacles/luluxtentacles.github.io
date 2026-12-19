@@ -1,12 +1,13 @@
-import {createUrbanVehicle} from './vehicle-art.js?v=sv84';
-import {finishEnvironment,cargoCrate,ventilationUnit} from './scene-art.js?v=sv84';
+import {facadeTexture} from './art-images.js?v=sv85';
+import {createUrbanVehicle} from './vehicle-art.js?v=sv85';
+import {finishEnvironment,cargoCrate,ventilationUnit} from './scene-art.js?v=sv85';
 // Virtua Cop stage builder. Builds either the outdoor arcade street or an
 // indoor room-to-room run from the layout handed in by the procedural generator
 // (vcop-gen.js). All cover props are placed from layout.covers; all camera
 // scene data comes from layout.scenes. One scene per generated layout.
 import * as THREE from 'three';
-import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv84';
-import { makeCityKit } from './city-kit.js?v=sv84';
+import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv85';
+import { makeCityKit } from './city-kit.js?v=sv85';
 
 function hashStr(s) {
   let h = 2166136261 >>> 0;
@@ -15,11 +16,17 @@ function hashStr(s) {
 }
 
 const THEME_BY_LOC = {
+  canal:"docks",foundry:"docks",datahub:"tower",terminal:"tower",
   avenue: 'avenue', rooftop: 'rooftop', tower: 'tower', docks: 'docks',
   bridge: 'bridge', skyline: 'bridge', bazaar: 'avenue', metro: 'tower',
 };
 
 const ROOM_PALETTES = {
+ canal:{bg:0x101a20,fog:0x20303a,wall:0x627275,floor:0x394b50,trim:0x39464a,accent:0x58d9ca,light:0xe5e9de,side:0x789694},
+ foundry:{bg:0x1d1918,fog:0x332b29,wall:0x766b60,floor:0x413f3d,trim:0x53473a,accent:0xffbd65,light:0xffe1bc,side:0x9b8170},
+ datahub:{bg:0x101722,fog:0x202c3e,wall:0x607482,floor:0x333e4b,trim:0x374a66,accent:0x8aafff,light:0xe7f4ff,side:0x687ca7},
+ terminal:{bg:0x161d24,fog:0x26343e,wall:0x7d8588,floor:0x454e50,trim:0x405560,accent:0x68e6f5,light:0xf0f5e8,side:0x7a9ca7},
+
   suite: { bg: 0x0a0612, fog: 0x120a1c, wall: 0x2a1c38, floor: 0x180f22, trim: 0x52336a, accent: 0xff4fd8, light: 0xffd7b0, side: 0x7a4fb0 },
   office: { bg: 0x050b12, fog: 0x0a1520, wall: 0x162838, floor: 0x0e1a24, trim: 0x2f526c, accent: 0x4fe6ff, light: 0xd8f2ff, side: 0x2f7fa8 },
   mall: { bg: 0x0c0714, fog: 0x160d22, wall: 0x30253f, floor: 0x1e172c, trim: 0x63457f, accent: 0xffd166, light: 0xffe2b0, side: 0xb069d8 },
@@ -322,7 +329,12 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
           addBox(g, 0.06, 0.07, Math.max(2, hd * 1.45), side * (rh - 0.3), fy + 1.12, 0, glowPick());
           for (let k = 0; k < 2; k++) {
             const pz = (k ? 1 : -1) * Math.min(4.8, hd * 0.45);
-            addBox(g, 0.06, 1.9, 2.9, side * (rh - 0.3), fy + 2.25, pz, new THREE.MeshStandardMaterial({ color: 0x0f0c18, roughness: 0.7, metalness: 0.25 }));
+            const artKind={canal:'service',foundry:'vent',datahub:'server',terminal:'ticket',parking:'shutter',subway:'ticket'}[localTheme]||'officewindow';
+            const art=facadeTexture(artKind);
+            const panelMat=new THREE.MeshStandardMaterial({color:art?0xffffff:0x3c4852,map:art||null,roughness:.7,metalness:.15,side:THREE.DoubleSide});
+            const detail=new THREE.Mesh(new THREE.PlaneGeometry(2.9,1.9),panelMat);
+            detail.rotation.y=side>0?-Math.PI/2:Math.PI/2;
+            detail.position.set(side*(rh-.31),fy+2.25,pz);g.add(detail);
             addBox(g, 0.04, 0.1, 2.6, side * (rh - 0.35), fy + 3.2, pz, glowPick());
           }
         }
@@ -985,7 +997,7 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
   // ---------- cover props (shared; placed from layout.covers) ----------
   const carMats = [0x8c2f4f, 0x1f5f78, 0x8a6a22, 0x3a4f8a, 0x5a3a78];
   function addCar(c,variant){
-    const g=createUrbanVehicle({color:carMats[variant%carMats.length],variant:variant%2===0?0:2});
+    const g=createUrbanVehicle({color:carMats[variant%carMats.length],variant:variant%3});
     // Parked cars use the chase asset but keep the existing gameplay cover
     // envelope (low body, with the cabin scaled to avoid a false bullet shield).
     g.scale.setScalar(.98);g.position.set(c.x,c.y||0,c.z);g.rotation.y=c.rot||0;scene.add(g);

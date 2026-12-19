@@ -1,13 +1,13 @@
 // V5 modular cast service: preloads the fitted character/weapon templates in
 // loadModels(), then spawns clones synchronously from createPersonRig().
 import * as THREE from 'three';
-import { buildGaitClips } from './gait.js?v=sv84';
-import { CIVILIAN_LOOKS } from './appearance.js?v=sv84';
+import { buildGaitClips } from './gait.js?v=sv85';
+import { CIVILIAN_LOOKS } from './appearance.js?v=sv85';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
-import { CAST, ENEMY_CASTS, SUBBOSS_CAST, SUBBOSS_CAST_FEMALE, SNIPER_CAST, SNIPER_CAST_FEMALE, BOSS_CASTS, HOSTAGE_CASTS, CHAR_SCALE, clamp } from './config.js?v=sv84';
-import { WardrobeLibrary } from './wardrobe.js?v=sv84';
-import { createPumpWeapon } from './weapon-art.js?v=sv84';
-import { WeaponLibrary, WeaponRig } from './weapons.js?v=sv84';
+import { CAST, ENEMY_CASTS, SUBBOSS_CAST, SUBBOSS_CAST_FEMALE, SNIPER_CAST, SNIPER_CAST_FEMALE, BOSS_CASTS, HOSTAGE_CASTS, CHAR_SCALE, clamp } from './config.js?v=sv85';
+import { WardrobeLibrary } from './wardrobe.js?v=sv85';
+import { createPumpWeapon } from './weapon-art.js?v=sv85';
+import { WeaponLibrary, WeaponRig } from './weapons.js?v=sv85';
 
 // Explicit per-cast looks (manifest IDs only). A cast may override any field
 // with cast.wardrobe = { body, outfit, hair, weapon, tone, hairTint, clothingTint }.
@@ -32,19 +32,6 @@ const LOOKS = {
   'sniper-f': { body: 'f_athletic', outfit: 'sniper', hair: 'ponytail01', weapon: 'sniper_marksman' },
   sub: { body: 'm_veteran', outfit: 'assassin', hair: 'short04', weapon: 'pistol_tactical' },
   sniper: { body: 'm_veteran', outfit: 'sniper', hair: 'jujube_newsboy_cap', weapon: 'sniper_marksman' },
-  // armoured bosses
-  broker: { body: 'm_heavy', outfit: 'heavy', hair: 'mrgreaterthan_m1_helmet', weapon: 'rifle_tactical' },
-  warden: { body: 'm_heavy', outfit: 'heavy', hair: 'mrgreaterthan_m1_helmet', weapon: 'rifle_tactical' },
-  monica: { body: 'f_professional', outfit: 'heavy', hair: 'bob01', weapon: 'rifle_tactical' },
-  mako: { body: 'm_heavy', outfit: 'heavy', hair: 'mrgreaterthan_m1_helmet', weapon: 'rifle_tactical' },
-  baron: { body: 'm_heavy', outfit: 'heavy', hair: 'mrgreaterthan_m1_helmet', weapon: 'rifle_tactical' },
-  pilot: { body: 'm_heavy', outfit: 'heavy', hair: 'mrgreaterthan_m1_helmet', weapon: 'rifle_tactical' },
-  lotus: { body: 'f_athletic', outfit: 'heavy', hair: 'long01', weapon: 'rifle_tactical' },
-  conductor: { body: 'm_veteran', outfit: 'heavy', hair: 'mrgreaterthan_m1_helmet', weapon: 'rifle_tactical' },
-  curator: { body: 'm_heavy', outfit: 'heavy', hair: 'mrgreaterthan_m1_helmet', weapon: 'rifle_tactical' },
-  matron: { body: 'f_professional', outfit: 'heavy', hair: 'braid01', weapon: 'rifle_tactical' },
-  magician: { body: 'm_veteran', outfit: 'heavy', hair: 'mrgreaterthan_m1_helmet', weapon: 'rifle_tactical' },
-  inspector: { body: 'm_heavy', outfit: 'heavy', hair: 'mrgreaterthan_m1_helmet', weapon: 'rifle_tactical' },
   // hostages
   hostage: { body: 'f_professional', outfit: 'blouse', hair: 'bob01' },
   hostage2: { body: 'f_urban', outfit: 'street', hair: 'ponytail01' },
@@ -61,10 +48,10 @@ const ROLES = [
   ...BOSS_CASTS.map((cast) => ({ cast, role: 'boss' })),
   ...HOSTAGE_CASTS.map((cast) => ({ cast, role: 'hostage' })),
 ];
-const COLORED_ROLES = new Set(['civilian', 'hostage', 'contract']);
+const COLORED_ROLES = new Set(['civilian', 'hostage', 'contract','boss','subboss']);
 const ARMED_ROLES = new Set(['enemy', 'boss', 'subboss', 'sniper']);
 const UNIFORM_FALLBACK = {
-  enemy: 'infantry', boss: 'heavy', subboss: 'assassin', sniper: 'sniper',
+  enemy: 'infantry', boss: 'suit', subboss: 'assassin', sniper: 'sniper',
 };
 
 function hexLum(hex) {

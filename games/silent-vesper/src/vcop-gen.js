@@ -1,3 +1,4 @@
+import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv85';
 // Procedural Virtua Cop section generator. Pure and seeded: produces the same
 // layout shape as the legacy VCOP_LAYOUT plus env metadata for vcop-stage.
 // Two families: outdoor neon streets and indoor room-to-room runs. Every layout
@@ -5,7 +6,7 @@
 // stairs/escalators/corridors), 6 cover props per section (each with a gunman
 // spot behind it), civilians off the firing lanes, and scene-0 pairs for
 // hostage / charge / medkit placement.
-import { VCOP_FOV, mulberry32 } from './config.js?v=sv84';
+import { VCOP_FOV, mulberry32 } from './config.js?v=sv85';
 
 export const VCOP_LABELS = {
   'vc-car': 'behind a car', 'vc-crates': 'behind crates', 'vc-barrier': 'behind a barrier',
@@ -157,6 +158,8 @@ export function generateVcopLayout(opts = {}) {
     areaThemes[0] = indoor ? 'office' : 'street';
     areaThemes[1] = 'parking'; areaThemes[2] = 'subway';
   }
+  const expansion=EXPANSION_SPECS[locId];
+  if(expansion){areaThemes[0]=expansion.theme;areaNames[0]=indoor?({canal:"flood control station",foundry:"turbine hall",datahub:"server exchange",terminal:"ticket concourse"}[locId]):expansion.label;}
   const theme = areaThemes[0];
   const floorPats = indoor
     ? [[0, 2.2, 4.4], [0, 2.2, 0], [0, 0, 2.2], [0, 2.2, 2.2], [0, 1.8, 3.6]]
