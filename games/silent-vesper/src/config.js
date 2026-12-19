@@ -1,4 +1,4 @@
-import { describeAppearance } from './appearance.js?v=sv76';
+import { describeAppearance } from './appearance.js?v=sv77';
 /* silent vesper - a 3D vaporwave arcade sniper in three.js (r170, MIT).
    Structured after Konami's Silent Scope: five story stages across five city
    districts (avenue, hotel rooftop, tower atrium, dry docks, bridge); each stage
@@ -34,7 +34,7 @@ export const BOSS_VCOP_POST_PEEK_AIM = 2.5;
 // Each boss cover switch shaves 0.5s off its next aim fuse.
 export const BOSS_COVER_AIM_LOSS = 0.5;
 export const BOSS_MIN_SHOOT_TIME = 0.5;
-export const BOSS_RUN_SPEED = 3.4;
+export const BOSS_RUN_SPEED = 5.6;
 // Sniper shots build a rising chance to provoke one exposed target into aiming.
 export const SNIPER_REACTION_BASE = 0.35;
 export const SNIPER_REACTION_STEP = 0.15;

@@ -1,12 +1,12 @@
 import { register } from 'node:module';
 import assert from 'node:assert/strict';
 register('./three-loader.mjs', import.meta.url);
-const {touchAimPoint,touchPress,touchRelease}=await import('../src/touch-controls.js?v=sv76');
-const {describeAppearance,CIVILIAN_LOOKS}=await import('../src/appearance.js?v=sv76');
-const {CAST,ENEMY_CASTS,targetLabel}=await import('../src/config.js?v=sv76');
-const {soldierOrder}=await import('../src/contracts.js?v=sv76');
-const {generateVcopLayout}=await import('../src/vcop-gen.js?v=sv76');
-const {planVcopPath,vcopFloorAt}=await import('../src/vcop-nav.js?v=sv76');
+const {touchAimPoint,touchPress,touchRelease}=await import('../src/touch-controls.js?v=sv77');
+const {describeAppearance,CIVILIAN_LOOKS}=await import('../src/appearance.js?v=sv77');
+const {CAST,ENEMY_CASTS,targetLabel}=await import('../src/config.js?v=sv77');
+const {soldierOrder}=await import('../src/contracts.js?v=sv77');
+const {generateVcopLayout}=await import('../src/vcop-gen.js?v=sv77');
+const {planVcopPath,vcopFloorAt}=await import('../src/vcop-nav.js?v=sv77');
 const state={primaryId:null}, rect={left:20,top:30,width:300,height:200};
 assert.equal(touchPress(state,1),'aim');
 assert.deepEqual(touchAimPoint(100,114,rect,16),{x:80,y:68});
@@ -41,4 +41,13 @@ for(const style of ['rooms','street']){
  assert.ok(path && path.length > 2,style+' underground route');
  for(const p of path)assert.ok(vcopFloorAt(layout,p.x,p.z,0),style+' on-floor route');
 }
+const {partialPeekHit,peekCoverBlocks}=await import('../src/ballistics.js?v=sv77');
+const cam={x:0,y:1.5,z:0};
+const cover={coverX:0,coverZ:10,coverY:0,coverTop:2.4,coverFront:1,coverWidth:0.55};
+assert.equal(peekCoverBlocks(cover,{x:0.1,y:1.5,z:10},cam),true);
+assert.equal(peekCoverBlocks(cover,{x:0.9,y:1.5,z:10},cam),false);
+const peek={...cover,head:{x:0.9,y:1.5,z:10},torso:{x:0.2,y:1,z:10},headR:0.18,bodyR:0.25};
+const d=Math.hypot(0.9,10);
+assert.equal(partialPeekHit(peek,cam,{x:0.9/d,y:0,z:10/d}).zone,'head');
+assert.equal(partialPeekHit(peek,cam,{x:0,y:0,z:1}),null);
 console.log('ALL POLISH TESTS PASSED');

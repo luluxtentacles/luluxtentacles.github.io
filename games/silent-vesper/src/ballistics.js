@@ -1,6 +1,6 @@
 // ---------- ballistics (pure) ----------
 import * as THREE from 'three';
-import { SHOT_SPEED, GRAVITY, WIND_F } from './config.js?v=sv76';
+import { SHOT_SPEED, GRAVITY, WIND_F } from './config.js?v=sv77';
 
 export function bulletAt(cam, dir, right, s, wind) {
   // Dead-straight arcade round: no gravity, no wind drift.
@@ -93,12 +93,44 @@ export function hitTestPerson(person, point, occluderTop) {
   return null;
 }
 
+// Partial peeks expose only their posed upper body. Test the actual bone
+// positions and reject a shot whose ray crosses the cover face.
+export function peekCoverBlocks(cover, point, cam) {
+  const dx=cover.coverX-cam.x,dz=cover.coverZ-cam.z,D=Math.hypot(dx,dz);
+  if(D<cover.coverFront+0.1)return false;
+  const ux=dx/D,uz=dz/D;
+  const px=point.x-cam.x,pz=point.z-cam.z,depth=px*ux+pz*uz;
+  if(depth<=D-cover.coverFront)return false;
+  const t=(D-cover.coverFront)/depth;
+  const lateral=(px*(-uz)+pz*ux)*t;
+  const h=cam.y+(point.y-cam.y)*t-cover.coverY;
+  return Math.abs(lateral)<cover.coverWidth && h>=0 && h<cover.coverTop;
+}
+export function partialPeekHit(peek,cam,dir) {
+  const candidates=[];
+  for(const [zone,center,radius] of [['head',peek.head,peek.headR],['body',peek.torso,peek.bodyR]]) {
+    const x=center.x-cam.x,y=center.y-cam.y,z=center.z-cam.z;
+    const along=x*dir.x+y*dir.y+z*dir.z;
+    if(along<3||along>800)continue;
+    const point={x:cam.x+dir.x*along,y:cam.y+dir.y*along,z:cam.z+dir.z*along};
+    if(Math.hypot(point.x-center.x,point.y-center.y,point.z-center.z)>radius)continue;
+    if(peekCoverBlocks(peek,point,cam))continue;
+    candidates.push({zone,s:along,point:new THREE.Vector3(point.x,point.y,point.z)});
+  }
+  return candidates.find(c=>c.zone==='head') || candidates[0] || null;
+}
+
 export function findAllHits(cam, dir, right, wind, people, poseOf) {
   const hits = [];
   for (const p of people) {
     const pose = poseOf ? poseOf(p) : p;
     if (!pose) continue;
     if ((pose.down && !pose.dying) || pose.escaped) continue;
+    if (pose.peekHit && (!pose.hidden || pose.coverHittable)) {
+      const h=partialPeekHit(pose.peekHit,cam,dir);
+      if(h)hits.push({p,...h,head:h.zone==='head'});
+      continue;
+    }
     if (pose.hidden && !pose.coverHittable) continue;
     // Project the target centre onto the shot ray instead of assuming the
     // camera always looks down world -Z: VCOP rooms turn sideways and the rail

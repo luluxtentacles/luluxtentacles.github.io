@@ -9,17 +9,17 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv76';
-import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv76';
-import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson } from './ballistics.js?v=sv76';
-import { touchAimPoint, touchPress, touchRelease } from './touch-controls.js?v=sv76';
-import { describeAppearance } from './appearance.js?v=sv76';
-import { loadModels, createPersonRig, setAnim, poseArmedArms, updateLocomotion } from './characters.js?v=sv76';
-import { buildLocation } from './world-builders.js?v=sv76';
-import { buildVcopStage } from './vcop-stage.js?v=sv76';
-import { buildChaseStage } from './chase-stage.js?v=sv76';
-import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv76';
-import { planVcopPath, vcopFloorAt, vcopLocalToWorld } from './vcop-nav.js?v=sv76';
+} from './config.js?v=sv77';
+import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv77';
+import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson } from './ballistics.js?v=sv77';
+import { touchAimPoint, touchPress, touchRelease } from './touch-controls.js?v=sv77';
+import { describeAppearance } from './appearance.js?v=sv77';
+import { loadModels, createPersonRig, setAnim, poseArmedArms, updateLocomotion } from './characters.js?v=sv77';
+import { buildLocation } from './world-builders.js?v=sv77';
+import { buildVcopStage } from './vcop-stage.js?v=sv77';
+import { buildChaseStage } from './chase-stage.js?v=sv77';
+import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv77';
+import { planVcopPath, vcopFloorAt, vcopLocalToWorld } from './vcop-nav.js?v=sv77';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -82,8 +82,8 @@ function setCoverMeta(ch) {
   // Part of the standing hit volume peeks above the cover line.
   ch.coverHittable = top < (ch.height || 1.9) * 0.9;
 }
-// Taking cover keeps an enemy down longer: +2s for raiders, +1s for bosses.
-const COVER_TAKE_TIME_BONUS = 2.0;
+// Short recovery hold after a fast cover action.
+const COVER_TAKE_TIME_BONUS = 0.65;
 const _crouchQ = new THREE.Quaternion();
 const _crouchX = new THREE.Vector3(1, 0, 0);
 function rotateBoneWorld(bone, axis, angle) {
@@ -175,6 +175,17 @@ function applyCoverCrouch(p, k) {
   const rig = p && p.rig, b = rig && rig.bones;
   if (!b) return;
   const kk = clamp(k || 0, 0, 1);
+  if (rig.crouch && kk>0.001) {
+    const t=kk*(rig.crouch.length-1), a=rig.crouch[Math.floor(t)], z=rig.crouch[Math.ceil(t)], f=t-Math.floor(t);
+    const blend=Math.min(1,kk*5);
+    for(const n of Object.keys(a.q)) {
+      if(b[n]) b[n].quaternion.slerp(a.q[n].clone().slerp(z.q[n],f),blend);
+    }
+    b.pelvis.position.lerp(a.pelvis.clone().lerp(z.pelvis,f),blend);
+    rig.root.updateMatrixWorld(true);
+    return;
+  }
+  if (rig.crouch) return; // mixer already restored the standing pose
   if (b.pelvis && b.thigh_l && b.calf_l && b.foot_l) {
     crouchV5(rig, b, kk);
     return;
@@ -196,7 +207,7 @@ function applyCoverCrouch(p, k) {
     bone.quaternion.multiply(_crouchQ);
   }
 }
-const BOSS_COVER_TAKE_TIME_BONUS = 1.0;
+const BOSS_COVER_TAKE_TIME_BONUS = 0.45;
 function coverTimeBonus(ch) {
   return ch && ch.role === 'boss' && ch.bossBattle ? BOSS_COVER_TAKE_TIME_BONUS : COVER_TAKE_TIME_BONUS;
 }
@@ -231,7 +242,7 @@ function initBossCoverMeta(ch) {
   }
   // Bosses start exposed at their first cover, then break/hide/pop on hits.
   ch.bossWaitingClear = false;
-  ch.coverState = 'exposed'; ch.popUp = true; ch.hidden = false; ch.coverK = 0;
+  ch.coverState = 'exposed'; ch.popUp = true; ch.hidden = false; ch.coverK = 0; ch.coverLean=0; ch.peekStyle=null;
   return !!cv;
 }
 // Choose where the next peek comes from: pillars only open left/right; low
@@ -258,72 +269,62 @@ function chooseCoverPeek(ch) {
   const dl = Math.hypot(dx, dz) || 1;
   const rx = -dz / dl, rz = dx / dl;
   const candidates = [];
-  const add = (side, offset, bias) => {
-    const x = cx + rx * side * offset, z = cz + rz * side * offset;
+  const tall = isPillarCover(ch);
+  const add = (side, style, bias) => {
+    // Edge peeks move the hips only a little; the spine bends around the
+    // remaining distance. Feet and most of the legs stay behind the prop.
+    const off = style === 'lean' ? (tall ? 0.40 : Math.min(0.40,coverPeekSide(ch)*0.29)) : 0;
+    const x = cx + rx * side * off, z = cz + rz * side * off;
     const layout = S.wave && S.wave.arcadeLayout;
-    if (layout && side !== 0) {
+    if (layout && side) {
       const f = vcopFloorAt(layout,x,z,0.2);
       if (!f || Math.abs(f.y-(ch.coverY||0))>0.3) return;
     }
-    candidates.push({ side, x, z, cost: peekScreenCost(ch, x, z) + bias });
+    const lean = style === 'lean' ? side * (tall ? 0.95 : 0.54) : 0;
+    const k = tall ? 0 : style === 'lean' ? 0.37 : style === 'high' ? 0.10 : 0.42;
+    const cost=peekScreenCost(ch,x+rx*lean*0.35,z+rz*lean*0.35)+bias;
+    candidates.push({side,x,z,cost,style,k,lean});
   };
-  if (isPillarCover(ch)) {
-    const prev = Number.isFinite(ch.peekSide) && ch.peekSide ? ch.peekSide : 1;
-    const sideOff = coverPeekSide(ch);
-    add(prev === 1 ? -1 : 1, sideOff, 0);
-    add(prev, sideOff, 0.015);
+  const side = ch.peekSide ? -ch.peekSide : Math.random()<0.5 ? -1:1;
+  if (tall) {
+    add(side,'lean',0);add(-side,'lean',0.02);
   } else {
-    const sideOff = coverPeekSide(ch);
-    const roll = Math.random();
-    if (roll < 0.42) {
-      add(0, 0, 0);
-      add(-1, sideOff, 0.015);
-      add(1, sideOff, 0.015);
-    } else {
-      const side = roll < 0.71 ? -1 : 1;
-      add(side, sideOff, 0);
-      add(-side, sideOff, 0.015);
-      add(0, 0, 0.03);
-    }
+    const roll=Math.random();
+    if(roll<0.43){add(0,'low',0);add(side,'lean',0.03);add(-side,'lean',0.04);}
+    else if(roll<0.72){add(side,'lean',0);add(-side,'lean',0.02);add(0,'low',0.05);}
+    else {add(0,'high',0);add(side,'lean',0.02);}
   }
-  let best = candidates[0] || {side:0,x:cx,z:cz,cost:99};
-  for (const c of candidates) {
-    if (c.cost <= 1) { best = c; break; }
-    if (c.cost < best.cost) best = c;
-  }
-  ch.peekSide = best.side;
-  ch.peekX = best.x;
-  ch.peekZ = best.z;
+  let best=candidates[0] || {side:0,x:cx,z:cz,cost:99,style:'low',k:0.15,lean:0};
+  for(const c of candidates){if(c.cost<=1){best=c;break;}if(c.cost<best.cost)best=c;}
+  ch.peekSide=best.side;ch.peekX=best.x;ch.peekZ=best.z;
+  ch.peekStyle=best.style;ch.peekK=best.k;ch.peekLeanTarget=best.lean;
 }
 
-// A cover action never changes the actor's position at its start. Move
-// from the live pose, including interrupted peeks, then settle into crouch.
-function beginCoverTransition(ch, x, z, targetK) {
-  const distance = Math.hypot(x-ch.x,z-ch.z);
-  ch.coverMotion = { x0: ch.x, z0: ch.z, x1: x, z1: z,
-    k0: clamp(ch.coverK || 0, 0, 1), k1: targetK,
-    elapsed: 0, duration: Math.max(0.32, distance/1.8) };
+function beginCoverTransition(ch,x,z,targetK,lean=0) {
+  const distance=Math.hypot(x-ch.x,z-ch.z);
+  const ducking=!ch.popUp;
+  ch.coverMotion={x0:ch.x,z0:ch.z,x1:x,z1:z,
+    k0:clamp(ch.coverK||0,0,1),k1:targetK,
+    l0:ch.coverLean||0,l1:lean,elapsed:0,
+    duration:Math.max(ducking?0.15:0.20, distance/(ducking?5.8:3.8))};
 }
-function stepCoverTransition(ch, dt) {
-  const m = ch.coverMotion;
-  if (!m) return;
-  m.elapsed += dt;
-  const t = clamp(m.elapsed/m.duration,0,1), e = t*t*(3-2*t);
-  ch.x = m.x0+(m.x1-m.x0)*e; ch.z = m.z0+(m.z1-m.z0)*e;
-  // Stand before stepping out; crouch mainly on the final step back.
-  const offset = Math.hypot(m.x1-m.x0,m.z1-m.z0);
-  const blend = offset > 0.15 ? (m.k1 === 0 ? clamp(t/0.5,0,1) : clamp((t-0.5)/0.5,0,1)) : e;
-  ch.coverK = m.k0+(m.k1-m.k0)*blend;
-  if (isPillarCover(ch)) ch.hidden = m.k1 === 0 ? t < 0.55 : t > 0.45;
-  if (t >= 1) ch.coverMotion = null;
+function stepCoverTransition(ch,dt) {
+  const m=ch.coverMotion;if(!m)return;
+  m.elapsed+=dt;
+  const t=clamp(m.elapsed/m.duration,0,1),e=t*t*(3-2*t);
+  ch.x=m.x0+(m.x1-m.x0)*e;ch.z=m.z0+(m.z1-m.z0)*e;
+  ch.coverK=m.k0+(m.k1-m.k0)*e;
+  ch.coverLean=m.l0+(m.l1-m.l0)*e;
+  if(t>=1)ch.coverMotion=null;
 }
+
 function popFromCover(ch) {
   chooseCoverPeek(ch);
   ch.coverState = 'cover';
   ch.popUp = true;
   // Leave coverK to the pose tick so pillars/side-peeks slide out of cover
   // smoothly instead of snapping to the peek point on the first frame.
-  beginCoverTransition(ch, ch.peekX, ch.peekZ, 0);
+  beginCoverTransition(ch, ch.peekX, ch.peekZ, ch.peekK || 0, ch.peekLeanTarget || 0);
   setCharHidden(ch, false);
   ch.kick = 0;
   ch.inDanger = false;
@@ -351,6 +352,7 @@ function duckIntoCover(ch, baseDelay) {
     Number.isFinite(ch.coverZ) ? ch.coverZ : ch.z, 1);
   setCharHidden(ch, true);
   ch.popT = coverHideDelay(ch, baseDelay);
+  ch.peekStyle = ch.peekStyle || 'low';
   ch.reactT = 0;
   if (ch.role === 'boss' && ch.bossBattle) {
     ch.aimT = ch.bossShootTime || BOSS_SHOOT_TIME;
@@ -448,6 +450,7 @@ function beginBossCoverShift(ch) {
   ch.peekSide = next.peekSide || 1;
   setCoverMeta(ch);
   ch.coverMotion = null;
+  ch.coverLean=0;ch.peekStyle=null;ch.peekHit=null;
   ch.coverState = 'run';
   ch.popUp = true;
   ch.hidden = false;
@@ -459,7 +462,7 @@ function beginBossCoverShift(ch) {
   ch.vcopAimOn = false;
   if (ch.rig) {
     ch.rig.root.visible = true;
-    setAnim(ch.rig, 'Walk', { speed: 2.6 });
+    setAnim(ch.rig, 'Run');
   }
   return true;
 }
@@ -1502,6 +1505,7 @@ function walkInPos(base, fwd, sign, amt) {
 
 function loadWave(wave, opts) {
   if (!scene) scene = new THREE.Scene();
+  clearEnemyTracers();
   const keepClock = !!(opts && opts.keepClock);
   const areaMode = wave.mode || 'sniper';
   S.rail = null;
@@ -1541,12 +1545,13 @@ function loadWave(wave, opts) {
     const car = ch.role === 'car';
     const rig = car ? null : createPersonRig(ch.cast, modelH, { armed });
     if (rig) {
+      rig.idlePhase=((ch.phase||0)*0.317)%1;
       rig.root.position.set(ch.x, ch.y || 0, ch.z);
       rig.root.rotation.y = ch.faceY;
       S.crowdGroup.add(rig.root);
       if (ch.walk) setAnim(rig, 'Walk', { speed: (wave.walkGroups[ch.walk] || {}).speed || 0.9 });
       else if (ch.pose === 'sit') setAnim(rig, 'SitDown', { freeze: true });
-      else setAnim(rig, 'Idle');
+      else setAnim(rig, (ch.role==='civilian'||ch.role==='contract')?civilianIdleName(ch):'Idle');
     }
     const mapped = Object.assign({}, ch, { height: modelH * CHAR_SCALE, rig, rigYaw: ch.faceY || 0, car, carMesh: null, wheels: [], waitPeek: false, down: false, dying: false, dyingT: 0, overkill: 0, escaped: false, escaping: false, aimT: 0, aimWait: 0, inDanger: false, vcopAimOn: false, kick: 0, hidden: false, popCycle: false, popUp: false, popT: 0, coverK: 0, hasCover: false, coverState: 'exposed', coverX: ch.x, coverY: ch.y || 0, coverZ: ch.z, reactT: 0, runT: 0, runDur: 0, runFromX: ch.x, runFromY: ch.y || 0, runFromZ: ch.z, panicT: 0, panicKind: null, fleeX: ch.x, fleeZ: ch.z, fleeSpeed: 0, fleeDirX: 0, fleeDirZ: 0, fleeMode: null, coverGroup: ch.spotGroup || null, coverTop: 0, coverHittable: false, peekX: Number.isFinite(ch.peekX) ? ch.peekX : ch.x, peekZ: Number.isFinite(ch.peekZ) ? ch.peekZ : ch.z, peekSide: ch.peekSide || 1, flinch: 0, flinchSide: 1 });
     if (car) { mapped.carHp = 3; mapped.carMesh = buildChaseCar(mapped, S.crowdGroup); syncChaseCar(mapped); }
@@ -1713,7 +1718,7 @@ function loadWave(wave, opts) {
         ch.popCycle = false;
         ch.hasCover = false;
         ch.coverTop = 0; ch.coverHittable = false;
-        ch.coverState = 'exposed'; ch.popUp = true; ch.hidden = false; ch.coverK = 0;
+        ch.coverState = 'exposed'; ch.popUp = true; ch.hidden = false; ch.coverK = 0; ch.coverLean=0; ch.peekStyle=null;
         continue;
       }
       ch.popCycle = true;
@@ -2004,15 +2009,66 @@ function easeRigYaw(p, dt, rate = 11) {
   if (p.rig && p.rig.root) p.rig.root.rotation.y = p.rigYaw;
   return p.rigYaw;
 }
+function civilianIdleName(c) {
+  const index=Math.floor((c.phase||0)*4.19)%3;
+  return ['IdleLook','IdleTalk','IdleCheck'][index] || 'IdleLook';
+}
+function isAmbientCivilian(c) {
+  return (c.role==='civilian'||c.role==='contract')&&!c.escaping&&!c.escaped&&!c.contractRun&&!(c.panicT>0)&&!c.down;
+}
+function stepCivilianLoiter(c,dt) {
+  if(!isAmbientCivilian(c)||c.walk||c.pose==='sit'||!scene||S.rail||S.phase!=='playing')return;
+  // Raised ledges, stairs and windows are idle-only for safety. Ground
+  // actors stroll a short distance near their dossier location and return.
+  if((c.y||0)>0.55 || c.place==='elevated' || /window|balcony|bridge|stair|rail/i.test(c.spotGroup||''))return;
+  if (c.loiterWait==null) c.loiterWait=0.35+(c.phase||0)%2.5;
+  if(!c.loiterGoal) {
+    c.loiterWait-=dt;if(c.loiterWait>0)return;
+    const home={x:c.homeX??c.x,z:c.homeZ??c.z},atHome=Math.hypot(home.x-c.x,home.z-c.z)<0.2;
+    const obstacles=scene.children.filter(o=>o!==S.crowdGroup&&o!==S.playerCover);
+    let goal=null;
+    if(!atHome)goal=home;
+    else if(c.loiterPoint)goal=c.loiterPoint;
+    else if(c.loiterNoPath){c.loiterWait=8;return;}
+    else {
+      const theta=(c.faceY||0)+Math.PI/2;
+      for(let i=0;i<4;i++){
+        const a=theta+i*Math.PI/2,dist=1.0+0.38*Math.sin((c.phase||0)*1.7+i)**2;
+        const g={x:c.x+Math.sin(a)*dist,z:c.z+Math.cos(a)*dist};
+        if(S.chars.some(other=>other!==c&&!other.down&&!other.escaped&&Math.abs((other.y||0)-(c.y||0))<0.6&&Math.hypot(other.x-g.x,other.z-g.z)<0.85))continue;
+        const layout=S.wave&&S.wave.arcadeLayout;
+        if(layout){const f=vcopFloorAt(layout,g.x,g.z,0.22);if(!f||Math.abs(f.y-(c.y||0))>0.18)continue;}
+        const dir=new THREE.Vector3(g.x-c.x,0,g.z-c.z).normalize();
+        const blocked=[0.35,1.05].some(y=>{
+          const origin=new THREE.Vector3(c.x,(c.y||0)+y,c.z);
+          const rc=new THREE.Raycaster(origin,dir,0.12,dist+0.25);
+          return rc.intersectObjects(obstacles,true).some(h=>h.object.visible && h.object.isMesh && !h.object.material?.transparent);
+        });
+        if(!blocked){goal=g;c.loiterPoint=g;break;}
+      }
+    }
+    if(goal)c.loiterGoal=goal;
+    else {c.loiterNoPath=true;c.loiterWait=8;return;}
+  }
+  const g=c.loiterGoal,dx=g.x-c.x,dz=g.z-c.z,d=Math.hypot(dx,dz);
+  if(d<0.035){c.loiterGoal=null;c.loiterWait=1.2+((c.phase||0)%2.3);return;}
+  // Yield to another actor instead of walking through them.
+  if(S.chars.some(o=>o!==c&&!o.down&&!o.escaped&&Math.abs((o.y||0)-(c.y||0))<0.6&&Math.hypot(o.x-(c.x+dx/d*0.24),o.z-(c.z+dz/d*0.24))<0.48)) {
+    c.loiterGoal=null;c.loiterWait=1.1;return;
+  }
+  const step=Math.min(d,(0.78+((c.phase||0)%1)*0.30)*dt);
+  c.x+=dx/d*step;c.z+=dz/d*step;
+}
 function animateCharacterMotion(p, dt) {
   if (!p.rig) return false;
   const previous = p.motionPos || {x:p.x,z:p.z};
   const dx = p.x-previous.x, dz = p.z-previous.z;
   const speed = Math.hypot(dx,dz)/Math.max(0.001,dt);
   p.motionPos = {x:p.x,z:p.z};
-  const moving = speed > 0.06 && speed < 12 && !p.down;
+  const moving = speed > 0.06 && speed < 16 && !p.down && !p.coverMotion && !(p.coverState === 'cover' && p.peekStyle);
   if (moving) p.faceY = Math.atan2(dx,dz);
-  else if (p.rig.animName === 'Walk' || p.rig.animName === 'Run') setAnim(p.rig,'Idle');
+  else if (p.coverMotion || (p.coverState === 'cover' && p.peekStyle)) p.faceY = facePlayerY(p);
+  else if (p.rig.animName === 'Walk' || p.rig.animName === 'Run') setAnim(p.rig,isAmbientCivilian(p)?civilianIdleName(p):'Idle');
   updateLocomotion(p.rig,speed,dt,moving);
   return moving;
 }
@@ -2322,6 +2378,7 @@ function releaseVcopReserve(ch) {
   ch.popUp = true;
   ch.coverK = 0;
   ch.coverMotion = null;
+  ch.coverLean=0;ch.peekStyle=null;ch.peekHit=null;
   ch.coverState = 'run';
   ch.x = ch.entryX; ch.y = ch.entryY; ch.z = ch.entryZ;
   ch.runFromX = ch.entryX; ch.runFromY = ch.entryY; ch.runFromZ = ch.entryZ;
@@ -2337,7 +2394,7 @@ function releaseVcopReserve(ch) {
   if (ch.rig && ch.rig.root) {
     ch.rig.root.visible = true;
     ch.rig.root.position.set(ch.x, ch.y || 0, ch.z);
-    setAnim(ch.rig, ch.entryKind === 'rappel' ? 'Idle' : 'Walk', { speed: 2.6 });
+    setAnim(ch.rig, ch.entryKind === 'rappel' ? 'Idle' : 'Run');
   }
   if (ch.entryKind === 'rappel') spawnVcopHeli(ch);
   return true;
@@ -2461,7 +2518,7 @@ function stepAreaMode(dt) {
       continue;
     }
     // peek / duck cycle behind cover; ducking into cover adds the take-cover
-    // time bonus (2s raiders, 1s bosses). Random ducking is allowed only while
+    // recovery hold. Random ducking is allowed only while
     // the raider is NOT aiming; an aim in progress holds the peek until it
     // fires or is broken by incoming fire.
     ch.popT = (ch.popT || 0) - dt;
@@ -2494,6 +2551,7 @@ function startCoverRun(ch, x, y, z, speed) {
   ch.runPath.dur = ch.runDur;
   ch.runT = ch.runDur;
   ch.coverMotion = null;
+  ch.coverLean=0;ch.peekStyle=null;ch.peekHit=null;
   ch.coverState = 'run';
   ch.hidden = false;
   ch.popUp = true;
@@ -2517,7 +2575,7 @@ function beginCoverMove(ch, vcop, roadIdx) {
     if (pool.length) {
       const pick = pool[Math.floor(Math.random() * pool.length)];
       const py = Number.isFinite(pick.y) ? pick.y : (Number.isFinite(ch.coverY) ? ch.coverY : (ch.y || 0));
-      if (startCoverRun(ch, pick.x, py, pick.z, 3.0)) {
+      if (startCoverRun(ch, pick.x, py, pick.z, 5.0)) {
         ch.coverGroup = pick.group;
         ch.peekX = Number.isFinite(pick.peekX) ? pick.peekX : pick.x;
         ch.peekZ = Number.isFinite(pick.peekZ) ? pick.peekZ : pick.z;
@@ -2531,7 +2589,7 @@ function beginCoverMove(ch, vcop, roadIdx) {
     const tz = Number.isFinite(ch.coverZ) ? ch.coverZ : ch.z;
     const ty = Number.isFinite(ch.coverY) ? ch.coverY : (ch.y || 0);
     if (Math.hypot(tx - ch.x, tz - ch.z) > 0.42) {
-      startCoverRun(ch, tx, ty, tz, 3.5);
+      startCoverRun(ch, tx, ty, tz, 5.0);
       return;
     }
   }
@@ -2936,7 +2994,7 @@ function holdVcopBossForRoom(ch, left) {
   ch.bossRetreating = false;
   ch.aimT = 1e9; ch.aimAgain = 1e9;
   ch.inDanger = false; ch.vcopAimOn = false;
-  ch.coverState = 'exposed'; ch.popUp = true; ch.hidden = false; ch.coverK = 0;
+  ch.coverState = 'exposed'; ch.popUp = true; ch.hidden = false; ch.coverK = 0; ch.coverLean=0; ch.peekStyle=null;
   setCharHidden(ch, false);
   if (ch.rig && ch.rig.root) {
     ch.rig.root.visible = true;
@@ -2999,7 +3057,9 @@ function startVcopBossRetreat(ch) {
   ch.bossMove = null;
   let runLen = 0;
   for (let pi = 1; pi < pts.length; pi++) runLen += Math.hypot(pts[pi].x - pts[pi - 1].x, (pts[pi].y || 0) - (pts[pi - 1].y || 0), pts[pi].z - pts[pi - 1].z);
-  ch.bossRetreatMove = pathMove(pts, Math.max(0.55,runLen / (ch.bossRunSpeed || BOSS_RUN_SPEED)));
+  ch.coverLean=0;ch.peekStyle=null;ch.peekHit=null;
+  ch.coverState='run';ch.popUp=true;ch.hidden=false;ch.coverK=0;
+  ch.bossRetreatMove = pathMove(pts, Math.max(0.55,runLen / Math.max(6.4,ch.bossRunSpeed || BOSS_RUN_SPEED)));
   ch.coverX=cv.x;ch.coverY=ty;ch.coverZ=cv.z;ch.coverMotion=null;
   ch.aimT = 1e9;
   ch.aimAgain = 1e9;
@@ -3011,7 +3071,7 @@ function startVcopBossRetreat(ch) {
     ch.rig.root.visible = true;
     ch.rig.root.rotation.x = 0;
     ch.rig.root.rotation.z = 0;
-    setAnim(ch.rig, 'Walk', { speed: 3.4 });
+    setAnim(ch.rig, 'Run');
   }
   S.banner = {
     text: 'BOSS FALLING BACK',
@@ -3325,7 +3385,7 @@ function beginRun(seedStr, startAt) {
   S.recoilHeat = 0;
   S.rail = null;
   S.timeBonus = 0;
-  S.tracers = [];
+  clearEnemyTracers();
   S.shells = [];
   S.camRoll = 0;
   S.medkitGroup = null;
@@ -3626,6 +3686,21 @@ function spawnImpactFx(point, kind) {
   S.effects.push({ mesh: flash, mat: fMat, t: 0, life: 0.3, grow: 1.8 });
 }
 
+function addEnemyTracer(from,to,blocked) {
+  if(!scene)return;
+  const d=to.clone().sub(from),length=d.length();
+  if(length<0.02)return;
+  const mat=new THREE.MeshBasicMaterial({color:0xffbb72,transparent:true,opacity:0.95,
+    depthWrite:false,toneMapped:false,blending:THREE.AdditiveBlending});
+  const mesh=new THREE.Mesh(new THREE.CylinderGeometry(0.015,0.025,1,5),mat);
+  mesh.position.copy(from);mesh.scale.y=0.001;mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());
+  scene.add(mesh);
+  S.tracers.push({mesh,mat,from:from.clone(),dir:d,length,t:0,life:0.19});
+}
+function clearEnemyTracers() {
+  for(const tr of S.tracers){if(tr.mesh){tr.mesh.removeFromParent();tr.mesh.geometry.dispose();tr.mat.dispose();}}
+  S.tracers=[];
+}
 function enemyShoot(ch) {
   if (S.phase !== 'playing' || ch.down || ch.escaped || ch.hidden) return;
   if (ch.hasCover && ch.coverState === 'cover' && !ch.popUp) return;
@@ -3635,10 +3710,25 @@ function enemyShoot(ch) {
   if (!(S.wave && S.wave.mode === 'sniper')) panicCiviliansAt(rp.x, rp.z, 9.5);
   ch.kick = 1;
   sfxEnemyShot();
-  const sc = (ch.rig && ch.rig.weaponRig && ch.rig.weaponRig.muzzleWorld(_v))
-    ? worldToScreen(_v)
-    : worldToScreen(_v.set(rp.x, (ch.y || 0) + ch.height + 0.25, rp.z));
-  const ap = aimPoint();
+  const muzzle=(ch.rig && ch.rig.weaponRig && ch.rig.weaponRig.muzzleWorld(new THREE.Vector3()))
+    || new THREE.Vector3(rp.x,(ch.y||0)+ch.height*0.77,rp.z);
+  const sc=worldToScreen(muzzle);
+  const blocked=!playerPeeking();
+  const forward=wideCam.getWorldDirection(new THREE.Vector3()).normalize();
+  // Near-camera endpoint is in the player's body/cover space, independent
+  // of cursor location. The actual near plane clips the visible trajectory.
+  const body=wideCam.position.clone().addScaledVector(forward,0.6);
+  body.y-=0.20;
+  let endpoint=body;
+  if(blocked && S.playerCover && S.playerCover.visible) {
+    S.playerCover.updateMatrixWorld(true);
+    const ray=body.clone().sub(muzzle), dist=ray.length();
+    const rc=new THREE.Raycaster(muzzle,ray.normalize(),0,dist+0.1);
+    const hits=rc.intersectObject(S.playerCover,true);
+    if(hits.length)endpoint=hits[0].point;
+    else endpoint=body.clone().addScaledVector(forward,1.7);
+  }
+  addEnemyTracer(muzzle,endpoint,blocked);
   if (!playerPeeking()) {
     // Rounds into your cover chew the cover. Next aim starts only after the
     // target's random aimWait beat (regular 1-5s, boss 1-2s).
@@ -3650,17 +3740,15 @@ function enemyShoot(ch) {
       ch.aimT = Math.max(1.0, ch.aimAgain || AIM_AGAIN);
       ch.aimWait = nextAimDelay(ch);
     }
-    S.tracers.push({ x0: sc.x, y0: sc.y, x1: ap.x, y1: ap.y, t: 0, life: 0.3, kind: 'blocked' });
     addPopup(sc.x, sc.y - 14, 'COVER BLOCKED THE SHOT', 'good', 1.25);
-    spawnImpactFx(new THREE.Vector3(CAM_V.x, CAM_V.y - 0.35, CAM_V.z - 1.1), 'armor');
+    spawnImpactFx(endpoint, 'armor');
     return;
   }
   S.strikes++;
   S.streak = 0;
   S.hurt = 1;
-  S.tracers.push({ x0: sc.x, y0: sc.y, x1: ap.x, y1: ap.y, t: 0, life: 0.3, kind: 'hit' });
   addPopup(sc.x, sc.y - 14, 'DANGER! YOU WERE SHOT  -1 HP', 'bad', 1.7);
-  spawnImpactFx(new THREE.Vector3(rp.x, (ch.y || 0) + ch.height * 0.72, rp.z + 0.22 * CHAR_SCALE), 'bad');
+  spawnImpactFx(muzzle, 'bad');
   if (S.strikes >= MAX_HP) {
     S.strikes = MAX_HP;
     S.banner = { text: 'YOU WERE SHOT', sub: `${ch.role === 'boss' ? 'the boss' : ch.role === 'subboss' ? 'the sub-boss' : 'a gunman'} fired before you dropped them`, t: 0, life: 1.6, kind: 'bad' };
@@ -3766,6 +3854,7 @@ function snapshotShotPoses() {
       hidden: !!ch.hidden, coverHittable: !!ch.coverHittable, coverTop: ch.coverTop || 0,
       coverFront: Number.isFinite(ch.coverFront) ? ch.coverFront : 0.95,
       coverK: clamp(ch.coverK || 0, 0, 1),
+      peekHit: ch.peekHit,
       down: !!ch.down, dying: !!ch.dying, escaped: !!ch.escaped,
       car: !!ch.car, role: ch.role, wheels: ch.wheels ? ch.wheels.map((w) => ({ x: w.x, y: w.y, z: w.z })) : null,
     });
@@ -3897,7 +3986,7 @@ function tryRescueHostage() {
     // Clear out sideways/deeper into the scene instead of running into the scope.
     h.escapeX = h.x + crx * side * 28 + (ax / al) * 7;
     h.escapeZ = h.z + crz * side * 28 + (az / al) * 7;
-    if (h.rig) setAnim(h.rig, 'Walk', { speed: 5.0 / CHAR_SCALE });
+    if (h.rig) setAnim(h.rig, 'Run');
   }
   const lead = hostages[0];
   const sc = worldToScreen(_v.set(lead.x, (lead.y || 0) + lead.height + 0.45, lead.z));
@@ -3975,7 +4064,9 @@ function takeCoverFromFire(ch, chance) {
   if (vcop && (ch.vcopEntering || !ch.sceneReady || typeof ch.roadGroup !== 'number'
       || ch.roadGroup !== (S.road ? S.road.idx : 0))) return false;
   ch.reactT = 0;
-  beginCoverMove(ch, vcop, S.road ? S.road.idx : 0);
+  const dist=Math.hypot(ch.x-ch.coverX,ch.z-ch.coverZ);
+  if(dist<1.5) duckIntoCover(ch,0.12+Math.random()*0.16);
+  else if(!startCoverRun(ch,ch.coverX,ch.coverY,ch.coverZ,5.3)) duckIntoCover(ch,0.15);
   return true;
 }
 
@@ -5222,9 +5313,11 @@ function update(dt) {
   }
   for (const [key,g] of Object.entries(S.walkGroups)) {
     if (S.chars.some(c => c.walk === key && !c.down && !c.escaped && c.isTarget && isAimingAtPlayer(c))) continue;
+    if (g.pause>0){g.pause=Math.max(0,g.pause-dt);continue;}
     g.pos += g.speed * g.dir * dt;
-    if (g.pos < g.min) { g.pos = g.min; g.dir = 1; }
-    if (g.pos > g.max) { g.pos = g.max; g.dir = -1; }
+    const civilianLane=S.chars.some(c=>c.walk===key&&isAmbientCivilian(c));
+    if (g.pos < g.min) { g.pos = g.min; g.dir = 1; if(civilianLane)g.pause=0.9+Math.random()*1.1; }
+    if (g.pos > g.max) { g.pos = g.max; g.dir = -1; if(civilianLane)g.pause=0.9+Math.random()*1.1; }
   }
 
   if (S.phase === 'playing') stepAreaMode(dt);
@@ -5252,7 +5345,7 @@ function update(dt) {
       const rm = p.bossRetreatMove;
       rm.t += dt;
       const k = clamp(rm.t / Math.max(0.01, rm.dur), 0, 1);
-      const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      const e = k; // full-speed sprint from room to room
       const dir = stepAlongPath(p, rm, e) || { dx: rm.x1 - rm.x0, dz: rm.z1 - rm.z0 };
       p.faceY = Math.atan2(dir.dx, dir.dz);
       if (p.rig) {
@@ -5284,8 +5377,8 @@ function update(dt) {
       const bm = p.bossMove;
       bm.t += dt;
       const k = clamp(bm.t / Math.max(0.01, bm.dur), 0, 1);
-      stepAlongPath(p, bm, k);
-      p.faceY = Math.atan2(bm.x1-bm.x0,bm.z1-bm.z0);
+      const heading=stepAlongPath(p,bm,k);
+      p.faceY=heading?Math.atan2(heading.dx,heading.dz):p.faceY;
       if (k >= 1) {
         const last = bm.pts[bm.pts.length - 1];
         p.x = last.x; p.y = last.y || 0; p.z = last.z;
@@ -5296,6 +5389,7 @@ function update(dt) {
       }
     }
     if (p.down) {
+      p.peekHit=null;
       if (p.dying) {
         p.dyingT = Math.max(0, (p.dyingT || 0) - dt);
         if (p.dyingT <= 0) p.dying = false;
@@ -5423,6 +5517,7 @@ function update(dt) {
       }
       continue;
     }
+    stepCivilianLoiter(p,dt);
     if (p.walk && !p.runT && !p.bossMove && !p.coverMotion) {
       const g = S.walkGroups[p.walk];
       if (g) {
@@ -5432,7 +5527,7 @@ function update(dt) {
     }
     if (p.rig && p.pose === 'sit' && !p.walk && !p.contractRun && !p.coverMotion && !(p.runT > 0)) setAnim(p.rig,'SitDown',{freeze:true});
     const movingNow = animateCharacterMotion(p,dt);
-    if (!movingNow && p.rig && p.rig.animName !== 'SitDown') setAnim(p.rig,'Idle');
+    if (!movingNow && p.rig && p.rig.animName !== 'SitDown') setAnim(p.rig,isAmbientCivilian(p)?civilianIdleName(p):'Idle');
     // armoured gunmen shoulder the rifle at the scope when taking aim, then
     // fire; a crouched or hidden enemy lowers the rifle and stops aiming
     let aimingNow = false;
@@ -5478,7 +5573,25 @@ function update(dt) {
       const crouchK = (p.hasCover && p.popCycle && p.coverState === 'cover' && !isPillarCover(p))
         ? clamp(p.coverK || 0, 0, 1) : 0;
       applyCoverCrouch(p, crouchK);
-      if (p.rig.rifle) poseArmedArms(p.rig, dt, aimingNow, p.kick);
+      p.peekHit=null;
+      if (p.coverState === 'cover' && p.peekStyle && p.rig.bones.spine_01) {
+        const lean=p.coverLean || 0;
+        const axis=new THREE.Vector3(0,0,1).applyQuaternion(p.rig.root.quaternion).normalize();
+        rotateBoneWorld(p.rig.bones.spine_01,axis,-lean*0.80);
+        rotateBoneWorld(p.rig.bones.spine_02,axis,-lean*0.20);
+        p.rig.root.updateMatrixWorld(true);
+        if(p.popUp || p.coverMotion) {
+          const b=p.rig.bones;
+          const head=b.head.getWorldPosition(new THREE.Vector3());
+          head.y+=p.height*0.045;
+          const torso=b.spine_03.getWorldPosition(new THREE.Vector3());
+          const chest=torso.clone().lerp(b.spine_02.getWorldPosition(new THREE.Vector3()),0.35);
+          p.peekHit={head,torso:chest,headR:p.height*0.115,bodyR:p.height*0.18,
+            coverX:p.coverX,coverZ:p.coverZ,coverY:p.coverY||0,coverTop:p.coverTop,
+            coverFront:p.coverFront||0.95,coverWidth:isPillarCover(p)?0.52:Math.max(0.52,coverPeekSide(p)-0.54)};
+        }
+      }
+      if (p.rig.rifle) poseArmedArms(p.rig, dt, aimingNow, p.kick, wideCam.position);
     }
   }
 
@@ -5496,8 +5609,15 @@ function update(dt) {
   });
   for (const p of S.popups) p.t += dt;
   S.popups = S.popups.filter((p) => p.t < p.life);
-  for (const tr of S.tracers) tr.t += dt;
-  S.tracers = S.tracers.filter((tr) => tr.t < tr.life);
+  S.tracers=S.tracers.filter(tr=>{
+    tr.t+=dt;
+    if(tr.t>=tr.life){tr.mesh.removeFromParent();tr.mesh.geometry.dispose();tr.mat.dispose();return false;}
+    const f=clamp(tr.t/tr.life,0,1), front=Math.min(1,f*4),back=Math.max(0,front-0.38-f*0.22);
+    tr.mesh.scale.y=Math.max(0.001,(front-back)*tr.length);
+    tr.mesh.position.copy(tr.from).addScaledVector(tr.dir,(front+back)*0.5*tr.length);
+    tr.mat.opacity=1-f*f;
+    return true;
+  });
   for (const sh of S.shells) {
     sh.t += dt;
     sh.vy += 640 * dt;
@@ -6322,29 +6442,7 @@ function drawFx() {
     g.restore();
   }
 
-  // enemy tracers + brass casings (arcade feedback, drawn over the scene)
-  for (const tr of S.tracers) {
-    const p = clamp(tr.t / tr.life, 0, 1);
-    const a = 1 - p * p;
-    g.save();
-    g.globalCompositeOperation = 'lighter';
-    g.strokeStyle = tr.kind === 'blocked' ? `rgba(140,220,255,${a})` : `rgba(255,120,90,${a})`;
-    g.lineWidth = 2.2;
-    const lead = Math.min(1, p * 3.5);
-    g.beginPath();
-    g.moveTo(tr.x0, tr.y0);
-    g.lineTo(tr.x0 + (tr.x1 - tr.x0) * lead, tr.y0 + (tr.y1 - tr.y0) * lead);
-    g.stroke();
-    if (p > 0.6) {
-      g.fillStyle = tr.kind === 'blocked'
-        ? `rgba(160,230,255,${(1 - p) * 2})`
-        : `rgba(255,220,180,${(1 - p) * 2})`;
-      g.beginPath();
-      g.arc(tr.x1, tr.y1, 4 + (p - 0.6) * 26, 0, TAU);
-      g.fill();
-    }
-    g.restore();
-  }
+  // Enemy tracers are real 3D streaks; casings remain a HUD effect.
   for (const sh of S.shells) {
     const a = clamp(1 - Math.pow(sh.t / sh.life, 2), 0, 1);
     g.save();

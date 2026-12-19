@@ -1,11 +1,12 @@
 // V5 modular cast service: preloads the fitted character/weapon templates in
 // loadModels(), then spawns clones synchronously from createPersonRig().
 import * as THREE from 'three';
-import { CIVILIAN_LOOKS } from './appearance.js?v=sv76';
+import { buildGaitClips } from './gait.js?v=sv77';
+import { CIVILIAN_LOOKS } from './appearance.js?v=sv77';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
-import { CAST, ENEMY_CASTS, SUBBOSS_CAST, SUBBOSS_CAST_FEMALE, SNIPER_CAST, SNIPER_CAST_FEMALE, BOSS_CASTS, HOSTAGE_CASTS, CHAR_SCALE, clamp } from './config.js?v=sv76';
-import { WardrobeLibrary } from './wardrobe.js?v=sv76';
-import { WeaponLibrary, WeaponRig } from './weapons.js?v=sv76';
+import { CAST, ENEMY_CASTS, SUBBOSS_CAST, SUBBOSS_CAST_FEMALE, SNIPER_CAST, SNIPER_CAST_FEMALE, BOSS_CASTS, HOSTAGE_CASTS, CHAR_SCALE, clamp } from './config.js?v=sv77';
+import { WardrobeLibrary } from './wardrobe.js?v=sv77';
+import { WeaponLibrary, WeaponRig } from './weapons.js?v=sv77';
 
 // Explicit per-cast looks (manifest IDs only). A cast may override any field
 // with cast.wardrobe = { body, outfit, hair, weapon, tone, hairTint, clothingTint }.
@@ -185,8 +186,13 @@ export function loadModels(onProgress = () => {}) {
           }
         }
         // All templates on one body share the same native stride clips.
-        if (!gaitByBody.has(look.body)) gaitByBody.set(look.body, measureGait(person.root, clips));
-        templates.set(cast.id, { person, look, height, clips, gait: gaitByBody.get(look.body) });
+        if (!gaitByBody.has(look.body)) {
+          const baked = clips.Idle && buildGaitClips(person.root, clips.Idle);
+          gaitByBody.set(look.body, baked || {clips:{},speeds:measureGait(person.root, clips)});
+        }
+        const gait = gaitByBody.get(look.body);
+        Object.assign(clips,gait.clips);
+        templates.set(cast.id, { person, look, height, clips, gait:gait.speeds, crouch:gait.crouch });
       }),
     ];
     onProgress(done, total);
@@ -241,10 +247,10 @@ export function createPersonRig(cast, height, opts = {}) {
   if (bones.hand_l) bones.fistl = bones.hand_l;
   const mixer = new THREE.AnimationMixer(model);
   const actions = {};
-  for (const nm of ['Idle', 'Walk', 'Run', 'Alert', 'Death', 'SitDown']) {
+  for (const nm of ['Idle', 'IdleLook', 'IdleTalk', 'IdleCheck', 'Walk', 'Run', 'Alert', 'Death', 'SitDown']) {
     if (tpl.clips[nm]) actions[nm] = mixer.clipAction(tpl.clips[nm]);
   }
-  const rig = { root, model, bones, mixer, actions, gait: tpl.gait, modelScale: height / tpl.height * (opts.charScale ?? CHAR_SCALE), animName: null, weaponRig: null, rifle: null };
+  const rig = { root, model, bones, mixer, actions, gait: tpl.gait, crouch:tpl.crouch, modelScale: height / tpl.height * (opts.charScale ?? CHAR_SCALE), animName: null, weaponRig: null, rifle: null };
   if (opts.armed) {
     const ow = cast.wardrobe && cast.wardrobe.weapon;
     const wid = ow !== undefined ? ow : (tpl.look.weapon || 'rifle_carbine');
@@ -259,10 +265,11 @@ export function createPersonRig(cast, height, opts = {}) {
   return rig;
 }
 
-export function poseArmedArms(rig, dt = 1 / 60, aiming = 0, kick = 0) {
+export function poseArmedArms(rig, dt = 1 / 60, aiming = 0, kick = 0, target = null) {
   if (!rig || !rig.weaponRig) return;
   if (!rig.rifle || !rig.rifle.visible) return;
   rig.weaponRig.setAim(typeof aiming === 'number' ? aiming : (aiming ? 1 : 0));
+  rig.weaponRig.aimTarget = target;
   rig.weaponRig.update(dt, kick || 0);
 }
 
@@ -280,7 +287,11 @@ export function setAnim(rig, name, opts) {
     else prev.fadeOut(0.16);
   }
   const next = rig.actions[name];
+  const stridePhase = prev && ['Walk','Run'].includes(rig.animName) && ['Walk','Run'].includes(name)
+    ? (prev.time / prev.getClip().duration) % 1 : null;
   next.reset();
+  if (stridePhase != null) next.time = stridePhase * next.getClip().duration;
+  else if (name.startsWith('Idle') && Number.isFinite(rig.idlePhase)) next.time=rig.idlePhase*next.getClip().duration;
   next.enabled = true;
   next.setEffectiveWeight(1);
   if (name === 'Death') {
@@ -336,9 +347,9 @@ function measureGait(root, clips) {
 export function updateLocomotion(rig, speed, dt, moving) {
   if (!rig) return;
   if (moving) {
-    const name = speed >= 2.35 && rig.actions.Run ? 'Run' : 'Walk';
+    const name = speed >= (rig.animName === 'Run' ? 1.9 : 2.15) && rig.actions.Run ? 'Run' : 'Walk';
     const nominal = (rig.gait[name] || 1.25) * rig.modelScale;
-    setAnim(rig, name, { rate: clamp(speed / nominal, 0.12, 3.1) });
+    setAnim(rig, name, { rate: clamp(speed / nominal, 0.12, 2.65) });
   }
   rig.mixer.update(dt);
 }

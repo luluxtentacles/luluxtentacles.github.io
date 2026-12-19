@@ -3,10 +3,10 @@ import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SUBBOSS_CAST_FEMALE, SNIPER_CAST, SNIPER_CAST_FEMALE, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES, BOSS_HP,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, WAVES_PER_STAGE, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SNIPER_LOOK_DROP, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel, hashSeed,
-} from './config.js?v=sv76';
-import { generateVcopLayout } from './vcop-gen.js?v=sv76';
-import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv76';
-import { vcopFloorAt } from './vcop-nav.js?v=sv76';
+} from './config.js?v=sv77';
+import { generateVcopLayout } from './vcop-gen.js?v=sv77';
+import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv77';
+import { vcopFloorAt } from './vcop-nav.js?v=sv77';
 
 // Balance each encounter rather than exhausting an all-male prefix of the
 // cast list. The first gender and the actors are seeded independently of
@@ -300,7 +300,10 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
     if (nonCrossing.some((used) => routesCross(used, rt))) continue;
     nonCrossing.push(rt);
   }
-  const armedRoutes = nonCrossing.length ? nonCrossing : routeBase;
+  const patrolRoutes = nonCrossing.length ? nonCrossing : routeBase;
+  // Keep at least one authored lane free for the moving contract and other
+  // pedestrians; armed guards retain the other non-crossing lanes.
+  const armedRoutes = wcfg.contract && patrolRoutes.length>1 ? patrolRoutes.slice(0,-1) : patrolRoutes;
   let castCursor = 0;
   const nextEnemyCast = () => roster[(castCursor++) % roster.length];
 
@@ -364,15 +367,22 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
   // a clean visible spot away from the armed lanes; later placements keep clear.
   if (wcfg.contract) {
     const laneClear = (s, m) => armedRoutes.every((rt) => !routeNearPoint(rt, s.x, s.z, m));
-    const cs = takeSpots(1, (s) => spotClearOfArmed(s) && laneClear(s, ARMED_GAP - 0.3), true)[0]
-      || takeSpots(1, (s) => farFromChars(s, 1.4) && laneClear(s, 1.8), true)[0]
-      || takeSpots(1, null, true)[0];
-    if (cs) spotChar(contractCast, cs, { role: 'contract', isTarget: true, contract: true, name: contractName });
+    // Prefer a clear pedestrian lane. Never share an armed patrol route.
+    const safeRoute = vRoutes.find(rt=>!armedRoutes.includes(rt) && !armedRoutes.some(a=>routesCross(a,rt))
+      && !routeUsedByAnyone(rt) && routeClearOfArmed(rt,0));
+    if(safeRoute) walkChar(contractCast,safeRoute,{speed:0.85+r()*0.35,extra:{role:'contract',isTarget:true,contract:true,name:contractName}});
     else {
-      const safeRoute = vRoutes.find((rt) => !routeUsedByAnyone(rt) && routeClearOfArmed(rt, 0))
-        || vRoutes.find((rt) => !routeUsedByAnyone(rt) && routeClearOfArmed(rt, -1.2));
-      if (safeRoute) walkChar(contractCast, safeRoute, { extra: { role: 'contract', isTarget: true, contract: true, name: contractName } });
+      const cs=takeSpots(1,s=>(s.y||0)<0.55&&spotClearOfArmed(s)&&laneClear(s,ARMED_GAP-0.3),true)[0]
+        || takeSpots(1,s=>spotClearOfArmed(s)&&laneClear(s,ARMED_GAP-0.3),true)[0]
+        || takeSpots(1,s=>farFromChars(s,1.4)&&laneClear(s,1.8),true)[0]
+        || takeSpots(1,null,true)[0];
+      if(cs)spotChar(contractCast,cs,{role:'contract',isTarget:true,contract:true,name:contractName});
+      else {
+        const rt=vRoutes.find(rt=>!routeUsedByAnyone(rt)&&routeClearOfArmed(rt,0));
+        if(rt)walkChar(contractCast,rt,{extra:{role:'contract',isTarget:true,contract:true,name:contractName}});
+      }
     }
+
   }
 
   // Armed targets are a mixture of lane roamers and posted sentries; a posted
@@ -522,16 +532,16 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
   const restCasts = shuffle(CAST.filter((c) => c.id !== contractCast.id && c.id !== decoyCast.id), r);
   for (let i = 0; i < civCount; i++) {
     const cast = i === 0 ? decoyCast : restCasts[(i - 1) % restCasts.length];
-    const wantsWalk = (i % 3 === 0) || r() < 0.2;
+    const wantsWalk = (i % 2 === 0) || r() < 0.55;
     if (wantsWalk) {
       const safeRoute = freeCivilianRoute();
-      if (safeRoute) { walkChar(cast, safeRoute, { speed: 0.45 + r() * 0.45, extra: { role: 'civilian' } }); continue; }
+      if (safeRoute) { walkChar(cast, safeRoute, { speed: 0.78 + r() * 0.45, extra: { role: 'civilian' } }); continue; }
     }
     let sp = takeSpots(1, spotClearOfArmed, true, civPool)[0];
     if (!sp) sp = takeSpots(1, (s) => farFromChars(s, 1.1) && distToArmed(s.x, s.z, s.y) >= 2.3, true, civPool)[0];
     if (sp) { spotChar(cast, sp, { role: 'civilian' }); continue; }
     const safeRoute = freeCivilianRoute();
-    if (safeRoute) walkChar(cast, safeRoute, { speed: 0.45 + r() * 0.45, extra: { role: 'civilian' } });
+    if (safeRoute) walkChar(cast, safeRoute, { speed: 0.78 + r() * 0.45, extra: { role: 'civilian' } });
   }
   // last-resort medkit: a leftover visible spot when hostage + bomb consumed
   // every pair in a two-pair vantage

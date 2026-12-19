@@ -362,6 +362,11 @@ export class WeaponRig {
       );
       d1 = new THREE.Vector3(sinYaw, 0, cosYaw);
     }
+    if (this.aimTarget && a>0.01) {
+      const targetL=root.worldToLocal(this.aimTarget.clone());
+      const bore=targetL.sub(p1);
+      if(bore.lengthSq()>0.01)d1.copy(bore.normalize());
+    }
     const pos = p0.lerp(p1, a);
     const dir = d0.lerp(d1, a).normalize();
     pos.addScaledVector(dir, -Math.max(0, recoil) * 0.035 * s);
