@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv85';
-import {makeCityKit} from './city-kit.js?v=sv85';
-import {tileMaterial,cargoCrate} from './scene-art.js?v=sv85';
-import {facadeTexture} from './art-images.js?v=sv85';
-import {createUrbanVehicle} from './vehicle-art.js?v=sv85';
+import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv86';
+import {makeCityKit} from './city-kit.js?v=sv86';
+import {tileMaterial,cargoCrate} from './scene-art.js?v=sv86';
+import {facadeTexture} from './art-images.js?v=sv86';
+import {createUrbanVehicle} from './vehicle-art.js?v=sv86';
 export function buildExpansionDistrict(scene,id){
  const spec=EXPANSION_SPECS[id],kit=makeCityKit(19213+id.length*327,id==='canal'?'docks':'tower');
  const material=(color,roughness=.76,metalness=.15)=>new THREE.MeshStandardMaterial({color,roughness,metalness});

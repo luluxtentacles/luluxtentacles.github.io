@@ -1,5 +1,5 @@
-import {NEW_LOCATIONS,NEW_GROUP_LABELS,NEW_STAGES} from './expansion-layouts.js?v=sv85';
-import { describeAppearance } from './appearance.js?v=sv85';
+import {NEW_LOCATIONS,NEW_GROUP_LABELS,NEW_STAGES} from './expansion-layouts.js?v=sv86';
+import { describeAppearance } from './appearance.js?v=sv86';
 /* silent vesper - a 3D vaporwave arcade sniper in three.js (r170, MIT).
    Structured after Konami's Silent Scope: five story stages across five city
    districts (avenue, hotel rooftop, tower atrium, dry docks, bridge); each stage
@@ -187,7 +187,7 @@ export const SNIPER_CAST_FEMALE = {
 };
 
 export const BOSS_CASTS = [
-  { id: 'broker', name: 'the Broker', hair: 'silver', hairHex: '#d6d9de', jacket: 'crimson', jacketHex: '#b31e3a', pants: '#17141c', skin: '#d8a27a', model: 'OldClassy_Male.glb', height: 1.91, garment: 'suit', shirtHex: '#201c26', tieHex: '#e6c15a' , wardrobe: { body: 'm_veteran', outfit: 'double', hair: 'short04', weapon: 'rifle_tactical' } },
+  { id: 'broker', name: 'the Broker', hair: 'silver', hairHex: '#d6d9de', jacket: 'crimson', jacketHex: '#b31e3a', pants: '#17141c', skin: '#d8a27a', model: 'OldClassy_Male.glb', height: 1.91, garment: 'suit', shirtHex: '#201c26', tieHex: '#e6c15a' , wardrobe: { body: 'm_veteran', outfit: 'suit', hair: 'short04', weapon: 'rifle_tactical' } },
   { id: 'warden', name: 'the Warden', hair: 'ash',    hairHex: '#8e93a0', jacket: 'violet',  jacketHex: '#6b45c9', pants: '#17141c', skin: '#c99770', model: 'OldClassy_Female.glb', height: 1.78, garment: 'suit', shirtHex: '#1c1a26', tieHex: '#c9c9d6' , wardrobe: { body: 'f_athletic', outfit: 'heavy', hair: 'bob02', weapon: 'rifle_tactical' } },
   { id: 'monica', name: 'Monica',     hair: 'black',  hairHex: '#141018', jacket: 'gold',    jacketHex: '#d9a52e', pants: '#17141c', skin: '#e6b58e', model: 'OldClassy_Female.glb', height: 1.86, garment: 'suit', shirtHex: '#231d2a', tieHex: '#3a0f18' , wardrobe: { body: 'f_professional', outfit: 'suit', hair: 'bob01', weapon: 'rifle_tactical' } },
   { id: 'mako',   name: 'Captain Mako', hair: 'red',  hairHex: '#c94a3a', jacket: 'cobalt',  jacketHex: '#2f4f9e', pants: '#17141c', skin: '#c99770', model: 'OldClassy_Male.glb', height: 1.92, garment: 'suit', shirtHex: '#1c1a26', tieHex: '#e6c15a' , wardrobe: { body: 'm_heavy', outfit: 'heavy', hair: 'short03', weapon: 'rifle_tactical' } },
@@ -196,7 +196,7 @@ export const BOSS_CASTS = [
   { id: 'lotus',  name: 'Madame Lotus', hair: 'silver', hairHex: '#d0d2dc', jacket: 'crimson', jacketHex: '#9b2547', pants: '#17141c', skin: '#e6b58e', model: 'OldClassy_Female.glb', height: 1.88, garment: 'suit', shirtHex: '#211a2a', tieHex: '#ffd166' , wardrobe: { body: 'f_professional', outfit: 'blouse', hair: 'long01', weapon: 'rifle_tactical' } },
   { id: 'conductor', name: 'the Conductor', hair: 'ash', hairHex: '#8e93a0', jacket: 'violet', jacketHex: '#5a3fa8', pants: '#17141c', skin: '#c99770', model: 'OldClassy_Male.glb', height: 1.93, garment: 'suit', shirtHex: '#18162a', tieHex: '#4fe6ff' , wardrobe: { body: 'm_urban', outfit: 'street', hair: 'short03', weapon: 'rifle_tactical' } },
   { id: 'curator', name: 'the Curator', hair: 'silver', hairHex: '#cfd3dc', jacket: 'jade', jacketHex: '#2b7a6a', pants: '#17141c', skin: '#d8a27a', model: 'OldClassy_Male.glb', height: 1.90, garment: 'suit', shirtHex: '#1b2226', tieHex: '#ecb96d' , wardrobe: { body: 'm_heavy', outfit: 'buttonup', hair: 'short01', weapon: 'rifle_tactical' } },
-  { id: 'matron', name: 'the Matron', hair: 'black', hairHex: '#19141c', jacket: 'burgundy', jacketHex: '#7c2138', pants: '#17141c', skin: '#e6b58e', model: 'OldClassy_Female.glb', height: 1.87, garment: 'suit', shirtHex: '#201a22', tieHex: '#e8c23a' , wardrobe: { body: 'f_professional', outfit: 'double', hair: 'braid01', weapon: 'rifle_tactical' } },
+  { id: 'matron', name: 'the Matron', hair: 'black', hairHex: '#19141c', jacket: 'burgundy', jacketHex: '#7c2138', pants: '#17141c', skin: '#e6b58e', model: 'OldClassy_Female.glb', height: 1.87, garment: 'suit', shirtHex: '#201a22', tieHex: '#e8c23a' , wardrobe: { body: 'f_professional', outfit: 'suit', hair: 'braid01', weapon: 'rifle_tactical' } },
   { id: 'magician', name: 'the Magician', hair: 'white', hairHex: '#e6e2d8', jacket: 'indigo', jacketHex: '#3b3a96', pants: '#17141c', skin: '#c99770', model: 'OldClassy_Male.glb', height: 1.92, garment: 'suit', shirtHex: '#1a1830', tieHex: '#ff5fa2' , wardrobe: { body: 'm_veteran', outfit: 'assassin', hair: 'short04', weapon: 'rifle_tactical' } },
   { id: 'inspector', name: 'the Inspector', hair: 'brown', hairHex: '#4a3222', jacket: 'slate', jacketHex: '#465066', pants: '#17141c', skin: '#d8a27a', model: 'OldClassy_Female.glb', height: 1.78, garment: 'suit', shirtHex: '#1d222c', tieHex: '#3fe8ff' , wardrobe: { body: 'f_athletic', outfit: 'suit', hair: 'bob02', weapon: 'rifle_tactical' } },
 ];

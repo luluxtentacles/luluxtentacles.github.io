@@ -1,11 +1,11 @@
-import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv85';
-import {buildExpansionDistrict} from './expansion-world.js?v=sv85';
-import {dressDistrict} from './district-detail.js?v=sv85';
-import {finishEnvironment} from './scene-art.js?v=sv85';
+import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv86';
+import {buildExpansionDistrict} from './expansion-world.js?v=sv86';
+import {dressDistrict} from './district-detail.js?v=sv86';
+import {finishEnvironment} from './scene-art.js?v=sv86';
 // ---------- textures ----------
 import * as THREE from 'three';
-import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv85';
-import { makeCityKit } from './city-kit.js?v=sv85';
+import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv86';
+import { makeCityKit } from './city-kit.js?v=sv86';
 
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');
