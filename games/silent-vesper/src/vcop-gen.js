@@ -5,7 +5,7 @@
 // stairs/escalators/corridors), 6 cover props per section (each with a gunman
 // spot behind it), civilians off the firing lanes, and scene-0 pairs for
 // hostage / charge / medkit placement.
-import { VCOP_FOV, mulberry32 } from './config.js?v=sv83';
+import { VCOP_FOV, mulberry32 } from './config.js?v=sv84';
 
 export const VCOP_LABELS = {
   'vc-car': 'behind a car', 'vc-crates': 'behind crates', 'vc-barrier': 'behind a barrier',
@@ -575,7 +575,7 @@ export function generateVcopLayout(opts = {}) {
     const cur = chunks[i];
     const exitPt = { x: cur.center.x + out.x * cur.halfD, z: cur.center.z + out.z * cur.halfD };
     if (shapes[i] === 'straight') {
-      let gap = Math.max(indoor ? 4.5 : 5.0, Math.abs(floorYs[i+1]-floorYs[i])*2.4);
+      let gap = Math.max(indoor ? (i%2===0?1.8:3.0) : 4.0, Math.abs(floorYs[i+1]-floorYs[i])*2.4);
       let entryPt = null, centerNext = null, nextChunk = null;
       for (let tries = 0; tries < 14; tries++, gap += 1.4) {
         entryPt = { x: exitPt.x + out.x * gap, z: exitPt.z + out.z * gap };
@@ -592,7 +592,7 @@ export function generateVcopLayout(opts = {}) {
       });
       continue;
     }
-    const gapB = indoor ? 5.0 : 5.6;
+    const gapB = indoor ? 3.2 : 4.3;
     let armA = geoHalfW + (indoor ? 0.9 : 1.0);
     let corner = null, entryPt = null, centerNext = null, nextChunk = null;
     for (let tries = 0; tries < 24; tries++, armA += 1.0) {

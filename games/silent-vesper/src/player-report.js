@@ -1,17 +1,17 @@
 // Original synthesized gun reports are available even if the compressed
 // recording is unavailable or the browser does not support its codec.
 export function reportSamples(kind='rifle',rate=44100){
-  const rifle=kind==='rifle',duration=rifle?.63:.34;
+  const rifle=kind==='rifle',shotgun=kind==='shotgun',duration=shotgun?.54:rifle?.63:.34;
   const a=new Float32Array(Math.ceil(duration*rate));
-  let seed=rifle?193927:13287,low=0,prev=0;
+  let seed=shotgun?927411:rifle?193927:13287,low=0,prev=0;
   for(let i=0;i<a.length;i++){
     const t=i/rate;
     seed=(Math.imul(seed,1664525)+1013904223)>>>0;
     const white=seed/2147483648-1;
     low+=.16*(white-low);
     const crack=(white-prev)*.42*Math.exp(-t/(rifle?.026:.018));
-    const pressure=.63*low*Math.exp(-t/(rifle?.095:.046));
-    const bass=.38*Math.sin(2*Math.PI*(rifle?98:141)*t-140*t*t)*Math.exp(-t/.065);
+    const pressure=(shotgun?.92:.63)*low*Math.exp(-t/(rifle?.095:.046));
+    const bass=.38*Math.sin(2*Math.PI*(shotgun?76:rifle?98:141)*t-140*t*t)*Math.exp(-t/.065);
     const tail=(white*.12+low*.45)*Math.exp(-t/(rifle?.17:.085));
     a[i]=Math.max(-.96,Math.min(.96,(crack+pressure+bass+tail)*1.45))*Math.min(1,i/10,(a.length-i)/300);
     prev=white;

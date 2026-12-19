@@ -17,7 +17,7 @@
 <meta name="twitter:description" content="A neon rail-shooter: aim, shoot, reload, and clear four areas per mission without hitting civilians.">
 <meta name="twitter:image" content="https://luluxtentacles.github.io/games/silent-vesper/og.png">
 <link rel="icon" type="image/png" href="/favicon.png">
-<link rel="stylesheet" href="style.css?v=sv83">
+<link rel="stylesheet" href="style.css?v=sv84">
 <script type="importmap">
 {
   "imports": {
@@ -63,6 +63,12 @@
         </div>
       </div>
 
+      <div id="weapon-select" class="weapon-select" role="group" aria-label="Select weapon while in cover" hidden>
+        <button type="button" data-weapon="pistol">Pistol</button>
+        <button type="button" data-weapon="smg">SMG · 0</button>
+        <button type="button" data-weapon="shotgun">Shotgun · 0</button>
+        <button type="button" data-weapon="rifle">Rifle</button>
+      </div>
       <div class="reload-meter" id="reload-meter" aria-hidden="true">
         <span class="reload-meter__label" id="reload-label">reloading</span>
         <div class="reload-meter__track"><i id="reload-fill"></i></div>
@@ -163,7 +169,7 @@
   <p class="door"><a href="/games/">&larr; the arcade</a> &middot; <a href="/">the site</a></p>
 </main>
 <script type="module">
-  import('./script.js?v=sv83').catch(error => {
+  import('./script.js?v=sv84').catch(error => {
     console.error('Game modules failed to load', error);
     document.getElementById('boot-status').textContent = 'Could not load game files. Reload to retry. (' + error.message + ')';
     const button = document.getElementById('start-btn');

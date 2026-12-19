@@ -1,12 +1,12 @@
-import {createUrbanVehicle} from './vehicle-art.js?v=sv83';
-import {finishEnvironment,cargoCrate,ventilationUnit} from './scene-art.js?v=sv83';
+import {createUrbanVehicle} from './vehicle-art.js?v=sv84';
+import {finishEnvironment,cargoCrate,ventilationUnit} from './scene-art.js?v=sv84';
 // Virtua Cop stage builder. Builds either the outdoor arcade street or an
 // indoor room-to-room run from the layout handed in by the procedural generator
 // (vcop-gen.js). All cover props are placed from layout.covers; all camera
 // scene data comes from layout.scenes. One scene per generated layout.
 import * as THREE from 'three';
-import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv83';
-import { makeCityKit } from './city-kit.js?v=sv83';
+import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv84';
+import { makeCityKit } from './city-kit.js?v=sv84';
 
 function hashStr(s) {
   let h = 2166136261 >>> 0;
@@ -296,6 +296,11 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
             addBox(g,0.12,doorH,0.14,wallX,fy+doorH/2,gap,doorGlow);
             addBox(g,0.9,0.07,1.8,bx,fy+H-0.1,0,doorSide);
             signAt('SERVICE',wallX-side*.18,fy+doorH+.32,0,2.5,.48,palette.accent,side>0?-Math.PI/2:Math.PI/2,g);
+            addBox(g,.12,2.17,1.15,side*(rh+depth-.14),fy+1.11,0,darkMetal);
+            addBox(g,.13,.32,.62,side*(rh+depth-.22),fy+1.72,0,glassMat);
+            addBox(g,.12,.12,.22,side*(rh+depth-.24),fy+1.04,.38,chromeMat);
+            addBox(g,.65,1.10,.66,bx,fy+.55,1.8,trimMat);
+            addBox(g,.72,.08,.70,bx,fy+1.11,1.8,chromeMat);
           }
         }
         const endWall = (zWall, sideSign, withDoor) => {
@@ -351,7 +356,7 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
             // Real parked vehicles behind the marked edge, clear of nav.
             for(let z=-hd+3.4;z<hd-2.3;z+=6.1){
               const car=createUrbanVehicle({color:side<0?0x566577:0x67494a,variant:Math.round(z+hd)%4});
-              car.scale.setScalar(.78);car.position.set(side*(rh+1.05),fy,z);car.rotation.y=side>0?Math.PI:0;g.add(car);
+              car.scale.setScalar(.96);car.position.set(side*(rh+1.05),fy,z);car.rotation.y=side>0?Math.PI:0;g.add(car);
             }
             addBox(g,.06,.018,hd*2-1,side*(rh-2.75),fy+.012,0,whitePaint);
             signAt('P  B1',side*(rh+1.92),fy+2.65,-hd*.35,2.5,.7,0xffcb55,side>0?-Math.PI/2:Math.PI/2,g);
@@ -980,10 +985,10 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
   // ---------- cover props (shared; placed from layout.covers) ----------
   const carMats = [0x8c2f4f, 0x1f5f78, 0x8a6a22, 0x3a4f8a, 0x5a3a78];
   function addCar(c,variant){
-    const g=createUrbanVehicle({color:carMats[variant%carMats.length],variant});
+    const g=createUrbanVehicle({color:carMats[variant%carMats.length],variant:variant%2===0?0:2});
     // Parked cars use the chase asset but keep the existing gameplay cover
     // envelope (low body, with the cabin scaled to avoid a false bullet shield).
-    g.scale.set(.96,.68,.94);g.position.set(c.x,c.y||0,c.z);g.rotation.y=c.rot||0;scene.add(g);
+    g.scale.setScalar(.98);g.position.set(c.x,c.y||0,c.z);g.rotation.y=c.rot||0;scene.add(g);
   }
   function addCrates(c,variant){
     const g=new THREE.Group(),lower=cargoCrate(variant%2?0x485348:0x655444,1.55,.54,.95),upper=cargoCrate(variant%2?0x39424b:0x564347,1.30,.38,.84);

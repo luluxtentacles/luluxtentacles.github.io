@@ -1,5 +1,5 @@
-import {makeCityKit} from './city-kit.js?v=sv83';
-import {finishEnvironment} from './scene-art.js?v=sv83';
+import {makeCityKit} from './city-kit.js?v=sv84';
+import {finishEnvironment} from './scene-art.js?v=sv84';
 // Dedicated car-chase stage. The player is in the back seat of their own car
 // looking back down an endless streaming neon highway at pursuing cars.
 // Every prop wraps individually beyond the fog line; nothing is group-reset.
@@ -61,7 +61,7 @@ export function buildChaseStage(scene) {
   key.position.set(-10, 20, 14);
   scene.add(key);
 
-  const roadMat = new THREE.MeshStandardMaterial({ color: 0x0b1220, roughness: 0.28, metalness: 0.55 });
+  const roadMat = new THREE.MeshStandardMaterial({ color: 0x343b40, roughness: 0.86, metalness: 0.08 });
   const kerbMat = new THREE.MeshStandardMaterial({ color: 0x1a2436, roughness: 0.8, metalness: 0.18 });
   const railMat = new THREE.MeshStandardMaterial({ color: 0x394860, roughness: 0.4, metalness: 0.7 });
   const stripWhite = new THREE.MeshBasicMaterial({ color: 0xd9ecff, toneMapped: false });
@@ -83,6 +83,7 @@ export function buildChaseStage(scene) {
     const pos=new Float32Array(zs.length*6),idx=[];
     for(let i=0;i<zs.length-1;i++){const j=i*2;idx.push(j,j+1,j+2,j+1,j+3,j+2);}
     const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(pos,3));geo.setIndex(idx);
+    const uv=new Float32Array(zs.length*4);for(let i=0;i<zs.length;i++){uv[i*4]=0;uv[i*4+1]=i/3;uv[i*4+2]=1;uv[i*4+3]=i/3;}geo.setAttribute('uv',new THREE.BufferAttribute(uv,2));
     const mesh=new THREE.Mesh(geo,mat);mesh.frustumCulled=false;scene.add(mesh);
     const rec={left,right,y,geo,pos};roadStrips.push(rec);return rec;
   }
@@ -170,13 +171,13 @@ export function buildChaseStage(scene) {
     g.add(body);
     const ribs = [];
     for (let i = 0; i < 3; i++) {
-      const rib = new THREE.Mesh(bodyGeo, stripMats[i].clone());
+      const rib = new THREE.Mesh(bodyGeo,railMat.clone());
       g.add(rib);
       ribs.push(rib);
     }
     const windows = [];
     for (let i = 0; i < 5; i++) {
-      const win = new THREE.Mesh(bodyGeo, stripMats[(i + 2) % stripMats.length].clone());
+      const win = new THREE.Mesh(bodyGeo,kerbMat.clone());
       g.add(win);
       windows.push(win);
     }
@@ -196,14 +197,14 @@ export function buildChaseStage(scene) {
     // Keep the shared facade atlas rather than recolouring every window.
     const faceX = -side * (w * 0.5 + 0.04);
     u.ribs.forEach((rib, i) => {
-      rib.scale.set(0.09, h * (0.34 + i * 0.16), 0.22);
-      rib.position.set(faceX, h * (0.35 + i * 0.14), (i - 1) * d * 0.3);
-      rib.material.color.setHex(NEON[Math.floor(rand() * NEON.length)]);
+      rib.scale.set(.26,h*.99,.33);
+      rib.position.set(faceX,h*.50,(i-1)*d*.43);
+      rib.material.color.setHex(i===1?0x62696c:0x41494e);
     });
     u.windows.forEach((win, i) => {
-      win.scale.set(0.075, 0.15, d * (0.52 + (i % 2) * 0.2));
+      win.scale.set(.35,.21,d*.93);
       win.position.set(faceX - side * 0.02, 3.0 + (i / 4) * (h - 6.2) + rand() * 0.5, (i % 2 ? 1 : -1) * 1.2);
-      win.material.color.setHex(i % 2 ? 0x4fe6ff : NEON[Math.floor(rand() * NEON.length)]);
+      win.material.color.setHex(i%2?0x696e70:0x4b5053);
     });
   }
   for (let i = 0; i < 26; i++) {

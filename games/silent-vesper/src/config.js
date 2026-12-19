@@ -1,4 +1,4 @@
-import { describeAppearance } from './appearance.js?v=sv83';
+import { describeAppearance } from './appearance.js?v=sv84';
 /* silent vesper - a 3D vaporwave arcade sniper in three.js (r170, MIT).
    Structured after Konami's Silent Scope: five story stages across five city
    districts (avenue, hotel rooftop, tower atrium, dry docks, bridge); each stage

@@ -1,8 +1,9 @@
-import {finishEnvironment} from './scene-art.js?v=sv83';
+import {dressDistrict} from './district-detail.js?v=sv84';
+import {finishEnvironment} from './scene-art.js?v=sv84';
 // ---------- textures ----------
 import * as THREE from 'three';
-import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv83';
-import { makeCityKit } from './city-kit.js?v=sv83';
+import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv84';
+import { makeCityKit } from './city-kit.js?v=sv84';
 
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');
@@ -184,17 +185,15 @@ export function buildAvenue(scene) {
   );
   sky.position.set(0, 88, -188);
   scene.add(sky);
-  const grid = new THREE.GridHelper(300, 60, 0xff4fd8, 0x3f1a7a);
-  grid.position.set(0, -0.1, -120);
-  scene.add(grid);
+  
 
-  const roadMat = new THREE.MeshStandardMaterial({ color: 0x0d0820, roughness: 0.32, metalness: 0.55 });
+  const roadMat = new THREE.MeshStandardMaterial({ color: 0x33373a, roughness: 0.78, metalness: 0.08 });
   const road = new THREE.Mesh(new THREE.PlaneGeometry(13, 320), roadMat);
   road.rotation.x = -Math.PI / 2;
   road.position.set(0, 0, -10);
   road.receiveShadow = true;
   scene.add(road);
-  const walkMat = new THREE.MeshStandardMaterial({ color: 0x1b1233, roughness: 0.72, metalness: 0.15 });
+  const walkMat = new THREE.MeshStandardMaterial({ color: 0x53524d, roughness: 0.84, metalness: 0.05 });
   for (const side of [-1, 1]) {
     const walk = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 320), walkMat);
     walk.rotation.x = -Math.PI / 2;
@@ -205,7 +204,7 @@ export function buildAvenue(scene) {
     strip.castShadow = false;
   }
 
-  const laneMat = matBasic(0xff4fb0, { transparent: true, opacity: 0.6 });
+  const laneMat = matStd(0xc7c2ad,.88,.03);
   for (let z = 148; z > -162; z -= 6.5) {
     const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 2.4), laneMat);
     dash.rotation.x = -Math.PI / 2;
@@ -280,8 +279,8 @@ export function buildAvenue(scene) {
   const leafMat = matStd(0x0e6b5c, 0.7, 0.05, 0x17d2b0, 0.35);
   const poleMat = matStd(0x241a3e, 0.5, 0.6);
   const bulbMat = matBasic(0xffe3a8);
-  const slabMat = matStd(0x1a1232, 0.7, 0.2);
-  const railMat = matStd(0x231a3e, 0.45, 0.55);
+  const slabMat = matStd(0x696867, 0.85, 0.06);
+  const railMat = matStd(0x42494d, 0.60, 0.44);
   const frameMat = matStd(0x1a1030, 0.6, 0.3);
   const glassMat = matBasic(0x7fd8ff, { transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide });
 
@@ -431,25 +430,13 @@ export function buildAvenue(scene) {
     box(scene,1.65,.22,1.0,stairX,9.31,-30.30,slabMat);
   }
 
+  dressDistrict(scene,'avenue',AVENUE_SPOTS);
   // balconies and window alcoves
   for (const sp of AVENUE_SPOTS) {
     if (sp.place !== 'elevated') continue;
     const sign = Math.sign(sp.x);
     if (sp.group === 'balcony') {
-      box(scene,1.61,.24,2.5,sign*10.3,sp.y-.17,sp.z,frameMat);
-      box(scene,.08,2.13,1.66,sign*11.04,sp.y+1.08,sp.z,frameMat);
-      box(scene,.09,1.94,1.46,sign*10.99,sp.y+1.08,sp.z,matStd(0x38616b,.33,.6));
-      box(scene,.11,1.94,.055,sign*10.94,sp.y+1.08,sp.z,railMat);
-      for(const dz of [-.96,.96])beamBetween([sign*10.93,sp.y-.83,sp.z+dz],[sign*9.63,sp.y-.17,sp.z+dz],.13,frameMat);
-      box(scene, 1.55, 0.12, 2.5, sign * 10.3, sp.y - 0.06, sp.z, slabMat, { recv: true });
-      box(scene, 0.05, 0.05, 2.5, sign * 9.56, sp.y + 0.86, sp.z, railMat);
-      box(scene, 0.04, 0.04, 2.5, sign * 9.56, sp.y + 0.45, sp.z, railMat);
-      for (const dz of [-1.2, 1.2]) {
-        box(scene, 0.05, 0.86, 0.05, sign * 9.56, sp.y + 0.43, sp.z + dz, railMat);
-        box(scene, 1.5, 0.05, 0.05, sign * 10.3, sp.y + 0.86, sp.z + dz, railMat);
-      }
-      box(scene, 0.025, 0.72, 2.36, sign * 9.57, sp.y + 0.46, sp.z, glassMat);
-      box(scene, 0.05, 0.05, 2.4, sign * 9.56, sp.y - 0.13, sp.z, matBasic(sign < 0 ? 0x3fe8ff : 0xff4fd8));
+      // The batched apartment facade pass builds this balcony at the exact spawn floor.
     } else if (sp.group === 'window') {
       box(scene, 0.06, 2.3, 2.3, sign * 10.94, sp.y + 1.12, sp.z, matBasic(0xffd9a8));
       for (const dz of [-1.2, 1.2]) box(scene, 0.72, 2.3, 0.1, sign * 10.6, sp.y + 1.12, sp.z + dz, frameMat);
@@ -1450,7 +1437,7 @@ export function buildBazaar(scene) {
     const beamW = Math.abs(wallSide * 11.5 - bx);
     box(scene, beamW, 0.12, 0.14, (bx + wallSide * 11.5) / 2, by - 0.7, bz - bd * 0.32, kit.steelMat);
     box(scene, beamW, 0.12, 0.14, (bx + wallSide * 11.5) / 2, by - 0.7, bz + bd * 0.32, kit.steelMat);
-    box(scene, 0.06, 0.7, bd, bx - wallSide * (bw / 2 - 0.06), by + 0.35, bz, kit.neonMat(bx < 0 ? 0xff5fd2 : 0xffd166));
+    box(scene, 0.06, 0.7, bd, bx - wallSide * (bw / 2 - 0.06), by + 0.35, bz, matStd(0x444d51,.52,.45));
   }
 
   // stalls on the side lanes (floor spots stay clear at |x| <= 6.2)
@@ -1699,6 +1686,7 @@ export function buildLocation(scene, id) {
   else if (id === 'metro') ref = buildMetro(scene);
   else ref = buildAvenue(scene);
   enrichDistrict(scene,id);
+  if(id!=='avenue')dressDistrict(scene,id,LOCATIONS[id]?.spots||[]);
   pruneToVantageViews(scene, id);
   finishEnvironment(scene);
   if (ref && ref.rain && ref.rain.userData && typeof ref.rain.userData.tick === 'function') {

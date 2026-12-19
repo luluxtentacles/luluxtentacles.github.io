@@ -1,6 +1,6 @@
 // ---------- ballistics (pure) ----------
 import * as THREE from 'three';
-import { SHOT_SPEED, GRAVITY, WIND_F } from './config.js?v=sv83';
+import { SHOT_SPEED, GRAVITY, WIND_F } from './config.js?v=sv84';
 
 export function bulletAt(cam, dir, right, s, wind) {
   // Dead-straight arcade round: no gravity, no wind drift.
@@ -49,7 +49,7 @@ export function hitTestPerson(person, point, occluderTop) {
     const d=person.driverHit;
     if(d&&Math.hypot(point.x-d.x,point.y-d.y,point.z-d.z)<=(d.r||.25))return 'driver';
     const a=person.faceY||0,c=Math.cos(a),sn=Math.sin(a),lx=dx*c-dz*sn,lz=dx*sn+dz*c;
-    return Math.abs(lx)<=.95&&Math.abs(lz)<=2.15&&point.y>=baseY+.32&&point.y<=baseY+.96?'car':null;
+    const b=person.carBounds||{hw:.95,hd:2.15,lo:.32,hi:.96};return Math.abs(lx)<=b.hw&&Math.abs(lz)<=b.hd&&point.y>=baseY+b.lo&&point.y<=baseY+b.hi?'car':null;
   }
   const h = person.height || 1.8;
   const tucked = !!(person.hidden && person.coverHittable);
@@ -194,7 +194,7 @@ export function vehicleRayHit(car,cam,dir){
    if(w.damaged)continue;const s=raySphere(cam,dir,w,w.r||.37);if(s!=null)parts.push({zone:'wheel',s});
  }
  if(car.driverHit){const s=raySphere(cam,dir,car.driverHit,car.driverHit.r||.25);if(s!=null)parts.push({zone:'driver',s});}
- const body=rayCastBoxes([{x:car.x,y:(car.y||0)+.32,z:car.z,hw:.95,hd:2.13,h:.66,rot:car.faceY||0}],cam,dir);
+ const b=car.carBounds||{hw:.95,hd:2.13,lo:.32,hi:.98};const body=rayCastBoxes([{x:car.x,y:(car.y||0)+b.lo,z:car.z,hw:b.hw,hd:b.hd,h:b.hi-b.lo,rot:car.faceY||0}],cam,dir);
  if(body)parts.push({zone:'car',s:body.t});
  // A wheel protrudes into a fender, and the driver is visible through glass.
  // Prefer a visible wheel/driver to an overlapping hull approximation.

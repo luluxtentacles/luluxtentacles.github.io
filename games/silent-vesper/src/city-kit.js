@@ -3,7 +3,7 @@
 // districts: seeded facade atlases, sign/board catalogues, building grammar,
 // rooftop clutter, wet-street reflections, rain and sky-life.
 import * as THREE from 'three';
-import { mulberry32, clamp } from './config.js?v=sv83';
+import { mulberry32, clamp } from './config.js?v=sv84';
 
 export const NEON = [0xff4fd8, 0x4fe6ff, 0xffd166, 0xb388ff, 0xff6a5a, 0x6bf0d0];
 
@@ -82,11 +82,17 @@ export function makeCityKit(seed, themeName) {
     }
     const base = glass
       ? ['#0a1024', '#0b142a', '#081120', '#0d0f22'][variant % 4]
-      : P.base[variant % P.base.length];
+      : ['#494b50','#56524b','#3e464b','#5b5754','#444d4b'][variant % 5];
     const accent = P.neon[variant % P.neon.length];
     const draw = (g, w, h, emissive) => {
       g.fillStyle = emissive ? '#000000' : base; g.fillRect(0, 0, w, h);
       const cw = w / 4, ch = h / 6;
+      if(!emissive&&!glass){
+        // Layered masonry joints, subtle plaster stains and sill shadows.
+        for(let y=0;y<h;y+=8){g.fillStyle='rgba(16,16,19,.18)';g.fillRect(0,y,w,1);
+          for(let x=(y%16?8:0);x<w;x+=16)g.fillRect(x,y,1,8);}
+        for(let i=0;i<48;i++){const x=(i*37+variant*13)%w,y=(i*71)%h;g.fillStyle=i%3?'rgba(0,0,0,.045)':'rgba(255,255,255,.045)';g.fillRect(x,y,3+i%5,4+i%7);}
+      }
       for (let r = 0; r < 6; r++) for (let c = 0; c < 4; c++) {
         const cell = cells[r * 4 + c];
         const x = c * cw, y = r * ch;
@@ -101,7 +107,7 @@ export function makeCityKit(seed, themeName) {
           if (!emissive) { g.fillStyle = 'rgba(4,7,16,0.75)'; g.fillRect(x + cw / 2 - 0.5, y, 1, ch); }
         } else {
           if (!emissive) {
-            g.fillStyle = 'rgba(6,5,8,0.55)'; g.fillRect(x + 3, y + 4, cw - 6, ch - 8);
+            g.fillStyle='rgba(215,207,192,.25)';g.fillRect(x+2,y+3,cw-4,ch-5);g.fillStyle = 'rgba(6,5,8,0.82)'; g.fillRect(x + 4, y + 5, cw - 8, ch - 9);g.fillStyle='rgba(0,0,0,.25)';g.fillRect(x+1,y+ch-3,cw-2,2);
             if (cell.lit) { g.fillStyle = cell.col; g.globalAlpha = cell.dim ? 0.5 : 0.86; g.fillRect(x + 5, y + 6, cw - 10, ch - 13); g.globalAlpha = 1; }
             if (cell.ac) { g.fillStyle = '#34333a'; g.fillRect(x + cw * 0.56, y + ch * 0.66, cw * 0.26, ch * 0.2); g.fillStyle = 'rgba(255,255,255,0.2)'; g.fillRect(x + cw * 0.58, y + ch * 0.68, cw * 0.22, 1); }
             if (cell.mullion) { g.fillStyle = 'rgba(16,12,18,0.7)'; g.fillRect(x + cw / 2 - 0.5, y + 4, 1, ch - 8); }
@@ -121,8 +127,8 @@ export function makeCityKit(seed, themeName) {
       }
     };
     return {
-      albedo: tex(128, 192, (g, w, h) => draw(g, w, h, false)),
-      emissive: tex(128, 192, (g, w, h) => draw(g, w, h, true)),
+      albedo: tex(256, 384, (g, w, h) => draw(g, w, h, false)),
+      emissive: tex(256, 384, (g, w, h) => draw(g, w, h, true)),
       glass, base, accent,
     };
   }

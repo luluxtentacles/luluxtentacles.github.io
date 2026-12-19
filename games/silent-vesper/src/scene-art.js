@@ -9,10 +9,13 @@ function surface(kind){
  const size=128,a=new Uint8Array(size*size*4),b=new Uint8Array(a.length);
  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
    const grain=hash(x,y)-.5, blotch=hash(x>>3,y>>3)-.5;
-   let v=224+grain*24+blotch*19,height=128+grain*27;
+   const streak=hash(x>>2, y>>5)-.5, mottling=hash(x>>4,y>>4)-.5;
+   let v=218+grain*24+blotch*22+mottling*24+streak*12,height=128+grain*27;
    if(kind==='asphalt'){v=197+grain*65+blotch*22;height=128+grain*85;}
    if(kind==='steel'){const line=Math.sin(y*3.1)*5;v=233+grain*12+line;height=128+line;}
-   if(kind==='panel'){const seam=x<2||y<2;v=seam?138:230+grain*16+blotch*14;height=seam?70:135+grain*10;}
+   if(kind==='panel'){const seam=x%64<2||y%64<2;v=seam?120:224+grain*15+blotch*17+(hash(x>>6,y>>6)-.5)*23;height=seam?78:135+grain*10;}
+   if(kind==='masonry'){const row=y>>4,j=(x+(row%2)*32)%64,seam=y%16<2||j<2;v=seam?137:211+grain*22+blotch*19+(hash((x+(row%2)*32)>>6,row)-.5)*55;height=seam?65:145+grain*20;}
+   if(kind==='concrete'){const pit=hash(x,y)<.025;v-=pit?28:0;v+=12*Math.sin(x*.05+y*.018);height-=pit?25:0;}
    if(kind==='wood'){let line=Math.sin(y*.54+Math.sin(x*.08)*.65)*12;v=221+line+grain*16;height=135+line;}
    if(kind==='fabric'){const weave=(x%4<2?5:-5)+(y%4<2?-5:5);v=223+weave+grain*18;height=128+weave*3;}
    const i=(y*size+x)*4;for(let j=0;j<3;j++){a[i+j]=v;b[i+j]=height;}a[i+3]=b[i+3]=255;
@@ -25,8 +28,9 @@ function tileMaterial(original,kind,repeat){
  const key=kind+':'+repeat;if(cache.has(key))return cache.get(key);
  const base=surface(kind),m=original.clone();
  m.map=base.map.clone();m.bumpMap=base.bump.clone();m.map.repeat.setScalar(repeat);m.bumpMap.repeat.setScalar(repeat);m.map.needsUpdate=m.bumpMap.needsUpdate=true;
- m.bumpScale=kind==='asphalt'?.075:kind==='panel'?.024:kind==='concrete'?.038:.009;
+ m.bumpScale=kind==='asphalt'?.045:kind==='panel'?.024:kind==='masonry'?.035:kind==='concrete'?.025:.009;
  if(kind==='asphalt'){m.roughness=Math.max(.58,m.roughness);m.metalness=Math.min(.12,m.metalness);}
+ if(['concrete','panel','masonry'].includes(kind)){const c=m.color,gray=(c.r+c.g+c.b)/3;c.lerp(new THREE.Color().setRGB(gray,gray,gray),.24);}
  cache.set(key,m);return m;
 }
 // Apply only to previously untextured environment solids, preserve art atlases,
@@ -34,6 +38,8 @@ function tileMaterial(original,kind,repeat){
 // material variations bounded.
 export function finishEnvironment(root){
  root.traverse(o=>{
+  if(o.isHemisphereLight){o.color.lerp(new THREE.Color(0xc4d6e5),.48);o.groundColor.lerp(new THREE.Color(0x414048),.55);}
+  if(o.isPointLight&&o.intensity>25){o.intensity*=.64;o.color.lerp(new THREE.Color(0xf4e2cf),.20);}
   if(!o.isMesh||!o.geometry?.attributes?.uv||Array.isArray(o.material))return;
   const m=o.material;if(!m?.isMeshStandardMaterial||m.map||m.transparent||m.emissiveIntensity>0.65&&m.emissive?.getHex()!==0)return;
   const p=o.geometry.parameters||{},w=Math.abs((p.width||1)*o.scale.x),h=Math.abs((p.height||1)*o.scale.y),d=Math.abs((p.depth||1)*o.scale.z);
@@ -42,10 +48,11 @@ export function finishEnvironment(root){
   if(m.metalness>.38)kind='steel';
   if(m.roughness>.83&&Math.max(w,h,d)<2.5)kind='fabric';
   if(m.color.r>m.color.g*1.6&&m.color.g>m.color.b*1.15&&m.metalness<.2)kind='wood';
-  if(h<.4&&w>4&&d>4)kind=m.color.getHex()<0x303b45?'asphalt':'panel';
-  if(h>2&&Math.min(w,d)<.6)kind='panel';
+  if((h<.4&&w>4&&d>4)||(o.geometry.type==='PlaneGeometry'&&Math.abs(o.rotation.x)>1&&w>4&&h>4))kind=m.color.getHex()<0x303b45?'asphalt':'panel';
+  if(h>2&&Math.min(w,d)<.6)kind=m.color.r>m.color.b*1.15?'masonry':'panel';
   const extent=Math.max(w,h,d),repeat=extent>20?8:extent>8?4:extent>3?2:1;
   o.material=tileMaterial(m,kind,repeat);
+  
  });
 }
 // Detailed cover crate with inset panels, edge bands, handles and label.

@@ -1,9 +1,9 @@
 // Pursuit vehicles: original modular mesh, exact wheel and driver volumes.
 import * as THREE from 'three';
-import {clamp} from './config.js?v=sv83';
-import {createUrbanVehicle} from './vehicle-art.js?v=sv83';
-import {createPersonRig,setAnim} from './characters.js?v=sv83';
-import {chaseRoadPose} from './chase-stage.js?v=sv83';
+import {clamp} from './config.js?v=sv84';
+import {createUrbanVehicle} from './vehicle-art.js?v=sv84';
+import {createPersonRig,setAnim} from './characters.js?v=sv84';
+import {chaseRoadPose} from './chase-stage.js?v=sv84';
 export function loadChaseModel(){return Promise.resolve();}
 export function buildChaseCar(ch,parent){
  const colors=[0x285d70,0x6e3339,0x74674b,0x46555b,0x35374d,0x56665c,0x626975,0x392f41];
@@ -25,10 +25,10 @@ export function buildChaseCar(ch,parent){
 export function syncChaseCar(ch){
  if(!ch||!ch.carMesh)return;
  const g=ch.carMesh;g.position.set(ch.x,ch.y||0,ch.z);g.rotation.y=ch.faceY??Math.PI;g.updateMatrixWorld(true);
- ch.wheels=g.userData.wheels.map((w,i)=>{const p=w.pivot.getWorldPosition(new THREE.Vector3());return {x:p.x,y:p.y,z:p.z,index:i,damaged:w.damaged,r:.37};});
+ ch.wheels=g.userData.wheels.map((w,i)=>{const p=w.pivot.getWorldPosition(new THREE.Vector3());return {x:p.x,y:p.y,z:p.z,index:i,damaged:w.damaged,r:w.radius+.025};});
  const head=g.userData.driver?.bones.head;
  const p=head?head.getWorldPosition(new THREE.Vector3()):g.localToWorld(g.userData.driverSeat.clone());
- ch.driverHit={x:p.x,y:p.y,z:p.z,r:.25};
+ ch.driverHit={x:p.x,y:p.y,z:p.z,r:.25};ch.carBounds=g.userData.bounds;
 }
 export function damageChasePart(ch,hit){
  if(!ch.carMesh)return;
@@ -65,7 +65,7 @@ export function stepChase(S, dt) {
     ch.x=pose.x;
     ch.z=pose.z;ch.y=Number.isFinite(ch.baseY)?ch.baseY:0;ch.faceY=Math.PI+yaw+Math.cos(t*.65)*.045;
     syncChaseCar(ch);
-    if(ch.carMesh)for(const w of ch.carMesh.userData.wheels){w.spin.rotation.x-=dt*26/.34;w.pivot.rotation.y=w.front?yaw*.4:0;}
+    if(ch.carMesh)for(const w of ch.carMesh.userData.wheels){w.spin.rotation.x-=dt*26/w.radius;w.pivot.rotation.y=w.front?yaw*.4:0;}
   }
   // Each pursuit car carries a gunner who leans out of its window, aims on a
   // fresh clock and fires with the normal enemy rules, then ducks back in.

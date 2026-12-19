@@ -4,7 +4,7 @@
 // straight through it.
 
 const KIND_BOX = {
-  car: [1.02, 2.08], crates: [1.22, 0.55], barrier: [1.18, 0.28],
+  car: [1.02, 2.35], crates: [1.22, 0.55], barrier: [1.18, 0.28],
   dumpster: [1.05, 0.58], pillar: [0.7, 0.58], adstand: [0.75, 0.32],
   planter: [0.86, 0.45], foundation: [0.75, 0.58], desk: [1.06, 0.5],
   counter: [1.24, 0.42], sofa: [1.06, 0.5], shelf: [0.92, 0.3],
