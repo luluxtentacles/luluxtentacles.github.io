@@ -1,11 +1,11 @@
 // V5 modular cast service: preloads the fitted character/weapon templates in
 // loadModels(), then spawns clones synchronously from createPersonRig().
 import * as THREE from 'three';
-import { CIVILIAN_LOOKS } from './appearance.js?v=sv75';
+import { CIVILIAN_LOOKS } from './appearance.js?v=sv76';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
-import { CAST, ENEMY_CASTS, SUBBOSS_CAST, SUBBOSS_CAST_FEMALE, SNIPER_CAST, SNIPER_CAST_FEMALE, BOSS_CASTS, HOSTAGE_CASTS, CHAR_SCALE, clamp } from './config.js?v=sv75';
-import { WardrobeLibrary } from './wardrobe.js?v=sv75';
-import { WeaponLibrary, WeaponRig } from './weapons.js?v=sv75';
+import { CAST, ENEMY_CASTS, SUBBOSS_CAST, SUBBOSS_CAST_FEMALE, SNIPER_CAST, SNIPER_CAST_FEMALE, BOSS_CASTS, HOSTAGE_CASTS, CHAR_SCALE, clamp } from './config.js?v=sv76';
+import { WardrobeLibrary } from './wardrobe.js?v=sv76';
+import { WeaponLibrary, WeaponRig } from './weapons.js?v=sv76';
 
 // Explicit per-cast looks (manifest IDs only). A cast may override any field
 // with cast.wardrobe = { body, outfit, hair, weapon, tone, hairTint, clothingTint }.
@@ -134,7 +134,7 @@ function buildCompatClip(name, data) {
   return new THREE.AnimationClip(name, data.duration, tracks);
 }
 
-export function loadModels() {
+export function loadModels(onProgress = () => {}) {
   if (loadPromise) return loadPromise;
   loadPromise = (async () => {
     const compatUrl = new URL('../assets/v5/compat-clips.json', import.meta.url);
@@ -156,11 +156,14 @@ export function loadModels() {
       if (ARMED_ROLES.has(role) && look.weapon) weaponIds.add(look.weapon);
     }
     const compatBodies = compat.bodies || {};
-    await Promise.all([
-      ...Array.from(weaponIds, async (id) => {
+    const gaitByBody = new Map();
+    const total = weaponIds.size + entries.size;
+    let done = 0;
+    const tasks = [
+      ...Array.from(weaponIds, (id) => async () => {
         weaponTemplates.set(id, await weaponLib.create(id));
       }),
-      ...Array.from(entries.values(), async ({ cast, role }) => {
+      ...Array.from(entries.values(), ({ cast, role }) => async () => {
         const look = looks.get(cast.id);
         const person = await wardrobe.create(look.body, { outfit: look.outfit, hair: look.hair, tone: look.tone });
         person.setColors({ hair: look.hairTint, clothing: look.clothingTint });
@@ -181,9 +184,24 @@ export function loadModels() {
             if (extra[name]) clips[name] = buildCompatClip(name, extra[name]);
           }
         }
-        templates.set(cast.id, { person, look, height, clips, gait: measureGait(person.root, clips) });
+        // All templates on one body share the same native stride clips.
+        if (!gaitByBody.has(look.body)) gaitByBody.set(look.body, measureGait(person.root, clips));
+        templates.set(cast.id, { person, look, height, clips, gait: gaitByBody.get(look.body) });
       }),
-    ]);
+    ];
+    onProgress(done, total);
+    // Limit concurrent GLB decoding and canvas work to keep the UI responsive
+    // (particularly on mobile) rather than launching the entire cast at once.
+    let next = 0;
+    const worker = async () => {
+      while (next < tasks.length) {
+        const task = tasks[next++];
+        await task();
+        onProgress(++done, total);
+        await new Promise(resolve => setTimeout(resolve, 0));
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(4, tasks.length) }, worker));
     loaded = true;
     return true;
   })().catch((e) => {

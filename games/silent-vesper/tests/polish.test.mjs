@@ -1,12 +1,12 @@
 import { register } from 'node:module';
 import assert from 'node:assert/strict';
 register('./three-loader.mjs', import.meta.url);
-const {touchAimPoint,touchPress,touchRelease}=await import('../src/touch-controls.js?v=sv75');
-const {describeAppearance,CIVILIAN_LOOKS}=await import('../src/appearance.js?v=sv75');
-const {CAST,ENEMY_CASTS,targetLabel}=await import('../src/config.js?v=sv75');
-const {soldierOrder}=await import('../src/contracts.js?v=sv75');
-const {generateVcopLayout}=await import('../src/vcop-gen.js?v=sv75');
-const {planVcopPath,vcopFloorAt}=await import('../src/vcop-nav.js?v=sv75');
+const {touchAimPoint,touchPress,touchRelease}=await import('../src/touch-controls.js?v=sv76');
+const {describeAppearance,CIVILIAN_LOOKS}=await import('../src/appearance.js?v=sv76');
+const {CAST,ENEMY_CASTS,targetLabel}=await import('../src/config.js?v=sv76');
+const {soldierOrder}=await import('../src/contracts.js?v=sv76');
+const {generateVcopLayout}=await import('../src/vcop-gen.js?v=sv76');
+const {planVcopPath,vcopFloorAt}=await import('../src/vcop-nav.js?v=sv76');
 const state={primaryId:null}, rect={left:20,top:30,width:300,height:200};
 assert.equal(touchPress(state,1),'aim');
 assert.deepEqual(touchAimPoint(100,114,rect,16),{x:80,y:68});

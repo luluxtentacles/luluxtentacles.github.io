@@ -9,17 +9,17 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv75';
-import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv75';
-import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson } from './ballistics.js?v=sv75';
-import { touchAimPoint, touchPress, touchRelease } from './touch-controls.js?v=sv75';
-import { describeAppearance } from './appearance.js?v=sv75';
-import { loadModels, createPersonRig, setAnim, poseArmedArms, updateLocomotion } from './characters.js?v=sv75';
-import { buildLocation } from './world-builders.js?v=sv75';
-import { buildVcopStage } from './vcop-stage.js?v=sv75';
-import { buildChaseStage } from './chase-stage.js?v=sv75';
-import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv75';
-import { planVcopPath, vcopFloorAt, vcopLocalToWorld } from './vcop-nav.js?v=sv75';
+} from './config.js?v=sv76';
+import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv76';
+import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson } from './ballistics.js?v=sv76';
+import { touchAimPoint, touchPress, touchRelease } from './touch-controls.js?v=sv76';
+import { describeAppearance } from './appearance.js?v=sv76';
+import { loadModels, createPersonRig, setAnim, poseArmedArms, updateLocomotion } from './characters.js?v=sv76';
+import { buildLocation } from './world-builders.js?v=sv76';
+import { buildVcopStage } from './vcop-stage.js?v=sv76';
+import { buildChaseStage } from './chase-stage.js?v=sv76';
+import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv76';
+import { planVcopPath, vcopFloorAt, vcopLocalToWorld } from './vcop-nav.js?v=sv76';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -979,6 +979,16 @@ function ensureChaseScene() {
   return CHASE_SCENE;
 }
 
+function ensureWorldScene(locId) {
+  const id = LOCATIONS[locId] ? locId : 'avenue';
+  if (!WORLD_SCENES[id]) {
+    const sc = new THREE.Scene();
+    const ref = buildLocation(sc, id);
+    WORLD_SCENES[id] = { scene: sc, decor: ref.decor || [], updaters: ref.updaters || [], rain: ref.rain || null };
+  }
+  return WORLD_SCENES[id];
+}
+
 function applyLocation(locId, wave) {
   const L = LOCATIONS[locId] || LOCATIONS.avenue;
   const cam = wave && wave.vantage ? wave.vantage.cam : L.cam;
@@ -995,7 +1005,7 @@ function applyLocation(locId, wave) {
   scopeCam.position.copy(CAM_V);
   scopeCam.lookAt(LOOK_V);
   scopeCam.updateMatrixWorld(true);
-  const entry = chaseMode ? CHASE_SCENE : ((S.arcadeView && VCOP_SCENES[locId]) ? VCOP_SCENES[locId] : (WORLD_SCENES[locId] || WORLD_SCENES.avenue));
+  const entry = chaseMode ? CHASE_SCENE : (S.arcadeView ? VCOP_SCENES[locId] : ensureWorldScene(locId));
   scene = entry.scene;
   worldRef = { decor: entry.decor, updaters: entry.updaters || [] };
   if (renderPassW) renderPassW.scene = scene;
@@ -1491,7 +1501,7 @@ function walkInPos(base, fwd, sign, amt) {
 }
 
 function loadWave(wave, opts) {
-  if (!scene) return;
+  if (!scene) scene = new THREE.Scene();
   const keepClock = !!(opts && opts.keepClock);
   const areaMode = wave.mode || 'sniper';
   S.rail = null;
@@ -4690,7 +4700,11 @@ function bindEvents() {
     const v = ui.stageSelect ? parseInt(ui.stageSelect.value, 10) : 0;
     return Number.isNaN(v) ? 0 : clamp(v, 0, STAGE_COUNT - 1);
   };
-  ui.startBtn.addEventListener('click', () => { if (S.ready) beginRun(S.seedStr, pickedStage()); });
+  ui.startBtn.addEventListener('click', () => {
+    if (!S.ready || S.phase === 'loading') return;
+    ensureAudio();
+    startSelectedStage(pickedStage());
+  });
   for (const btn of document.querySelectorAll('[data-test-seed]')) {
     btn.addEventListener('click', () => {
       if (!S.ready) return;
@@ -4972,7 +4986,7 @@ function resize() {
   canvasEl.width = Math.round(S.cssW * dpr);
   canvasEl.height = Math.round(S.cssH * dpr);
 
-  rendererW.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  rendererW.setPixelRatio(Math.min(window.devicePixelRatio || 1, S.touchMode ? 1.15 : 1.75));
   rendererW.setSize(S.cssW, S.cssH, false);
   wideCam.aspect = S.cssW / S.cssH;
   applyWideFov();
@@ -4980,7 +4994,7 @@ function resize() {
   wideCam.updateMatrixWorld(true);
 
   const size = Math.round(S.lensR * 2);
-  rendererL.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  rendererL.setPixelRatio(Math.min(window.devicePixelRatio || 1, S.touchMode ? 1.2 : 2));
   rendererL.setSize(size, size, false);
   if (composerW) {
     composerW.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
@@ -5006,6 +5020,7 @@ function update(dt) {
     S.pointer.x = S.cssW * 0.5 + Math.sin(t * 0.13) * S.cssW * 0.15;
     S.pointer.y = S.cssH * 0.58 + Math.cos(t * 0.1) * S.cssH * 0.055;
   } else if (S.phase === 'playing') {
+    const zoomSens = S.arcadeView ? 1 : clamp(ZOOM_DEFAULT / Math.max(0.1, S.zoom || ZOOM_DEFAULT), 0.22, 1.5);
     const nudge = S.cssW * 0.3 * zoomSens * dt;
     if (S.keys.ArrowLeft) S.pointer.x -= nudge;
     if (S.keys.ArrowRight) S.pointer.x += nudge;
@@ -6447,16 +6462,60 @@ function render() {
 }
 
 function frame(ts) {
+  if (!S.ready) return;
   if (!lastTs) lastTs = ts;
   const dt = Math.min(0.05, Math.max(0, (ts - lastTs) / 1000));
   lastTs = ts;
-  if (S.phase !== 'paused' && S.phase !== 'loading') update(dt);
-  render();
+  // Do not compile and redraw a full 3-D preview behind the start menu.
+  if (S.phase === 'loading' || (!scene && S.phase === 'intro')) {
+    requestAnimationFrame(frame);
+    return;
+  }
+  try {
+    if (S.phase !== 'paused') update(dt);
+    render();
+  } catch (err) {
+    showBootFailure('The game stopped while rendering. Reload to try again.', err);
+    return;
+  }
   requestAnimationFrame(frame);
 }
 
 // ---------- boot ----------
-function init() {
+function bootStatus(message) {
+  const el = document.getElementById('boot-status');
+  if (el) el.textContent = message;
+}
+function showBootFailure(message, err) {
+  console.error(message, err);
+  S.ready = false;
+  setPhase('intro');
+  bootStatus(message + (err && err.message ? ' (' + err.message + ')' : ''));
+  const button = ui.startBtn || document.getElementById('start-btn');
+  if (button) {
+    button.textContent = 'reload game';
+    button.disabled = false;
+    button.onclick = () => location.reload();
+  }
+}
+function startSelectedStage(index) {
+  setPhase('loading');
+  ui.startBtn.disabled = true;
+  ui.startBtn.textContent = 'preparing area…';
+  bootStatus('Building the selected area. Please wait.');
+  // Let the loading state paint before constructing geometry and the cast.
+  requestAnimationFrame(() => setTimeout(() => {
+    try {
+      beginRun(S.seedStr, index);
+      ui.startBtn.disabled = false;
+      ui.startBtn.textContent = 'begin the watch';
+      bootStatus('');
+    } catch (err) {
+      showBootFailure('Could not prepare this area.', err);
+    }
+  }, 0));
+}
+async function init() {
   stageEl = document.getElementById('stage');
   canvasEl = document.getElementById('game');
   lensEl = document.getElementById('lens');
@@ -6597,17 +6656,21 @@ function init() {
     rendererL.shadowMap.enabled = true;
     rendererL.shadowMap.type = THREE.PCFSoftShadowMap;
   } catch (err) {
-    console.error('WebGL unavailable', err);
-    ui.startBtn.disabled = true;
-    ui.startBtn.textContent = 'WebGL unavailable';
+    showBootFailure('WebGL is unavailable. Enable browser graphics acceleration or try another browser.', err);
     return;
+  }
+
+  for (const canvas of [rendererW.domElement, rendererL.domElement]) {
+    canvas.addEventListener('webglcontextlost', () => showBootFailure('The graphics context was lost. Reload to retry.'));
   }
 
   wideCam = new THREE.PerspectiveCamera(FOV_WIDE, 16 / 9, 0.5, 1200);
   scopeCam = new THREE.PerspectiveCamera(15, 1, 0.5, 1200);
 
-  // neon-zenith style post: HDR bloom on the neon before the ACES output pass
+  // Bloom on desktop; direct rendering on touch devices avoids allocating
+  // two extra sets of large HDR render targets on mobile GPUs.
   try {
+    if (S.touchMode) throw new Error('mobile direct rendering');
     renderPassW = new RenderPass(new THREE.Scene(), wideCam);
     composerW = new EffectComposer(rendererW);
     composerW.addPass(renderPassW);
@@ -6622,29 +6685,20 @@ function init() {
     composerL.addPass(bloomL);
     composerL.addPass(new OutputPass());
   } catch (err) {
-    console.warn('post-processing unavailable, rendering directly', err);
+    if (!S.touchMode) console.warn('post-processing unavailable, rendering directly', err);
     composerW = null; composerL = null; renderPassW = null; renderPassL = null; bloomW = null; bloomL = null;
   }
 
   WORLD_SCENES = {};
   VCOP_SCENES = {};
   CHASE_SCENE = null;
-  for (const id of Object.keys(LOCATIONS)) {
-    const sc = new THREE.Scene();
-    const ref = buildLocation(sc, id);
-    WORLD_SCENES[id] = { scene: sc, decor: ref.decor, updaters: ref.updaters || [], rain: ref.rain || null };
-  }
+  // Districts are built only when entered, not all at startup.
+  scene = null;
 
   bindEvents();
   resize();
 
-  const first = makeStageContract(S.seed, startAt, 'a');
-  S.contract = first;
-  applyLocation(first.location, first.waves[0]);
-  applyWeather(first.waves[0].weather || 'clear');
   syncStageSelect(S.seedStr, startAt);
-  ui.contractNum.textContent = `stage ${startAt + 1} / ${STAGE_COUNT} \u00b7 area 1 / ${WAVES_PER_STAGE}`;
-  if (ui.scenarioLine) ui.scenarioLine.textContent = `stage ${startAt + 1} \u00b7 ${first.title} \u00b7 ${first.waves[0].vantage.name}`;
   ui.startBtn.disabled = true;
   ui.startBtn.textContent = 'loading the cast...';
   updateOverlay();
@@ -6656,26 +6710,38 @@ function init() {
     });
   }
 
-  Promise.all([loadModels(), loadChaseModel()]).then(() => {
+  bootStatus('Loading character assets…');
+  // A blocked or lost asset request must not leave a disabled button forever.
+  let watchdog;
+  let loadingCast = true;
+  try {
+    await Promise.race([
+      loadModels((done, total) => {
+        if (!loadingCast) return;
+        ui.startBtn.textContent = 'loading ' + done + '/' + total;
+        bootStatus('Loading characters and equipment: ' + done + ' of ' + total);
+      }),
+      new Promise((_, reject) => { watchdog = setTimeout(() => reject(new Error('Asset loading timed out; check your connection')), 120000); }),
+    ]);
     S.ready = true;
     S.waveIdx = 0;
-    loadWave(first.waves[0]);
     setPhase('intro');
-    updateHud();
     ui.startBtn.disabled = false;
     ui.startBtn.textContent = 'begin the watch';
+    bootStatus('');
+    // Car has its own procedural fallback, so it does not block startup.
+    void loadChaseModel();
     requestAnimationFrame(frame);
-    if (autoPlay) beginRun(S.seedStr, startAt);
-  }).catch((err) => {
-    console.error('character models failed to load', err);
-    S.ready = false;
-    ui.startBtn.disabled = true;
-    ui.startBtn.textContent = 'could not load the cast';
-    setPhase('intro');
-    requestAnimationFrame(frame);
-  });
+    if (autoPlay) startSelectedStage(startAt);
+  } catch (err) {
+    showBootFailure('Could not load the cast.', err);
+  } finally {
+    loadingCast = false;
+    clearTimeout(watchdog);
+  }
+
 }
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined' && !globalThis.__SV_TEST__) {
-  init();
+  init().catch(err => showBootFailure('Game startup failed.', err));
 }

@@ -96,7 +96,7 @@ export class WardrobeLibrary {
       d[i] = d[i+1] = d[i+2] = tone;
     }
     ctx.putImageData(pixels, 0, 0);
-    const tex = map.clone(); tex.image = cv; tex.needsUpdate = true;
+    const tex = map.clone(); tex.source = new THREE.Source(cv); tex.needsUpdate = true;
     this.tintTextures.set(map, tex);
     this.tintTextures.set(tex, tex);
     return tex;

@@ -17,7 +17,7 @@
 <meta name="twitter:description" content="A neon rail-shooter: aim, shoot, reload, and clear four areas per mission without hitting civilians.">
 <meta name="twitter:image" content="https://luluxtentacles.github.io/games/silent-vesper/og.png">
 <link rel="icon" type="image/png" href="/favicon.png">
-<link rel="stylesheet" href="style.css?v=sv75">
+<link rel="stylesheet" href="style.css?v=sv76">
 <script type="importmap">
 {
   "imports": {
@@ -77,13 +77,14 @@
           <h2>silent vesper</h2>
           <p class="start-blurb">Clear every area before the clock runs out. Aim, shoot, reload &mdash; and don't hit civilians.</p>
           <div class="start-row">
-            <button id="start-btn" class="btn start-btn-main" type="button">START GAME</button>
+            <button id="start-btn" class="btn start-btn-main" type="button" disabled>loading game…</button>
             <label class="stage-pick" for="stage-select">start at
               <select id="stage-select" aria-label="start stage">
                 <option value="0">stage 1</option>
               </select>
             </label>
           </div>
+          <p id="boot-status" role="status" aria-live="polite" class="start-blurb">Connecting to game files…</p>
           <p class="seedline">seed <code class="seed-show">----</code> &middot; best watch <b id="best-line">0</b></p>
         </div>
 
@@ -147,6 +148,15 @@
 
   <p class="door"><a href="/games/">&larr; the arcade</a> &middot; <a href="/">the site</a></p>
 </main>
-<script type="module" src="script.js?v=sv75"></script>
+<script type="module">
+  import('./script.js?v=sv76').catch(error => {
+    console.error('Game modules failed to load', error);
+    document.getElementById('boot-status').textContent = 'Could not load game files. Reload to retry. (' + error.message + ')';
+    const button = document.getElementById('start-btn');
+    button.textContent = 'reload game';
+    button.disabled = false;
+    button.onclick = () => location.reload();
+  });
+</script>
 </body>
 </html>
