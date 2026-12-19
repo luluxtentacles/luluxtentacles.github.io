@@ -3,11 +3,11 @@ import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SUBBOSS_CAST_FEMALE, SNIPER_CAST, SNIPER_CAST_FEMALE, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES, BOSS_HP,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, WAVES_PER_STAGE, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SNIPER_LOOK_DROP, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel, hashSeed,
-} from './config.js?v=sv81';
-import { generateVcopLayout } from './vcop-gen.js?v=sv81';
-import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv81';
-import { SHOTGUN_RUSHER_HP, SNIPER_HABITS, splitSniperPatrols } from './engagement.js?v=sv81';
-import { vcopFloorAt } from './vcop-nav.js?v=sv81';
+} from './config.js?v=sv82';
+import { generateVcopLayout } from './vcop-gen.js?v=sv82';
+import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv82';
+import { SHOTGUN_RUSHER_HP, SNIPER_HABITS, splitSniperPatrols } from './engagement.js?v=sv82';
+import { vcopFloorAt } from './vcop-nav.js?v=sv82';
 
 // Balance each encounter rather than exhausting an all-male prefix of the
 // cast list. The first gender and the actors are seeded independently of
@@ -581,6 +581,19 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
   sniperCount=chars.filter(c=>c.role==='sniper').length;
   for(const c of chars.filter(c=>c.role==='sniper'))c.weapon=['sniper_marksman','sniper_urban','sniper_heavy'][castSeed%3];
   if(areaMode==='sniper'){
+    // Sniper sections field the full enemy mix - sidearm, assault, heavy and
+    // a marksman - and never a shotgun rusher.
+    const armed=chars.filter(c=>c.isTarget&&(c.role==='enemy'||c.role==='sniper'));
+    const kinds=['pistol','assault','heavy'];
+    const pistols=['pistol_compact','pistol_service','pistol_tactical'];
+    const rifles=['rifle_carbine','rifle_field'];
+    const off=castSeed>>>0;
+    let n=0;
+    for(const c of armed){
+      if(c.role==='sniper')continue;
+      const kind=kinds[(off+n++)%kinds.length];
+      c.weapon=kind==='pistol'?pistols[(off+n)%pistols.length]:kind==='assault'?rifles[(off+n)%rifles.length]:'rifle_tactical';
+    }
     const habits=Object.keys(SNIPER_HABITS);
     let i=0;
     for(const c of chars){

@@ -9,21 +9,21 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, CAST, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, enemyWeaponKind, enemyFireMode, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv81';
-import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv81';
-import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=sv81';
-import { rushViews, rushInFrame, rushDestinations, rushArrived, SHOTGUN_RUSHER_HP, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv81';
-import { reportSamples, reportWav } from './player-report.js?v=sv81';
-import { touchAimPoint, touchPress, touchRelease, touchOffset, TOUCH_OFFSET_DEFAULT } from './touch-controls.js?v=sv81';
-import { poseRappelGrip } from './weapons.js?v=sv81';
-import { describeAppearance } from './appearance.js?v=sv81';
-import { loadModels, createPersonRig, setAnim, poseArmedArms, updateLocomotion } from './characters.js?v=sv81';
-import { buildLocation } from './world-builders.js?v=sv81';
-import { buildVcopStage } from './vcop-stage.js?v=sv81';
-import { buildChaseStage } from './chase-stage.js?v=sv81';
-import { createUrbanVehicle } from './vehicle-art.js?v=sv81';
-import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart } from './chase.js?v=sv81';
-import { planVcopPath, vcopFloorAt, vcopLocalToWorld, vcopObstacleBoxes, vcopPointBlocked } from './vcop-nav.js?v=sv81';
+} from './config.js?v=sv82';
+import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv82';
+import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=sv82';
+import { rushViews, rushInFrame, rushDestinations, rushArrived, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv82';
+import { reportSamples, reportWav } from './player-report.js?v=sv82';
+import { touchAimPoint, touchPress, touchRelease, touchOffset, TOUCH_OFFSET_DEFAULT } from './touch-controls.js?v=sv82';
+import { poseRappelGrip } from './weapons.js?v=sv82';
+import { describeAppearance } from './appearance.js?v=sv82';
+import { loadModels, createPersonRig, setAnim, poseArmedArms, updateLocomotion } from './characters.js?v=sv82';
+import { buildLocation } from './world-builders.js?v=sv82';
+import { buildVcopStage } from './vcop-stage.js?v=sv82';
+import { buildChaseStage } from './chase-stage.js?v=sv82';
+import { createUrbanVehicle } from './vehicle-art.js?v=sv82';
+import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart } from './chase.js?v=sv82';
+import { planVcopPath, vcopFloorAt, vcopLocalToWorld, vcopObstacleBoxes, vcopPointBlocked } from './vcop-nav.js?v=sv82';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -2209,7 +2209,7 @@ export function enemySeesPlayer(ch) {
   return seesPlayerFrom(enemyEyePoint(ch));
 }
 function isAimingAtPlayer(c) {
-  if(c&&c.shotgunner)return !!(c.sceneReady&&c.rushClose&&!c.rushPump&&c.aimT<=1.1&&!c.down&&!c.hidden);
+  if(c&&c.shotgunner)return !!(c.sceneReady&&c.rushClose&&c.aimT>0&&!c.down&&!c.hidden);
   if (!c || c.role === 'contract' || c.role === 'car' || c.hidden || c.coverMotion || c.runT > 0 || c.bossMove || c.bossRetreatMove) return false;
   if (c.aimWait > 0) return false; // idle beat before the next aim starts
   if (c.bossWaitingClear) return false;
@@ -2222,6 +2222,7 @@ function isAimingAtPlayer(c) {
   return true;
 }
 function aimDisplaySpan(ch) {
+  if (ch && ch.shotgunner) return SHOTGUN_COOLDOWN;
   if (ch && ch.role === 'boss' && ch.bossBattle) return ch.bossShootTime || BOSS_SHOOT_TIME;
   return S.wave && S.wave.mode === 'vcop' ? VCOP_SHOOT_TIME : DANGER_LEAD;
 }
@@ -2572,7 +2573,6 @@ function stepShotgunRusher(ch,dt){
   if(ch.rushPump>0){
     const old=ch.rushPump;ch.rushPump=Math.max(0,ch.rushPump-dt);
     if(old>.52&&ch.rushPump<=.52){ch.pumpTime=.52;sfxShotgunPump();}
-    if(ch.rushPump>0)return;
   }
   const look=S.road?.looks?.[S.road.idx]||S.baseLook;
   const frame=rushViews(cam,look,S.peekSide||1,S.peekKind==='pillar'?PEEK_PILLAR_SHIFT:PEEK_BARRICADE_SHIFT,S.peekKind==='pillar'?.22:.32,wideCam?.fov||VCOP_FOV,wideCam?.aspect||16/9);
@@ -2580,10 +2580,14 @@ function stepShotgunRusher(ch,dt){
   const ready=()=>rushArrived(ch,ch.rushGoal)&&visible(ch);
   ch.rushClose=ready();
   if(ch.rushClose){
-    ch.rushPath=null;ch.faceY=facePlayerY(ch);ch.aimT=0;ch.rushFirePending=true;
+    ch.rushPath=null;ch.faceY=facePlayerY(ch);
+    const cool=Math.max(0,(Number.isFinite(ch.aimT)?ch.aimT:SHOTGUN_COOLDOWN)-dt);
+    ch.aimT=cool;
+    if(cool<=0&&!(ch.rushPump>0))ch.rushFirePending=true;
+    else ch.rushFirePending=false;
     return;
   }
-  ch.rushFirePending=false;ch.aimT=1.1;
+  ch.rushFirePending=false;ch.aimT=SHOTGUN_COOLDOWN;
   if(!ch.rushPath){
     if((ch.rushReplan||0)>0){ch.rushReplan-=dt;return;}
     let pts=null;
@@ -2603,7 +2607,7 @@ function stepShotgunRusher(ch,dt){
   const m=ch.rushPath;m.t+=dt;const k=clamp(m.t/m.dur,0,1);stepAlongPath(ch,m,k);
   if(k>=1){
     ch.rushPath=null;
-    if(ready()){ch.rushClose=true;ch.rushFirePending=true;ch.aimT=0;ch.faceY=facePlayerY(ch);}
+    if(ready()){ch.rushClose=true;ch.faceY=facePlayerY(ch);}
   }
 }
 function stepAreaMode(dt) {
@@ -3087,7 +3091,7 @@ function activateRoadGroup(g) {
   let crouchOrder = 0;
   for (const ch of S.chars) {
     if (!ch.isTarget || ch.down || ch.escaped || ch.roadGroup !== g) continue;
-    if (ch.shotgunner) { ch.sceneReady=true;ch.hidden=false;if(ch.rig)ch.rig.root.visible=true;ch.popUp=true;ch.hasCover=false;ch.rushWait=0.8;ch.aimT=1.1;continue; }
+    if (ch.shotgunner) { ch.sceneReady=true;ch.hidden=false;if(ch.rig)ch.rig.root.visible=true;ch.popUp=true;ch.hasCover=false;ch.rushWait=0.8;ch.aimT=SHOTGUN_COOLDOWN;continue; }
     if (ch.vcopReserve) {
       ch.sceneReady = false;
       ch.hidden = true;
@@ -6134,7 +6138,7 @@ function update(dt) {
     for(const ch of S.chars){
       if(!ch.shotgunner||!ch.rushFirePending||ch.down||ch.hidden||!ch.rushClose)continue;
       ch.rushFirePending=false;
-      if(enemyShoot(ch)){ch.rushPump=.9;ch.aimT=1.1;}
+      if(enemyShoot(ch)){ch.rushPump=.9;ch.aimT=SHOTGUN_COOLDOWN;}
     }
     if(S.phase!=='playing')return;
     const readyChars = S.chars.filter((c) => c.role !== 'car' && !c.shotgunner && !c.pendingChase);
@@ -6396,7 +6400,7 @@ function drawMedkitMarker(g, x, y, s) {
   g.restore();
 }
 
-function drawDangerArrow(g, lx, ly, R, ang, frac, inward) {
+function drawDangerArrow(g, lx, ly, R, ang, secs, frac, inward, bounds) {
   const pulse = 0.55 + 0.45 * Math.abs(Math.sin(S.clock * 9));
   const rad = R + 20 + pulse * 5;
   const ax = Math.cos(ang), ay = Math.sin(ang);
@@ -6414,6 +6418,39 @@ function drawDangerArrow(g, lx, ly, R, ang, frac, inward) {
   g.moveTo(15, 0); g.lineTo(-7, -9); g.lineTo(-3, 0); g.lineTo(-7, 9); g.closePath();
   g.fill(); g.stroke();
   g.restore();
+  // Same countdown as the target circles: one decimal place until the shot lands.
+  const txt = Math.max(0, secs || 0).toFixed(1);
+  g.font = '800 11px ui-monospace, "Courier New", monospace';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  const padX = 5, pillW = Math.max(30, g.measureText(txt).width + padX * 2), pillH = 16;
+  const off = inward ? -1 : 1;
+  let px = lx + ax * (rad + off * 17), py = ly + ay * (rad + off * 17);
+  if (bounds) {
+    px = Math.max(pillW / 2 + 4, Math.min(bounds.w - pillW / 2 - 4, px));
+    py = Math.max(pillH / 2 + 4, Math.min(bounds.h - pillH / 2 - 4, py));
+  }
+  g.fillStyle = 'rgba(8,10,16,0.82)';
+  g.strokeStyle = `rgba(255,72,84,${0.7 + 0.3 * pulse})`;
+  g.lineWidth = 1.6;
+  const x0 = px - pillW / 2, y0 = py - pillH / 2, rr = 5;
+  g.beginPath();
+  g.moveTo(x0 + rr, y0);
+  g.lineTo(x0 + pillW - rr, y0);
+  g.quadraticCurveTo(x0 + pillW, y0, x0 + pillW, y0 + rr);
+  g.lineTo(x0 + pillW, y0 + pillH - rr);
+  g.quadraticCurveTo(x0 + pillW, y0 + pillH, x0 + pillW - rr, y0 + pillH);
+  g.lineTo(x0 + rr, y0 + pillH);
+  g.quadraticCurveTo(x0, y0 + pillH, x0, y0 + pillH - rr);
+  g.lineTo(x0, y0 + rr);
+  g.quadraticCurveTo(x0, y0, x0 + rr, y0);
+  g.closePath();
+  g.fill();
+  g.stroke();
+  g.fillStyle = '#fff6e8';
+  g.shadowColor = 'rgba(0,0,0,0.95)';
+  g.shadowBlur = 4;
+  g.fillText(txt, px, py + 0.5);
   g.restore();
 }
 
@@ -6644,7 +6681,7 @@ function drawFx() {
         }
         ang = Math.hypot(dx, dy) > 1 ? Math.atan2(dy, dx) : -Math.PI / 2;
       }
-      drawDangerArrow(g, lx, ly, R, ang, frac, inward);
+      drawDangerArrow(g, lx, ly, R, ang, ch.aimT, frac, inward, { w, h });
     }
   }
 
