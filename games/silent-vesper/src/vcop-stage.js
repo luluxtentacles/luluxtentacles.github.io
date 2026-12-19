@@ -1,10 +1,12 @@
+import {createUrbanVehicle} from './vehicle-art.js?v=sv79';
+import {finishEnvironment,cargoCrate,ventilationUnit} from './scene-art.js?v=sv79';
 // Virtua Cop stage builder. Builds either the outdoor arcade street or an
 // indoor room-to-room run from the layout handed in by the procedural generator
 // (vcop-gen.js). All cover props are placed from layout.covers; all camera
 // scene data comes from layout.scenes. One scene per generated layout.
 import * as THREE from 'three';
-import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv78';
-import { makeCityKit } from './city-kit.js?v=sv78';
+import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv79';
+import { makeCityKit } from './city-kit.js?v=sv79';
 
 function hashStr(s) {
   let h = 2166136261 >>> 0;
@@ -329,6 +331,16 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
             signAt('P  B1',side*(rh-.32),fy+2.65,-hd*.35,2.5,.7,0xffcb55,side>0?-Math.PI/2:Math.PI/2,g);
           }
           for(let z=-hd+1.5;z<hd-1;z+=4) addBox(g,.12,.022,1.9,0,fy+.014,z,whitePaint);
+          // Exposed overhead conduits and ventilation equipment; no new
+          // ground obstacles are introduced.
+          for(const side of [-1,1]){
+            const pipeMat=new THREE.MeshStandardMaterial({color:side<0?0x854943:0x727b82,roughness:.55,metalness:.44});
+            for(const x of [side*(rh-.72),side*(rh-1.12)]){
+              const pipe=new THREE.Mesh(new THREE.CylinderGeometry(.078,.078,hd*2-.8,10),pipeMat);
+              pipe.rotation.x=Math.PI/2;pipe.position.set(x,fy+H-.23,0);g.add(pipe);
+            }
+            for(const z of [-hd*.52,hd*.52]){const vent=ventilationUnit(1.2,.48,.18);vent.rotation.y=side>0?-Math.PI/2:Math.PI/2;vent.position.set(side*(rh-.25),fy+H-.55,z);g.add(vent);}
+          }
         }
         if (localTheme === 'subway') {
           const trainMat = new THREE.MeshStandardMaterial({color:0x768b9a,roughness:.4,metalness:.66});
@@ -339,10 +351,15 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
           for(let z=-hd+.45;z<hd-.4;z+=.34) addBox(g,.26,.03,.12,edgeX,fy+.027,z,yellow);
           // Recessed-looking train body and repeated windows/doors along the wall.
           addBox(g,.78,2.65,hd*2-.8,rh-.49,fy+1.53,0,trainMat);
+          addBox(g,.10,.22,hd*2-.86,rh-.91,fy+.55,0,darkMetal);
+          addBox(g,.07,.16,hd*2-.86,rh-.91,fy+1.28,0,new THREE.MeshStandardMaterial({color:0x315d72,roughness:.49,metalness:.45}));
+          addBox(g,.09,.06,hd*2-.86,rh-.92,fy+2.68,0,chromeMat);
           for(let z=-hd+2;z<hd-1.3;z+=3.8) {
             addBox(g,.08,.86,1.65,rh-.91,fy+1.92,z-.55,glassMat);
             addBox(g,.09,2.15,1.22,rh-.92,fy+1.16,z+1.0,chromeMat);
             addBox(g,.10,.74,.81,rh-.97,fy+1.8,z+1,glassMat);
+            addBox(g,.12,2.1,.027,rh-.985,fy+1.15,z+1,darkMetal);
+            addBox(g,.11,.13,.08,rh-.988,fy+1.12,z+.82,chromeMat);
           }
           signAt('M  LINE 02',-rh+.18,fy+2.75,0,3.4,.8,0x4fe6ff,Math.PI/2,g);
           addBox(g,.07,.1,hd*2-1,-rh+.18,fy+1.25,0,doorGlow);
@@ -365,11 +382,22 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
         for (const side of [-1, 1]) {
           for (let z = -hd + 4.0; z < hd - 2.6; z += 6.9 + rand() * 1.1) {
             const bh = 8.2 + rand() * 11.5, bw = 4.5, bd = 6.1 + rand() * 0.7;
-            const bg = new THREE.MeshStandardMaterial({ color: 0x17122b, roughness: 0.86, metalness: 0.12, emissive: 0x0a0718, emissiveIntensity: 0.4 });
+            const bg = kit.facade(kit.pickFacade(.42),bd,bh);
             addBox(g, bw, bh, bd, side * (edge + 2.45), bh / 2, z, bg);
             const ac = streetNeon[bIdx % streetNeon.length];
             addBox(g, 0.42, 0.14, bd * 0.86, side * (edge + 0.15), 2.9, z, new THREE.MeshStandardMaterial({ color: ac, roughness: 0.5, metalness: 0.2, emissive: ac, emissiveIntensity: 0.35 }));
-            addBox(g, 0.08, 1.45, bd - 2.0, side * (edge - 0.02), 1.3, z, new THREE.MeshStandardMaterial({ color: 0xffe2b0, roughness: 0.4, metalness: 0.1, emissive: 0xffca7a, emissiveIntensity: 0.75 }));
+            // Storefront glazing, mullions and recessed doorway, all flush
+            // with the original building edge rather than in the nav lane.
+            const front=side*(edge+.05);
+            addBox(g,.12,2.28,bd-.72,front,1.30,z,darkMetal);
+            for(const k of [-1,1]){
+              addBox(g,.055,1.65,(bd-1.65)/2,front-side*.08,1.43,z+k*(bd*.25+.12),glassMat);
+              addBox(g,.072,.045,(bd-1.65)/2,front-side*.10,1.06,z+k*(bd*.25+.12),chromeMat);
+            }
+            for(const k of [-1,1])addBox(g,.11,2.1,.09,front-side*.11,1.18,z+k*.62,chromeMat);
+            addBox(g,.09,2.12,1.15,front-side*.07,1.18,z,new THREE.MeshStandardMaterial({color:0x18262f,roughness:.50,metalness:.46}));
+            addBox(g,.12,.10,.15,front-side*.15,1.14,z+.40,chromeMat);
+            const hvac=ventilationUnit(.85,.48,.15);hvac.rotation.y=side>0?-Math.PI/2:Math.PI/2;hvac.position.set(front-side*.13,5.4,z-bd*.30);g.add(hvac);
             const word = signWords[(bIdx + (side > 0 ? 3 : 0)) % signWords.length];
             signAt(word, side * (edge - 0.16), 4.35 + (bIdx % 3) * 0.62, z, 3.7, 0.9, ac, side > 0 ? -Math.PI / 2 : Math.PI / 2, g);
             bIdx++;
@@ -892,34 +920,16 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
 
   // ---------- cover props (shared; placed from layout.covers) ----------
   const carMats = [0x8c2f4f, 0x1f5f78, 0x8a6a22, 0x3a4f8a, 0x5a3a78];
-  function addCar(c, variant) {
-    const g = new THREE.Group();
-    const bodyMat = new THREE.MeshStandardMaterial({ color: carMats[variant % carMats.length], roughness: 0.38, metalness: 0.55 });
-    addBox(g, 1.88, 0.46, 4.05, 0, 0.56, 0, bodyMat);
-    addBox(g, 1.78, 0.22, 3.9, 0, 0.3, 0, wheelMat);
-    addBox(g, 1.52, 0.26, 1.95, 0, 0.89, -0.12, glassMat);
-    addBox(g, 1.44, 0.05, 1.72, 0, 1.05, -0.12, bodyMat);
-    for (const wx of [-0.96, 0.96]) for (const wz of [-1.28, 1.28]) {
-      const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.24, 10), wheelMat);
-      wh.rotation.z = Math.PI / 2; wh.position.set(wx, 0.29, wz); g.add(wh);
-    }
-    for (const hx of [-0.6, 0.6]) {
-      addBox(g, 0.32, 0.12, 0.06, hx, 0.62, 2.04, new THREE.MeshBasicMaterial({ color: 0xfff3c4, toneMapped: false }));
-      addBox(g, 0.3, 0.1, 0.05, hx, 0.64, -2.03, new THREE.MeshBasicMaterial({ color: 0xff3348, toneMapped: false }));
-    }
-    addBox(g, 1.9, 0.06, 0.12, 0, 0.36, 2.03, chromeMat);
-    g.position.set(c.x, c.y || 0, c.z); g.rotation.y = c.rot || 0; scene.add(g);
+  function addCar(c,variant){
+    const g=createUrbanVehicle({color:carMats[variant%carMats.length],variant});
+    // Parked cars use the chase asset but keep the existing gameplay cover
+    // envelope (low body, with the cabin scaled to avoid a false bullet shield).
+    g.scale.set(.96,.68,.94);g.position.set(c.x,c.y||0,c.z);g.rotation.y=c.rot||0;scene.add(g);
   }
-  function addCrates(c, variant) {
-    const g = new THREE.Group();
-    const matA = new THREE.MeshStandardMaterial({ color: variant % 2 ? 0x39463a : 0x4a4032, roughness: 0.82, metalness: 0.12 });
-    const matB = new THREE.MeshStandardMaterial({ color: variant % 2 ? 0x2b3440 : 0x3b3540, roughness: 0.78, metalness: 0.2 });
-    addBox(g, 1.5, 0.54, 0.95, 0, 0.27, 0, matA);
-    addBox(g, 1.28, 0.38, 0.84, 0.05, 0.73, 0.03, matB);
-    addBox(g, 0.62, 0.5, 0.68, 0.98, 0.25, 0.08, matA);
-    addBox(g, 1.54, 0.06, 0.99, 0, 0.54, 0, chromeMat);
-    addBox(g, 1.32, 0.06, 0.88, 0.05, 0.92, 0.03, chromeMat);
-    g.position.set(c.x, c.y || 0, c.z); g.rotation.y = c.rot || 0; scene.add(g);
+  function addCrates(c,variant){
+    const g=new THREE.Group(),lower=cargoCrate(variant%2?0x485348:0x655444,1.55,.54,.95),upper=cargoCrate(variant%2?0x39424b:0x564347,1.30,.38,.84);
+    upper.position.set(.04,.54,.02);g.add(lower,upper);
+    g.position.set(c.x,c.y||0,c.z);g.rotation.y=c.rot||0;scene.add(g);
   }
   function addBarrier(c) {
     const g = new THREE.Group();
@@ -943,6 +953,7 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
     addBox(g, 1.15, 2.35, 0.95, 0, 1.18, 0, stone);
     addBox(g, 1.3, 0.14, 1.08, 0, 2.4, 0, darkMetal);
     addBox(g, 1.28, 0.22, 1.06, 0, 0.11, 0, darkMetal);
+    const vent=ventilationUnit(.48,.35,.09);vent.position.set(0,.61,.51);g.add(vent);
     addBox(g, 0.94, 0.06, 0.05, 0, 1.35, 0.49, new THREE.MeshBasicMaterial({ color: pick(), toneMapped: false }));
     g.position.set(c.x, c.y || 0, c.z); g.rotation.y = c.rot || 0; scene.add(g);
   }
@@ -1049,5 +1060,6 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
     if (scene.background != null) worldScene.background = scene.background;
     if (scene.fog) worldScene.fog = scene.fog;
   }
+  finishEnvironment(stageRoot);
   return out;
 }

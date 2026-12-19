@@ -1,12 +1,13 @@
 // V5 modular cast service: preloads the fitted character/weapon templates in
 // loadModels(), then spawns clones synchronously from createPersonRig().
 import * as THREE from 'three';
-import { buildGaitClips } from './gait.js?v=sv78';
-import { CIVILIAN_LOOKS } from './appearance.js?v=sv78';
+import { buildGaitClips } from './gait.js?v=sv79';
+import { CIVILIAN_LOOKS } from './appearance.js?v=sv79';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
-import { CAST, ENEMY_CASTS, SUBBOSS_CAST, SUBBOSS_CAST_FEMALE, SNIPER_CAST, SNIPER_CAST_FEMALE, BOSS_CASTS, HOSTAGE_CASTS, CHAR_SCALE, clamp } from './config.js?v=sv78';
-import { WardrobeLibrary } from './wardrobe.js?v=sv78';
-import { WeaponLibrary, WeaponRig } from './weapons.js?v=sv78';
+import { CAST, ENEMY_CASTS, SUBBOSS_CAST, SUBBOSS_CAST_FEMALE, SNIPER_CAST, SNIPER_CAST_FEMALE, BOSS_CASTS, HOSTAGE_CASTS, CHAR_SCALE, clamp } from './config.js?v=sv79';
+import { WardrobeLibrary } from './wardrobe.js?v=sv79';
+import { createPumpWeapon } from './weapon-art.js?v=sv79';
+import { WeaponLibrary, WeaponRig } from './weapons.js?v=sv79';
 
 // Explicit per-cast looks (manifest IDs only). A cast may override any field
 // with cast.wardrobe = { body, outfit, hair, weapon, tone, hairTint, clothingTint }.
@@ -150,7 +151,8 @@ export function loadModels(onProgress = () => {}) {
     const entries = new Map();
     for (const e of ROLES) if (!entries.has(e.cast.id)) entries.set(e.cast.id, e);
     const looks = new Map();
-    const weaponIds = new Set(['rifle_carbine']);
+    const weaponIds = new Set(weaponLib.manifest.map(w=>w.id));
+    weaponTemplates.set('shotgun_pump',createPumpWeapon());
     for (const { cast, role } of entries.values()) {
       const look = lookFor(cast, role);
       looks.set(cast.id, look);
@@ -253,7 +255,7 @@ export function createPersonRig(cast, height, opts = {}) {
   const rig = { root, model, bones, mixer, actions, gait: tpl.gait, crouch:tpl.crouch, modelScale: height / tpl.height * (opts.charScale ?? CHAR_SCALE), animName: null, weaponRig: null, rifle: null };
   if (opts.armed) {
     const ow = cast.wardrobe && cast.wardrobe.weapon;
-    const wid = ow !== undefined ? ow : (tpl.look.weapon || 'rifle_carbine');
+    const wid = opts.weapon || (ow !== undefined ? ow : (tpl.look.weapon || 'rifle_carbine'));
     const src = wid ? weaponTemplates.get(wid) : null;
     if (src) {
       const weaponRig = new WeaponRig(rig, { mountRoot: root, height });

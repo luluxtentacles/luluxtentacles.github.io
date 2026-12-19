@@ -1,6 +1,6 @@
 // ---------- ballistics (pure) ----------
 import * as THREE from 'three';
-import { SHOT_SPEED, GRAVITY, WIND_F } from './config.js?v=sv78';
+import { SHOT_SPEED, GRAVITY, WIND_F } from './config.js?v=sv79';
 
 export function bulletAt(cam, dir, right, s, wind) {
   // Dead-straight arcade round: no gravity, no wind drift.
@@ -44,19 +44,12 @@ export function hitTestPerson(person, point, occluderTop) {
   const dz = point.z - person.z;
   const rr = Math.hypot(dx, dz);
   const baseY = person.y || 0;
-  if (person.car || person.role === 'car') {
-    if (!Array.isArray(person.wheels)) return null;
-    const R = 0.72;
-    for (const w of person.wheels) {
-      const wx = point.x - w.x, wy = point.y - w.y, wz = point.z - w.z;
-      if (wx * wx + wy * wy + wz * wz <= R * R) return 'wheel';
-    }
-    const adx = Math.abs(dx), adz = Math.abs(dz);
-    if (adx <= 1.15 && adz <= 2.15 && point.y >= baseY - 0.08 && point.y <= baseY + 1.26) {
-      if (point.y >= baseY + 0.58 && adx <= 0.62 && adz <= 1.05) return 'driver';
-      return 'car';
-    }
-    return null;
+  if(person.car||person.role==='car'){
+    for(const w of person.wheels||[])if(!w.damaged&&Math.hypot(point.x-w.x,point.y-w.y,point.z-w.z)<=(w.r||.37))return 'wheel';
+    const d=person.driverHit;
+    if(d&&Math.hypot(point.x-d.x,point.y-d.y,point.z-d.z)<=(d.r||.25))return 'driver';
+    const a=person.faceY||0,c=Math.cos(a),sn=Math.sin(a),lx=dx*c-dz*sn,lz=dx*sn+dz*c;
+    return Math.abs(lx)<=.95&&Math.abs(lz)<=2.15&&point.y>=baseY+.32&&point.y<=baseY+.96?'car':null;
   }
   const h = person.height || 1.8;
   const tucked = !!(person.hidden && person.coverHittable);
@@ -111,7 +104,7 @@ export function partialPeekHit(peek,cam,dir) {
   for(const [zone,center,radius] of [['head',peek.head,peek.headR],['body',peek.torso,peek.bodyR]]) {
     const x=center.x-cam.x,y=center.y-cam.y,z=center.z-cam.z;
     const along=x*dir.x+y*dir.y+z*dir.z;
-    if(along<3||along>800)continue;
+    if(along<0.5||along>800)continue;
     const point={x:cam.x+dir.x*along,y:cam.y+dir.y*along,z:cam.z+dir.z*along};
     if(Math.hypot(point.x-center.x,point.y-center.y,point.z-center.z)>radius)continue;
     if(peekCoverBlocks(peek,point,cam))continue;
@@ -161,12 +154,33 @@ export function boxesBlockSegment(boxes, a, b) {
   return !!hit && hit.t < len - 0.05;
 }
 
+function raySphere(cam,dir,sph,r){
+ const x=sph.x-cam.x,y=sph.y-cam.y,z=sph.z-cam.z;
+ const t=x*dir.x+y*dir.y+z*dir.z,disc=r*r-(x*x+y*y+z*z-t*t);
+ return disc>=0&&t>0.5?t-Math.sqrt(disc):null;
+}
+export function vehicleRayHit(car,cam,dir){
+ if(car.hidden||car.pendingChase)return null;
+ const parts=[];
+ for(const w of car.wheels||[]){
+   if(w.damaged)continue;const s=raySphere(cam,dir,w,w.r||.37);if(s!=null)parts.push({zone:'wheel',s});
+ }
+ if(car.driverHit){const s=raySphere(cam,dir,car.driverHit,car.driverHit.r||.25);if(s!=null)parts.push({zone:'driver',s});}
+ const body=rayCastBoxes([{x:car.x,y:(car.y||0)+.32,z:car.z,hw:.95,hd:2.13,h:.66,rot:car.faceY||0}],cam,dir);
+ if(body)parts.push({zone:'car',s:body.t});
+ // A wheel protrudes into a fender, and the driver is visible through glass.
+ // Prefer a visible wheel/driver to an overlapping hull approximation.
+ parts.sort((a,b)=>a.s-b.s);
+ const first=parts[0],part=first&&first.zone==='car'?parts.find(p=>p.zone!=='car'&&p.s-first.s<.45)||first:first;
+ return part?{...part,point:bulletAt(cam,dir,null,part.s,0)}:null;
+}
 export function findAllHits(cam, dir, right, wind, people, poseOf) {
   const hits = [];
   for (const p of people) {
     const pose = poseOf ? poseOf(p) : p;
-    if (!pose) continue;
+    if (!pose || pose.pendingChase) continue;
     if ((pose.down && !pose.dying) || pose.escaped) continue;
+    if(pose.car||pose.role==='car'){const hit=vehicleRayHit(pose,cam,dir);if(hit)hits.push({p,...hit,head:false});continue;}
     if (pose.peekHit && (!pose.hidden || pose.coverHittable)) {
       const h=partialPeekHit(pose.peekHit,cam,dir);
       if(h)hits.push({p,...h,head:h.zone==='head'});
@@ -178,7 +192,7 @@ export function findAllHits(cam, dir, right, wind, people, poseOf) {
     // camera looks along +/-X in those layouts.
     const cy = (pose.y || 0) + (pose.height || 1.8) * 0.55;
     const s = (pose.x - cam.x) * dir.x + (cy - cam.y) * dir.y + (pose.z - cam.z) * dir.z;
-    if (s < 3 || s > 800) continue; // 4.5x world: targets up to ~400m away
+    if (s < 0.5 || s > 800) continue; // 4.5x world: targets up to ~400m away
     const pt = bulletAt(cam, dir, right, s, wind);
     const shieldTop = pose.hidden && pose.coverHittable ? effectiveCoverTop(pose, cam) : undefined;
     const zone = hitTestPerson(pose, pt, shieldTop);

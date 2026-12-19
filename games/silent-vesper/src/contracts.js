@@ -3,10 +3,10 @@ import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SUBBOSS_CAST_FEMALE, SNIPER_CAST, SNIPER_CAST_FEMALE, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES, BOSS_HP,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, WAVES_PER_STAGE, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SNIPER_LOOK_DROP, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel, hashSeed,
-} from './config.js?v=sv78';
-import { generateVcopLayout } from './vcop-gen.js?v=sv78';
-import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv78';
-import { vcopFloorAt } from './vcop-nav.js?v=sv78';
+} from './config.js?v=sv79';
+import { generateVcopLayout } from './vcop-gen.js?v=sv79';
+import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv79';
+import { vcopFloorAt } from './vcop-nav.js?v=sv79';
 
 // Balance each encounter rather than exhausting an all-male prefix of the
 // cast list. The first gender and the actors are seeded independently of
@@ -222,13 +222,14 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
     const lanes = [-2.8, 2.8, 0, -5.5, 5.5];
     const padY = Number.isFinite(vp.floorY) ? vp.floorY : 0;
     const camZ = (vp.cam && Number.isFinite(vp.cam.z)) ? vp.cam.z : 24;
-    for (let i = 0; i < 5; i++) {
-      const x = lanes[i % lanes.length], z = camZ - 13.5 - i * 8.6;
+    for (let i = 0; i < 8; i++) {
+      const reserve = i >= 3;
+      const x = lanes[i % lanes.length], z = camZ - 12 - (i % 3) * 7.5;
       chars.push({
         id: 'chase' + i, cast: CAST[i % CAST.length], height: 1.25, x, y: padY, z, baseY: padY, aimAgain: 7.5,
         homeX: x, homeZ: z, faceY: Math.PI, walk: null, off: 0, place: 'on the pursuit road',
         role: 'car', isTarget: true, pose: 'stand', armor: 0, spotGroup: 'chase',
-        name: 'pursuit car', car: true, chaseLane: x, chaseZ: z, chasePhase: i * 1.73, chaseWob: 0.55 + i * 0.11,
+        name: 'pursuit car', car: true, chaseReserve: reserve, chaseDelay: (i-2)*7, chaseLane: x, chaseZ: z, chasePhase: i * 1.73, chaseWob: 0.55 + i * 0.11,
       });
       const gcast = roster[i % roster.length];
       chars.push({
@@ -236,7 +237,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
         baseY: padY + 0.22, aimAgain: 9.0, homeX: x, homeZ: z, faceY: 0, walk: null, off: 0,
         place: 'leaning out of a pursuit car', role: 'enemy', isTarget: true, tag: 'chaseGunner',
         name: 'pursuit gunner', pose: 'stand', armor: 0, spotGroup: 'chase',
-        carGunner: true, carOwner: 'chase' + i, gunnerSide: i % 2 ? 1 : -1,
+        carGunner: true, chaseReserve: reserve, carOwner: 'chase' + i, gunnerSide: i % 2 ? 1 : -1,
         chasePhase: 2.1 + i * 1.73, hidden: false,
       });
     }
@@ -552,6 +553,16 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
     if (fs) medkit = { x: fs.x, y: (fs.y || 0) + 1.15, z: fs.z, r: 0.62, taken: false, spotGroup: fs.group };
   }
 
+  // Seeded weapon variation without changing the encounter's spawn positions.
+  const weaponChoices=['rifle_carbine','rifle_field','rifle_tactical','pistol_compact','pistol_service','pistol_tactical'];
+  const regular=chars.filter(c=>c.role==='enemy'&&!c.captor);
+  regular.forEach((c,i)=>{c.weapon=weaponChoices[(castSeed+i*5)%weaponChoices.length];});
+  for(const c of chars.filter(c=>c.role==='sniper'))c.weapon=['sniper_marksman','sniper_urban','sniper_heavy'][castSeed%3];
+  if(isVcop&&!bossBattle){
+    const groups=new Map();
+    for(const c of regular){if(!c.walk&&Number.isFinite(c.arcadeScene)){const a=groups.get(c.arcadeScene)||[];a.push(c);groups.set(c.arcadeScene,a);}}
+    for(const [g,a] of groups)if(a.length>=2){const c=a[(castSeed+g)%a.length];c.shotgunner=true;c.weapon='shotgun_pump';c.name='shotgun rusher';}
+  }
   const targets = [];
   chars.forEach((ch, i) => { if (ch.isTarget) targets.push(i); });
   // dossier order: gunmen, snipers, sub-boss, boss, then the hidden contract
@@ -573,7 +584,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
       contract: x.ch.role === 'contract',
       label: targetLabel(x.ch.cast),
       place: labels[x.ch.spotGroup] || 'on the move',
-      short: x.ch.role === 'boss' ? 'boss' : x.ch.role === 'subboss' ? 'sub-boss' : x.ch.role === 'contract' ? 'contract' : x.ch.role === 'sniper' ? 'sniper' : x.ch.role === 'car' ? 'pursuit car' : x.ch.carGunner ? 'window gunner' : x.ch.captor ? 'captor' : 'gunman',
+      short: x.ch.role === 'boss' ? 'boss' : x.ch.role === 'subboss' ? 'sub-boss' : x.ch.role === 'contract' ? 'contract' : x.ch.role === 'sniper' ? 'sniper' : x.ch.role === 'car' ? 'pursuit car' : x.ch.carGunner ? 'window gunner' : x.ch.shotgunner ? 'shotgun rusher' : x.ch.captor ? 'captor' : 'gunman',
     };
   });
 
@@ -616,7 +627,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
     + (areaMode === 'vcop'
       ? ' Virtua Cop street: the camera rides three neon sections; gunmen pop up from behind pillars, cars, crates, skips and barriers, duck under fire and sprint to new cover when allies drop. Every raider fires 4 seconds after popping up; taking cover resets the fuse, and dropping one while it is aiming pays a close-call bonus. Civilians bolt for the pavement edge or a doorway as soon as shooting starts.'
       : areaMode === 'chase'
-        ? ' Car chase: you are in the back seat of your own car on a moving neon road, looking back at five pursuit cars. Hold Space to lean out the window. Shoot a wheel to crash a car, land three body hits to blow it up, or hit the cabin to wreck it; drop the gunners leaning out of their windows to shoot back.'
+        ? ' Car chase: you are in the back seat of your own car on a moving neon road, looking back at waves of pursuit cars. Hold Space to lean out the window. Shoot a wheel to crash a car, land three body hits to blow it up, or hit the actual driver to wreck it; drop the gunners leaning out of their windows to shoot back.'
         : ' Every gunman uses cover: they stand behind low cover pieces, and when a soldier drops they duck or run back to cover. Sniper aim clocks keep ticking behind cover, so a hidden gunman is still counting down to a shot. Civilians near gunfire run for cover or off the edge.');
   return {
     chars, walkGroups, targets, targetsInfo, time: wcfg.time, note,

@@ -1,4 +1,4 @@
-import { describeAppearance } from './appearance.js?v=sv78';
+import { describeAppearance } from './appearance.js?v=sv79';
 /* silent vesper - a 3D vaporwave arcade sniper in three.js (r170, MIT).
    Structured after Konami's Silent Scope: five story stages across five city
    districts (avenue, hotel rooftop, tower atrium, dry docks, bridge); each stage
@@ -24,6 +24,7 @@ export function magSizeForMode(mode) { return mode === 'sniper' ? SNIPER_MAG_SIZ
 // Enemy trigger discipline and gunshot class follow the weapon they carry.
 export function enemyWeaponKind(spec) {
   const cat = spec && spec.category;
+  if (cat === 'shotgun') return 'shotgun';
   if (cat === 'pistol') return 'pistol';
   if (cat === 'sniper') return 'sniper';
   if (spec && spec.id === 'rifle_tactical') return 'heavy';
@@ -31,6 +32,7 @@ export function enemyWeaponKind(spec) {
 }
 export function enemyFireMode(spec) {
   const cat = spec && spec.category;
+  if (cat === 'shotgun') return 'pump';
   if (cat === 'pistol') return 'semi';
   if (cat === 'sniper') return 'sniper';
   return 'burst';

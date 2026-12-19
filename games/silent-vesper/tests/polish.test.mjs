@@ -2,12 +2,12 @@ import { register } from 'node:module';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 register('./three-loader.mjs', import.meta.url);
-const {touchAimPoint,touchPress,touchRelease}=await import('../src/touch-controls.js?v=sv78');
-const {describeAppearance,CIVILIAN_LOOKS}=await import('../src/appearance.js?v=sv78');
-const {CAST,ENEMY_CASTS,targetLabel,enemyWeaponKind,enemyFireMode}=await import('../src/config.js?v=sv78');
-const {soldierOrder}=await import('../src/contracts.js?v=sv78');
-const {generateVcopLayout}=await import('../src/vcop-gen.js?v=sv78');
-const {planVcopPath,vcopFloorAt}=await import('../src/vcop-nav.js?v=sv78');
+const {touchAimPoint,touchPress,touchRelease}=await import('../src/touch-controls.js?v=sv79');
+const {describeAppearance,CIVILIAN_LOOKS}=await import('../src/appearance.js?v=sv79');
+const {CAST,ENEMY_CASTS,targetLabel,enemyWeaponKind,enemyFireMode}=await import('../src/config.js?v=sv79');
+const {soldierOrder}=await import('../src/contracts.js?v=sv79');
+const {generateVcopLayout}=await import('../src/vcop-gen.js?v=sv79');
+const {planVcopPath,vcopFloorAt}=await import('../src/vcop-nav.js?v=sv79');
 const state={primaryId:null}, rect={left:20,top:30,width:300,height:200};
 assert.equal(touchPress(state,1),'aim');
 assert.deepEqual(touchAimPoint(100,114,rect,16),{x:80,y:68});
@@ -42,7 +42,7 @@ for(const style of ['rooms','street']){
  assert.ok(path && path.length > 2,style+' underground route');
  for(const p of path)assert.ok(vcopFloorAt(layout,p.x,p.z,0),style+' on-floor route');
 }
-const {partialPeekHit,peekCoverBlocks,rayCastBoxes,boxesBlockSegment}=await import('../src/ballistics.js?v=sv78');
+const {partialPeekHit,peekCoverBlocks,rayCastBoxes,boxesBlockSegment}=await import('../src/ballistics.js?v=sv79');
 const cam={x:0,y:1.5,z:0};
 const cover={coverX:0,coverZ:10,coverY:0,coverTop:2.4,coverFront:1,coverWidth:0.55};
 assert.equal(peekCoverBlocks(cover,{x:0.1,y:1.5,z:10},cam),true);
@@ -83,3 +83,28 @@ for(const w of weaponManifest){
  assert.ok(['semi','burst','sniper'].includes(enemyFireMode(w)),w.id+' fire mode');
 }
 console.log('ALL POLISH TESTS PASSED');
+// Shotgun specialists occupy ordinary VCOP rosters, and chase backup is
+// counted from the outset so clearing the opening vehicles cannot skip it.
+assert.equal(enemyWeaponKind({category:'shotgun'}),'shotgun');
+assert.equal(enemyFireMode({category:'shotgun'}),'pump');
+const {makeStageContract}=await import('../src/contracts.js?v=sv79');
+const {vehicleRayHit}=await import('../src/ballistics.js?v=sv79');
+const {chaseRoadOffset,chaseRoadYaw}=await import('../src/chase-stage.js?v=sv79');
+const mission=makeStageContract(19,0,'a');
+const chase=mission.waves.find(w=>w.mode==='chase');
+const cars=chase.chars.filter(c=>c.role==='car');
+assert.equal(cars.length,8);
+assert.equal(cars.filter(c=>!c.chaseReserve).length,3);
+assert.equal(chase.targets.length,16);
+assert.ok(cars.filter(c=>c.chaseReserve).every(c=>c.chaseDelay>0));
+assert.ok(chase.chars.filter(c=>c.carGunner).every(c=>cars.some(car=>car.id===c.carOwner)));
+const rushers=mission.waves.find(w=>w.mode==='vcop').chars.filter(c=>c.shotgunner);
+assert.ok(rushers.length>=1&&rushers.every(c=>c.weapon==='shotgun_pump'&&c.role==='enemy'&&!c.captor));
+const car={car:true,x:0,y:0,z:10,faceY:0,wheels:[{x:1,y:.34,z:8.7,r:.37}],driverHit:{x:-.4,y:1.36,z:9.5,r:.25}};
+assert.equal(vehicleRayHit(car,{x:1,y:.34,z:0},{x:0,y:0,z:1}).zone,'wheel');
+assert.equal(vehicleRayHit(car,{x:-.4,y:1.36,z:0},{x:0,y:0,z:1}).zone,'driver');
+assert.equal(vehicleRayHit(car,{x:0,y:.65,z:0},{x:0,y:0,z:1}).zone,'car');
+assert.equal(vehicleRayHit({...car,pendingChase:true},{x:0,y:.65,z:0},{x:0,y:0,z:1}),null);
+assert.notEqual(chaseRoadOffset(-25,5),chaseRoadOffset(-25,30));
+assert.ok(Number.isFinite(chaseRoadYaw(-25,5)));
+console.log('SHOTGUN AND CHASE REGRESSION TESTS PASSED');

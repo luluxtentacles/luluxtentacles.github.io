@@ -1,0 +1,72 @@
+// Original, tiled surface library: weathered concrete, brushed steel,
+// roadway aggregate, ceramic panels, wood grain and upholstery. DataTexture
+// assets are generated once without network/decode overhead or extra draws.
+import * as THREE from 'three';
+const tiles=new Map(),materials=new WeakMap();
+function hash(x,y){let n=Math.imul(x+19,73856093)^Math.imul(y+41,19349663);n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967295;}
+function surface(kind){
+ if(tiles.has(kind))return tiles.get(kind);
+ const size=128,a=new Uint8Array(size*size*4),b=new Uint8Array(a.length);
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+   const grain=hash(x,y)-.5, blotch=hash(x>>3,y>>3)-.5;
+   let v=224+grain*24+blotch*19,height=128+grain*27;
+   if(kind==='asphalt'){v=197+grain*65+blotch*22;height=128+grain*85;}
+   if(kind==='steel'){const line=Math.sin(y*3.1)*5;v=233+grain*12+line;height=128+line;}
+   if(kind==='panel'){const seam=x<2||y<2;v=seam?138:230+grain*16+blotch*14;height=seam?70:135+grain*10;}
+   if(kind==='wood'){let line=Math.sin(y*.54+Math.sin(x*.08)*.65)*12;v=221+line+grain*16;height=135+line;}
+   if(kind==='fabric'){const weave=(x%4<2?5:-5)+(y%4<2?-5:5);v=223+weave+grain*18;height=128+weave*3;}
+   const i=(y*size+x)*4;for(let j=0;j<3;j++){a[i+j]=v;b[i+j]=height;}a[i+3]=b[i+3]=255;
+ }
+ const create=(data,color)=>{const t=new THREE.DataTexture(data,size,size);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.colorSpace=color?THREE.SRGBColorSpace:THREE.NoColorSpace;t.needsUpdate=true;return t;};
+ const out={map:create(a,true),bump:create(b,false)};tiles.set(kind,out);return out;
+}
+function tileMaterial(original,kind,repeat){
+ let cache=materials.get(original);if(!cache){cache=new Map();materials.set(original,cache);}
+ const key=kind+':'+repeat;if(cache.has(key))return cache.get(key);
+ const base=surface(kind),m=original.clone();
+ m.map=base.map.clone();m.bumpMap=base.bump.clone();m.map.repeat.setScalar(repeat);m.bumpMap.repeat.setScalar(repeat);m.map.needsUpdate=m.bumpMap.needsUpdate=true;
+ m.bumpScale=kind==='asphalt'?.075:kind==='panel'?.024:kind==='concrete'?.038:.009;
+ if(kind==='asphalt'){m.roughness=Math.max(.58,m.roughness);m.metalness=Math.min(.12,m.metalness);}
+ cache.set(key,m);return m;
+}
+// Apply only to previously untextured environment solids, preserve art atlases,
+// signage, transparency and all collision geometry. Quantised tiling keeps
+// material variations bounded.
+export function finishEnvironment(root){
+ root.traverse(o=>{
+  if(!o.isMesh||!o.geometry?.attributes?.uv||Array.isArray(o.material))return;
+  const m=o.material;if(!m?.isMeshStandardMaterial||m.map||m.transparent||m.emissiveIntensity>0.65&&m.emissive?.getHex()!==0)return;
+  const p=o.geometry.parameters||{},w=Math.abs((p.width||1)*o.scale.x),h=Math.abs((p.height||1)*o.scale.y),d=Math.abs((p.depth||1)*o.scale.z);
+  if(Math.max(w,h,d)<.3)return;
+  let kind='concrete';
+  if(m.metalness>.38)kind='steel';
+  if(m.roughness>.83&&Math.max(w,h,d)<2.5)kind='fabric';
+  if(m.color.r>m.color.g*1.6&&m.color.g>m.color.b*1.15&&m.metalness<.2)kind='wood';
+  if(h<.4&&w>4&&d>4)kind=m.color.getHex()<0x303b45?'asphalt':'panel';
+  if(h>2&&Math.min(w,d)<.6)kind='panel';
+  const extent=Math.max(w,h,d),repeat=extent>20?8:extent>8?4:extent>3?2:1;
+  o.material=tileMaterial(m,kind,repeat);
+ });
+}
+// Detailed cover crate with inset panels, edge bands, handles and label.
+let steel,trim,amber;
+function initProps(){if(steel)return;steel=new THREE.MeshStandardMaterial({color:0x68717a,metalness:.65,roughness:.5});trim=new THREE.MeshStandardMaterial({color:0x23282c,metalness:.3,roughness:.76});amber=new THREE.MeshStandardMaterial({color:0xc09a53,roughness:.6});}
+export function cargoCrate(color,w,h,d){
+ initProps();
+ const g=new THREE.Group(),base=new THREE.MeshStandardMaterial({color,roughness:.78,metalness:.18});
+ const add=(ww,hh,dd,x,y,z,m)=>{const a=new THREE.Mesh(new THREE.BoxGeometry(ww,hh,dd),m);a.position.set(x,y,z);g.add(a);};
+ add(w*.96,h*.94,d*.95,0,h*.5,0,base);
+ for(const s of [-1,1]){
+   add(w,.075,d,0,s>0?h-.038:.038,0,steel);
+   for(const z of [-d*.48,d*.48]){add(.075,h,.075,s*w*.46,h*.5,z,trim);}
+   add(w*.32,.075,.04,0,h*.60,s*d*.49,trim);
+   for(const x of [-w*.36,w*.36])add(.10,h*.76,.045,x,h*.5,s*d*.49,steel);
+ }
+ add(w*.26,.105,.025,w*.22,h*.7,d*.51,amber);return g;
+}
+export function ventilationUnit(w=1.1,h=.7,d=.35){
+ initProps();
+ const g=new THREE.Group(),body=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),steel);g.add(body);
+ for(let i=0;i<7;i++){const slat=new THREE.Mesh(new THREE.BoxGeometry(w*.84,.035,.06),trim);slat.position.set(0,-h*.35+i*h*.116,d*.5+.018);g.add(slat);}
+ return g;
+}

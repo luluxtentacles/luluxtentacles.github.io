@@ -1,131 +1,78 @@
-// ---------- car chase section: CC0 car mesh + enemy cars ----------
+// Pursuit vehicles: original modular mesh, exact wheel and driver volumes.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { CHAR_SCALE, clamp } from './config.js?v=sv78';
-
-let carTemplate = null;
-let carLoading = null;
-
-// CC0 asset: Vuena / free-low-poly-toy-cars-cc0 (muscle_blue.glb),
-// copied to assets/cars/chase_car.glb with its CC0 licence alongside.
-export function loadChaseModel() {
-  if (carLoading) return carLoading;
-  const loader = new GLTFLoader();
-  carLoading = loader.loadAsync('assets/cars/chase_car.glb').then((gltf) => {
-    const sc = gltf.scene;
-    sc.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(sc);
-    const size = new THREE.Vector3();
-    box.getSize(size);
-    const s = 4.05 / Math.max(0.01, size.z);
-    sc.scale.setScalar(s);
-    sc.position.set(
-      -((box.min.x + box.max.x) * 0.5) * s,
-      -box.min.y * s,
-      -((box.min.z + box.max.z) * 0.5) * s
-    );
-    sc.traverse((o) => {
-      if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; }
-    });
-    const wrap = new THREE.Group();
-    wrap.add(sc);
-    carTemplate = wrap;
-  }).catch((err) => {
-    console.warn('chase car model unavailable, using procedural fallback', err);
-    carTemplate = null;
-  });
-  return carLoading;
+import {clamp} from './config.js?v=sv79';
+import {createUrbanVehicle} from './vehicle-art.js?v=sv79';
+import {createPersonRig,setAnim} from './characters.js?v=sv79';
+import {chaseRoadOffset,chaseRoadYaw} from './chase-stage.js?v=sv79';
+export function loadChaseModel(){return Promise.resolve();}
+export function buildChaseCar(ch,parent){
+ const colors=[0x285d70,0x6e3339,0x74674b,0x46555b,0x35374d,0x56665c,0x626975,0x392f41];
+ const i=Number.parseInt(String(ch.id||'0').replace(/[^0-9]/g,''))||0;
+ const g=createUrbanVehicle({color:colors[i%colors.length],variant:i});
+ const driver=createPersonRig(ch.cast,1.72,{armed:false});
+ if(driver){
+   setAnim(driver,'SitDown',{freeze:true});driver.mixer.update(.02);
+   driver.root.rotation.y=Math.PI;
+   driver.root.updateMatrixWorld(true);
+   const head=driver.bones.head?.getWorldPosition(new THREE.Vector3());
+   if(head)driver.root.position.copy(g.userData.driverSeat).sub(head);
+   g.add(driver.root);g.userData.driver=driver;
+ }
+ g.position.set(ch.x,ch.y||0,ch.z);g.rotation.y=ch.faceY??Math.PI;
+ if(parent)parent.add(g);
+ return g;
 }
-
-function fallbackCarMesh() {
-  const g = new THREE.Group();
-  const paint = new THREE.MeshStandardMaterial({ color: 0x1f6f8f, roughness: 0.32, metalness: 0.62 });
-  const glass = new THREE.MeshStandardMaterial({ color: 0x0b1422, roughness: 0.15, metalness: 0.55 });
-  const rubber = new THREE.MeshStandardMaterial({ color: 0x0d0d12, roughness: 0.92, metalness: 0.05 });
-  const lamp = new THREE.MeshBasicMaterial({ color: 0xff4b3a, toneMapped: false });
-  const add = (w, h, d, x, y, z, mat) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-    m.position.set(x, y, z); m.castShadow = true; g.add(m); return m;
-  };
-  add(1.86, 0.44, 3.9, 0, 0.62, 0, paint);
-  add(1.72, 0.18, 1.9, 0, 0.98, -0.2, paint);
-  add(1.58, 0.34, 1.6, 0, 0.99, -0.1, glass);
-  for (const sx of [-0.92, 0.92]) for (const sz of [-1.3, 1.3]) {
-    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.26, 14), rubber);
-    w.rotation.z = Math.PI / 2; w.position.set(sx, 0.34, sz); g.add(w);
-  }
-  add(0.44, 0.13, 0.06, -0.62, 0.68, -1.98, lamp);
-  add(0.44, 0.13, 0.06, 0.62, 0.68, -1.98, lamp);
-  return g;
+export function syncChaseCar(ch){
+ if(!ch||!ch.carMesh)return;
+ const g=ch.carMesh;g.position.set(ch.x,ch.y||0,ch.z);g.rotation.y=ch.faceY??Math.PI;g.updateMatrixWorld(true);
+ ch.wheels=g.userData.wheels.map((w,i)=>{const p=w.pivot.getWorldPosition(new THREE.Vector3());return {x:p.x,y:p.y,z:p.z,index:i,damaged:w.damaged,r:.37};});
+ const head=g.userData.driver?.bones.head;
+ const p=head?head.getWorldPosition(new THREE.Vector3()):g.localToWorld(g.userData.driverSeat.clone());
+ ch.driverHit={x:p.x,y:p.y,z:p.z,r:.25};
 }
-
-export function buildChaseCar(ch, parent) {
-  const g = carTemplate ? carTemplate.clone(true) : fallbackCarMesh();
-  if (carTemplate) {
-    // clone() shares materials; tint the body so each car reads separately.
-    const tints = [0x2f8fb8, 0xa63b52, 0xa07d2f, 0x4b8a52, 0x6f51a8, 0x3b7f9e];
-    const tint = tints[Math.abs(Math.round((ch.z || 0) * 10 + (ch.x || 0) * 3)) % tints.length];
-    g.traverse((o) => {
-      if (o.isMesh && o.material) {
-        o.material = o.material.clone();
-        if (o.material.color) o.material.color.multiply(new THREE.Color(tint).lerp(new THREE.Color(0xffffff), 0.15));
-      }
-    });
-  }
-  // Red tail lamps + bright headlights so pursuit cars read front and rear.
-  const tailMat = new THREE.MeshBasicMaterial({ color: 0xff3b36, toneMapped: false });
-  const headMat = new THREE.MeshBasicMaterial({ color: 0xfff0c2, toneMapped: false });
-  for (const sx of [-0.58, 0.58]) {
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.1, 0.08), tailMat);
-    tail.position.set(sx, 0.72, 1.99);
-    g.add(tail);
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.13, 0.09), headMat);
-    head.position.set(sx, 0.7, -2.03);
-    g.add(head);
-  }
-  g.position.set(ch.x, ch.y || 0, ch.z);
-  g.rotation.y = ch.faceY || Math.PI;
-  g.scale.setScalar(Math.max(1, CHAR_SCALE));
-  if (parent) parent.add(g);
-  return g;
+export function damageChasePart(ch,hit){
+ if(!ch.carMesh)return;
+ const g=ch.carMesh;
+ if(hit.zone==='wheel'){
+  const wheels=ch.wheels||[];
+  let best=null,dist=Infinity;
+  for(const w of wheels){const d=Math.hypot(w.x-hit.point.x,w.y-hit.point.y,w.z-hit.point.z);if(d<dist){best=w;dist=d;}}
+  if(best){const w=g.userData.wheels[best.index];if(w){w.damaged=true;w.tyre.scale.set(.65,1,.65);w.tyre.material=w.tyre.material.clone();w.tyre.material.color.setHex(0x272526);ch.crashSide=w.side;}}
+ }else if(hit.zone==='driver'){
+  ch.crashSide=(ch.x>=0?1:-1);
+  const d=g.userData.driver;
+  if(d)d.root.rotation.z=.45;
+ }
 }
-
-// Keep wheel hit centres in world space; ballistics tests these spheres only,
-// so shooting the armoured body does nothing until a wheel goes down.
-export function syncChaseCar(ch) {
-  if (!ch || ch.role !== 'car') return;
-  const y = ch.y || 0;
-  ch.wheels = [
-    { x: ch.x - 0.93, y: y + 0.34, z: ch.z - 1.32 },
-    { x: ch.x + 0.93, y: y + 0.34, z: ch.z - 1.32 },
-    { x: ch.x - 0.93, y: y + 0.34, z: ch.z + 1.32 },
-    { x: ch.x + 0.93, y: y + 0.34, z: ch.z + 1.32 },
-  ];
-  if (ch.carMesh) {
-    ch.carMesh.position.set(ch.x, y, ch.z);
-    ch.carMesh.rotation.y = ch.faceY || Math.PI;
-  }
-}
-
 export function stepChase(S, dt) {
   if (!S || !S.wave || S.wave.mode !== 'chase' || !S.chars) return;
+  const elapsed=S.waveT||0;
+  const active=S.chars.filter(c=>c.car&&!c.down&&!c.pendingChase).length;
+  const reserve=S.chars.find(c=>c.car&&!c.down&&c.pendingChase);
+  if(reserve&&(active<2||elapsed>=reserve.chaseDelay)&&(!S.lastChaseArrival||elapsed-S.lastChaseArrival>2.0)){
+    S.lastChaseArrival=elapsed;reserve.pendingChase=false;reserve.hidden=false;reserve.carMesh.visible=true;
+    reserve.arrivalT=0;reserve.chaseT=0;
+    for(const g of S.chars)if(g.carOwner===reserve.id){g.pendingChase=false;g.hidden=true;g.gunCycleT=0;}
+  }
   for (const ch of S.chars) {
-    if (!ch.car || ch.down || ch.escaped) continue;
-    ch.chaseT = (ch.chaseT || 0) + dt;
-    const t = ch.chaseT;
-    const sway = Math.sin(t * (ch.chaseWob || 0.55) + (ch.chasePhase || 0)) * 0.46;
-    ch.x = Math.max(-7.2, Math.min(7.2, (ch.chaseLane || 0) + sway));
-    ch.z = (ch.chaseZ || -10) + Math.sin(t * 0.42 + (ch.chasePhase || 0) * 0.7) * 1.4;
-    ch.y = Number.isFinite(ch.baseY) ? ch.baseY : 0;
-    ch.faceY = Math.PI;
+    if (!ch.car || ch.down || ch.escaped || ch.pendingChase) continue;
+    ch.chaseT=(ch.chaseT||0)+dt;
+    const t=ch.chaseT;
+    const sway=Math.sin(t*(ch.chaseWob||.55)+(ch.chasePhase||0))*.7;
+    let z=(ch.chaseZ||-10)+Math.sin(t*.42+(ch.chasePhase||0)*.7)*1.6;
+    if(ch.arrivalT!=null){ch.arrivalT+=dt;z-=Math.max(0,1-ch.arrivalT/3.0)**2*31;}
+    const bend=chaseRoadOffset(z,elapsed),yaw=chaseRoadYaw(z,elapsed);
+    ch.x=clamp((ch.chaseLane||0)+sway,-7.2,7.2)+bend;
+    ch.z=z;ch.y=Number.isFinite(ch.baseY)?ch.baseY:0;ch.faceY=Math.PI+yaw+Math.cos(t*.65)*.045;
     syncChaseCar(ch);
+    if(ch.carMesh)for(const w of ch.carMesh.userData.wheels){w.spin.rotation.x-=dt*26/.34;w.pivot.rotation.y=w.front?yaw*.4:0;}
   }
   // Each pursuit car carries a gunner who leans out of its window, aims on a
   // fresh clock and fires with the normal enemy rules, then ducks back in.
   const cars = new Map();
   for (const c of S.chars) if (c.car) cars.set(c.id, c);
   for (const g of S.chars) {
-    if (!g.carGunner || g.escaped) continue;
+    if (!g.carGunner || g.escaped || g.pendingChase) continue;
     const side = g.gunnerSide >= 0 ? 1 : -1;
     if (g.down) {
       // Dead crew leave the car behind: drop onto the road once, then stay put.
@@ -172,13 +119,12 @@ export function stepChase(S, dt) {
       g.hidden = true;
     }
     g.gunLean = clamp((g.gunLean || 0) + ((wantOut ? 1 : 0) - (g.gunLean || 0)) * Math.min(1, dt * 7), 0, 1);
-    g.x = car.x + side * (0.2 + 0.68 * g.gunLean);
-    g.y = car.y + 0.22;
-    g.z = car.z + 0.12;
+    const wp=car.carMesh.localToWorld(new THREE.Vector3(side*(.38+.57*g.gunLean),0,.35));
+    g.x=wp.x;g.y=wp.y;g.z=wp.z;
     g.faceY = 0;
     if (g.rig) {
       g.rig.root.position.set(g.x, g.y, g.z);
-      g.rig.root.rotation.y = g.faceY;
+      // Facial yaw is set by the character animation/aim pass.
       g.rig.root.visible = wantOut && !g.hidden;
     }
   }

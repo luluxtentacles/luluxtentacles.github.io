@@ -1,7 +1,8 @@
+import {finishEnvironment} from './scene-art.js?v=sv79';
 // ---------- textures ----------
 import * as THREE from 'three';
-import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv78';
-import { makeCityKit } from './city-kit.js?v=sv78';
+import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv79';
+import { makeCityKit } from './city-kit.js?v=sv79';
 
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');
@@ -1628,6 +1629,7 @@ export function buildLocation(scene, id) {
   else if (id === 'metro') ref = buildMetro(scene);
   else ref = buildAvenue(scene);
   pruneToVantageViews(scene, id);
+  finishEnvironment(scene);
   if (ref && ref.rain && ref.rain.userData && typeof ref.rain.userData.tick === 'function') {
     ref.updaters.push(ref.rain.userData.tick);
   }

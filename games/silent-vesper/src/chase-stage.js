@@ -1,10 +1,15 @@
+import {makeCityKit} from './city-kit.js?v=sv79';
+import {finishEnvironment} from './scene-art.js?v=sv79';
 // Dedicated car-chase stage. The player is in the back seat of their own car
 // looking back down an endless streaming neon highway at pursuing cars.
 // Every prop wraps individually beyond the fog line; nothing is group-reset.
 import * as THREE from 'three';
 
-export const CHASE_CAM = { x: 0, y: 1.32, z: 24 };
-export const CHASE_LOOK = { x: 0, y: 1.12, z: -24 };
+export const CHASE_CAM = { x: 0.54, y: 1.31, z: 24 };
+export const CHASE_LOOK = { x: 0.54, y: 1.12, z: -24 };
+// Camera-relative sweeping highway bends, shared with vehicles and scenery.
+export function chaseRoadOffset(z,t){const d=Math.max(0,24-z);return Math.sin(t*.14+.5)*.0018*d*d/(1+d/115);}
+export function chaseRoadYaw(z,t){return Math.atan2(chaseRoadOffset(z+.5,t)-chaseRoadOffset(z-.5,t),1);}
 
 function rng(seed) {
   let s = seed >>> 0;
@@ -20,6 +25,7 @@ const NEON = [0xff4fd8, 0x4fe6ff, 0xffc857, 0x9d7bff, 0xff6a5a, 0x6bf0d0];
 
 export function buildChaseStage(scene) {
   const rand = rng(0x5a17c0de);
+  const kit=makeCityKit(0x5a17c0de,'avenue');
   scene.background = new THREE.Color(0x04060e);
   scene.fog = new THREE.Fog(0x070c19, 26, 176);
   scene.add(new THREE.HemisphereLight(0x8cc8ff, 0x120c18, 1.08));
@@ -41,15 +47,17 @@ export function buildChaseStage(scene) {
     return m;
   };
 
-  // Long static roadway + kerbs; moving details supply the speed.
-  box(scene, 21.6, 0.4, 420, 0, -0.22, -80, roadMat);
-  for (const sx of [-11.2, 11.2]) {
-    box(scene, 0.5, 0.32, 420, sx, 0.08, -80, kerbMat);
-    box(scene, 0.14, 0.12, 420, sx * 0.94, 0.75, -80, railMat);
-    box(scene, 0.08, 0.45, 420, sx * 0.94, 0.45, -80, railMat);
-  }
-  for (const sx of [-8.1, -4.0, 0, 4.0, 8.1]) {
-    box(scene, 0.05, 0.025, 420, sx, 0.02, -80, Math.abs(sx) > 7 ? stripAmber : stripCyan);
+  // Continuous segments rotate about the road tangent as the highway turns.
+  const roadPieces=[];
+  for(let z=130;z>-260;z-=9){
+    const g=new THREE.Group();g.position.z=z;scene.add(g);roadPieces.push(g);
+    box(g,21.6,.4,9.4,0,-.22,0,roadMat);
+    for(const sx of [-11.2,11.2]){
+      box(g,.5,.32,9.4,sx,.08,0,kerbMat);
+      box(g,.13,.12,9.4,sx*.94,.75,0,railMat);
+      for(const zz of [-3,0,3])box(g,.09,.7,.09,sx*.94,.37,zz,railMat);
+    }
+    for(const x of [-8.1,8.1])box(g,.07,.026,9.4,x,.02,0,stripAmber);
   }
   // Far skyline silhouettes, static behind the fog.
   for (let i = 0; i < 14; i++) {
@@ -64,12 +72,12 @@ export function buildChaseStage(scene) {
   function addStreamer(obj, speed, span, z, onWrap) {
     obj.position.z = z;
     scene.add(obj);
-    streamers.push({ obj, speed, span, onWrap });
+    streamers.push({ obj, speed, span, onWrap, baseX:obj.position.x });
   }
   const wrapZ = (rec) => {
     // Re-enters well behind the camera (z > 90), then streams into the fog.
     rec.obj.position.z += rec.span;
-    if (rec.onWrap) rec.onWrap(rec.obj);
+    if (rec.onWrap) {rec.obj.position.x=rec.baseX;rec.onWrap(rec.obj);rec.baseX=rec.obj.position.x;}
   };
 
   // Lane dashes: individual meshes wrap out of sight, so the rhythm never snaps.
@@ -110,7 +118,7 @@ export function buildChaseStage(scene) {
   const stripMats = NEON.map((c) => new THREE.MeshBasicMaterial({ color: c, toneMapped: false }));
   function makeBuilding(side, z) {
     const g = new THREE.Group();
-    const body = new THREE.Mesh(bodyGeo, buildingBodyMat.clone());
+    const body = new THREE.Mesh(bodyGeo, kit.facade(kit.pickFacade(.5),12,28));
     g.add(body);
     const ribs = [];
     for (let i = 0; i < 3; i++) {
@@ -137,7 +145,7 @@ export function buildChaseStage(scene) {
     g.position.x = side * x;
     u.body.scale.set(w, h, d);
     u.body.position.set(0, h * 0.5, 0);
-    u.body.material.color.setHSL(0.57 + rand() * 0.07, 0.35 + rand() * 0.18, 0.055 + rand() * 0.055);
+    // Keep the shared facade atlas rather than recolouring every window.
     const faceX = -side * (w * 0.5 + 0.04);
     u.ribs.forEach((rib, i) => {
       rib.scale.set(0.09, h * (0.34 + i * 0.16), 0.22);
@@ -179,11 +187,16 @@ export function buildChaseStage(scene) {
     });
   }
 
-  const updater = (dt) => {
+  const updater = (dt,t=0) => {
+    // The same signed bend is used for geometry and vehicle coordinates.
+    const clock=scene.userData.chaseClock??t;
+    for(const g of roadPieces){g.position.x=chaseRoadOffset(g.position.z,clock);g.rotation.y=chaseRoadYaw(g.position.z,clock);}
     for (const rec of streamers) {
       rec.obj.position.z -= rec.speed * dt;
       if (rec.obj.position.z < MIN_Z) wrapZ(rec);
+      rec.obj.position.x=rec.baseX+chaseRoadOffset(rec.obj.position.z,clock);rec.obj.rotation.y=chaseRoadYaw(rec.obj.position.z,clock);
     }
   };
+  finishEnvironment(scene);
   return { decor: [], updaters: [updater], rain: null };
 }
