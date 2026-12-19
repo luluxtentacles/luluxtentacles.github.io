@@ -1,6 +1,6 @@
 // ---------- contracts: stages of waves (pure, seeded) ----------
 import {
-  CAST, ENEMY_CASTS, SUBBOSS_CAST, SNIPER_CAST, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES, BOSS_HP,
+  CAST, ENEMY_CASTS, SUBBOSS_CAST, SUBBOSS_CAST_FEMALE, SNIPER_CAST, SNIPER_CAST_FEMALE, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES, BOSS_HP,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, WAVES_PER_STAGE, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SNIPER_LOOK_DROP, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel, hashSeed,
 } from './config.js?v=sv75';
@@ -8,7 +8,23 @@ import { generateVcopLayout } from './vcop-gen.js?v=sv75';
 import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv75';
 import { vcopFloorAt } from './vcop-nav.js?v=sv75';
 
+// Balance each encounter rather than exhausting an all-male prefix of the
+// cast list. The first gender and the actors are seeded independently of
+// spawn/weapon/geometry generation so this does not change mission placement.
+export function soldierOrder(seed) {
+  const rng = mulberry32(seed >>> 0);
+  const female = shuffle(ENEMY_CASTS.filter(c=>/female/i.test(c.model)),rng);
+  const male = shuffle(ENEMY_CASTS.filter(c=>!/female/i.test(c.model)),rng);
+  const firstFemale = rng() < 0.5;
+  return Array.from({length: Math.max(female.length,male.length)},(_,i)=>
+    firstFemale ? [female[i],male[i]] : [male[i],female[i]]
+  ).flat().filter(Boolean);
+}
 function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mode) {
+  const castSeed = hashSeed(locId+':'+stageIndex+':'+waveIdx+':'+vp.cam.x+':'+vp.cam.z);
+  const roster = soldierOrder(castSeed);
+  const sniperCast = castSeed & 1 ? SNIPER_CAST_FEMALE : SNIPER_CAST;
+  const subbossCast = castSeed & 2 ? SUBBOSS_CAST_FEMALE : SUBBOSS_CAST;
   const chars = [];
   const walkGroups = {};
   const usedSpots = new Set();
@@ -214,7 +230,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
         role: 'car', isTarget: true, pose: 'stand', armor: 0, spotGroup: 'chase',
         name: 'pursuit car', car: true, chaseLane: x, chaseZ: z, chasePhase: i * 1.73, chaseWob: 0.55 + i * 0.11,
       });
-      const gcast = ENEMY_CASTS[(i * 2 + 1) % ENEMY_CASTS.length];
+      const gcast = roster[i % roster.length];
       chars.push({
         id: 'gunner' + i, cast: gcast, height: 1.78, x: x + (i % 2 ? -0.2 : 0.2), y: padY + 0.22, z: z + 0.12,
         baseY: padY + 0.22, aimAgain: 9.0, homeX: x, homeZ: z, faceY: 0, walk: null, off: 0,
@@ -286,7 +302,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
   }
   const armedRoutes = nonCrossing.length ? nonCrossing : routeBase;
   let castCursor = 0;
-  const nextEnemyCast = () => ENEMY_CASTS[(castCursor++) % ENEMY_CASTS.length];
+  const nextEnemyCast = () => roster[(castCursor++) % roster.length];
 
   // Hitman-style contract: a named, unarmed target disguised among the civilians,
   // with a lookalike decoy (same hair, different outfit) in the crowd.
@@ -326,7 +342,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
   const sniperCount = Math.max(0, wcfg.sniper || 0);
   for (let i = 0; i < sniperCount; i++) {
     const sp = takeSpots(1, (s) => s.place === 'elevated', true)[0] || takeSpots(1, null, true)[0];
-    if (sp) spotChar(SNIPER_CAST, sp, { role: 'sniper', isTarget: true, sniper: true, name: 'sniper', armoured: false });
+    if (sp) spotChar(sniperCast, sp, { role: 'sniper', isTarget: true, sniper: true, name: 'sniper', armoured: false });
   }
   const armedWalkerCount = (wcfg.boss ? 1 : 0) + (wcfg.subboss ? 1 : 0) + Math.max(0, gunmen);
   const perArmedRoute = armedRoutes.length ? Math.ceil(armedWalkerCount / armedRoutes.length) : 0;
@@ -465,11 +481,11 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
     let sp = null;
     if (areaMode !== 'sniper') sp = pickArmedSpot();
     else if (r() < 0.5) sp = takeSpots(1, canPostAt, true, armedPool)[0];
-    if (sp) spotChar(SUBBOSS_CAST, sp, { role: 'subboss', isTarget: true, armor: 1 });
+    if (sp) spotChar(subbossCast, sp, { role: 'subboss', isTarget: true, armor: 1 });
     else {
       const slot = nextArmedRoute();
-      if (slot) walkChar(SUBBOSS_CAST, slot.route, { group: 'armed-' + slot.route.id, speed: 0.64, off: slot.off, extra: { role: 'subboss', isTarget: true, armor: 1 } });
-      else { const sp2 = takeSpots(1, null, true)[0]; if (sp2) spotChar(SUBBOSS_CAST, sp2, { role: 'subboss', isTarget: true, armor: 1 }); }
+      if (slot) walkChar(subbossCast, slot.route, { group: 'armed-' + slot.route.id, speed: 0.64, off: slot.off, extra: { role: 'subboss', isTarget: true, armor: 1 } });
+      else { const sp2 = takeSpots(1, null, true)[0]; if (sp2) spotChar(subbossCast, sp2, { role: 'subboss', isTarget: true, armor: 1 }); }
     }
   }
 

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { CIVILIAN_LOOKS } from './appearance.js?v=sv75';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
-import { CAST, ENEMY_CASTS, SUBBOSS_CAST, SNIPER_CAST, BOSS_CASTS, HOSTAGE_CASTS, CHAR_SCALE, clamp } from './config.js?v=sv75';
+import { CAST, ENEMY_CASTS, SUBBOSS_CAST, SUBBOSS_CAST_FEMALE, SNIPER_CAST, SNIPER_CAST_FEMALE, BOSS_CASTS, HOSTAGE_CASTS, CHAR_SCALE, clamp } from './config.js?v=sv75';
 import { WardrobeLibrary } from './wardrobe.js?v=sv75';
 import { WeaponLibrary, WeaponRig } from './weapons.js?v=sv75';
 
@@ -21,6 +21,13 @@ const LOOKS = {
   e7: { body: 'm_heavy', outfit: 'infantry', hair: 'short02', weapon: 'rifle_carbine' },
   e8: { body: 'f_athletic', outfit: 'infantry', hair: 'long01', weapon: 'rifle_field' },
   e9: { body: 'f_professional', outfit: 'infantry', hair: 'braid01', weapon: 'rifle_carbine' },
+  e10: { body: 'f_urban', outfit: 'infantry', hair: 'bob02', weapon: 'rifle_carbine' },
+  e11: { body: 'f_athletic', outfit: 'infantry', hair: 'ponytail01', weapon: 'rifle_field' },
+  e12: { body: 'f_professional', outfit: 'infantry', hair: 'short02', weapon: 'rifle_carbine' },
+  e13: { body: 'f_urban', outfit: 'infantry', hair: 'bob01', weapon: 'rifle_field' },
+  e14: { body: 'f_athletic', outfit: 'infantry', hair: 'braid01', weapon: 'rifle_carbine' },
+  'sub-f': { body: 'f_professional', outfit: 'assassin', hair: 'bob02', weapon: 'pistol_tactical' },
+  'sniper-f': { body: 'f_athletic', outfit: 'sniper', hair: 'ponytail01', weapon: 'sniper_marksman' },
   sub: { body: 'm_veteran', outfit: 'assassin', hair: 'short04', weapon: 'pistol_tactical' },
   sniper: { body: 'm_veteran', outfit: 'sniper', hair: 'jujube_newsboy_cap', weapon: 'sniper_marksman' },
   // armoured bosses
@@ -46,7 +53,9 @@ const ROLES = [
   ...CAST.map((cast) => ({ cast, role: 'civilian' })),
   ...ENEMY_CASTS.map((cast) => ({ cast, role: 'enemy' })),
   { cast: SUBBOSS_CAST, role: 'subboss' },
+  { cast: SUBBOSS_CAST_FEMALE, role: 'subboss' },
   { cast: SNIPER_CAST, role: 'sniper' },
+  { cast: SNIPER_CAST_FEMALE, role: 'sniper' },
   ...BOSS_CASTS.map((cast) => ({ cast, role: 'boss' })),
   ...HOSTAGE_CASTS.map((cast) => ({ cast, role: 'hostage' })),
 ];

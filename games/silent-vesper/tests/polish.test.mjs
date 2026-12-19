@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 register('./three-loader.mjs', import.meta.url);
 const {touchAimPoint,touchPress,touchRelease}=await import('../src/touch-controls.js?v=sv75');
 const {describeAppearance,CIVILIAN_LOOKS}=await import('../src/appearance.js?v=sv75');
-const {CAST,targetLabel}=await import('../src/config.js?v=sv75');
+const {CAST,ENEMY_CASTS,targetLabel}=await import('../src/config.js?v=sv75');
+const {soldierOrder}=await import('../src/contracts.js?v=sv75');
 const {generateVcopLayout}=await import('../src/vcop-gen.js?v=sv75');
 const {planVcopPath,vcopFloorAt}=await import('../src/vcop-nav.js?v=sv75');
 const state={primaryId:null}, rect={left:20,top:30,width:300,height:200};
@@ -16,6 +17,13 @@ assert.equal(touchRelease(state,1),true);
 assert.equal(touchPress(state,3),'aim');
 assert.equal(touchPress(state,3),'ignore');
 assert.equal(touchRelease(state,3),true);
+assert.equal(ENEMY_CASTS.filter(c=>/female/i.test(c.model)).length,7);
+assert.equal(ENEMY_CASTS.filter(c=>!/female/i.test(c.model)).length,7);
+for(let seed=0;seed<12;seed++){
+ const order=soldierOrder(seed);
+ assert.equal(new Set(order.map(c=>c.id)).size,14);
+ assert.equal(order.slice(0,4).filter(c=>/female/i.test(c.model)).length,2);
+}
 for(const cast of CAST) {
  assert.ok(CIVILIAN_LOOKS[cast.id]);
  assert.ok(targetLabel(cast).includes(describeAppearance(cast).gender));

@@ -139,6 +139,12 @@ export const ENEMY_CASTS = [
   { id: 'e7', hair: 'black',  hairHex: '#17151a', jacket: 'steel',    jacketHex: '#3f4b5e', pants: '#161c28', skin: '#c99770', model: 'Worker_Male.glb',    height: 1.84, garment: 'shirt' },
   { id: 'e8', hair: 'blonde', hairHex: '#e2c57a', jacket: 'violet',   jacketHex: '#5a3d96', pants: '#171623', skin: '#e6bd97', model: 'Suit_Female.glb',    height: 1.76, garment: 'suit', shirtHex: '#d7d2c8', tieHex: '#6b1226' },
   { id: 'e9', hair: 'brown',  hairHex: '#3e2a1e', jacket: 'forest',   jacketHex: '#2e5b42', pants: '#191d22', skin: '#b98b66', model: 'OldClassy_Female.glb', height: 1.74, garment: 'shirt' },
+  { id: 'e10', hair: 'black', hairHex: '#24202a', skin: '#c99770', model: 'Worker_Female.glb', height: 1.73 },
+  { id: 'e11', hair: 'auburn', hairHex: '#9a4931', skin: '#e6bd97', model: 'Worker_Female.glb', height: 1.78 },
+  { id: 'e12', hair: 'brown', hairHex: '#563525', skin: '#a87552', model: 'Worker_Female.glb', height: 1.71 },
+  { id: 'e13', hair: 'silver', hairHex: '#c9cbd3', skin: '#e3b58e', model: 'Worker_Female.glb', height: 1.75 },
+  { id: 'e14', hair: 'blonde', hairHex: '#e2c57a', skin: '#d8a27a', model: 'Worker_Female.glb', height: 1.77 },
+
 ];
 
 export const SUBBOSS_CAST = {
@@ -153,17 +159,24 @@ export const SNIPER_CAST = {
   shirtHex: '#1a2030', tieHex: '#ff4f6a',
 };
 
+export const SUBBOSS_CAST_FEMALE = {
+  ...SUBBOSS_CAST, id: 'sub-f', model: 'OldClassy_Female.glb', height: 1.76, hair: 'auburn', hairHex: '#803d2d',
+};
+export const SNIPER_CAST_FEMALE = {
+  ...SNIPER_CAST, id: 'sniper-f', model: 'OldClassy_Female.glb', height: 1.74, hair: 'brown', hairHex: '#513222',
+};
+
 export const BOSS_CASTS = [
   { id: 'broker', name: 'the Broker', hair: 'silver', hairHex: '#d6d9de', jacket: 'crimson', jacketHex: '#b31e3a', pants: '#17141c', skin: '#d8a27a', model: 'OldClassy_Male.glb', height: 1.91, garment: 'suit', shirtHex: '#201c26', tieHex: '#e6c15a' },
   { id: 'warden', name: 'the Warden', hair: 'ash',    hairHex: '#8e93a0', jacket: 'violet',  jacketHex: '#6b45c9', pants: '#17141c', skin: '#c99770', model: 'OldClassy_Male.glb', height: 1.93, garment: 'suit', shirtHex: '#1c1a26', tieHex: '#c9c9d6' },
-  { id: 'monica', name: 'Monica',     hair: 'black',  hairHex: '#141018', jacket: 'gold',    jacketHex: '#d9a52e', pants: '#17141c', skin: '#e6b58e', model: 'OldClassy_Male.glb', height: 1.86, garment: 'suit', shirtHex: '#231d2a', tieHex: '#3a0f18' },
+  { id: 'monica', name: 'Monica',     hair: 'black',  hairHex: '#141018', jacket: 'gold',    jacketHex: '#d9a52e', pants: '#17141c', skin: '#e6b58e', model: 'OldClassy_Female.glb', height: 1.86, garment: 'suit', shirtHex: '#231d2a', tieHex: '#3a0f18' },
   { id: 'mako',   name: 'Captain Mako', hair: 'red',  hairHex: '#c94a3a', jacket: 'cobalt',  jacketHex: '#2f4f9e', pants: '#17141c', skin: '#c99770', model: 'OldClassy_Male.glb', height: 1.92, garment: 'suit', shirtHex: '#1c1a26', tieHex: '#e6c15a' },
   { id: 'baron',  name: 'the Baron',  hair: 'white',  hairHex: '#ece9e1', jacket: 'emerald', jacketHex: '#1f7a55', pants: '#17141c', skin: '#d8a27a', model: 'OldClassy_Male.glb', height: 1.94, garment: 'suit', shirtHex: '#1c1a26', tieHex: '#b31e3a' },
   { id: 'pilot',  name: 'the Pilot',  hair: 'brown',  hairHex: '#4a3222', jacket: 'cobalt', jacketHex: '#2c5fa8', pants: '#141822', skin: '#c99770', model: 'OldClassy_Male.glb', height: 1.90, garment: 'suit', shirtHex: '#1b2538', tieHex: '#ffb15c' },
-  { id: 'lotus',  name: 'Madame Lotus', hair: 'silver', hairHex: '#d0d2dc', jacket: 'crimson', jacketHex: '#9b2547', pants: '#17141c', skin: '#e6b58e', model: 'OldClassy_Male.glb', height: 1.88, garment: 'suit', shirtHex: '#211a2a', tieHex: '#ffd166' },
+  { id: 'lotus',  name: 'Madame Lotus', hair: 'silver', hairHex: '#d0d2dc', jacket: 'crimson', jacketHex: '#9b2547', pants: '#17141c', skin: '#e6b58e', model: 'OldClassy_Female.glb', height: 1.88, garment: 'suit', shirtHex: '#211a2a', tieHex: '#ffd166' },
   { id: 'conductor', name: 'the Conductor', hair: 'ash', hairHex: '#8e93a0', jacket: 'violet', jacketHex: '#5a3fa8', pants: '#17141c', skin: '#c99770', model: 'OldClassy_Male.glb', height: 1.93, garment: 'suit', shirtHex: '#18162a', tieHex: '#4fe6ff' },
   { id: 'curator', name: 'the Curator', hair: 'silver', hairHex: '#cfd3dc', jacket: 'jade', jacketHex: '#2b7a6a', pants: '#17141c', skin: '#d8a27a', model: 'OldClassy_Male.glb', height: 1.90, garment: 'suit', shirtHex: '#1b2226', tieHex: '#ecb96d' },
-  { id: 'matron', name: 'the Matron', hair: 'black', hairHex: '#19141c', jacket: 'burgundy', jacketHex: '#7c2138', pants: '#17141c', skin: '#e6b58e', model: 'OldClassy_Male.glb', height: 1.87, garment: 'suit', shirtHex: '#201a22', tieHex: '#e8c23a' },
+  { id: 'matron', name: 'the Matron', hair: 'black', hairHex: '#19141c', jacket: 'burgundy', jacketHex: '#7c2138', pants: '#17141c', skin: '#e6b58e', model: 'OldClassy_Female.glb', height: 1.87, garment: 'suit', shirtHex: '#201a22', tieHex: '#e8c23a' },
   { id: 'magician', name: 'the Magician', hair: 'white', hairHex: '#e6e2d8', jacket: 'indigo', jacketHex: '#3b3a96', pants: '#17141c', skin: '#c99770', model: 'OldClassy_Male.glb', height: 1.92, garment: 'suit', shirtHex: '#1a1830', tieHex: '#ff5fa2' },
   { id: 'inspector', name: 'the Inspector', hair: 'brown', hairHex: '#4a3222', jacket: 'slate', jacketHex: '#465066', pants: '#17141c', skin: '#d8a27a', model: 'OldClassy_Male.glb', height: 1.89, garment: 'suit', shirtHex: '#1d222c', tieHex: '#3fe8ff' },
 ];
