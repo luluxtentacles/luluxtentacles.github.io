@@ -1,4 +1,4 @@
-import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv86';
+import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv87';
 // Procedural Virtua Cop section generator. Pure and seeded: produces the same
 // layout shape as the legacy VCOP_LAYOUT plus env metadata for vcop-stage.
 // Two families: outdoor neon streets and indoor room-to-room runs. Every layout
@@ -6,7 +6,7 @@ import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv86';
 // stairs/escalators/corridors), 6 cover props per section (each with a gunman
 // spot behind it), civilians off the firing lanes, and scene-0 pairs for
 // hostage / charge / medkit placement.
-import { VCOP_FOV, mulberry32 } from './config.js?v=sv86';
+import { VCOP_FOV, mulberry32 } from './config.js?v=sv87';
 
 export const VCOP_LABELS = {
   'vc-car': 'behind a car', 'vc-crates': 'behind crates', 'vc-barrier': 'behind a barrier',
@@ -319,7 +319,7 @@ export function generateVcopLayout(opts = {}) {
     // every fallback spot with the same framing/sightline checks as primary.
     let guard = 0;
     const fallbackKinds = indoor ? ['crates', 'barrier', 'shelf', 'adstand'] : ['barrier', 'crates', 'planter', 'adstand'];
-    while (sceneCovers.length < 6 && guard++ < 60) {
+    while (sceneCovers.length < (opts.minCovers || 6) && guard++ < 60) {
       const k = sceneCovers.length;
       const kind = fallbackKinds[k % fallbackKinds.length];
       const back = BACK_OF[kind], group = GROUP_OF[kind];

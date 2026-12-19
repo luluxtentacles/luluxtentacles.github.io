@@ -3,11 +3,13 @@ import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SUBBOSS_CAST_FEMALE, SNIPER_CAST, SNIPER_CAST_FEMALE, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES, BOSS_HP,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, WAVES_PER_STAGE, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SNIPER_LOOK_DROP, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel, hashSeed,
-} from './config.js?v=sv86';
-import { generateVcopLayout } from './vcop-gen.js?v=sv86';
-import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv86';
-import { SHOTGUN_RUSHER_HP, SNIPER_HABITS, splitSniperPatrols } from './engagement.js?v=sv86';
-import { vcopFloorAt } from './vcop-nav.js?v=sv86';
+} from './config.js?v=sv87';
+import { generateVcopLayout } from './vcop-gen.js?v=sv87';
+import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv87';
+import { SHOTGUN_RUSHER_HP, SNIPER_HABITS, splitSniperPatrols } from './engagement.js?v=sv87';
+import { vcopFloorAt } from './vcop-nav.js?v=sv87';
+
+import {difficultyRules, normalizeDifficulty, ENTRY_ROUTES, reorderForEntry} from './difficulty.js?v=sv87';
 
 // Balance each encounter rather than exhausting an all-male prefix of the
 // cast list. The first gender and the actors are seeded independently of
@@ -21,7 +23,8 @@ export function soldierOrder(seed) {
     firstFemale ? [female[i],male[i]] : [male[i],female[i]]
   ).flat().filter(Boolean);
 }
-function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mode) {
+function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, difficulty) {
+  const rules = difficultyRules(difficulty);
   const castSeed = hashSeed(locId+':'+stageIndex+':'+waveIdx+':'+vp.cam.x+':'+vp.cam.z);
   const roster = soldierOrder(castSeed);
   const sniperCast = castSeed & 1 ? SNIPER_CAST_FEMALE : SNIPER_CAST;
@@ -44,12 +47,12 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
   // Virtua Cop areas are loud crosshair firefights: no hidden contract and no
   // sniper duel, plus two extra raiders on top of the wave count. Hostage /
   // charge / boss scenarios still ride on top of the arcade mode. Sniper areas
-  // keep the hidden contract, sniper duel and one extra gunman on the high road.
+  // keep the hidden contract and sniper duel. Population is difficulty-only.
   wcfg = Object.assign({}, wcfg, {
     contract: areaMode === 'sniper' && !!wcfg.contract,
     sniper: areaMode === 'sniper' ? (wcfg.sniper || 0) : 0,
   });
-  const gunmanExtra = bossBattle ? 0 : (routeB ? 1 : 0) + (isVcop ? 2 : 0);
+  const gunmanExtra = bossBattle ? 0 : (isVcop ? 2 : rules.extraGuards);
   const vSpots = loc.spots.filter((s) => vp.spots.indexOf(s.id) >= 0);
   const vPairs = loc.pairs.filter((p) => vp.pairs.indexOf(p.id) >= 0);
   const vRoutes = loc.routes.filter((rt) => vp.routes.indexOf(rt.id) >= 0);
@@ -222,12 +225,12 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
   if (isChase) {
     const forward=!!vp.forwardChase, lanes = [-3.5,3.5,0,-5.5,5.5];
     const padY=vp.floorY||0, camZ=vp.cam?.z??24;
-    const carCount=forward?6:8;
+    const carCount=(vp.baseCarCount??(forward?6:8))+rules.extraCars;
     for(let i=0;i<carCount;i++){
       const bossVehicle=forward&&i===0, reserve=forward?i>=2:i>=3;
       const x=bossVehicle?0:lanes[forward?(i-1)%lanes.length:i%lanes.length];
       const z=camZ-(bossVehicle?23:12+(i%3)*6);
-      const crewCount=bossVehicle?2:1+((castSeed+i)%3===0?1:0);
+      const crewCount=i===0?2:1+((castSeed+i)%3===0?1:0);
       const driverCast=roster[(i*3+2)%roster.length];
       chars.push({id:'chase'+i,cast:driverCast,height:1.25,x,y:padY,z,baseY:padY,
         homeX:x,homeZ:z,faceY:forward?0:Math.PI,walk:null,off:0,place:'on the highway',
@@ -257,7 +260,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
   // (with spare spots left for cover-to-cover sprints), on top of any captors.
   if (!bossBattle && isVcop && vp && vp.arcadeLayout && Array.isArray(vp.arcadeLayout.enemySpots)) {
     const per = [0, 1, 2].map((si) => vp.arcadeLayout.enemySpots.filter((sp) => sp.scene === si).length);
-    const wantCover = per.reduce((a, n) => a + Math.min(5, n), 0);
+    const wantCover = per.reduce((a, n) => a + Math.min(5+rules.extraPerRoom, n), 0);
     const heavies = (wcfg.boss ? 1 : 0) + (wcfg.subboss ? 1 : 0);
     gunmen = Math.max(0, wantCover - heavies + captorCount);
   }
@@ -269,10 +272,10 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
       const spots = vp.arcadeLayout.enemySpots;
       gunmen = [0, 1, 2].reduce((sum, si) => {
         const roomSpots = spots.filter((s) => s.scene === si).length;
-        return sum + Math.min(3, Math.max(0, roomSpots - 3));
+        return sum + Math.min(3+rules.extraPerRoom, Math.max(0, roomSpots - 3));
       }, 0);
     } else if (areaMode === 'sniper') {
-      gunmen = 4;
+      gunmen = 4 + rules.extraGuards;
     }
   }
   const clearPairs = vPairs.filter(pairClearOfRoutes);
@@ -670,12 +673,12 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
     + (wcfg.contract ? ' a high-value target is hiding among the civilians - find them by description.' : '')
     + (bossBattle ? ' Boss battle: the boss never stops aiming, every hit cancels the shot and forces a cover change, and headshots deal double damage.' : '')
     + (areaMode === 'vcop'
-      ? ' Virtua Cop street: the camera rides three neon sections; gunmen pop up from behind pillars, cars, crates, skips and barriers, duck under fire and sprint to new cover when allies drop. Every raider fires 4 seconds after popping up; taking cover resets the fuse, and dropping one while it is aiming pays a close-call bonus. Civilians bolt for the pavement edge or a doorway as soon as shooting starts.'
+      ? ' Virtua Cop street: the camera rides three neon sections; gunmen pop up from behind pillars, cars, crates, skips and barriers, duck under fire and sprint to new cover when allies drop. Raiders take turns aiming according to your difficulty; taking cover resets the fuse, and dropping one while it is aiming pays a close-call bonus. Civilians bolt for the pavement edge or a doorway as soon as shooting starts.'
       : areaMode === 'chase'
         ? (vp.forwardChase?' Convoy pursuit: your car chases the commander and their arriving backup. The commander sprays fire from a mounted gun.':' Rear pursuit: defeat the cars chasing you.')+' Cars have 10 HP and drivers have 5 HP; up to two shooters ride in each vehicle.'
-        : ' Every gunman uses cover: they stand behind low cover pieces, and when a soldier drops they duck or run back to cover. Sniper aim clocks keep ticking behind cover, so a hidden gunman is still counting down to a shot. Civilians near gunfire run for cover or off the edge.');
+        : ' Every gunman uses cover: they stand behind low cover pieces, and when a soldier drops they duck or run back to cover. Only the active aiming enemies can fire; other gunmen wait their turn. Civilians near gunfire run for cover or off the edge.');
   return {
-    chars, walkGroups, targets, targetsInfo, time: wcfg.time, note,
+    chars, walkGroups, targets, targetsInfo, time: wcfg.time + (isChase ? rules.extraCars*12 : rules.extraGuards*3), note, difficulty:normalizeDifficulty(difficulty),
     bossCoverSets: vcopBossCoverSets,
     mode: areaMode, modeLabel, modeShort: areaMode, forwardChase: !!vp.forwardChase,
     bossBattle, bossName: bossCast ? (bossCast.name || 'boss') : null,
@@ -689,18 +692,19 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
   };
 }
 
-export function makeStageContract(seed, index, route) {
+export function makeStageContract(seed, index, route, difficulty = 'normal') {
+  const rules = difficultyRules(difficulty);
   const si = clamp(index, 0, STAGE_COUNT - 1);
   const order = runStageOrder(seed);
   const poolIndex = order[si];
   const def = STAGES[poolIndex];
-  const routeB = route === 'b';
-  const r = mulberry32(((seed ^ Math.imul(si + 1, 0x9e3779b1)) ^ (routeB ? 0x5bd1e995 : 0)) >>> 0);
+  // Entry choices never modify the original seeded stage.
+  const r = mulberry32((seed ^ Math.imul(si + 1, 0x9e3779b1)) >>> 0);
   // Every stage runs four areas: one normal Virtua Cop fight, one sniper area
   // and one car chase in seeded order, then a boss finale that alternates
   // between VCOP and sniper bosses across the stage rotation.
   const mobileModes = shuffle(['vcop', 'sniper', 'chase'], r);
-  const finalMode = (si + (routeB ? 1 : 0)) % 2 ? 'sniper' : 'vcop';
+  const finalMode = si % 2 ? 'sniper' : 'vcop';
   const modeOrder = [...mobileModes, finalMode];
 
   const wind = 0;   // arcade rounds fly dead straight: no wind drift
@@ -708,7 +712,7 @@ export function makeStageContract(seed, index, route) {
   // One mission = a big four-area route: the home district plus three other
   // districts, all different scenes. Each area uses a seeded vantage of its own
   // district; the camera turns and walks automatically to the next area.
-  const routeInfo = stageRoute(seed, poolIndex, def.location, routeB ? 'b' : 'a');
+  const routeInfo = stageRoute(seed, poolIndex, def.location, 'a');
   const routeLocs = routeInfo.locations;
   const weatherShift = Math.floor(r() * 3);
   // Guarantee variety within every stage: one of the two Virtua Cop areas is
@@ -740,7 +744,7 @@ export function makeStageContract(seed, index, route) {
       // or a hostage rescue - and every armed enemy in the scene must be wiped
       // either way; there is no contract-only clear.
       const variants = ['contract', 'hostage'];
-      sniperVariant = variants[(si + (routeB ? 1 : 0)) % variants.length];
+      sniperVariant = variants[si % variants.length];
       const baseCiv = Math.min(20, Math.max(14, Number(wcfg.civilians) || 16));
       const baseTime = Math.max(Number(wcfg.time) || 60, 82);
       if (sniperVariant === 'contract') {
@@ -762,8 +766,9 @@ export function makeStageContract(seed, index, route) {
     }
     let vpIdx = -1, vp;
     if (waveMode === 'chase') {
+      const forward=route==='intercept'||(route!=='escape'&&!!(si%2));
       vp = {
-        name: ((si+(routeB?1:0))%2?'the convoy pursuit':'the pursuit road'), forwardChase:!!((si+(routeB?1:0))%2), cam: { ...CHASE_CAM }, look: { ...CHASE_LOOK },
+        name: forward?'the convoy pursuit':'the pursuit road', forwardChase:forward, baseCarCount:si%2?6:8, cam: { ...CHASE_CAM }, look: { ...CHASE_LOOK },
         spots: [], armedSpots: [], civSpots: [], pairs: [], routes: [], labels: {},
         roadStops: null, roadLooks: null, roadCtrl: null,
         road: false, arcade: false, arcadeLayout: null, floorY: 0,
@@ -773,7 +778,7 @@ export function makeStageContract(seed, index, route) {
     } else if (waveMode === 'vcop') {
       const style = vcopStyles[vcopSlot++ % vcopStyles.length];
       const arc = generateVcopLayout({
-        seed, stageIndex: si, waveIndex: wi, route: routeB ? 'b' : 'a', style, locId: waveLocId,
+        seed, stageIndex: si, waveIndex: wi, route: 'a', style, locId: waveLocId, minCovers:rules.coverMinimum,
       });
       vp = {
         name: arc.name, cam: arc.scenes[0].cam, look: arc.scenes[0].look,
@@ -801,7 +806,7 @@ export function makeStageContract(seed, index, route) {
         look: { x: baseVp.look.x, y: baseVp.look.y - SNIPER_LOOK_DROP, z: baseVp.look.z },
       });
     }
-    const w = makeWave(def, waveLoc, waveLocId, poolIndex, wi, wcfg, r, routeB, vp, waveMode);
+    const w = makeWave(def, waveLoc, waveLocId, poolIndex, wi, wcfg, r, vp, waveMode, difficulty);
     if (sniperVariant) w.sniperVariant = sniperVariant;
     w.arcade = !!(vp && vp.arcade);
     w.arcadeLayout = (vp && vp.arcadeLayout) || null;
@@ -825,6 +830,7 @@ export function makeStageContract(seed, index, route) {
     return w;
   });
 
+  reorderForEntry(waves,route);
   let rmin = Infinity, rmax = 0;
   for (const w of waves) {
     rmin = Math.min(rmin, w.rangeMin);
@@ -834,10 +840,10 @@ export function makeStageContract(seed, index, route) {
   return {
     stage: si, id: def.id, title: def.title, tag: 'STAGE ' + (si + 1), location: def.location,
     place: def.place, storyIn: def.storyIn, storyOut: def.storyOut, def,
-    routeLocations: routeLocs, routeTitles: routeInfo.titles,
+    routeLocations: waves.map(w=>w.location), routeTitles: waves.map(w=>w.locationTitle),
     routeVantages: waves.map((w) => w.vantage.name), routeVantageOrder: waves.map((w) => w.vantageOrderIndex),
-    modeOrder, modes: waves.map((w) => w.mode),
-    wind, waves, route: routeB ? 'b' : 'a',
+    modeOrder: waves.map(w=>w.mode), modes: waves.map((w) => w.mode),
+    wind, waves, route: ENTRY_ROUTES.includes(route) ? route : 'a', difficulty: normalizeDifficulty(difficulty),
     rangeMin: Math.round(rmin), rangeMax: Math.round(rmax),
   };
 }
@@ -876,10 +882,10 @@ export function testScenarioForSeed(seedStr) {
   return TEST_SCENARIOS[code] ? code : null;
 }
 export const TEST_SEED_CODES = Object.keys(TEST_SCENARIOS);
-export function makeTestContract(seedStr, route) {
+export function makeTestContract(seedStr, route, difficulty = 'normal') {
   const code = testScenarioForSeed(seedStr);
   const sc = code ? TEST_SCENARIOS[code] : null;
-  if (!sc) return makeStageContract(hashSeed(String(seedStr || '')), 0, route);
+  if (!sc) return makeStageContract(hashSeed(String(seedStr || '')), 0, route, difficulty);
   const seed = ((hashSeed(seedStr) ^ 0x7e57c0de) >>> 0) || 1;
   const r = mulberry32(seed);
   const locId = sc.locId;
@@ -893,7 +899,7 @@ export function makeTestContract(seedStr, route) {
   }else if (mode === 'vcop') {
     const arc = generateVcopLayout({
       seed, stageIndex: 0, waveIndex: 0, route: route === 'b' ? 'b' : 'a',
-      style: sc.style || 'rooms', locId,
+      style: sc.style || 'rooms', locId, minCovers:difficultyRules(difficulty).coverMinimum,
     });
     vp = {
       name: arc.name, cam: arc.scenes[0].cam, look: arc.scenes[0].look,
@@ -930,7 +936,7 @@ export function makeTestContract(seedStr, route) {
   const wLoc = mode === 'vcop'
     ? Object.assign({}, waveLoc, { spots: vp.arcadeLayout.spots, pairs: vp.arcadeLayout.pairs, routes: [] })
     : waveLoc;
-  const w = makeWave(def, wLoc, locId, 0, 0, wcfg, r, route === 'b', vp, mode);
+  const w = makeWave(def, wLoc, locId, 0, 0, wcfg, r, vp, mode, difficulty);
   w.arcade = !!(vp && vp.arcade);
   w.arcadeLayout = (vp && vp.arcadeLayout) || null;
   w.location = locId;

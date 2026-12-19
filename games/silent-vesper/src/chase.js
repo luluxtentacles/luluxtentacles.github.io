@@ -1,9 +1,10 @@
 // Pursuit vehicles: original modular mesh, exact wheel and driver volumes.
 import * as THREE from 'three';
-import {clamp} from './config.js?v=sv86';
-import {createUrbanVehicle,mountConvoyGun} from './vehicle-art.js?v=sv86';
-import {createPersonRig,setAnim} from './characters.js?v=sv86';
-import {chaseRoadPose} from './chase-stage.js?v=sv86';
+import {chasePeekFuse,releaseAimSlot} from './aim-budget.js?v=sv87';
+import {clamp} from './config.js?v=sv87';
+import {createUrbanVehicle,mountConvoyGun} from './vehicle-art.js?v=sv87';
+import {createPersonRig,setAnim} from './characters.js?v=sv87';
+import {chaseRoadPose} from './chase-stage.js?v=sv87';
 export function loadChaseModel(){return Promise.resolve();}
 export function buildChaseCar(ch,parent){
  const colors=[0x285d70,0x6e3339,0x74674b,0x46555b,0x35374d,0x56665c,0x626975,0x392f41];
@@ -105,12 +106,15 @@ export function stepChase(S, dt) {
       const wp=car.carMesh.localToWorld(new THREE.Vector3(0,.92,1.18));
       g.x=wp.x;g.y=wp.y;g.z=wp.z;g.faceY=Math.atan2(S.baseCam.x-g.x,S.baseCam.z-g.z);
       g.mountedMuzzle=gun.muzzle.getWorldPosition(new THREE.Vector3());
-      if(g.hidden){g.aimT=2.7;g.aimWait=0;}
+      if(g.hidden){g.aimT=chasePeekFuse(g);g.chaseAimSpan=g.aimT;g.aimWait=0;}
       g.hidden=false;if(g.rig){g.rig.root.visible=true;g.rig.root.position.set(g.x,g.y,g.z);}
       continue;
     }
     g.chaseT = (g.chaseT || 0) + dt;
-    g.gunCycleT = (g.gunCycleT || 0) + dt;
+    // A granted aim keeps the shooter leaned outside until the doubled
+    // fuse completes or a hit interrupts it. Idle/queued crew keep cycling.
+    const holdingAim=!!g.aimSlot&&!g.hidden&&!(g.aimWait>0)&&g.aimT>0&&!(g.duckT>0);
+    if(!holdingAim)g.gunCycleT = (g.gunCycleT || 0) + dt;
     if (g.duckT > 0) {
       g.duckT = Math.max(0, g.duckT - dt);
       g.hidden = true;
@@ -122,14 +126,14 @@ export function stepChase(S, dt) {
     }
     const period = 4.8 + ((g.chasePhase || 0) % 1) * 1.2;
     const cyc = ((g.gunCycleT + (g.chasePhase || 0) * 0.7) % period) / period;
-    const wantOut = cyc > 0.26 && cyc < 0.9;
+    const wantOut = holdingAim || (cyc > 0.26 && cyc < 0.9);
     if (wantOut && g.hidden) {
       g.hidden = false;
       // Fresh random re-aim delay after every duck or previous shot.
-      g.aimT = g.role==='sniper'?1.8+Math.random()*.55:1.6+Math.random()*2.6;
+      g.aimT=chasePeekFuse(g);g.chaseAimSpan=g.aimT;
       g.aimWait=0;
     } else if (!wantOut && !g.hidden) {
-      g.hidden = true;
+      g.hidden = true;releaseAimSlot(g);
     }
     g.gunLean = clamp((g.gunLean || 0) + ((wantOut ? 1 : 0) - (g.gunLean || 0)) * Math.min(1, dt * 7), 0, 1);
     const wp=car.carMesh.localToWorld(new THREE.Vector3(side*(.40+.58*g.gunLean),Math.max(.05,(car.carBounds?.hi||.88)-.83),.35));

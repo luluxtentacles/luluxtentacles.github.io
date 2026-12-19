@@ -19,7 +19,7 @@
 <meta name="twitter:description" content="A neon rail-shooter: aim, shoot, reload, and clear four areas per mission without hitting civilians.">
 <meta name="twitter:image" content="https://luluxtentacles.github.io/games/silent-vesper/og.png">
 <link rel="icon" type="image/png" href="/favicon.png">
-<link rel="stylesheet" href="style.css?v=sv86">
+<link rel="stylesheet" href="style.css?v=sv87">
 <script type="importmap">
 {
   "imports": {
@@ -97,6 +97,16 @@
               </select>
             </label>
           </div>
+          <details class="aim-settings"><summary>settings</summary>
+            <label for="start-difficulty">Difficulty</label>
+            <select id="start-difficulty" data-difficulty>
+              <option value="easy">Easy · 2 simultaneous aimers</option>
+              <option value="normal" selected>Normal · 3 simultaneous aimers</option>
+              <option value="hard">Hard · 4 aimers + reinforcements</option>
+              <option value="insane">Insane · 5 aimers + heavy reinforcements</option>
+            </select>
+            <p>Bosses take priority. Aim limits apply immediately; enemy counts change in the next stage.</p>
+          </details>
           <div class="test-bench" aria-label="scenario test bench">
             <p class="test-bench-title">test bench &middot; every variation</p>
             <div class="test-row">
@@ -131,12 +141,14 @@
 
         <div class="card" id="route-screen" hidden>
           <p class="eyebrow" id="route-eyebrow">stage 1 clear</p>
-          <h2 id="route-title">choose the road</h2>
+          <h2 id="route-title">choose your approach</h2>
           <p id="route-story"></p>
           <p id="route-line">pick where the next stage goes</p>
           <div class="route-row">
-            <button id="route-a-btn" class="btn route-btn" type="button"><span>low road</span><small>x1.00</small></button>
-            <button id="route-b-btn" class="btn route-btn" type="button"><span>high road</span><small>+1 gunman each area &middot; x1.35</small></button>
+            <button data-entry-route="intercept" class="btn route-btn" type="button"><span>Intercept the convoy</span><small>Cut off the commander’s escape and fight through their escort from the pursuing car.</small></button>
+            <button data-entry-route="escape" class="btn route-btn" type="button"><span>Break the pursuit</span><small>Slip out of the district under fire and disable the vehicles closing in behind you.</small></button>
+            <button data-entry-route="overwatch" class="btn route-btn" type="button"><span>Silent overwatch</span><small>Take a concealed rooftop or elevated position and clear the threats through your scope.</small></button>
+            <button data-entry-route="sweep" class="btn route-btn" type="button"><span>Close quarters sweep</span><small>Follow the trail on foot through streets, service corridors and occupied buildings.</small></button>
           </div>
           <div class="row">
             <button id="route-menu-btn" class="btn ghost" type="button">return to menu</button>
@@ -164,6 +176,17 @@
             <button id="menu-btn" class="btn ghost" type="button">return to menu</button>
             <button type="button" class="btn ghost" onclick="location.href='/games/silent-vesper/test/'">test bench</button>
           </div>
+          <details class="aim-settings"><summary>settings</summary>
+            <label for="pause-difficulty">Difficulty</label>
+            <select id="pause-difficulty" data-difficulty>
+              <option value="easy">Easy · 2 simultaneous aimers</option>
+              <option value="normal" selected>Normal · 3 simultaneous aimers</option>
+              <option value="hard">Hard · 4 aimers + reinforcements</option>
+              <option value="insane">Insane · 5 aimers + heavy reinforcements</option>
+            </select>
+            <p>Bosses take priority. Aim limits apply immediately; enemy counts change in the next stage.</p>
+          </details>
+
         </div>
       </div>
     </div>
@@ -191,6 +214,6 @@
 
   <p class="door"><a href="/games/">&larr; the arcade</a> &middot; <a href="/">the site</a></p>
 </main>
-<script type="module" src="script.js?v=sv86"></script>
+<script type="module" src="script.js?v=sv87"></script>
 </body>
 </html>

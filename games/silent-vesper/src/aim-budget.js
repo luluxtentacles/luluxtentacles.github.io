@@ -1,0 +1,62 @@
+// One budget for all hostile aiming and firing, including specialist enemies.
+import {difficultyRules} from './difficulty.js?v=sv87';
+export const MAX_AIMERS = 3; // default (Normal)
+export const CHASE_AIM_MULTIPLIER = 2;
+export const chaseAimSeconds = seconds => seconds * CHASE_AIM_MULTIPLIER;
+export function chasePeekFuse(actor, random = Math.random) {
+  if (actor.mountedGunner) return chaseAimSeconds(2.7);
+  return chaseAimSeconds(actor.role === 'sniper' ? 1.8 + random() * .55 : 1.6 + random() * 2.6);
+}
+export function aimPriority(c) {
+  return c.role === 'boss' || c.mountedGunner ? 2 : c.role === 'subboss' ? 1 : 0;
+}
+export function eligibleAim(c, {mode, section = 0, transition = false, awake = true, canSee = () => true} = {}) {
+  if (transition || !c || !c.isTarget || c.down || c.escaped || c.pendingChase || c.hidden ||
+      c.car || c.role === 'car' || c.role === 'contract' || c.aimWait > 0 ||
+      c.coverMotion || c.runT > 0 || c.bossMove || c.bossRetreatMove ||
+      c.bossWaitingClear || c.bossRetreating || c.vcopEntering ||
+      c.coverState === 'run' || (c.hasCover && c.coverState === 'cover' && !c.popUp)) return false;
+  if (mode === 'sniper' && !awake && c.role !== 'boss') return false;
+  if (mode === 'vcop' && (c.roadGroup != null && c.roadGroup !== section ||
+      c.hasCover && !c.sceneReady && c.role !== 'boss')) return false;
+  if (c.shotgunner && (!c.sceneReady || !c.rushClose || c.rushWait > 0)) return false;
+  return canSee(c);
+}
+export function releaseAimSlot(c) {
+  c.aimSlot = false;
+  c.vcopAimOn = false;
+  c.aimQueueTime = 0;
+}
+export function selectAimSlots(chars, context, dt, onGrant = () => {}) {
+  const ready = [];
+  for (const c of chars) {
+    if (!eligibleAim(c, context)) {
+      c.aimSlot = false; c.vcopAimOn = false; c.aimQueueTime = 0;
+      continue;
+    }
+    // Sniper awareness timers can prepare in parallel, but only a granted
+    // shooter can begin their active countdown or fire.
+    if (context.mode === 'sniper' && !aimPriority(c) && Number.isFinite(c.aimT) &&
+        c.aimT > context.dangerLead) {
+      c.aimT = Math.max(context.dangerLead, c.aimT - dt);
+      c.aimSlot = false; c.vcopAimOn = false;
+      continue;
+    }
+    c.aimQueueTime = (c.aimQueueTime || 0) + dt;
+    ready.push(c);
+  }
+  // The boss's reservation displaces a regular immediately when eligible.
+  // Existing holders otherwise retain their slots; oldest queued rivals
+  // receive the next vacant slot, rather than favouring list order forever.
+  ready.sort((a,b) => aimPriority(b)-aimPriority(a) ||
+    Number(!!b.aimSlot)-Number(!!a.aimSlot) || b.aimQueueTime-a.aimQueueTime);
+  const chosen = ready.slice(0, difficultyRules(context.difficulty).maxAim), selected = new Set(chosen);
+  const newHolders = chosen.filter(c => !c.aimSlot);
+  for (const c of chars) {
+    c.aimSlot = selected.has(c);
+    c.vcopAimOn = context.mode === 'vcop' && c.aimSlot;
+    if (c.aimSlot) c.aimQueueTime = 0;
+  }
+  for (const c of newHolders) onGrant(c, chosen);
+  return chosen;
+}

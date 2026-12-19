@@ -17,7 +17,7 @@
 <meta name="twitter:description" content="A neon rail-shooter: aim, shoot, reload, and clear four areas per mission without hitting civilians.">
 <meta name="twitter:image" content="https://luluxtentacles.github.io/games/silent-vesper/og.png">
 <link rel="icon" type="image/png" href="/favicon.png">
-<link rel="stylesheet" href="style.css?v=sv86">
+<link rel="stylesheet" href="style.css?v=sv87">
 <script type="importmap">
 {
   "imports": {
@@ -91,6 +91,14 @@
           </div>
           <details class="aim-settings">
             <summary>settings</summary>
+            <label for="start-difficulty">Difficulty</label>
+            <select id="start-difficulty" data-difficulty>
+              <option value="easy">Easy · 2 simultaneous aimers</option>
+              <option value="normal" selected>Normal · 3 simultaneous aimers</option>
+              <option value="hard">Hard · 4 aimers + reinforcements</option>
+              <option value="insane">Insane · 5 aimers + heavy reinforcements</option>
+            </select>
+            <p>Bosses take priority. Aim limits apply immediately; enemy counts change in the next stage.</p>
             <label for="start-touch-offset">Mobile scope / crosshair offset <output data-touch-offset-value>5 em</output></label>
             <input id="start-touch-offset" data-touch-offset aria-label="Mobile aim offset, in em" type="range" min="0" max="10" step="0.5" value="5">
             <p>Distance above your first finger. Applies to all mission types.</p>
@@ -101,12 +109,14 @@
 
         <div class="card" id="route-screen" hidden>
           <p class="eyebrow" id="route-eyebrow">stage 1 clear</p>
-          <h2 id="route-title">choose the road</h2>
+          <h2 id="route-title">choose your approach</h2>
           <p id="route-story"></p>
           <p id="route-line">pick where the next stage goes</p>
           <div class="route-row">
-            <button id="route-a-btn" class="btn route-btn" type="button"><span>low road</span><small>x1.00</small></button>
-            <button id="route-b-btn" class="btn route-btn" type="button"><span>high road</span><small>+1 gunman each area &middot; x1.35</small></button>
+            <button data-entry-route="intercept" class="btn route-btn" type="button"><span>Intercept the convoy</span><small>Cut off the commander’s escape and fight through their escort from the pursuing car.</small></button>
+            <button data-entry-route="escape" class="btn route-btn" type="button"><span>Break the pursuit</span><small>Slip out of the district under fire and disable the vehicles closing in behind you.</small></button>
+            <button data-entry-route="overwatch" class="btn route-btn" type="button"><span>Silent overwatch</span><small>Take a concealed rooftop or elevated position and clear the threats through your scope.</small></button>
+            <button data-entry-route="sweep" class="btn route-btn" type="button"><span>Close quarters sweep</span><small>Follow the trail on foot through streets, service corridors and occupied buildings.</small></button>
           </div>
           <div class="row">
             <button id="route-menu-btn" class="btn ghost" type="button">return to menu</button>
@@ -134,6 +144,14 @@
           </div>
           <details class="aim-settings">
             <summary>settings</summary>
+            <label for="pause-difficulty">Difficulty</label>
+            <select id="pause-difficulty" data-difficulty>
+              <option value="easy">Easy · 2 simultaneous aimers</option>
+              <option value="normal" selected>Normal · 3 simultaneous aimers</option>
+              <option value="hard">Hard · 4 aimers + reinforcements</option>
+              <option value="insane">Insane · 5 aimers + heavy reinforcements</option>
+            </select>
+            <p>Bosses take priority. Aim limits apply immediately; enemy counts change in the next stage.</p>
             <label for="pause-touch-offset">Mobile scope / crosshair offset <output data-touch-offset-value>5 em</output></label>
             <input id="pause-touch-offset" data-touch-offset aria-label="Mobile aim offset, in em" type="range" min="0" max="10" step="0.5" value="5">
             <p>Distance above your first finger. Applies to all mission types.</p>
@@ -162,13 +180,14 @@
     <p><b>Aim</b> &mdash; move the mouse. Sniper areas use the scope: scroll the wheel or press <code>+</code> / <code>-</code> to zoom. Virtua Cop areas use a full-screen crosshair with no scope.</p>
     <p><b>Cover &amp; shoot</b> &mdash; hold <b>Space</b> (or the on-screen <b>peek</b> button) to lean out from the real cover object in front of you or the side window of your back-seat car; you can only fire while peeking. Click or press <b>Enter</b> / <b>F</b> to fire. The rifle holds 10 rounds in Virtua Cop / car chase areas and 5 in sniper areas. Reloading only happens when you duck back into cover &mdash; there is no reload button and no auto-reload. Enemy aim clocks keep counting down while you are tucked in; rounds into your cover chew the cover instead of hurting you, and enemies re-aim after a random delay. Near misses can send exposed enemies diving for cover, and a hit has a 25% chance to break a gunman into cover. Every shot kicks the reticle, so ease back onto the target.</p>
     <p><b>Clear each area</b> &mdash; every stage runs four areas: an ordinary Virtua Cop gunfight, a sniper area, a car chase, and a boss finale (VCOP and sniper bosses alternate across stages). Sniper areas alternate between contract sweeps and hostage rescues; all armed enemies must be cleared. Only the sniper rifle is available in sniper areas. There are many civilians and no target marker: the contract strip gives the target's description when there is one. In the car chase you are in the back seat of your own car on a constantly moving neon road, looking back at pursuit cars or chasing an enemy convoy ahead. Hold Space to lean out; each car has 10 HP, drivers have 5 HP, and vehicles carry up to two shooters. Convoy commanders fire a mounted gun as backup arrives. In Virtua Cop, special forces rappel down from a helicopter, raiders crouch behind cover and pop out with at least one second of aim tell, one explosive barrel per combat scene damages nearby enemies (VCOP only), and backup sprints in when raiders fall, and five-HP shotgun rushers sprint up close and fire immediately, but cover still blocks their shots. Don't shoot civilians or hostages (VCOP has none). Shoot the green medkit to heal, shoot the glowing red charge beacon to defuse it. A three-phase Virtua Cop boss retreats down the rail after each phase break, and armoured sniper bosses rotate in on the other half of the stages.</p>
+    <p><b>Difficulty &amp; routes</b> &mdash; select Easy, Normal, Hard or Insane in settings. At most 2, 3, 4 or 5 enemies respectively can aim at once (bosses take priority). Hard and Insane add reinforcements. Car chase aim windows are twice as long. Choose the first encounter of the next stage after each finale without an enemy-count or score penalty.</p>
     <p><b>Touch and keys</b> &mdash; hold your first finger on the scene to peek and aim 5 em above your fingertip by default (adjust in Settings). Drag to follow a target, and tap anywhere on the scene with a second finger to shoot. Lift the aim finger to duck back into cover. <b>P</b> or <b>Esc</b> pauses and opens Settings, <b>M</b> mutes.</p>
   </section>
 
   <p class="door"><a href="/games/">&larr; the arcade</a> &middot; <a href="/">the site</a></p>
 </main>
 <script type="module">
-  import('./script.js?v=sv86').catch(error => {
+  import('./script.js?v=sv87').catch(error => {
     console.error('Game modules failed to load', error);
     document.getElementById('boot-status').textContent = 'Could not load game files. Reload to retry. (' + error.message + ')';
     const button = document.getElementById('start-btn');

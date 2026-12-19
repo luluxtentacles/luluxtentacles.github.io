@@ -1,5 +1,5 @@
-import {NEW_LOCATIONS,NEW_GROUP_LABELS,NEW_STAGES} from './expansion-layouts.js?v=sv86';
-import { describeAppearance } from './appearance.js?v=sv86';
+import {NEW_LOCATIONS,NEW_GROUP_LABELS,NEW_STAGES} from './expansion-layouts.js?v=sv87';
+import { describeAppearance } from './appearance.js?v=sv87';
 /* silent vesper - a 3D vaporwave arcade sniper in three.js (r170, MIT).
    Structured after Konami's Silent Scope: five story stages across five city
    districts (avenue, hotel rooftop, tower atrium, dry docks, bridge); each stage
@@ -7,7 +7,7 @@ import { describeAppearance } from './appearance.js?v=sv86';
    new vantage after every wave (fifteen vantages). Unlimited shots from a
    ten-round vanilla / five-round sniper magazine with auto-reload; lives (strikes), long wave clocks,
    enemies with their own aim clocks and DANGER indicators before they fire back,
-   stage-final boss battles with hit-cancelled aim and cover shifts, and a low/high road choice between stages.
+   stage-final boss battles with hit-cancelled aim and cover shifts, and an encounter choice between stages.
    The docks and bridge skylines are seeded procedural city blocks adapted from
    Midnight Metropolis (MIT, github.com/omarjazaa/Midnight-metropolis).
    Characters are the Quaternius Ultimate Animated Character Pack (CC0), six
