@@ -1,224 +1,249 @@
-// ---------- 3D character models (Quaternius CC0 GLBs) ----------
+// V5 modular cast service: preloads the fitted character/weapon templates in
+// loadModels(), then spawns clones synchronously from createPersonRig().
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
-import { CAST, ENEMY_CASTS, SUBBOSS_CAST, SNIPER_CAST, BOSS_CASTS, HOSTAGE_CASTS, CHAR_SCALE, clamp } from './config.js?v=sv71';
+import { CAST, ENEMY_CASTS, SUBBOSS_CAST, SNIPER_CAST, BOSS_CASTS, HOSTAGE_CASTS, CHAR_SCALE, clamp } from './config.js?v=sv72';
+import { WardrobeLibrary } from './wardrobe.js?v=sv72';
+import { WeaponLibrary, WeaponRig } from './weapons.js?v=sv72';
 
-const MODEL_TEMPLATES = {};
-const MAT_SHARED = new Map();
-const GEO_BOX = new Map();
+// Explicit per-cast looks (manifest IDs only). A cast may override any field
+// with cast.wardrobe = { body, outfit, hair, weapon, tone, hairTint, clothingTint }.
+const LOOKS = {
+  // civilians / contract pool
+  a: { body: 'm_urban', outfit: 'street', hair: 'short01' },
+  b: { body: 'f_urban', outfit: 'street', hair: 'ponytail01' },
+  c: { body: 'm_veteran', outfit: 'suit', hair: 'short04' },
+  d: { body: 'f_professional', outfit: 'blouse', hair: 'bob01' },
+  e: { body: 'm_urban', outfit: 'worker', hair: 'short02' },
+  f: { body: 'f_athletic', outfit: 'sports', hair: 'ponytail01' },
+  g: { body: 'm_urban', outfit: 'tee', hair: 'bald' },
+  h: { body: 'm_urban', outfit: 'buttonup', hair: 'short02' },
+  i: { body: 'f_professional', outfit: 'suit', hair: 'braid01' },
+  j: { body: 'f_urban', outfit: 'blouse', hair: 'bob02' },
+  k: { body: 'm_urban', outfit: 'worker', hair: 'short03' },
+  // raiders
+  e1: { body: 'm_urban', outfit: 'infantry', hair: 'short03', weapon: 'rifle_carbine' },
+  e2: { body: 'm_urban', outfit: 'infantry', hair: 'short01', weapon: 'rifle_field' },
+  e3: { body: 'm_veteran', outfit: 'infantry', hair: 'short04', weapon: 'rifle_carbine' },
+  e4: { body: 'm_veteran', outfit: 'infantry', hair: 'short03', weapon: 'rifle_field' },
+  e5: { body: 'm_urban', outfit: 'infantry', hair: 'short02', weapon: 'rifle_field' },
+  e6: { body: 'm_heavy', outfit: 'infantry', hair: 'short04', weapon: 'rifle_field' },
+  e7: { body: 'm_heavy', outfit: 'infantry', hair: 'short02', weapon: 'rifle_carbine' },
+  e8: { body: 'f_athletic', outfit: 'infantry', hair: 'ponytail01', weapon: 'rifle_field' },
+  e9: { body: 'f_professional', outfit: 'infantry', hair: 'bob01', weapon: 'rifle_carbine' },
+  sub: { body: 'm_veteran', outfit: 'assassin', hair: 'short04', weapon: 'pistol_tactical' },
+  sniper: { body: 'm_veteran', outfit: 'sniper', hair: 'jujube_newsboy_cap', weapon: 'sniper_marksman' },
+  // armoured bosses
+  broker: { body: 'm_heavy', outfit: 'heavy', hair: 'mrgreaterthan_m1_helmet', weapon: 'rifle_tactical' },
+  warden: { body: 'm_heavy', outfit: 'heavy', hair: 'mrgreaterthan_m1_helmet', weapon: 'rifle_tactical' },
+  monica: { body: 'f_professional', outfit: 'heavy', hair: 'bob01', weapon: 'rifle_tactical' },
+  mako: { body: 'm_heavy', outfit: 'heavy', hair: 'mrgreaterthan_m1_helmet', weapon: 'rifle_tactical' },
+  baron: { body: 'm_heavy', outfit: 'heavy', hair: 'mrgreaterthan_m1_helmet', weapon: 'rifle_tactical' },
+  pilot: { body: 'm_heavy', outfit: 'heavy', hair: 'mrgreaterthan_m1_helmet', weapon: 'rifle_tactical' },
+  lotus: { body: 'f_athletic', outfit: 'heavy', hair: 'long01', weapon: 'rifle_tactical' },
+  conductor: { body: 'm_veteran', outfit: 'heavy', hair: 'mrgreaterthan_m1_helmet', weapon: 'rifle_tactical' },
+  curator: { body: 'm_heavy', outfit: 'heavy', hair: 'mrgreaterthan_m1_helmet', weapon: 'rifle_tactical' },
+  matron: { body: 'f_professional', outfit: 'heavy', hair: 'braid01', weapon: 'rifle_tactical' },
+  magician: { body: 'm_veteran', outfit: 'heavy', hair: 'mrgreaterthan_m1_helmet', weapon: 'rifle_tactical' },
+  inspector: { body: 'm_heavy', outfit: 'heavy', hair: 'mrgreaterthan_m1_helmet', weapon: 'rifle_tactical' },
+  // hostages
+  hostage: { body: 'f_professional', outfit: 'blouse', hair: 'bob01' },
+  hostage2: { body: 'f_urban', outfit: 'street', hair: 'ponytail01' },
+  hostage3: { body: 'f_athletic', outfit: 'blouse', hair: 'bob02' },
+};
 
-function geoBox(w, h, d) {
-  const k = `${w}|${h}|${d}`;
-  if (!GEO_BOX.has(k)) GEO_BOX.set(k, new THREE.BoxGeometry(w, h, d));
-  return GEO_BOX.get(k);
+const ROLES = [
+  ...CAST.map((cast) => ({ cast, role: 'civilian' })),
+  ...ENEMY_CASTS.map((cast) => ({ cast, role: 'enemy' })),
+  { cast: SUBBOSS_CAST, role: 'subboss' },
+  { cast: SNIPER_CAST, role: 'sniper' },
+  ...BOSS_CASTS.map((cast) => ({ cast, role: 'boss' })),
+  ...HOSTAGE_CASTS.map((cast) => ({ cast, role: 'hostage' })),
+];
+const COLORED_ROLES = new Set(['civilian', 'hostage', 'contract']);
+const ARMED_ROLES = new Set(['enemy', 'boss', 'subboss', 'sniper']);
+const UNIFORM_FALLBACK = {
+  enemy: 'infantry', boss: 'heavy', subboss: 'assassin', sniper: 'sniper',
+};
+
+function hexLum(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+  if (!m) return 0.6;
+  const n = parseInt(m[1], 16);
+  const r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+function toneFromSkin(hex) {
+  return clamp((0.82 - hexLum(hex)) / 0.55, 0, 1);
+}
+function lookFor(cast, role) {
+  const w = cast.wardrobe || {};
+  const female = /Female/i.test(cast.model || '');
+  const base = LOOKS[cast.id] || {
+    body: female ? 'f_urban' : 'm_urban',
+    outfit: UNIFORM_FALLBACK[role] || 'street',
+    hair: female ? 'ponytail01' : 'short02',
+    weapon: ARMED_ROLES.has(role) ? 'rifle_carbine' : null,
+  };
+  return {
+    body: w.body || base.body,
+    outfit: w.outfit || base.outfit,
+    hair: w.hair || base.hair,
+    weapon: w.weapon !== undefined ? w.weapon : (base.weapon || null),
+    tone: w.tone !== undefined ? clamp(Number(w.tone) || 0, 0, 1) : toneFromSkin(cast.skin),
+    hairTint: w.hairTint || cast.hairHex || '#ffffff',
+    clothingTint: w.clothingTint || (COLORED_ROLES.has(role) ? (cast.jacketHex || '#ffffff') : '#ffffff'),
+  };
 }
 
-function modelPalette(cast) {
-  const suit = String(cast.model || '').startsWith('Suit_');
-  const p = {
-    Skin: cast.skin,
-    Face: '#f6efe4',
-    Hair: cast.hairHex,
-    Belt: '#1a1410',
-  };
-  if (suit) {
-    p.Black = cast.jacketHex;
-    p.Shirt = cast.shirtHex || '#ddd8cc';
-    p.Details = cast.tieHex || '#15131c';
-  } else {
-    p.Shirt = cast.jacketHex;
-    p.Pants = cast.pants;
+const templates = new Map();
+const weaponTemplates = new Map();
+let loaded = false;
+let loadPromise = null;
+
+function buildCompatClip(name, data) {
+  const tracks = [];
+  for (const [bone, tr] of Object.entries(data.tracks || {})) {
+    if (Array.isArray(tr.rot) && tr.rot.length) {
+      const times = new Float32Array(tr.rot.length);
+      const values = new Float32Array(tr.rot.length * 4);
+      for (let i = 0; i < tr.rot.length; i++) {
+        const r = tr.rot[i];
+        times[i] = r[0];
+        values[i * 4] = r[1]; values[i * 4 + 1] = r[2]; values[i * 4 + 2] = r[3]; values[i * 4 + 3] = r[4];
+      }
+      tracks.push(new THREE.QuaternionKeyframeTrack(bone + '.quaternion', times, values));
+    } else if (Array.isArray(tr.q)) {
+      const v = tr.q;
+      const times = new Float32Array([0, data.duration]);
+      const values = new Float32Array([v[0], v[1], v[2], v[3], v[0], v[1], v[2], v[3]]);
+      tracks.push(new THREE.QuaternionKeyframeTrack(bone + '.quaternion', times, values));
+    }
+    if (Array.isArray(tr.pos) && tr.pos.length) {
+      const times = new Float32Array(tr.pos.length);
+      const values = new Float32Array(tr.pos.length * 3);
+      for (let i = 0; i < tr.pos.length; i++) {
+        const r = tr.pos[i];
+        times[i] = r[0];
+        values[i * 3] = r[1]; values[i * 3 + 1] = r[2]; values[i * 3 + 2] = r[3];
+      }
+      tracks.push(new THREE.VectorKeyframeTrack(bone + '.position', times, values));
+    }
   }
-  return p;
+  return new THREE.AnimationClip(name, data.duration, tracks);
 }
 
 export function loadModels() {
-  const loader = new GLTFLoader();
-  const all = [...CAST, ...ENEMY_CASTS, SUBBOSS_CAST, SNIPER_CAST, ...BOSS_CASTS, ...HOSTAGE_CASTS];
-  const files = Array.from(new Set(all.map((c) => c.model)));
-  return Promise.all(files.map((f) => loader.loadAsync('assets/people/' + f).then((gltf) => {
-    const box3 = new THREE.Box3().setFromObject(gltf.scene);
-    let h = Math.max(1, box3.max.y - box3.min.y);
-    // Box3.setFromObject measures un-skinned geometry bounds; measure the real
-    // rendered rest-pose height so declared heights match what is drawn.
-    gltf.scene.updateMatrixWorld(true);
-    let minY = Infinity, maxY = -Infinity, measured = false;
-    const v = new THREE.Vector3();
-    gltf.scene.traverse((o) => {
-      if (!o.isSkinnedMesh) return;
-      if (o.skeleton && o.skeleton.update) o.skeleton.update();
-      const pos = o.geometry.attributes.position;
-      if (!pos) return;
-      measured = true;
-      for (let i = 0; i < pos.count; i++) {
-        o.getVertexPosition(i, v);
-        v.applyMatrix4(o.matrixWorld);
-        if (v.y < minY) minY = v.y;
-        if (v.y > maxY) maxY = v.y;
-      }
-    });
-    if (measured && maxY > minY) h = Math.max(1, maxY - minY);
-    const clips = {};
-    for (const clip of gltf.animations) clips[clip.name] = clip;
-    gltf.scene.traverse((o) => {
-      if (o.isMesh || o.isSkinnedMesh) {
-        o.castShadow = true;
-        o.frustumCulled = false;
-      }
-    });
-    MODEL_TEMPLATES[f] = { scene: gltf.scene, clips, height: h };
-  })));
+  if (loadPromise) return loadPromise;
+  loadPromise = (async () => {
+    const compatUrl = new URL('../assets/v5/compat-clips.json', import.meta.url);
+    const [wardrobe, weaponLib, compat] = await Promise.all([
+      new WardrobeLibrary().init(),
+      new WeaponLibrary().init(),
+      fetch(compatUrl).then((r) => {
+        if (!r.ok) throw new Error('Missing V5 compat clips');
+        return r.json();
+      }),
+    ]);
+    const entries = new Map();
+    for (const e of ROLES) if (!entries.has(e.cast.id)) entries.set(e.cast.id, e);
+    const looks = new Map();
+    const weaponIds = new Set(['rifle_carbine']);
+    for (const { cast, role } of entries.values()) {
+      const look = lookFor(cast, role);
+      looks.set(cast.id, look);
+      if (ARMED_ROLES.has(role) && look.weapon) weaponIds.add(look.weapon);
+    }
+    const compatBodies = compat.bodies || {};
+    await Promise.all([
+      ...Array.from(weaponIds, async (id) => {
+        weaponTemplates.set(id, await weaponLib.create(id));
+      }),
+      ...Array.from(entries.values(), async ({ cast, role }) => {
+        const look = looks.get(cast.id);
+        const person = await wardrobe.create(look.body, { outfit: look.outfit, hair: look.hair, tone: look.tone });
+        person.setColors({ hair: look.hairTint, clothing: look.clothingTint });
+        let top = 0;
+        person.root.traverse((o) => {
+          if (o.isSkinnedMesh && o.name.startsWith('SkinBody')) {
+            o.geometry.computeBoundingBox();
+            top = Math.max(top, o.geometry.boundingBox.max.y);
+          }
+        });
+        const height = top > 0.5 ? top : 1.7;
+        const clips = {};
+        for (const clip of person.clips || []) clips[clip.name] = clip;
+        const extra = compatBodies[look.body] && compatBodies[look.body].clips;
+        if (extra) {
+          for (const name of ['Death', 'SitDown']) {
+            if (extra[name]) clips[name] = buildCompatClip(name, extra[name]);
+          }
+        }
+        templates.set(cast.id, { person, look, height, clips });
+      }),
+    ]);
+    loaded = true;
+    return true;
+  })().catch((e) => {
+    loadPromise = null;
+    throw e;
+  });
+  return loadPromise;
 }
 
-function attachRifle(rig, height) {
-  const steel = new THREE.MeshStandardMaterial({ color: 0x1a1c26, roughness: 0.32, metalness: 0.72 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x0e1016, roughness: 0.5, metalness: 0.5 });
-  const wood = new THREE.MeshStandardMaterial({ color: 0x4a2c1c, roughness: 0.72, metalness: 0.08 });
-  const red = new THREE.MeshBasicMaterial({ color: 0xff3b4e, toneMapped: false });
-  const g = new THREE.Group();
-  function part(w, h, d, mat, x, y, z, rz) {
-    const m = new THREE.Mesh(geoBox(w, h, d), mat);
-    m.position.set(x, y, z);
-    if (rz) m.rotation.z = rz;
-    m.castShadow = true;
-    g.add(m);
-    return m;
-  }
-  // rifle: stock -> receiver -> barrel -> muzzle
-  part(0.34, 0.12, 0.065, wood, -0.4, -0.03, 0);
-  part(0.36, 0.14, 0.08, steel, 0.0, 0.0, 0);
-  part(0.58, 0.06, 0.06, dark, 0.46, 0.03, 0);
-  part(0.1, 0.085, 0.085, steel, 0.78, 0.03, 0);
-  part(0.1, 0.24, 0.06, dark, 0.07, -0.16, 0, -0.22); // magazine
-  part(0.32, 0.075, 0.075, dark, 0.05, 0.15, 0); // scope
-  part(0.07, 0.16, 0.085, red, -0.16, 0.0, 0); // red band
-  part(0.07, 0.16, 0.085, red, 0.2, 0.0, 0); // red band
-
-  // The skinned rigs have arm and fist bones, so the rifle is anchored on the
-  // root in character-local space and both arms IK onto its grips each frame.
-  // Barrel is authored along +X; -90deg about Y aims it along local +Z.
-  const k = height / 1.8;
-  g.scale.setScalar(0.92 * k);
-  rig.root.add(g);
-
-  rig.slungP = new THREE.Vector3(-0.10 * k, height * 0.54, 0.12 * k);
-  rig.aimP = new THREE.Vector3(-0.06 * k, height * 0.66, 0.17 * k);
-  rig.slungQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.30, -Math.PI / 2 - 0.10, 0));
-  rig.aimQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -Math.PI / 2 - 0.03, 0));
-  g.position.copy(rig.slungP);
-  g.quaternion.copy(rig.slungQ);
-
-  rig.rifle = g;
-  rig.aimBlend = 0;
-}
-
-export function createPersonRig(cast, height, opts) {
-  const tpl = MODEL_TEMPLATES[cast.model];
+export function createPersonRig(cast, height, opts = {}) {
+  if (!loaded || !cast) return null;
+  const tpl = templates.get(cast.id);
   if (!tpl) return null;
   const root = new THREE.Group();
   root.rotation.order = 'YXZ';
-  const model = cloneSkeleton(tpl.scene);
-  const palette = modelPalette(cast);
-  model.traverse((o) => {
-    if (!o.isMesh && !o.isSkinnedMesh) return;
-    const src = o.material;
-    const name = src.name || '';
-    const col = palette[name];
-    const key = name + '|' + (col || src.color.getHexString());
-    let m = MAT_SHARED.get(key);
-    if (!m) {
-      m = src.clone();
-      if (col) m.color.set(col);
-      m.roughness = 0.72;
-      m.metalness = 0.03;
-      if (m.map) m.map = null;
-      MAT_SHARED.set(key, m);
-    }
-    o.material = m;
-    o.castShadow = true;
-    o.frustumCulled = false;
-  });
+  const model = cloneSkeleton(tpl.person.root);
   model.scale.setScalar(height / tpl.height);
+  model.traverse((o) => {
+    if (o.isMesh || o.isSkinnedMesh) {
+      o.castShadow = true;
+      o.frustumCulled = false;
+    }
+  });
   root.add(model);
-  root.scale.setScalar(CHAR_SCALE);
-  // GLTFLoader sanitizes node names, so "UpperArm.R" arrives as "UpperArmR".
-  // Index bones by their stripped lowercase name so both forms resolve.
+  root.scale.setScalar(opts.charScale ?? CHAR_SCALE);
+  // Canonical V5 joint names plus the legacy stripped-lowercase aliases the
+  // Quaternius rigs exposed (hand_r / hand_l also answer to fistr / fistl).
   const bones = {};
   model.traverse((o) => {
-    if (o.isBone) bones[o.name.toLowerCase().replace(/[^a-z0-9]/g, '')] = o;
+    if (!o.isBone) return;
+    const raw = o.name;
+    bones[raw] = o;
+    bones[raw.toLowerCase()] = o;
+    bones[raw.toLowerCase().replace(/[^a-z0-9]/g, '')] = o;
   });
-  let armLens = null;
-  if (bones.upperarmr && bones.lowerarmr && bones.fistr && bones.upperarml && bones.lowerarml && bones.fistl) {
-    root.updateMatrixWorld(true);
-    const wp = (b) => b.getWorldPosition(new THREE.Vector3());
-    armLens = {
-      r: [wp(bones.lowerarmr).distanceTo(wp(bones.upperarmr)), wp(bones.fistr).distanceTo(wp(bones.lowerarmr))],
-      l: [wp(bones.lowerarml).distanceTo(wp(bones.upperarml)), wp(bones.fistl).distanceTo(wp(bones.lowerarml))],
-    };
-  }
+  if (bones.hand_r) bones.fistr = bones.hand_r;
+  if (bones.hand_l) bones.fistl = bones.hand_l;
   const mixer = new THREE.AnimationMixer(model);
   const actions = {};
-  for (const nm of ['Idle', 'Walk', 'Death', 'SitDown']) {
+  for (const nm of ['Idle', 'Walk', 'Run', 'Alert', 'Death', 'SitDown']) {
     if (tpl.clips[nm]) actions[nm] = mixer.clipAction(tpl.clips[nm]);
   }
-  const rig = { root, model, mixer, actions, animName: null, bones, armLens };
-  if (opts && opts.armed) attachRifle(rig, height);
+  const rig = { root, model, bones, mixer, actions, animName: null, weaponRig: null, rifle: null };
+  if (opts.armed) {
+    const ow = cast.wardrobe && cast.wardrobe.weapon;
+    const wid = ow !== undefined ? ow : (tpl.look.weapon || 'rifle_carbine');
+    const src = wid ? weaponTemplates.get(wid) : null;
+    if (src) {
+      const weaponRig = new WeaponRig(rig, { mountRoot: root, height });
+      weaponRig.equip({ spec: src.spec, root: src.root.clone(true) });
+      rig.weaponRig = weaponRig;
+      rig.rifle = weaponRig.mount;
+    }
+  }
   return rig;
 }
 
-const _UP = new THREE.Vector3(0, 1, 0);
-const GRIP_R = new THREE.Vector3(0.0, -0.11, 0.02);
-const GRIP_L = new THREE.Vector3(0.32, -0.05, 0.0);
-const _fs1 = new THREE.Vector3(), _fs2 = new THREE.Vector3(), _ft = new THREE.Vector3();
-const _fdir = new THREE.Vector3(), _fbend = new THREE.Vector3(), _fe = new THREE.Vector3();
-const _fq1 = new THREE.Quaternion(), _fq2 = new THREE.Quaternion();
-const _gripR = new THREE.Vector3(), _gripL = new THREE.Vector3();
-const _rootQ = new THREE.Quaternion(), _hintR = new THREE.Vector3(), _hintL = new THREE.Vector3();
-
-function solveArm(upper, lower, targetWorld, l1, l2, hintWorld) {
-  const S = upper.getWorldPosition(_fs1);
-  const T = _ft.copy(targetWorld);
-  const to = _fs2.copy(T).sub(S);
-  let d = to.length();
-  if (d < 1e-5) return;
-  const maxReach = (l1 + l2) * 0.995;
-  const minReach = Math.abs(l1 - l2) + 0.01;
-  if (d > maxReach) { T.copy(S).addScaledVector(to.normalize(), maxReach); d = maxReach; }
-  else if (d < minReach) { T.copy(S).addScaledVector(to.normalize(), minReach); d = minReach; }
-  const dir = _fdir.copy(T).sub(S).normalize();
-  const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
-  const h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
-  const bend = _fbend.copy(hintWorld).projectOnPlane(dir);
-  if (bend.lengthSq() < 1e-6) bend.set(0, -1, 0).projectOnPlane(dir);
-  bend.normalize();
-  const E = _fe.copy(S).addScaledVector(dir, a).addScaledVector(bend, h);
-  upper.parent.getWorldQuaternion(_fq1);
-  _fq2.setFromUnitVectors(_UP, _fs2.copy(E).sub(S).normalize());
-  upper.quaternion.copy(_fq1.invert()).multiply(_fq2);
-  upper.updateMatrixWorld(true);
-  lower.parent.getWorldQuaternion(_fq1);
-  _fq2.setFromUnitVectors(_UP, _fs2.copy(T).sub(E).normalize());
-  lower.quaternion.copy(_fq1.invert()).multiply(_fq2);
-  lower.updateMatrixWorld(true);
-}
-
-// Two-bone IK: both hands stay glued to the rifle's grip and fore-end in every clip.
-export function poseArmedArms(rig) {
-  const b = rig && rig.bones, lens = rig && rig.armLens;
-  if (!b || !lens || !rig.rifle) return;
-  const upperR = b.upperarmr, lowerR = b.lowerarmr;
-  const upperL = b.upperarml, lowerL = b.lowerarml;
-  if (!upperR || !lowerR || !upperL || !lowerL) return;
-  rig.root.updateMatrixWorld(true);
-  rig.rifle.updateWorldMatrix(true, false);
-  const targetR = rig.rifle.localToWorld(_gripR.copy(GRIP_R));
-  const targetL = rig.rifle.localToWorld(_gripL.copy(GRIP_L));
-  rig.root.getWorldQuaternion(_rootQ);
-  const hintR = _hintR.set(-0.85, -0.55, -0.05).applyQuaternion(_rootQ);
-  const hintL = _hintL.set(0.85, -0.55, -0.05).applyQuaternion(_rootQ);
-  solveArm(upperR, lowerR, targetR, lens.r[0], lens.r[1], hintR);
-  solveArm(upperL, lowerL, targetL, lens.l[0], lens.l[1], hintL);
+export function poseArmedArms(rig, dt = 1 / 60, aiming = 0, kick = 0) {
+  if (!rig || !rig.weaponRig) return;
+  if (!rig.rifle || !rig.rifle.visible) return;
+  rig.weaponRig.setAim(typeof aiming === 'number' ? aiming : (aiming ? 1 : 0));
+  rig.weaponRig.update(dt, kick || 0);
 }
 
 export function setAnim(rig, name, opts) {

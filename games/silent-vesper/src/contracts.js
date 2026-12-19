@@ -3,10 +3,10 @@ import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SNIPER_CAST, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES, BOSS_HP,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, WAVES_PER_STAGE, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SNIPER_LOOK_DROP, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel, hashSeed,
-} from './config.js?v=sv71';
-import { generateVcopLayout } from './vcop-gen.js?v=sv71';
-import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv71';
-import { vcopFloorAt } from './vcop-nav.js?v=sv71';
+} from './config.js?v=sv72';
+import { generateVcopLayout } from './vcop-gen.js?v=sv72';
+import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv72';
+import { vcopFloorAt } from './vcop-nav.js?v=sv72';
 
 function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mode) {
   const chars = [];
@@ -767,10 +767,16 @@ export function makeAllContracts(seed) {
 // be tested from the start button without a stage picker. Seed codes are also
 // exposed as quick-test buttons on the start screen.
 const TEST_SCENARIOS = {
-  TVCOP: { label: 'Test: indoor VCOP barrier', mode: 'vcop', style: 'rooms', locId: 'tower' },
-  TVBOSS: { label: 'Test: VCOP boss rooms + raiders', mode: 'vcop', style: 'rooms', locId: 'tower', boss: true },
-  TSBOSS: { label: 'Test: sniper boss + guards', mode: 'sniper', locId: 'avenue', boss: true },
-  TCONTR: { label: 'Test: contract marker', mode: 'sniper', locId: 'avenue', contract: true },
+  TVCOP: { label: 'Test: VCOP indoor rooms', mode: 'vcop', style: 'rooms', locId: 'tower' },
+  TVCOPO: { label: 'Test: VCOP outdoor street', mode: 'vcop', style: 'street', locId: 'avenue' },
+  TVBOSS: { label: 'Test: VCOP boss indoor rooms', mode: 'vcop', style: 'rooms', locId: 'tower', boss: true },
+  TVBOSSO: { label: 'Test: VCOP boss outdoor street', mode: 'vcop', style: 'street', locId: 'avenue', boss: true },
+  TSBOSS: { label: 'Test: sniper boss avenue', mode: 'sniper', locId: 'avenue', boss: true },
+  TSBOSSR: { label: 'Test: sniper boss rooftop', mode: 'sniper', locId: 'rooftop', boss: true },
+  TCONTR: { label: 'Test: sniper contract avenue', mode: 'sniper', locId: 'avenue', contract: true },
+  TCONTRR: { label: 'Test: sniper contract rooftop', mode: 'sniper', locId: 'rooftop', contract: true },
+  THOSTG: { label: 'Test: sniper rescue avenue', mode: 'sniper', locId: 'avenue', rescue: true },
+  THOSTGR: { label: 'Test: sniper rescue rooftop', mode: 'sniper', locId: 'rooftop', rescue: true },
 };
 export function testScenarioForSeed(seedStr) {
   const code = String(seedStr || '').trim().toUpperCase();
@@ -815,7 +821,9 @@ export function makeTestContract(seedStr, route) {
     });
     wcfg = sc.boss
       ? { boss: true, bossBattle: true, subboss: false, contract: false, hostage: false, captors: 0, bomb: false, sniper: 0, gunmen: 0, civilians: 5, scenario: 'boss', time: 120, weather: 'clear' }
-      : { boss: false, bossBattle: false, subboss: false, contract: true, hostage: false, captors: 0, bomb: false, sniper: 0, gunmen: 4, civilians: 12, scenario: 'contract', time: 90, weather: 'clear' };
+      : sc.rescue
+        ? { boss: false, bossBattle: false, subboss: false, contract: false, hostage: true, captors: 2, bomb: false, sniper: 0, gunmen: 4, civilians: 14, scenario: 'rescue', time: 90, weather: 'clear' }
+        : { boss: false, bossBattle: false, subboss: false, contract: true, hostage: false, captors: 0, bomb: false, sniper: 0, gunmen: 4, civilians: 12, scenario: 'contract', time: 90, weather: 'clear' };
   }
   const def = Object.assign({}, STAGES[0], {
     title: sc.label, place: waveLoc.title, location: locId,
@@ -845,6 +853,7 @@ export function makeTestContract(seedStr, route) {
   }
   w.rangeMin = Math.round(wmin); w.rangeMax = Math.round(wmax);
   if (sc.contract) w.sniperVariant = 'contract';
+  if (sc.rescue) w.sniperVariant = 'hostage';
   return {
     stage: 0, id: 'test-' + code.toLowerCase(), title: sc.label, tag: 'TEST',
     location: locId, place: waveLoc.title, storyIn: def.storyIn, storyOut: def.storyOut, def,

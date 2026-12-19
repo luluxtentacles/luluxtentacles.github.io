@@ -9,15 +9,15 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv71';
-import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv71';
-import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson } from './ballistics.js?v=sv71';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv71';
-import { buildLocation } from './world-builders.js?v=sv71';
-import { buildVcopStage } from './vcop-stage.js?v=sv71';
-import { buildChaseStage } from './chase-stage.js?v=sv71';
-import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv71';
-import { planVcopPath, vcopFloorAt, vcopLocalToWorld } from './vcop-nav.js?v=sv71';
+} from './config.js?v=sv72';
+import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv72';
+import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson } from './ballistics.js?v=sv72';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv72';
+import { buildLocation } from './world-builders.js?v=sv72';
+import { buildVcopStage } from './vcop-stage.js?v=sv72';
+import { buildChaseStage } from './chase-stage.js?v=sv72';
+import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv72';
+import { planVcopPath, vcopFloorAt, vcopLocalToWorld } from './vcop-nav.js?v=sv72';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -3366,6 +3366,12 @@ function togglePause(force) {
   }
 }
 
+function pickedStage() {
+  const el = document.getElementById('stage-select');
+  const v = el ? parseInt(el.value, 10) : 0;
+  return Number.isNaN(v) ? 0 : clamp(v, 0, STAGE_COUNT - 1);
+}
+
 // Leave the current run from the Escape pause screen and return to the start
 // screen without reloading the page (models and built scenes stay loaded).
 function returnToMenu() {
@@ -5092,7 +5098,7 @@ function update(dt) {
         if (wa) wa.timeScale = clamp(sp / (0.95 * CHAR_SCALE), 0.65, 2.4);
         p.rig.root.position.set(p.x, p.y || 0, p.z);
         p.rig.root.rotation.set(0, p.faceY, 0);
-        if (p.rig.rifle) poseArmedArms(p.rig);
+        if (p.rig.rifle) poseArmedArms(p.rig, dt, 0, p.kick);
       }
       if (k >= 1) {
         const last = rm.pts[rm.pts.length - 1];
@@ -5306,16 +5312,20 @@ function update(dt) {
     }
     // armoured gunmen shoulder the rifle at the scope when taking aim, then
     // fire; a crouched or hidden enemy lowers the rifle and stops aiming
+    let aimingNow = false;
     if (p.rig && p.rig.rifle) {
       const aiming = isAimingAtPlayer(p) && !p.hidden && p.role !== 'contract' && p.isTarget;
+      aimingNow = aiming;
       if (aiming) p.faceY = facePlayerY(p);
-      if (p.rig.aimQ) {
+      // V5 rigs drive mount, arms and recoil through WeaponRig; the legacy
+      // placeholder mount only runs if a non-V5 rig is ever returned.
+      if (!p.rig.weaponRig && p.rig.aimQ) {
         p.rig.aimBlend = clamp(p.rig.aimBlend + (aiming ? 1 : -1) * dt * 5.5, 0, 1);
         p.rig.rifle.quaternion.copy(p.rig.slungQ).slerp(p.rig.aimQ, p.rig.aimBlend);
         p.rig.rifle.position.copy(p.rig.slungP).lerp(p.rig.aimP, p.rig.aimBlend);
       }
       p.kick = Math.max(0, (p.kick || 0) - dt * 5.5);
-      if (p.kick > 0) p.rig.rifle.position.z -= p.kick * 0.12;
+      if (!p.rig.weaponRig && p.kick > 0) p.rig.rifle.position.z -= p.kick * 0.12;
     }
     if (p.popCycle) {
       const stepK = dt * 7;
@@ -5349,7 +5359,7 @@ function update(dt) {
       const crouchK = (p.hasCover && p.popCycle && p.coverState === 'cover' && !isPillarCover(p) && !p.popUp)
         ? clamp(p.coverK || 0, 0, 1) : 0;
       applyCoverCrouch(p, crouchK);
-      if (p.rig.rifle) poseArmedArms(p.rig);
+      if (p.rig.rifle) poseArmedArms(p.rig, dt, aimingNow, p.kick);
     }
   }
 

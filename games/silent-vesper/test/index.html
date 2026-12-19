@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<base href="../">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>silent vesper &middot; test bench</title>
+<meta name="description" content="A neon rail-shooter: aim, shoot, reload, and clear four areas per mission without hitting civilians.">
+<meta property="og:title" content="silent vesper &middot; arcade rail-shooter">
+<meta property="og:description" content="Aim, shoot, reload, and clear four areas per mission without hitting civilians.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://luluxtentacles.github.io/games/silent-vesper/">
+<meta property="og:image" content="https://luluxtentacles.github.io/games/silent-vesper/og.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="720">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="silent vesper">
+<meta name="twitter:description" content="A neon rail-shooter: aim, shoot, reload, and clear four areas per mission without hitting civilians.">
+<meta name="twitter:image" content="https://luluxtentacles.github.io/games/silent-vesper/og.png">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="stylesheet" href="style.css?v=sv72">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+<style>
+  .test-bench { display: flex; flex-direction: column; gap: 8px; margin: 12px 0 4px; }
+  .test-bench-title { margin: 0; color: #9be8ff; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; }
+  .test-bench .test-row { flex-wrap: wrap; margin: 0; }
+  .test-bench .test-seed { padding: 4px 9px; font-size: 11px; }
+</style>
+</head>
+<body>
+<main>
+  <p class="out"><a href="/games/">&larr; games</a> &middot; <a href="/">home</a></p>
+
+  <header>
+    <h1>silent vesper</h1>
+  </header>
+
+  <section class="stage-wrap" aria-label="silent vesper game">
+    <div class="stage" id="stage" data-phase="loading">
+      <canvas id="world" aria-hidden="true"></canvas>
+      <canvas id="lens" aria-hidden="true"></canvas>
+      <canvas id="game" width="1920" height="1080" tabindex="0" role="application"
+        aria-label="Silent Vesper. Move the mouse or arrow keys to aim. Scroll or plus and minus to zoom the scope. Click or press Enter to fire. Press P to pause."></canvas>
+
+      <div class="hud" id="hud">
+        <div class="hud-left" id="hud-left">
+          <p class="hud-k hud-contract-k">contract kill</p>
+          <p class="contract-line" id="contract-line"><span class="ttext">loading&hellip;</span></p>
+        </div>
+        <div class="hud-mid">
+          <p class="hud-k hud-stage" id="contract-num">stage 1 / 10 &middot; area 1 / 3</p>
+          <div class="timebar" aria-hidden="true"><i id="timebar"></i></div>
+          <p class="hud-clock"><b id="time-num">96</b>s left</p>
+          <div class="rail-strip" id="rail-strip" aria-hidden="true"></div>
+          <p class="hud-objective hud-objective-mid" id="objective-line"></p>
+          <p id="scenario-line" hidden></p>
+        </div>
+        <div class="hud-right">
+          <p class="hud-k">score <b id="score">0</b><span class="combo" id="combo"></span></p>
+          <p class="hud-k">rounds <span id="ammo" class="marks"></span></p>
+          <p class="hud-k">health <span id="strikes" class="marks"></span></p>
+          <p class="hud-k hud-fs"><button id="fs-hud-btn" class="hud-toggle" type="button">full screen</button></p>
+        </div>
+      </div>
+
+      <div class="reload-meter" id="reload-meter" aria-hidden="true">
+        <span class="reload-meter__label" id="reload-label">reloading</span>
+        <div class="reload-meter__track"><i id="reload-fill"></i></div>
+      </div>
+
+      <button id="fs-peek-btn" class="stage-peek" type="button" aria-label="hold to peek">peek</button>
+      <button id="fs-fire-btn" class="stage-fire" type="button" aria-label="fire">fire</button>
+
+      <div class="overlay" id="overlay">
+        <div class="card" id="start-screen">
+          <p class="eyebrow">arcade rail-shooter</p>
+          <h2>silent vesper</h2>
+          <p class="start-blurb">Clear every area before the clock runs out. Aim, shoot, reload &mdash; and don't hit civilians.</p>
+          <div class="start-row">
+            <button id="start-btn" class="btn start-btn-main" type="button">START GAME</button>
+            <label class="stage-pick" for="stage-select">start at
+              <select id="stage-select" aria-label="start stage">
+                <option value="0">stage 1</option>
+              </select>
+            </label>
+          </div>
+          <div class="test-bench" aria-label="scenario test bench">
+            <p class="test-bench-title">test bench &middot; every variation</p>
+            <div class="test-row">
+              <span>vcop</span>
+              <button type="button" class="test-seed" data-test-seed="TVCOPO">outdoor street</button>
+              <button type="button" class="test-seed" data-test-seed="TVCOP">indoor rooms</button>
+              <button type="button" class="test-seed" data-test-seed="TVBOSSO">boss outdoor</button>
+              <button type="button" class="test-seed" data-test-seed="TVBOSS">boss indoor</button>
+            </div>
+            <div class="test-row">
+              <span>sniper</span>
+              <button type="button" class="test-seed" data-test-seed="TCONTR">contract &middot; avenue</button>
+              <button type="button" class="test-seed" data-test-seed="THOSTG">rescue &middot; avenue</button>
+              <button type="button" class="test-seed" data-test-seed="TSBOSS">boss &middot; avenue</button>
+              <button type="button" class="test-seed" data-test-seed="TCONTRR">contract &middot; rooftop</button>
+              <button type="button" class="test-seed" data-test-seed="THOSTGR">rescue &middot; rooftop</button>
+              <button type="button" class="test-seed" data-test-seed="TSBOSSR">boss &middot; rooftop</button>
+            </div>
+          </div>
+          <p class="seedline">seed <code class="seed-show">----</code> &middot; best watch <b id="best-line">0</b></p>
+        </div>
+
+        <div class="card" id="route-screen" hidden>
+          <p class="eyebrow" id="route-eyebrow">stage 1 clear</p>
+          <h2 id="route-title">choose the road</h2>
+          <p id="route-story"></p>
+          <p id="route-line">pick where the next stage goes</p>
+          <div class="route-row">
+            <button id="route-a-btn" class="btn route-btn" type="button"><span>low road</span><small>x1.00</small></button>
+            <button id="route-b-btn" class="btn route-btn" type="button"><span>high road</span><small>+1 gunman each area &middot; x1.35</small></button>
+          </div>
+          <div class="row">
+            <button id="route-menu-btn" class="btn ghost" type="button">return to menu</button>
+          </div>
+        </div>
+
+        <div class="card" id="over-screen" hidden>
+          <p class="eyebrow" id="over-eyebrow">watch complete</p>
+          <h2 id="over-title">the watch is over</h2>
+          <p class="over-story" id="over-story"></p>
+          <dl class="report" id="report"></dl>
+          <p class="over-line" id="over-line"></p>
+          <div class="row">
+            <button id="again-btn" class="btn" type="button">another watch</button>
+            <button id="copy-btn" class="btn ghost" type="button">copy report</button>
+            <button type="button" class="btn ghost" onclick="location.href='/games/silent-vesper/test/'">test bench</button>
+          </div>
+        </div>
+
+        <div class="card" id="pause-screen" hidden>
+          <p class="eyebrow">paused</p>
+          <h2>silent vesper</h2>
+          <div class="row">
+            <button id="resume-btn" class="btn" type="button">resume the watch</button>
+            <button id="menu-btn" class="btn ghost" type="button">return to menu</button>
+            <button type="button" class="btn ghost" onclick="location.href='/games/silent-vesper/test/'">test bench</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="pad">
+      <div class="pad-keys">
+        <button id="peek-btn" class="padbtn padbtn-peek" type="button" aria-pressed="false">hold peek</button>
+        <button id="fire-btn" class="padbtn" type="button">fire</button>
+        <button id="zoom-out-btn" class="padbtn" type="button">zoom -</button>
+        <button id="zoom-in-btn" class="padbtn" type="button">zoom +</button>
+        <button id="fullscreen-btn" class="padbtn" type="button">full screen</button>
+      </div>
+      <p class="hint">mouse aim &middot; hold Space / peek to lean out &middot; click fire &middot; duck into cover to reload &middot; P pause &middot; M mute</p>
+      <button id="mute-btn" class="mute" type="button" aria-pressed="false">sound on</button>
+    </div>
+  </section>
+
+  <section class="how">
+    <h2>how to play</h2>
+    <p><b>Aim</b> &mdash; move the mouse. Sniper areas use the scope: scroll the wheel or press <code>+</code> / <code>-</code> to zoom. Virtua Cop areas use a full-screen crosshair with no scope.</p>
+    <p><b>Cover &amp; shoot</b> &mdash; hold <b>Space</b> (or the on-screen <b>peek</b> button) to lean out from the real cover object in front of you or the side window of your back-seat car; you can only fire while peeking. Click or press <b>Enter</b> / <b>F</b> to fire. The rifle holds 10 rounds in Virtua Cop / car chase areas and 5 in sniper areas. Reloading only happens when you duck back into cover &mdash; there is no reload button and no auto-reload. Enemy aim clocks keep counting down while you are tucked in; rounds into your cover chew the cover instead of hurting you, and enemies re-aim after a random delay. Near misses can send exposed enemies diving for cover, and a hit has a 25% chance to break a gunman into cover. Every shot kicks the reticle, so ease back onto the target.</p>
+    <p><b>Clear each area</b> &mdash; every stage runs four areas: an ordinary Virtua Cop gunfight, a sniper area, a car chase, and a boss finale (VCOP and sniper bosses alternate across stages). Sniper areas rotate through three contracts: target-only (drop the hidden contract, guards optional), contract sweep (drop the hidden contract and every armed guard), and kill-all (no contract, clear every enemy). There are many civilians and no target marker: the contract strip gives the target's description when there is one. In the car chase you are in the back seat of your own car on a constantly moving neon road, looking back at five pursuing cars; hold Space to lean out and shoot out wheels to crash cars, land three body hits to blow them up, hit the cabin/driver zone, and drop the gunners leaning out of the windows to fire back. In Virtua Cop, special forces rappel down from a helicopter, raiders crouch behind cover and pop out with at least one second of aim tell, explosive barrels wipe out nearby enemies (VCOP only, never in sniper areas), and backup sprints in when raiders fall. Don't shoot civilians or hostages (VCOP has none). Shoot the green medkit to heal, shoot the glowing red charge beacon to defuse it. A three-phase Virtua Cop boss retreats down the rail after each phase break, and armoured sniper bosses rotate in on the other half of the stages.</p>
+    <p><b>Touch and keys</b> &mdash; press and hold anywhere on the scene to lean out and peek; drag your thumb like a virtual joystick to steer the crosshair, then tap the <b>fire</b> button with the other thumb. A quick tap still fires. <b>P</b> pauses, <b>M</b> mutes.</p>
+  </section>
+
+  <p class="door"><a href="/games/">&larr; the arcade</a> &middot; <a href="/">the site</a></p>
+</main>
+<script type="module" src="script.js?v=sv72"></script>
+</body>
+</html>
