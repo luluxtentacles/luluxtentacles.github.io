@@ -1,0 +1,35 @@
+// Shared render/dossier facts. Wardrobe IDs, not the legacy model filenames,
+// define the visible garment and hair. No THREE dependency.
+export const CIVILIAN_LOOKS = {
+  a: { body: 'm_urban', outfit: 'street', hair: 'short01' },
+  b: { body: 'f_urban', outfit: 'street', hair: 'long01' },
+  c: { body: 'm_veteran', outfit: 'suit', hair: 'short04' },
+  d: { body: 'f_professional', outfit: 'blouse', hair: 'bob01' },
+  e: { body: 'm_urban', outfit: 'worker', hair: 'short02' },
+  f: { body: 'f_athletic', outfit: 'sports', hair: 'ponytail01' },
+  g: { body: 'm_urban', outfit: 'tee', hair: 'bald' },
+  h: { body: 'm_urban', outfit: 'buttonup', hair: 'short02' },
+  i: { body: 'f_professional', outfit: 'suit', hair: 'braid01' },
+  j: { body: 'f_urban', outfit: 'blouse', hair: 'bob02' },
+  k: { body: 'm_urban', outfit: 'worker', hair: 'short03' },
+  l: { body: 'f_urban', outfit: 'blouse', hair: 'long01', hairShape: 'waves' },
+  m: { body: 'f_professional', outfit: 'street', hair: 'ponytail01', hairShape: 'low-tail' },
+  n: { body: 'f_athletic', outfit: 'street', hair: 'short01' },
+  o: { body: 'f_urban', outfit: 'suit', hair: 'bob02', hairShape: 'angled-bob' },
+  p: { body: 'm_urban', outfit: 'buttonup', hair: 'short04' },
+  q: { body: 'm_veteran', outfit: 'street', hair: 'short01' },
+  r: { body: 'm_heavy', outfit: 'tee', hair: 'short03' },
+  s: { body: 'm_urban', outfit: 'suit', hair: 'short02' },
+};
+const HAIR_NAMES = { short01: 'short hair', short02: 'short hair', short03: 'short hair', short04: 'short hair',
+  bob01: 'bob', bob02: 'bob', ponytail01: 'ponytail', braid01: 'braid', long01: 'long hair' };
+export function describeAppearance(cast) {
+  const look = { ...(CIVILIAN_LOOKS[cast.id] || {}), ...(cast.wardrobe || {}) };
+  const female = look.body ? look.body.startsWith('f_') : /female/i.test(cast.model || '');
+  const gender = female ? 'Woman' : 'Man';
+  const garment = ({ street: female ? 'T-shirt' : 'street jacket', blouse: 'blouse', suit: 'suit',
+    sports: 'sportswear', tee: 'T-shirt', worker: 'workwear', buttonup: 'button-up shirt' })[look.outfit] || cast.garment || 'shirt';
+  const hair = look.hair === 'bald' ? 'bald' : cast.hair + ' ' + (HAIR_NAMES[look.hair] || 'hair');
+  return { gender, hair, garment, hairHex: look.hair === 'bald' ? null : (look.hairTint || cast.hairHex),
+    clothingHex: look.clothingTint || cast.jacketHex, label: gender + ' · ' + hair + ', ' + cast.jacket + ' ' + garment };
+}

@@ -3,8 +3,8 @@
 // (vcop-gen.js). All cover props are placed from layout.covers; all camera
 // scene data comes from layout.scenes. One scene per generated layout.
 import * as THREE from 'three';
-import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv51';
-import { makeCityKit } from './city-kit.js?v=sv51';
+import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv75';
+import { makeCityKit } from './city-kit.js?v=sv75';
 
 function hashStr(s) {
   let h = 2166136261 >>> 0;
@@ -25,6 +25,8 @@ const ROOM_PALETTES = {
   club: { bg: 0x0d0510, fog: 0x170817, wall: 0x2b1226, floor: 0x1a0c18, trim: 0x5a2147, accent: 0xff6a5a, light: 0xff9ac4, side: 0x9a5bff },
   hotel: { bg: 0x0a0710, fog: 0x151020, wall: 0x2e2238, floor: 0x1c1524, trim: 0x6a4e5c, accent: 0xffc857, light: 0xffe4bd, side: 0xc275a8 },
   museum: { bg: 0x081014, fog: 0x0d1a20, wall: 0x23343c, floor: 0x152228, trim: 0x496a74, accent: 0x78e6d2, light: 0xe6f5ff, side: 0x528cba },
+  parking: { bg: 0x10151d, fog: 0x17222d, wall: 0x46515c, floor: 0x252c35, trim: 0x293743, accent: 0xffc14d, light: 0xe0eef4, side: 0x7b9da5 },
+  subway: { bg: 0x101822, fog: 0x192735, wall: 0x526675, floor: 0x28333d, trim: 0x20394b, accent: 0x45bde3, light: 0xebf2ea, side: 0xf8cf63 },
   vault: { bg: 0x080a0c, fog: 0x10161a, wall: 0x222a2c, floor: 0x141a1c, trim: 0x4b5a58, accent: 0xffcc66, light: 0xf3e6c4, side: 0x7aa88a },
 };
 
@@ -238,18 +240,18 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
       cool.position.set(22, 26, 8); scene.add(cool);
     }
     const chunks = Array.isArray(layout.rooms) ? layout.rooms : [];
-    const rh = layout.roomHalf || 7.4, H = layout.roomHeight || 4.4;
+    const defaultRh = layout.roomHalf || 7.4, H = layout.roomHeight || 4.4;
     const doorH = layout.doorH || 3.1, doorHalf = layout.doorHalf || 2.3;
     const trimMat = new THREE.MeshStandardMaterial({ color: roomPal.trim, roughness: 0.42, metalness: 0.45 });
     const ceilMat = new THREE.MeshStandardMaterial({ color: indoors ? 0x0e0b16 : 0x1b2230, roughness: 0.9, metalness: 0.04 });
     const doorGlow = new THREE.MeshBasicMaterial({ color: roomPal.accent, toneMapped: false });
     const doorSide = new THREE.MeshBasicMaterial({ color: roomPal.side, toneMapped: false });
     const roomWallMats = chunks.map((_, i) => new THREE.MeshStandardMaterial({
-      color: new THREE.Color(roomPal.wall).lerp(new THREE.Color(roomPal.trim), 0.12 + (i % 2) * 0.12).getHex(),
+      color: new THREE.Color((ROOM_PALETTES[chunks[i].theme] || roomPal).wall).lerp(new THREE.Color(roomPal.trim), 0.12 + (i % 2) * 0.12).getHex(),
       roughness: 0.86, metalness: 0.08,
     }));
     const roomFloorMats = chunks.map((_, i) => new THREE.MeshStandardMaterial({
-      color: new THREE.Color(roomPal.floor).lerp(new THREE.Color(roomPal.trim), 0.14 + (i % 2) * 0.08).getHex(),
+      color: new THREE.Color((ROOM_PALETTES[chunks[i].theme] || roomPal).floor).lerp(new THREE.Color(roomPal.trim), 0.14 + (i % 2) * 0.08).getHex(),
       roughness: 0.74, metalness: 0.16,
     }));
     const glowPick = (c) => new THREE.MeshBasicMaterial({ color: c != null ? c : pick(), toneMapped: false });
@@ -261,13 +263,32 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
       scene.add(g);
       const fy = Number.isFinite(floorYs[idx]) ? floorYs[idx] : (rm.floorY || 0);
       const hd = rm.halfD || 9;
+      const enclosed = rm.enclosed ?? indoors, rh = enclosed ? rm.walkHalfW || defaultRh : defaultRh;
+      const localTheme = rm.theme || theme;
+      const palette = ROOM_PALETTES[localTheme] || roomPal;
       yOff = 0;
-      if (indoors) {
+      if (enclosed) {
         const wm = roomWallMats[idx % roomWallMats.length], fm = roomFloorMats[idx % roomFloorMats.length];
         addBox(g, rh * 2, 0.16, hd * 2, 0, fy - 0.08, 0, fm);
         addBox(g, rh * 2 + 0.4, 0.22, hd * 2, 0, fy + H + 0.11, 0, ceilMat);
-        addBox(g, 0.24, H, hd * 2, -(rh - 0.12), fy + H / 2, 0, wm);
-        addBox(g, 0.24, H, hd * 2, (rh - 0.12), fy + H / 2, 0, wm);
+        for (const side of [-1,1]) {
+          const special = localTheme === 'parking' || localTheme === 'subway';
+          const opening = !special && side === (idx%2 ? 1 : -1), gap = 1.5, wallX = side*(rh-0.12);
+          if (!opening) addBox(g,0.24,H,hd*2,wallX,fy+H/2,0,wm);
+          else {
+            for (const z of [-1,1]) addBox(g,0.24,H,hd-gap,wallX,fy+H/2,z*(hd+gap)/2,wm);
+            addBox(g,0.24,H-doorH,gap*2,wallX,fy+doorH+(H-doorH)/2,0,wm);
+            const depth = 2.1, bx=side*(rh+depth/2);
+            addBox(g,depth,0.16,4.8,bx,fy-0.08,0,fm);
+            addBox(g,depth,0.2,4.8,bx,fy+H+0.1,0,ceilMat);
+            addBox(g,0.24,H,4.8,side*(rh+depth),fy+H/2,0,wm);
+            for (const z of [-2.4,2.4]) addBox(g,depth,H,0.22,bx,fy+H/2,z,wm);
+            addBox(g,0.12,doorH,0.14,wallX,fy+doorH/2,-gap,doorGlow);
+            addBox(g,0.12,doorH,0.14,wallX,fy+doorH/2,gap,doorGlow);
+            addBox(g,0.9,0.07,1.8,bx,fy+H-0.1,0,doorSide);
+            signAt('SERVICE',wallX-side*.18,fy+doorH+.32,0,2.5,.48,palette.accent,side>0?-Math.PI/2:Math.PI/2,g);
+          }
+        }
         const endWall = (zWall, sideSign, withDoor) => {
           const wz = zWall + sideSign * 0.18;
           if (!withDoor) { addBox(g, rh * 2 + 0.6, H + 0.25, 0.36, 0, fy + (H + 0.25) / 2 - 0.05, wz, wm); return; }
@@ -297,11 +318,42 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
         }
         const pl1 = new THREE.PointLight(roomPal.light, 12, 23, 2); pl1.position.set(-rh * 0.35, fy + H - 0.55, hd * 0.28); g.add(pl1);
         const pl2 = new THREE.PointLight(roomPal.accent, 10, 21, 2); pl2.position.set(rh * 0.35, fy + H - 0.55, -hd * 0.28); g.add(pl2);
+        if (localTheme === 'parking') {
+          const yellow = new THREE.MeshStandardMaterial({color:0xe8b74b,roughness:.72});
+          for (const side of [-1,1]) {
+            for(let z=-hd+1.2;z<hd-1;z+=2.9) {
+              addBox(g,2.5,.018,.07,side*(rh-1.35),fy+.012,z,yellow);
+              addBox(g,.12,.9,.6,side*(rh-.28),fy+.45,z,concreteMat);
+            }
+            addBox(g,.06,.018,hd*2-1,side*(rh-2.75),fy+.012,0,whitePaint);
+            signAt('P  B1',side*(rh-.32),fy+2.65,-hd*.35,2.5,.7,0xffcb55,side>0?-Math.PI/2:Math.PI/2,g);
+          }
+          for(let z=-hd+1.5;z<hd-1;z+=4) addBox(g,.12,.022,1.9,0,fy+.014,z,whitePaint);
+        }
+        if (localTheme === 'subway') {
+          const trainMat = new THREE.MeshStandardMaterial({color:0x768b9a,roughness:.4,metalness:.66});
+          const yellow = new THREE.MeshStandardMaterial({color:0xffc845,roughness:.8});
+          // Station platform and an adjacent stopped train behind the safety line.
+          const edgeX=rh-0.9;
+          addBox(g,.22,.025,hd*2-.65,edgeX,fy+.018,0,yellow);
+          for(let z=-hd+.45;z<hd-.4;z+=.34) addBox(g,.26,.03,.12,edgeX,fy+.027,z,yellow);
+          // Recessed-looking train body and repeated windows/doors along the wall.
+          addBox(g,.78,2.65,hd*2-.8,rh-.49,fy+1.53,0,trainMat);
+          for(let z=-hd+2;z<hd-1.3;z+=3.8) {
+            addBox(g,.08,.86,1.65,rh-.91,fy+1.92,z-.55,glassMat);
+            addBox(g,.09,2.15,1.22,rh-.92,fy+1.16,z+1.0,chromeMat);
+            addBox(g,.10,.74,.81,rh-.97,fy+1.8,z+1,glassMat);
+          }
+          signAt('M  LINE 02',-rh+.18,fy+2.75,0,3.4,.8,0x4fe6ff,Math.PI/2,g);
+          addBox(g,.07,.1,hd*2-1,-rh+.18,fy+1.25,0,doorGlow);
+        }
         const areaWord = layout.areas && layout.areas[idx] && layout.areas[idx].name
           ? layout.areas[idx].name.replace(/^the /i, '').toUpperCase().slice(0, 16)
           : ['SUITE', 'OFFICE', 'GALLERY'][idx % 3];
         signAt(areaWord, 0, fy + H - 0.75, -hd + 0.22, 3.8, 0.95, pick(), 0, g);
       } else {
+        if (fy>0.15) addBox(g,edge*2+.3,fy,hd*2,0,fy/2-.09,0,concreteMat);
+        yOff = fy;
         addBox(g, roadHalf * 2, 0.12, hd * 2, 0, -0.06, 0, asphalt);
         const swW = edge - roadHalf;
         for (const side of [-1, 1]) {
@@ -324,6 +376,7 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
           }
         }
       }
+      yOff = 0;
     });
 
     const trFloorMat = (i) => indoors ? roomFloorMats[i % roomFloorMats.length] : asphalt;
@@ -332,18 +385,19 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
       const len = Math.abs(axisX ? b.x - a.x : b.z - a.z);
       if (len < 0.05) return;
       const sloped = Math.abs(yb - ya) > 0.18;
-      const steps = sloped ? Math.max(4, Math.ceil(len / 0.55)) : 1;
+      const steps = sloped ? Math.max(4, Math.ceil(Math.abs(yb-ya)/0.17), Math.ceil(len / 0.75)) : 1;
       for (let k = 0; k < steps; k++) {
         const t0 = k / steps, t1 = (k + 1) / steps, tm = (t0 + t1) * 0.5;
         const top = ya + (yb - ya) * t1;
-        const yCenter = sloped ? top - 0.1 : ya - 0.1;
+        const thickness = sloped ? top-Math.min(ya,yb)+0.22 : 0.22;
+        const yCenter = top-thickness/2;
         if (axisX) {
           const cx = a.x + (b.x - a.x) * tm;
-          addBox(scene, len / steps + 0.025, 0.2, hw * 2, cx, yCenter, a.z, mat);
+          addBox(scene, len / steps + 0.025, thickness, hw * 2, cx, yCenter, a.z, mat);
           if (sloped && (k % 3 === 0 || k === steps - 1)) addBox(scene, len / steps - 0.02, 0.035, hw * 2 - 0.3, cx, top + 0.015, a.z, concreteTop);
         } else {
           const cz = a.z + (b.z - a.z) * tm;
-          addBox(scene, hw * 2, 0.2, len / steps + 0.025, a.x, yCenter, cz, mat);
+          addBox(scene, hw * 2, thickness, len / steps + 0.025, a.x, yCenter, cz, mat);
           if (sloped && (k % 3 === 0 || k === steps - 1)) addBox(scene, hw * 2 - 0.3, 0.035, len / steps - 0.02, a.x, top + 0.015, cz, concreteTop);
         }
       }
@@ -356,7 +410,7 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
       const lo = Math.min(ya, yb), hi = Math.max(ya, yb), dy = Math.abs(yb - ya);
       const midY = (ya + yb) * 0.5;
       const kind = tr.kind || (indoors ? 'corridor' : 'side-street');
-      if (indoors) {
+      if (tr.enclosed ?? indoors) {
         const wallH = H + dy + 0.4, wallMid = lo + wallH / 2 - 0.1;
         const wm = roomWallMats[idx % roomWallMats.length];
         for (const s of [-1, 1]) {
@@ -409,18 +463,26 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
       const totalSpan = Math.max(0.001, (tr.armA || 0) + (tr.armB || 0));
       const yCorner = y0 + (y1 - y0) * ((tr.armA || 0) / totalSpan);
       const hw = tr.halfW || (indoors ? 2.15 : 2.6);
-      const mat = trFloorMat(i);
+      const mat = tr.enclosed ? roomFloorMats[i % roomFloorMats.length] : trFloorMat(i);
       if (tr.straight) {
         armFloor(tr.exit, tr.entry, y0, y1, hw, mat);
         armShell(tr.exit, tr.entry, y0, y1, hw, tr, i);
       } else {
         armFloor(tr.exit, tr.corner, y0, yCorner, hw, mat);
         armFloor(tr.corner, tr.entry, yCorner, y1, hw, mat);
-        armShell(tr.exit, tr.corner, y0, yCorner, hw, tr, i);
-        armShell(tr.corner, tr.entry, yCorner, y1, hw, tr, i);
+        const cut = hw + .18, out=tr.dirOut, inn=tr.dirIn, C=tr.corner;
+        const pre={x:C.x-out.x*cut,z:C.z-out.z*cut}, post={x:C.x+inn.x*cut,z:C.z+inn.z*cut};
+        armShell(tr.exit,pre,y0,yCorner,hw,tr,i);
+        armShell(post,tr.entry,yCorner,y1,hw,tr,i);
+        const wall=roomWallMats[i%roomWallMats.length], h=(tr.enclosed??indoors)?H:4.2;
+        // Only the two exterior faces of the corner landing get walls.
+        for(const v of [{x:out.x,z:out.z},{x:-inn.x,z:-inn.z}]) {
+          addBox(scene,v.x? .24:hw*2+.5,h,v.z?.24:hw*2+.5,
+            C.x+v.x*(hw+.12),yCorner+h/2,C.z+v.z*(hw+.12),wall);
+        }
         // corner landing + ceiling so the turn reads as a real junction
         addBox(scene, hw * 2 + 0.28, 0.2, hw * 2 + 0.28, tr.corner.x, yCorner - 0.1, tr.corner.z, mat);
-        if (indoors) {
+        if (tr.enclosed ?? indoors) {
           addBox(scene, hw * 2 + 0.6, 0.2, hw * 2 + 0.6, tr.corner.x, Math.max(y0, y1) + H + 0.05, tr.corner.z, ceilMat);
         }
       }

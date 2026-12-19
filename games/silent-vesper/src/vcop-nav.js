@@ -85,7 +85,7 @@ export function vcopFloorAt(layout, x, z, r = 0) {
       const lx = dx * c - dz * sn, lz = dx * sn + dz * c;
       const rh = Number.isFinite(rm.walkHalfW) ? rm.walkHalfW : (layout.roomHalf || 7.4);
       const fy = Number.isFinite(floors[s]) ? floors[s] : (rm.floorY || 0);
-      if (indoor) {
+      if (rm.enclosed ?? indoor) {
         if (Math.abs(lx) <= rh - 0.14 - r && Math.abs(lz) <= rm.halfD - 0.06 - r) {
           return { y: fy, zone: s, transition: false };
         }
@@ -349,7 +349,7 @@ function findPathWith(layout, boxes, start, goal, r, step) {
   const sIx = Math.floor(sIdx / nz), sIz = sIdx % nz;
   gScore[sIdx] = 0;
   push(sIdx, (Math.abs(sIx - gx) + Math.abs(sIz - gz)) * step);
-  const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const DIRS = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
   while (heap.length) {
     const { idx } = pop();
     if (closed[idx]) continue;
@@ -364,7 +364,8 @@ function findPathWith(layout, boxes, start, goal, r, step) {
       const y1 = cellY[j];
       if (Number.isNaN(y1) || closed[j]) continue;
       if (Math.abs(y1 - y0) > step * 0.62 + 0.06) continue;
-      const ng = gScore[idx] + step;
+      if (dx && dz && (Number.isNaN(cellY[(ix+dx)*nz+iz]) || Number.isNaN(cellY[ix*nz+iz+dz]))) continue;
+      const ng = gScore[idx] + step * Math.hypot(dx,dz);
       if (ng < gScore[j]) {
         gScore[j] = ng;
         came[j] = idx;
@@ -382,6 +383,7 @@ export function planVcopPath(layout, start, goal, extraObstacles) {
   if (!layout || !start || !goal) return null;
   if (![start.x, start.z, goal.x, goal.z].every(Number.isFinite)) return null;
   const boxes = vcopObstacleBoxes(layout, extraObstacles);
+  if (segmentClear(layout,boxes,start,goal,0.28)) return [{...start},{...goal}];
   let cells = null, usedR = 0.4;
   for (const [r, step] of [[0.4, 0.3], [0.3, 0.25], [0.2, 0.22], [0.12, 0.2], [0.05, 0.18], [0.0, 0.16]]) {
     cells = findPathWith(layout, boxes, start, goal, r, step);

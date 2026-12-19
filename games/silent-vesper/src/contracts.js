@@ -3,10 +3,10 @@ import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SNIPER_CAST, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES, BOSS_HP,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, WAVES_PER_STAGE, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SNIPER_LOOK_DROP, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel, hashSeed,
-} from './config.js?v=sv74';
-import { generateVcopLayout } from './vcop-gen.js?v=sv74';
-import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv74';
-import { vcopFloorAt } from './vcop-nav.js?v=sv74';
+} from './config.js?v=sv75';
+import { generateVcopLayout } from './vcop-gen.js?v=sv75';
+import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv75';
+import { vcopFloorAt } from './vcop-nav.js?v=sv75';
 
 function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mode) {
   const chars = [];
@@ -290,7 +290,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
 
   // Hitman-style contract: a named, unarmed target disguised among the civilians,
   // with a lookalike decoy (same hair, different outfit) in the crowd.
-  const lookPairs = [['b', 'd'], ['d', 'b'], ['c', 'e'], ['e', 'c']];
+  const lookPairs = [['b', 'd'], ['d', 'o'], ['c', 'e'], ['e', 'p'], ['o', 'b'], ['q', 'r'], ['r', 'q'], ['a', 's'], ['s', 'a']];
   const lp = lookPairs[Math.floor(r() * lookPairs.length)];
   const contractCast = CAST.find((c) => c.id === lp[0]);
   const decoyCast = CAST.find((c) => c.id === lp[1]);
@@ -377,7 +377,11 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
       for (let attempt = 0; attempt < armedPool.length + 2; attempt++) {
         const want = arcadeSceneCursor % 3;
         arcadeSceneCursor = (arcadeSceneCursor + 1) % 3;
-        const hit = armedPool.find((s) => (s.scene == null || s.scene === want) && !usedSpots.has(s.id) && farFromChars(s, CROWD_GAP));
+        const sameSection = armedPool.filter(s => (s.scene == null || s.scene === want) && !usedSpots.has(s.id));
+        // A reserved boss cover can make the crowd-gap test too strict.
+        // Preserve 3 defenders per room before spilling into a later room.
+        const hit = sameSection.find(s => farFromChars(s, CROWD_GAP))
+          || (bossBattle ? sameSection.find(s => farFromChars(s, 0.65)) || sameSection[0] : null);
         if (hit) { usedSpots.add(hit.id); usedGroups.add(hit.group); return hit; }
       }
       return takeSpots(1, null, true, armedPool)[0] || null;

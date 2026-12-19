@@ -9,15 +9,17 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv74';
-import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv74';
-import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson } from './ballistics.js?v=sv74';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv74';
-import { buildLocation } from './world-builders.js?v=sv74';
-import { buildVcopStage } from './vcop-stage.js?v=sv74';
-import { buildChaseStage } from './chase-stage.js?v=sv74';
-import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv74';
-import { planVcopPath, vcopFloorAt, vcopLocalToWorld } from './vcop-nav.js?v=sv74';
+} from './config.js?v=sv75';
+import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv75';
+import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson } from './ballistics.js?v=sv75';
+import { touchAimPoint, touchPress, touchRelease } from './touch-controls.js?v=sv75';
+import { describeAppearance } from './appearance.js?v=sv75';
+import { loadModels, createPersonRig, setAnim, poseArmedArms, updateLocomotion } from './characters.js?v=sv75';
+import { buildLocation } from './world-builders.js?v=sv75';
+import { buildVcopStage } from './vcop-stage.js?v=sv75';
+import { buildChaseStage } from './chase-stage.js?v=sv75';
+import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv75';
+import { planVcopPath, vcopFloorAt, vcopLocalToWorld } from './vcop-nav.js?v=sv75';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -258,6 +260,11 @@ function chooseCoverPeek(ch) {
   const candidates = [];
   const add = (side, offset, bias) => {
     const x = cx + rx * side * offset, z = cz + rz * side * offset;
+    const layout = S.wave && S.wave.arcadeLayout;
+    if (layout && side !== 0) {
+      const f = vcopFloorAt(layout,x,z,0.2);
+      if (!f || Math.abs(f.y-(ch.coverY||0))>0.3) return;
+    }
     candidates.push({ side, x, z, cost: peekScreenCost(ch, x, z) + bias });
   };
   if (isPillarCover(ch)) {
@@ -279,7 +286,7 @@ function chooseCoverPeek(ch) {
       add(0, 0, 0.03);
     }
   }
-  let best = candidates[0];
+  let best = candidates[0] || {side:0,x:cx,z:cz,cost:99};
   for (const c of candidates) {
     if (c.cost <= 1) { best = c; break; }
     if (c.cost < best.cost) best = c;
@@ -289,13 +296,34 @@ function chooseCoverPeek(ch) {
   ch.peekZ = best.z;
 }
 
+// A cover action never changes the actor's position at its start. Move
+// from the live pose, including interrupted peeks, then settle into crouch.
+function beginCoverTransition(ch, x, z, targetK) {
+  const distance = Math.hypot(x-ch.x,z-ch.z);
+  ch.coverMotion = { x0: ch.x, z0: ch.z, x1: x, z1: z,
+    k0: clamp(ch.coverK || 0, 0, 1), k1: targetK,
+    elapsed: 0, duration: Math.max(0.32, distance/1.8) };
+}
+function stepCoverTransition(ch, dt) {
+  const m = ch.coverMotion;
+  if (!m) return;
+  m.elapsed += dt;
+  const t = clamp(m.elapsed/m.duration,0,1), e = t*t*(3-2*t);
+  ch.x = m.x0+(m.x1-m.x0)*e; ch.z = m.z0+(m.z1-m.z0)*e;
+  // Stand before stepping out; crouch mainly on the final step back.
+  const offset = Math.hypot(m.x1-m.x0,m.z1-m.z0);
+  const blend = offset > 0.15 ? (m.k1 === 0 ? clamp(t/0.5,0,1) : clamp((t-0.5)/0.5,0,1)) : e;
+  ch.coverK = m.k0+(m.k1-m.k0)*blend;
+  if (isPillarCover(ch)) ch.hidden = m.k1 === 0 ? t < 0.55 : t > 0.45;
+  if (t >= 1) ch.coverMotion = null;
+}
 function popFromCover(ch) {
   chooseCoverPeek(ch);
   ch.coverState = 'cover';
   ch.popUp = true;
   // Leave coverK to the pose tick so pillars/side-peeks slide out of cover
   // smoothly instead of snapping to the peek point on the first frame.
-  ch.x = ch.peekX; ch.z = ch.peekZ;
+  beginCoverTransition(ch, ch.peekX, ch.peekZ, 0);
   setCharHidden(ch, false);
   ch.kick = 0;
   ch.inDanger = false;
@@ -319,9 +347,8 @@ function popFromCover(ch) {
 function duckIntoCover(ch, baseDelay) {
   ch.coverState = 'cover';
   ch.popUp = false;
-  ch.x = Number.isFinite(ch.coverX) ? ch.coverX : ch.x;
-  ch.z = Number.isFinite(ch.coverZ) ? ch.coverZ : ch.z;
-  ch.y = Number.isFinite(ch.coverY) ? ch.coverY : (ch.y || 0);
+  beginCoverTransition(ch, Number.isFinite(ch.coverX) ? ch.coverX : ch.x,
+    Number.isFinite(ch.coverZ) ? ch.coverZ : ch.z, 1);
   setCharHidden(ch, true);
   ch.popT = coverHideDelay(ch, baseDelay);
   ch.reactT = 0;
@@ -335,7 +362,6 @@ function duckIntoCover(ch, baseDelay) {
     ch.aimWait = nextAimDelay(ch);
   }
   if (ch.rig) {
-    placeRig(ch);
     setAnim(ch.rig, 'Idle');
   }
 }
@@ -380,6 +406,7 @@ function bossRoutePoints(fromX, fromY, fromZ, toX, toY, toZ) {
     const pts = planVcopPath(S.wave.arcadeLayout,
       { x: fromX, y: fromY || 0, z: fromZ }, { x: toX, y: toY || 0, z: toZ }, vcopNavExtras());
     if (pts && pts.length >= 2) return pts;
+    return null;
   }
   return [{ x: fromX, y: fromY || 0, z: fromZ }, { x: toX, y: toY || 0, z: toZ }];
 }
@@ -404,21 +431,23 @@ function beginBossCoverShift(ch) {
   if (nextIdx === ch.bossCoverIdx) nextIdx = (nextIdx + 1) % covers.length;
   const next = covers[nextIdx];
   if (!next) return false;
-  ch.bossCoverIdx = nextIdx;
   const ny = Number.isFinite(next.y) ? next.y : (ch.y || 0);
   const runSpeed = ch.bossRunSpeed || BOSS_RUN_SPEED;
   const route = bossRoutePoints(ch.x, ch.y || 0, ch.z, next.x, ny, next.z);
+  if (!route) { duckIntoCover(ch,0.25); return true; }
+  ch.bossCoverIdx = nextIdx;
   let runDist = 0;
   for (let i = 1; i < route.length; i++) {
     runDist += Math.hypot(route[i].x - route[i - 1].x, (route[i].y || 0) - (route[i - 1].y || 0), route[i].z - route[i - 1].z);
   }
-  ch.bossMove = pathMove(route, Math.max(0.45, Math.min(4.5, runDist / runSpeed)));
+  ch.bossMove = pathMove(route, Math.max(0.45, runDist / runSpeed));
   ch.coverX = next.x; ch.coverY = ny; ch.coverZ = next.z;
   ch.coverGroup = next.group || ch.coverGroup;
   ch.peekX = Number.isFinite(next.peekX) ? next.peekX : next.x;
   ch.peekZ = Number.isFinite(next.peekZ) ? next.peekZ : next.z;
   ch.peekSide = next.peekSide || 1;
   setCoverMeta(ch);
+  ch.coverMotion = null;
   ch.coverState = 'run';
   ch.popUp = true;
   ch.hidden = false;
@@ -489,7 +518,7 @@ const S = {
   touchMode: false,
   zoom: ZOOM_DEFAULT,
   pointer: { x: 0, y: 0 },
-  touchStick: { active: false, ox: 0, oy: 0, dx: 0, dy: 0 },
+  touchStick: { active: false, primaryId: null },
   dir: new THREE.Vector3(0, -0.2, -1).normalize(),
   right: new THREE.Vector3(1, 0, 0),
   keys: Object.create(null),
@@ -1965,6 +1994,18 @@ function easeRigYaw(p, dt, rate = 11) {
   if (p.rig && p.rig.root) p.rig.root.rotation.y = p.rigYaw;
   return p.rigYaw;
 }
+function animateCharacterMotion(p, dt) {
+  if (!p.rig) return false;
+  const previous = p.motionPos || {x:p.x,z:p.z};
+  const dx = p.x-previous.x, dz = p.z-previous.z;
+  const speed = Math.hypot(dx,dz)/Math.max(0.001,dt);
+  p.motionPos = {x:p.x,z:p.z};
+  const moving = speed > 0.06 && speed < 12 && !p.down;
+  if (moving) p.faceY = Math.atan2(dx,dz);
+  else if (p.rig.animName === 'Walk' || p.rig.animName === 'Run') setAnim(p.rig,'Idle');
+  updateLocomotion(p.rig,speed,dt,moving);
+  return moving;
+}
 function isPillarCover(ch) {
   return !!(ch && (ch.coverGroup === 'vc-pillar' || ch.coverGroup === 'vc-foundation'));
 }
@@ -1983,12 +2024,12 @@ function syncPeekButtons() {
 function releasePeekInputs() {
   S.peekKey = false;
   S.peekHold = false;
-  if (S.touchStick) S.touchStick.active = false;
+  if (S.touchStick) { S.touchStick.active = false; S.touchStick.primaryId = null; }
   S.peekingTouch = false;
   syncPeekButtons();
 }
 function isAimingAtPlayer(c) {
-  if (!c || c.role === 'contract' || c.role === 'car' || c.hidden) return false;
+  if (!c || c.role === 'contract' || c.role === 'car' || c.hidden || c.coverMotion || c.runT > 0 || c.bossMove || c.bossRetreatMove) return false;
   if (c.aimWait > 0) return false; // idle beat before the next aim starts
   if (c.bossWaitingClear) return false;
   if (c.hasCover && c.coverState === 'cover' && !c.popUp) return false;
@@ -2026,13 +2067,13 @@ function assignVcopAimSlots(chars) {
       if (c.bossWaitingClear) { c.vcopAimOn = false; c.inDanger = false; continue; }
       // Bosses ignore the two-slot cap, but only while out of cover: they
       // cannot aim during a cover run or while hidden behind cover.
-      const out = !c.hidden && !c.bossMove && !c.bossRetreating && c.coverState !== 'run'
+      const out = !c.hidden && !c.coverMotion && !c.bossMove && !c.bossRetreating && c.coverState !== 'run'
         && !(c.hasCover && c.coverState === 'cover' && !c.popUp);
       if (out) { c.vcopAimOn = true; bosses.push(c); }
       else c.vcopAimOn = false;
       continue;
     }
-    const active = !c.hidden && (
+    const active = !c.hidden && !c.coverMotion && !(c.runT > 0) && (
       !c.hasCover ? (c.roadGroup == null || c.roadGroup === cur)
       : (c.sceneReady && c.roadGroup === cur)
     );
@@ -2119,7 +2160,7 @@ function vcopBackupEntry(ch, lay, sceneIdx) {
   const L = lay || VCOP_LAYOUT;
   const scn = (L.scenes && L.scenes[sceneIdx]) || null;
   const cam = (scn && scn.cam) || (S.road && S.road.stops && S.road.stops[sceneIdx]) || CAM_V;
-  const indoor = L.kind === 'rooms' || !!(L.env && L.env.indoor);
+  const indoor = (L.rooms && L.rooms[sceneIdx] && L.rooms[sceneIdx].enclosed) ?? (L.kind === 'rooms' || !!(L.env && L.env.indoor));
   const room = indoor && Array.isArray(L.rooms) ? L.rooms[sceneIdx] : null;
   const area = Array.isArray(L.areas) ? (L.areas.find((a) => a.scene === sceneIdx) || L.areas[sceneIdx]) : null;
   const fx = (ch.coverX || ch.x) - cam.x, fz = (ch.coverZ || ch.z) - cam.z;
@@ -2270,13 +2311,19 @@ function releaseVcopReserve(ch) {
   ch.hidden = false;
   ch.popUp = true;
   ch.coverK = 0;
+  ch.coverMotion = null;
   ch.coverState = 'run';
   ch.x = ch.entryX; ch.y = ch.entryY; ch.z = ch.entryZ;
   ch.runFromX = ch.entryX; ch.runFromY = ch.entryY; ch.runFromZ = ch.entryZ;
   ch.runDur = ch.entryKind === 'rappel' ? 1.35
     : clamp(Math.hypot(ch.coverX - ch.entryX, ch.coverZ - ch.entryZ) / 3.6, 0.55, 2.0);
+  if (ch.entryKind !== 'rappel' && S.wave && S.wave.arcadeLayout) {
+    const route=planVcopPath(S.wave.arcadeLayout,{x:ch.x,y:ch.y,z:ch.z},{x:ch.coverX,y:ch.coverY,z:ch.coverZ},vcopNavExtras());
+    if (route && route.length>=2) { ch.runPath=pathMove(route,1); ch.runDur=Math.max(.5,ch.runPath.len/3.6); }
+    else { ch.x=ch.coverX;ch.y=ch.coverY;ch.z=ch.coverZ;ch.runDur=.12; }
+  }
   ch.runT = ch.runDur;
-  ch.faceY = facePlayerY(ch);
+  ch.faceY = Math.atan2(ch.coverX-ch.x,ch.coverZ-ch.z);
   if (ch.rig && ch.rig.root) {
     ch.rig.root.visible = true;
     ch.rig.root.position.set(ch.x, ch.y || 0, ch.z);
@@ -2335,23 +2382,26 @@ function stepAreaMode(dt) {
       ch.faceY = facePlayerY(ch);
       ch.runT = Math.max(0, ch.runT - dt);
       const k = 1 - ch.runT / Math.max(0.01, ch.runDur);
-      ch.x = ch.runFromX + (ch.coverX - ch.runFromX) * k;
-      ch.z = ch.runFromZ + (ch.coverZ - ch.runFromZ) * k;
-      ch.y = ch.runFromY + (ch.coverY - ch.runFromY) * k;
+      if (ch.runPath) stepAlongPath(ch, ch.runPath, k);
+      else {
+        ch.x = ch.runFromX + (ch.coverX - ch.runFromX) * k;
+        ch.z = ch.runFromZ + (ch.coverZ - ch.runFromZ) * k;
+        ch.y = ch.runFromY + (ch.coverY - ch.runFromY) * k;
+      }
       ch.hidden = false;
       ch.popUp = true;
       ch.coverK = 0;
       if (ch.runT <= 0) {
         ch.vcopEntering = false;
         ch.sceneReady = true;
-        ch.x = ch.coverX; ch.z = ch.coverZ; ch.y = ch.coverY || 0;
+        ch.x = ch.coverX; ch.z = ch.coverZ; ch.y = ch.coverY || 0; ch.runPath = null;
         setCoverMeta(ch);
         duckIntoCover(ch, 0.16 + Math.random() * 0.2);
       }
       continue;
     }
     if (vcop && (typeof ch.roadGroup !== 'number' || ch.roadGroup !== roadIdx || !ch.sceneReady)) continue;
-    if (ch.bossMove) continue; // boss cover runs are stepped in the character update
+    if (ch.bossMove || ch.coverMotion) continue; // boss cover runs are stepped in the character update
     // Every cover raider keeps its chest to the player camera, in both modes
     // and even while sprinting sideways to a new cover spot.
     ch.faceY = facePlayerY(ch);
@@ -2359,14 +2409,17 @@ function stepAreaMode(dt) {
     if (ch.runT > 0) {
       ch.runT = Math.max(0, ch.runT - dt);
       const k = 1 - ch.runT / Math.max(0.01, ch.runDur);
-      ch.x = ch.runFromX + (ch.coverX - ch.runFromX) * k;
-      ch.z = ch.runFromZ + (ch.coverZ - ch.runFromZ) * k;
-      ch.y = ch.runFromY + (ch.coverY - ch.runFromY) * k;
+      if (ch.runPath) stepAlongPath(ch, ch.runPath, k);
+      else {
+        ch.x = ch.runFromX + (ch.coverX - ch.runFromX) * k;
+        ch.z = ch.runFromZ + (ch.coverZ - ch.runFromZ) * k;
+        ch.y = ch.runFromY + (ch.coverY - ch.runFromY) * k;
+      }
       ch.hidden = false;
       ch.popUp = true;
       ch.coverK = 0;
       if (ch.runT <= 0) {
-        ch.x = ch.coverX; ch.z = ch.coverZ; ch.y = ch.coverY || 0;
+        ch.x = ch.coverX; ch.z = ch.coverZ; ch.y = ch.coverY || 0; ch.runPath = null;
         duckIntoCover(ch, 0.14 + Math.random() * 0.2);
       }
       continue;
@@ -2419,16 +2472,25 @@ function startCoverRun(ch, x, y, z, speed) {
   ch.walk = null; // abandon the old lane: the sprint to cover takes over
   ch.off = 0;
   ch.runFromX = ch.x; ch.runFromY = ch.y || 0; ch.runFromZ = ch.z;
-  ch.coverX = x; ch.coverY = y || 0; ch.coverZ = z;
-  const dist = Math.hypot(x - ch.x, z - ch.z);
-  ch.runDur = clamp(dist / (speed || 3.4), 0.32, 2.2);
+  const layout = S.wave && S.wave.arcadeLayout;
+  const from = {x:ch.x,y:ch.y||0,z:ch.z}, to = {x,y:y||0,z};
+  const route = layout ? planVcopPath(layout,from,to,vcopNavExtras()) : [from,to];
+  if (!route || route.length < 2) {
+    duckIntoCover(ch,0.25); return false;
+  }
+  ch.coverX=x;ch.coverY=y||0;ch.coverZ=z;
+  ch.runPath = pathMove(route,1);
+  ch.runDur = Math.max(0.32, ch.runPath.len/(speed || 3.4));
+  ch.runPath.dur = ch.runDur;
   ch.runT = ch.runDur;
+  ch.coverMotion = null;
   ch.coverState = 'run';
   ch.hidden = false;
   ch.popUp = true;
   ch.coverK = 0;
   ch.faceY = facePlayerY(ch);
-  if (ch.rig) setAnim(ch.rig, 'Walk', { speed: 2.6 });
+  if (ch.rig) setAnim(ch.rig, 'Run');
+  return true;
 }
 
 function beginCoverMove(ch, vcop, roadIdx) {
@@ -2444,13 +2506,14 @@ function beginCoverMove(ch, vcop, roadIdx) {
     const pool = free.length ? free : spots;
     if (pool.length) {
       const pick = pool[Math.floor(Math.random() * pool.length)];
-      ch.coverGroup = pick.group;
-      ch.peekX = Number.isFinite(pick.peekX) ? pick.peekX : pick.x;
-      ch.peekZ = Number.isFinite(pick.peekZ) ? pick.peekZ : pick.z;
-      ch.peekSide = pick.peekSide || 1;
-      setCoverMeta(ch);
       const py = Number.isFinite(pick.y) ? pick.y : (Number.isFinite(ch.coverY) ? ch.coverY : (ch.y || 0));
-      startCoverRun(ch, pick.x, py, pick.z, 3.5);
+      if (startCoverRun(ch, pick.x, py, pick.z, 3.0)) {
+        ch.coverGroup = pick.group;
+        ch.peekX = Number.isFinite(pick.peekX) ? pick.peekX : pick.x;
+        ch.peekZ = Number.isFinite(pick.peekZ) ? pick.peekZ : pick.z;
+        ch.peekSide = pick.peekSide || 1;
+        setCoverMeta(ch);
+      }
       return;
     }
   } else {
@@ -2521,8 +2584,15 @@ function vcopFleePlan(c, gx, gz, lay) {
     mode = 'edge';
   }
   let path = planVcopPath(lay, start, goal, extra);
-  if (!path || path.length < 2) path = [start, goal];
-  return { path, mode };
+  if (!path || path.length < 2) {
+    const room = lay.rooms && lay.rooms[(vcopFloorAt(lay,c.x,c.z,0)||{}).zone];
+    const options = room ? [room.entryInside,room.exitInside,room.fleeLeft,room.fleeRight].filter(Boolean) : [];
+    for (const alternative of options) {
+      path = planVcopPath(lay,start,{...alternative,y:room.floorY||0},extra);
+      if (path && path.length >= 2) break;
+    }
+  }
+  return { path: path && path.length >= 2 ? path : [], mode };
 }
 function sniperFleePlan(c, gx, gz) {
   const fx = LOOK_V.x - CAM_V.x, fz = LOOK_V.z - CAM_V.z;
@@ -2576,6 +2646,8 @@ function startCivilianFlee(c, gx, gz, minT) {
   c.walk = null; c.off = 0;
   if (!c.panicKind) {
     const plan = civilianEscapePlan(c, gx, gz);
+    if (!plan.path || plan.path.length < 2) return false;
+    c.pose = null;
     c.panicKind = 'flee';
     c.fleePath = plan.path;
     c.fleePathI = 1;
@@ -2583,7 +2655,7 @@ function startCivilianFlee(c, gx, gz, minT) {
     c.fleeX = last.x; c.fleeZ = last.z;
     c.fleeDirX = plan.dx; c.fleeDirZ = plan.dz;
     c.fleeMode = plan.mode;
-    c.fleeSpeed = 5.8 + Math.random() * 1.3;
+    c.fleeSpeed = 3.6 + Math.random() * 0.9;
   }
   c.panicT = Math.max(c.panicT || 0, minT || 3.4, c.fleePath ? 14 : 0);
   return true;
@@ -2603,11 +2675,14 @@ function panicCiviliansAt(x, z, radius) {
 }
 
 function startCombatPanic() {
-  if (!S.wave || S.combatPanic) return;
+  if (!S.wave) return;
+  const panicSection = S.road ? S.road.idx : 0;
+  if (S.combatPanicSection === panicSection && S.combatPanic) return;
   // Sniper missions only scatter locals when someone dies beside them.
   if (S.wave.mode === 'sniper') return;
-  S.combatPanic = true;
+  S.combatPanic = true; S.combatPanicSection = panicSection;
   for (const c of S.chars) {
+    if (S.road && c.arcadeScene != null && c.arcadeScene !== panicSection) continue;
     if (c.role !== 'civilian' || c.down || c.escaped || c.escaping) continue;
     if (c.panicKind) continue;
     let gx = CAM_V.x, gz = CAM_V.z, best = Infinity;
@@ -2640,7 +2715,10 @@ function startContractFlee(ch) {
   const dl = Math.hypot(dx, dz) || 1;
   ch.contractRx = dx / dl;
   ch.contractRz = dz / dl;
-  ch.contractSpeed = 5.6 + Math.random() * 0.8;
+  ch.contractSpeed = 4.0 + Math.random() * 0.7;
+  const plan = civilianEscapePlan(ch,CAM_V.x,CAM_V.z);
+  ch.contractPath = plan.path && plan.path.length>=2 ? pathMove(plan.path,1) : null;
+  if(ch.contractPath) ch.contractPath.dur=ch.contractPath.len/ch.contractSpeed;
   return true;
 }
 
@@ -2881,8 +2959,8 @@ function startVcopBossRetreat(ch) {
   if (lay) {
     for (let i = 0; i < nextSet.length; i++) {
       const c = nextSet[i];
-      const cx = Number.isFinite(c.peekX) ? c.peekX : c.x;
-      const cz = Number.isFinite(c.peekZ) ? c.peekZ : c.z;
+      const cx = c.x;
+      const cz = c.z;
       const cy = Number.isFinite(c.y) ? c.y : (ch.y || 0);
       const p = planVcopPath(lay, { x: ch.x, y: ch.y || 0, z: ch.z }, { x: cx, y: cy, z: cz }, extra);
       if (p && p.length >= 2) { cv = c; pts = p; cvIdx = i; break; }
@@ -2911,7 +2989,8 @@ function startVcopBossRetreat(ch) {
   ch.bossMove = null;
   let runLen = 0;
   for (let pi = 1; pi < pts.length; pi++) runLen += Math.hypot(pts[pi].x - pts[pi - 1].x, (pts[pi].y || 0) - (pts[pi - 1].y || 0), pts[pi].z - pts[pi - 1].z);
-  ch.bossRetreatMove = pathMove(pts, clamp(runLen / (ch.bossRunSpeed || BOSS_RUN_SPEED), 0.55, 3.2));
+  ch.bossRetreatMove = pathMove(pts, Math.max(0.55,runLen / (ch.bossRunSpeed || BOSS_RUN_SPEED)));
+  ch.coverX=cv.x;ch.coverY=ty;ch.coverZ=cv.z;ch.coverMotion=null;
   ch.aimT = 1e9;
   ch.aimAgain = 1e9;
   ch.aimWait = 0;
@@ -2942,7 +3021,7 @@ function arriveVcopBossPhase(sceneIdx) {
   boss.bossPhaseIndex = sceneIdx;
   boss.bossRetreating = false;
   boss.bossRetreatMove = null;
-  boss.bossMove = null;
+  boss.bossMove = null; boss.coverMotion = null;
   boss.down = false; boss.dying = false; boss.escaped = false; boss.armor = 0;
   boss.roadGroup = sceneIdx; boss.sceneReady = true;
   boss.bossWaitingClear = false;
@@ -2951,7 +3030,7 @@ function arriveVcopBossPhase(sceneIdx) {
   boss.hp = boss.maxHp;
   boss.aimT = BOSS_VCOP_POST_PEEK_AIM; boss.aimAgain = BOSS_VCOP_POST_PEEK_AIM;
   boss.inDanger = false; boss.vcopAimOn = false; boss.kick = 0; boss.flinch = 0;
-  boss.x = boss.peekX; boss.z = boss.peekZ;
+  boss.x = boss.coverX; boss.z = boss.coverZ;
   boss.y = Number.isFinite(boss.coverY) ? boss.coverY : (boss.y || 0);
   boss.faceY = facePlayerY(boss);
   if (boss.rig) {
@@ -2991,7 +3070,12 @@ function beginRoadMove(r, next, opts) {
     const eye0 = clamp(from.y - (tr.y0 || 0), 1.2, 2.2);
     const eye1 = clamp(to.y - (tr.y1 || 0), 1.2, 2.2);
     const pts = [new THREE.Vector3(from.x, from.y, from.z)];
-    if (Array.isArray(tr.route) && tr.route.length) {
+    const layout = S.wave && S.wave.arcadeLayout;
+    const nav = layout && planVcopPath(layout,
+      {x:from.x,y:tr.y0||0,z:from.z},{x:to.x,y:tr.y1||0,z:to.z},vcopNavExtras());
+    if (nav && nav.length >= 2) {
+      for (const wp of nav.slice(1,-1)) pts.push(new THREE.Vector3(wp.x,wp.y+eye0,wp.z));
+    } else if (Array.isArray(tr.route) && tr.route.length) {
       for (const wp of tr.route) pts.push(new THREE.Vector3(wp.x, wp.y || 0, wp.z));
     } else {
       pts.push(new THREE.Vector3(tr.x || 0, (tr.y0 || 0) + eye0, tr.z0));
@@ -3005,8 +3089,10 @@ function beginRoadMove(r, next, opts) {
     r.pathLen = cum[cum.length - 1];
     const climb = Math.abs((tr.y1 || 0) - (tr.y0 || 0)) > 0.25;
     const pace = Number.isFinite(tr.pace) ? tr.pace : 1;
-    const baseSpeed = climb ? 7.5 : 9.5;
-    r.dur = clamp(r.pathLen / (baseSpeed * pace), 1.15, 3.3);
+    const baseSpeed = climb ? 4.1 : 5.1;
+    r.dur = Math.max(1.4, r.pathLen / (baseSpeed * pace));
+    const retreat = S.chars.find(c => c.bossRetreatMove);
+    if (retreat) r.dur = Math.max(r.dur,retreat.bossRetreatMove.dur-retreat.bossRetreatMove.t+0.25);
   } else {
     r.pathPts = [];
     r.p0.set(from.x, from.y, from.z);
@@ -3044,11 +3130,7 @@ function stepRoadCamera(dt) {
       r.readyT = (r.readyT || 0) + dt;
       if (r.readyT >= 0.32) {
         let next = r.idx + 1;
-        while (next < r.stops.length) {
-          if (bombScene >= 0 && next === bombScene) break;
-          if (S.chars.some((c) => c.isTarget && !c.down && !c.escaped && c.roadGroup === next)) break;
-          next++;
-        }
+
         if (next < r.stops.length) beginRoadMove(r, next);
       }
       }
@@ -3084,7 +3166,12 @@ function stepRoadCamera(dt) {
       const toL = r.looks[r.toIdx] || r.fromLook;
       // Follow the rail tangent through the doorway/stairs, easing in from the
       // current view and turning onto the next block's facing at the end.
-      let tx = b.x - a.x, tz = b.z - a.z;
+      let lookSeg = seg;
+      const ahead = Math.min(r.pathLen,target+1.5);
+      while (lookSeg < r.pathPts.length-2 && ahead > r.pathCum[lookSeg+1]) lookSeg++;
+      const la=r.pathPts[lookSeg], lb=r.pathPts[lookSeg+1];
+      const lf=clamp((ahead-r.pathCum[lookSeg])/Math.max(.0001,r.pathCum[lookSeg+1]-r.pathCum[lookSeg]),0,1);
+      let tx = la.x+(lb.x-la.x)*lf-cam.x, tz=la.z+(lb.z-la.z)*lf-cam.z;
       if (Math.hypot(tx, tz) < 0.01 && seg > 0) {
         const prev = r.pathPts[seg - 1];
         tx = cam.x - prev.x; tz = cam.z - prev.z;
@@ -3641,26 +3728,15 @@ function collectMedkit() {
 // Hit-test position mirrors the rendered cover slide: while peeking/ducking
 // the rig moves between coverX/peekX as coverK animates, so tests use the same
 // interpolated point instead of the teleported target position.
-function charHitXZ(ch) {
-  let x = ch.x, z = ch.z;
-  if (ch.hasCover && ch.popCycle && ch.coverState === 'cover'
-      && Number.isFinite(ch.coverX) && Number.isFinite(ch.coverZ)
-      && Number.isFinite(ch.peekX) && Number.isFinite(ch.peekZ)
-      && (ch.hidden || ch.popUp)) {
-    const slide = clamp(1 - (ch.coverK || 0), 0, 1);
-    x = ch.coverX + (ch.peekX - ch.coverX) * slide;
-    z = ch.coverZ + (ch.peekZ - ch.coverZ) * slide;
-  }
-  return { x, z };
-}
+function charHitXZ(ch) { return { x: ch.x, z: ch.z }; }
 function liveHitPose(p) {
   const hp = charHitXZ(p);
   return (hp.x === p.x && hp.z === p.z) ? p : Object.assign({}, p, hp);
 }
 function aimLineHitsPerson(ch) {
-  if (!ch || Math.abs(S.dir.z) < 0.05) return false;
+  if (!ch) return false;
   const hp = charHitXZ(ch);
-  const s = (hp.z - CAM_V.z) / S.dir.z;
+  const s = (hp.x-CAM_V.x)*S.dir.x + ((ch.y||0)+(ch.height||1.8)*.55-CAM_V.y)*S.dir.y + (hp.z-CAM_V.z)*S.dir.z;
   if (s < 3 || s > 800) return false;
   const pt = bulletAt(CAM_V, S.dir, S.right, s, S.wind);
   return !!hitTestPerson(Object.assign({}, ch, hp), pt);
@@ -3804,7 +3880,10 @@ function tryRescueHostage() {
     const side = (ax * crx + az * crz) >= 0 ? 1 : -1;
     h.pose = 'run';
     h.escaping = true;
-    h.escapeSpeed = 5.0;
+    h.escapeSpeed = 4.1;
+    const plan=civilianEscapePlan(h,CAM_V.x,CAM_V.z);
+    h.escapePath=plan.path && plan.path.length>=2 ? pathMove(plan.path,1) : null;
+    if(h.escapePath) h.escapePath.dur=h.escapePath.len/h.escapeSpeed;
     // Clear out sideways/deeper into the scene instead of running into the scope.
     h.escapeX = h.x + crx * side * 28 + (ax / al) * 7;
     h.escapeZ = h.z + crz * side * 28 + (az / al) * 7;
@@ -4246,7 +4325,7 @@ function resolveShot() {
       if (!(S.wave && S.wave.mode === 'sniper')) panicCiviliansAt(ch.x, ch.z, 9);
       continue;
     }
-    ch.down = true;
+    ch.down = true; ch.coverMotion = null; ch.runPath = null;
     if (ch.role === 'contract') {
       // Stop the sprint in the same frame and drop at the hit spot.
       ch.contractRun = false;
@@ -4417,7 +4496,6 @@ function bindEvents() {
     S.touchMode = true;
     if (stageEl) stageEl.classList.add('touch-mode');
   };
-  let touchDrag = null;
   if (S.touchMode && stageEl) stageEl.classList.add('touch-mode');
   const point = (e, forceTouch) => {
     const r = stageEl.getBoundingClientRect();
@@ -4438,104 +4516,72 @@ function bindEvents() {
       S.pointer.y = clamp(S.pointer.y + dy * sens, 2, r.height - 2);
       return;
     }
-    // Sniper touch: centre the scope just above the fingertip so the thumb
-    // never covers the reticle, with the lift tapering to zero at the bottom
-    // edge so low targets stay reachable.
-    const maxLift = touch && !S.arcadeView ? clamp(S.lensR * 0.24, 16, 28) : 0;
-    const lift = Math.min(maxLift, Math.max(0, r.height - rawY));
-    S.pointer.x = clamp(rawX, 2, r.width - 2);
-    S.pointer.y = clamp(rawY - lift, 2, r.height - 2);
-  };
-  stageEl.addEventListener('pointermove', (e) => {
-    if (interactiveTarget(e)) return;
-    const touch = isTouchPointer(e);
-    if (touch) enableTouch();
-    if (S.phase !== 'playing') return;
     if (touch) {
-      // Only the finger that started the aim drag owns the scope. A second
-      // thumb on FIRE (or anywhere else) can never move the reticle.
-      if (!touchDrag || e.pointerId !== touchDrag.id) return;
-      const dx = e.clientX - touchDrag.x, dy = e.clientY - touchDrag.y;
-      touchDrag.moved = Math.max(touchDrag.moved, Math.hypot(dx, dy));
-      S.touchStick.active = true;
-      S.touchStick.dx = dx; S.touchStick.dy = dy;
-      if (e.cancelable) e.preventDefault();
-      return;
+      const em = parseFloat(getComputedStyle(stageEl).fontSize) || 16;
+      Object.assign(S.pointer, touchAimPoint(e.clientX,e.clientY,r,em));
+    } else {
+      S.pointer.x = clamp(rawX,2,r.width-2);
+      S.pointer.y = clamp(rawY,2,r.height-2);
     }
-    if (touchDrag) return; // don't let mouse hover fight an active touch drag
-    point(e);
+  };
+  function pressTouch(id, pos) {
+    if (S.phase !== 'playing') return;
+    const action = touchPress(S.touchStick,id);
+    if (action === 'aim') {
+      point(pos,true);
+      ensureAudio();
+      S.touchStick.active=true; S.peekingTouch=true;
+      syncPeekButtons();
+    } else if (action === 'fire') fire();
+  }
+  function releaseTouch(id) {
+    if (!touchRelease(S.touchStick,id)) return;
+    S.touchStick.active=false; S.peekingTouch=false;
+    syncPeekButtons();
+  }
+  stageEl.addEventListener('pointermove', (e) => {
+    if (S.phase !== 'playing') return;
+    if (isTouchPointer(e)) {
+      if (e.pointerId !== S.touchStick.primaryId) return;
+      point(e,true);
+      if(e.cancelable)e.preventDefault();
+    } else if (!S.touchStick.active && !interactiveTarget(e)) point(e);
   });
   stageEl.addEventListener('pointerdown', (e) => {
-    if (interactiveTarget(e)) return;
-    const touch = isTouchPointer(e);
-    if (touch) enableTouch();
-    if (canvasEl && canvasEl.focus) canvasEl.focus({ preventScroll: true });
-    if (S.phase !== 'playing' && S.phase !== 'resolved') return;
-    if (touch) {
+    if (interactiveTarget(e) || S.phase !== 'playing') return;
+    if (canvasEl && canvasEl.focus) canvasEl.focus({preventScroll:true});
+    if (isTouchPointer(e)) {
+      enableTouch();
       e.preventDefault();
-      // One aim finger at a time; extra fingers are ignored rather than
-      // hijacking the reticle or firing through the stage tap path.
-      if (touchDrag) return;
-      try { stageEl.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
-      touchDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 };
-      S.touchStick = { active: true, ox: e.clientX, oy: e.clientY, dx: 0, dy: 0 };
-      S.peekingTouch = true;
-      syncPeekButtons();
+      pressTouch(e.pointerId,e);
+      try { stageEl.setPointerCapture(e.pointerId); } catch (_) {}
       return;
     }
     point(e);
-    if (e.button === 0) fire();
+    if(e.button===0) fire();
   });
   const endTouch = (e) => {
-    if (interactiveTarget(e)) return;
-    if (!touchDrag || (e.pointerId != null && e.pointerId !== touchDrag.id)) return;
-    const wasTap = e.type === 'pointerup' && touchDrag.moved < 14 && (performance.now() - touchDrag.t) < 320;
-    try { if (stageEl.hasPointerCapture && stageEl.hasPointerCapture(e.pointerId)) stageEl.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
-    touchDrag = null;
-    if (wasTap && S.phase === 'playing') fire();
-    S.touchStick.active = false; S.touchStick.dx = 0; S.touchStick.dy = 0;
-    S.peekingTouch = false;
-    syncPeekButtons();
+    // Releasing the shooting finger must not release the peek finger.
+    releaseTouch(e.pointerId);
+    try { if(stageEl.hasPointerCapture(e.pointerId)) stageEl.releasePointerCapture(e.pointerId); } catch (_) {}
   };
-  stageEl.addEventListener('pointerup', endTouch);
-  stageEl.addEventListener('pointercancel', endTouch);
+  for(const ev of ['pointerup','pointercancel','lostpointercapture']) stageEl.addEventListener(ev,endTouch);
   if (!window.PointerEvent) {
-    let fallbackAimId = null;
-    const findTouch = (list, id) => {
-      for (let i = 0; i < (list ? list.length : 0); i++) if (list[i].identifier === id) return list[i];
-      return null;
-    };
-    const tp = (ev) => {
-      if (interactiveTarget(ev)) return;
-      if (ev.type === 'touchstart') {
-        if (fallbackAimId != null) { if (ev.cancelable) ev.preventDefault(); return; }
-        const t0 = ev.changedTouches && ev.changedTouches[0];
-        if (!t0) return;
-        fallbackAimId = t0.identifier;
-        S.touchStick = { active: true, ox: t0.clientX, oy: t0.clientY, dx: 0, dy: 0 };
-        S.peekingTouch = true;
-        syncPeekButtons();
-      }
-      const t = findTouch(ev.touches, fallbackAimId);
-      if (!t) return;
+    stageEl.addEventListener('touchstart',e=>{
+      if(interactiveTarget(e)||S.phase!=='playing')return;
       enableTouch();
-      S.touchStick.dx = t.clientX - S.touchStick.ox;
-      S.touchStick.dy = t.clientY - S.touchStick.oy;
-      if (ev.cancelable) ev.preventDefault();
-    };
-    const tpEnd = (ev) => {
-      if (fallbackAimId == null) return;
-      if (findTouch(ev.changedTouches, fallbackAimId)) {
-        fallbackAimId = null;
-        S.touchStick.active = false; S.touchStick.dx = 0; S.touchStick.dy = 0;
-        S.peekingTouch = false;
-        syncPeekButtons();
-      }
-    };
-    stageEl.addEventListener('touchstart', (e) => { if (interactiveTarget(e) || !(S.phase === 'playing' || S.phase === 'resolved')) return; tp(e); }, { passive: false });
-    stageEl.addEventListener('touchmove', (e) => { if (interactiveTarget(e) || S.phase !== 'playing') return; tp(e); }, { passive: false });
-    stageEl.addEventListener('touchend', tpEnd);
-    stageEl.addEventListener('touchcancel', tpEnd);
+      if(e.cancelable)e.preventDefault();
+      for(const t of e.changedTouches)pressTouch(t.identifier,t);
+    },{passive:false});
+    stageEl.addEventListener('touchmove',e=>{
+      if(!S.touchStick.active||S.phase!=='playing')return;
+      const t=Array.from(e.touches).find(t=>t.identifier===S.touchStick.primaryId);
+      if(t)point(t,true);
+      if(e.cancelable)e.preventDefault();
+    },{passive:false});
+    for(const event of ['touchend','touchcancel']) stageEl.addEventListener(event,e=>{
+      for(const t of e.changedTouches)releaseTouch(t.identifier);
+    });
   }
   stageEl.addEventListener('contextmenu', (e) => e.preventDefault());
   stageEl.addEventListener('wheel', (e) => {
@@ -4760,7 +4806,8 @@ function renderTargets() {
   const escaped = !!(ch && ch.escaped);
   const done = !ch || ch.down || escaped;
   const title = escaped ? 'contract escaped' : (done ? 'contract eliminated' : (t.name || 'unknown target'));
-  ui.contractLine.innerHTML = `<i class="swatch" style="background:${t.cast.hairHex}"></i><i class="swatch" style="background:${t.cast.jacketHex}"></i>`
+  const appearance = describeAppearance(t.cast);
+  ui.contractLine.innerHTML = (appearance.hairHex ? `<i class="swatch" style="background:${appearance.hairHex}"></i>` : "") + `<i class="swatch" style="background:${appearance.clothingHex}"></i>`
     + `<span class="ttext">${title} &middot; ${t.label}</span>`
     + `<span class="tplace">${t.place}</span>`;
 }
@@ -4959,13 +5006,6 @@ function update(dt) {
     S.pointer.x = S.cssW * 0.5 + Math.sin(t * 0.13) * S.cssW * 0.15;
     S.pointer.y = S.cssH * 0.58 + Math.cos(t * 0.1) * S.cssH * 0.055;
   } else if (S.phase === 'playing') {
-    const zoomSens = S.arcadeView ? 1 : clamp(ZOOM_DEFAULT / Math.max(0.1, S.zoom || ZOOM_DEFAULT), 0.22, 1.5);
-    if (S.touchStick && S.touchStick.active) {
-      const ax = clamp(S.touchStick.dx / 46, -1, 1);
-      const ay = clamp(S.touchStick.dy / 46, -1, 1);
-      if (Math.abs(ax) > 0.07) S.pointer.x += ax * S.cssW * 1.1 * zoomSens * dt;
-      if (Math.abs(ay) > 0.07) S.pointer.y += ay * S.cssH * 1.1 * zoomSens * dt;
-    }
     const nudge = S.cssW * 0.3 * zoomSens * dt;
     if (S.keys.ArrowLeft) S.pointer.x -= nudge;
     if (S.keys.ArrowRight) S.pointer.x += nudge;
@@ -5165,16 +5205,17 @@ function update(dt) {
     S.medkitGroup.rotation.y += dt * 1.1;
     S.medkitGroup.position.y = S.medkitBaseY + Math.sin(S.clock * 2.4) * 0.08;
   }
-  for (const g of Object.values(S.walkGroups)) {
+  for (const [key,g] of Object.entries(S.walkGroups)) {
+    if (S.chars.some(c => c.walk === key && !c.down && !c.escaped && c.isTarget && isAimingAtPlayer(c))) continue;
     g.pos += g.speed * g.dir * dt;
     if (g.pos < g.min) { g.pos = g.min; g.dir = 1; }
     if (g.pos > g.max) { g.pos = g.max; g.dir = -1; }
   }
 
+  if (S.phase === 'playing') stepAreaMode(dt);
   for (const p of S.chars) {
     if (p.flinch > 0) p.flinch = Math.max(0, p.flinch - dt * 6.2);
     if ((p.y || 0) < 0) p.y = 0;
-    if (p.rig) p.rig.mixer.update(dt);
     if (p.car) {
       if (!p.down) syncChaseCar(p);
       else {
@@ -5188,7 +5229,9 @@ function update(dt) {
       }
       continue;
     }
-    if (p.bossRetreatMove) {
+    if (!p.motionPos) p.motionPos = {x:p.rig ? p.rig.root.position.x : p.x,z:p.rig ? p.rig.root.position.z : p.z};
+    if (!p.down && p.coverMotion) stepCoverTransition(p,dt);
+    if (p.bossRetreatMove && !p.down) {
       // VCOP boss chase: while the rail camera sweeps after him, the boss
       // follows a walkable route around covers toward his next-section cover.
       const rm = p.bossRetreatMove;
@@ -5198,10 +5241,7 @@ function update(dt) {
       const dir = stepAlongPath(p, rm, e) || { dx: rm.x1 - rm.x0, dz: rm.z1 - rm.z0 };
       p.faceY = Math.atan2(dir.dx, dir.dz);
       if (p.rig) {
-        const sp = 3.4;
-        setAnim(p.rig, 'Walk', { speed: sp / CHAR_SCALE });
-        const wa = p.rig.actions.Walk;
-        if (wa) wa.timeScale = clamp(sp / (0.95 * CHAR_SCALE), 0.65, 2.4);
+        animateCharacterMotion(p,dt);
         p.rig.root.position.set(p.x, p.y || 0, p.z);
         p.rig.root.rotation.x = 0;
         p.rig.root.rotation.z = 0;
@@ -5214,8 +5254,6 @@ function update(dt) {
         p.bossRetreatMove = null;
         if (p.role === 'boss' && p.bossBattle && p.bossRetreating) {
           p.coverState = 'cover'; p.popUp = false; p.coverK = 1;
-          p.x = Number.isFinite(p.coverX) ? p.coverX : p.x;
-          p.z = Number.isFinite(p.coverZ) ? p.coverZ : p.z;
           p.y = Number.isFinite(p.coverY) ? p.coverY : (p.y || 0);
           p.hidden = true; p.sceneReady = false; p.popT = 1e9;
           if (p.rig && p.rig.root) {
@@ -5227,12 +5265,12 @@ function update(dt) {
       }
       continue;
     }
-    if (p.bossMove) {
+    if (p.bossMove && !p.down) {
       const bm = p.bossMove;
       bm.t += dt;
       const k = clamp(bm.t / Math.max(0.01, bm.dur), 0, 1);
       stepAlongPath(p, bm, k);
-      p.faceY = facePlayerY(p);
+      p.faceY = Math.atan2(bm.x1-bm.x0,bm.z1-bm.z0);
       if (k >= 1) {
         const last = bm.pts[bm.pts.length - 1];
         p.x = last.x; p.y = last.y || 0; p.z = last.z;
@@ -5263,7 +5301,7 @@ function update(dt) {
           p.rig.root.rotation.z = 0;
         }
       }
-      if (p.rig && p.rig.animName !== 'Death') setAnim(p.rig, 'Death');
+      if (p.rig) { if (p.rig.animName !== 'Death') setAnim(p.rig, 'Death'); p.rig.mixer.update(dt); }
       if (p.rig && p.rig.rifle) p.rig.rifle.visible = false;
       continue;
     }
@@ -5271,8 +5309,10 @@ function update(dt) {
     if (p.role === 'contract' && p.contractRun && !p.down) {
       const sp = p.contractSpeed || 5.6;
       const step = sp * CHAR_SCALE * dt;
-      p.x += (p.contractRx || 0) * step;
-      p.z += (p.contractRz || 0) * step;
+      if(p.contractPath) {
+        p.contractPath.t += dt;
+        stepAlongPath(p,p.contractPath,clamp(p.contractPath.t/p.contractPath.dur,0,1));
+      } else { p.x += (p.contractRx || 0) * step; p.z += (p.contractRz || 0) * step; }
       p.faceY = Math.atan2(p.contractRx || 0, p.contractRz || 0);
       p.walk = null; p.off = 0; p.panicT = 0;
       _v2.set(p.x, (p.y || 0) + 1, p.z).project(wideCam);
@@ -5287,7 +5327,7 @@ function update(dt) {
     }
     if (p.escaping) {
       const ex = p.escapeX - p.x, ez = p.escapeZ - p.z;
-      const ed = Math.hypot(ex, ez);
+      const ed = p.escapePath ? p.escapePath.len*(1-clamp(p.escapePath.t/p.escapePath.dur,0,1)) : Math.hypot(ex, ez);
       if (ed < 0.45) {
         p.escaping = false;
         p.escaped = true;
@@ -5296,13 +5336,11 @@ function update(dt) {
       }
       const escSpeed = p.escapeSpeed || 4.8;
       const step = Math.min(ed, escSpeed * CHAR_SCALE * dt);
-      p.x += (ex / ed) * step;
-      p.z += (ez / ed) * step;
+      if(p.escapePath) { p.escapePath.t+=dt; stepAlongPath(p,p.escapePath,clamp(p.escapePath.t/p.escapePath.dur,0,1)); }
+      else { p.x += (ex / ed) * step; p.z += (ez / ed) * step; }
       p.faceY = Math.atan2(ex, ez);
       if (p.rig) {
-        setAnim(p.rig, 'Walk', { speed: escSpeed / CHAR_SCALE });
-        const wa = p.rig.actions.Walk;
-        if (wa) wa.timeScale = clamp(escSpeed / (0.95 * CHAR_SCALE), 0.55, 2.4);
+        animateCharacterMotion(p,dt);
         p.rig.root.position.set(p.x, p.y || 0, p.z);
         easeRigYaw(p, dt);
       }
@@ -5328,12 +5366,6 @@ function update(dt) {
           p.faceY = Math.atan2(dx, dz);
           move -= st;
           if (st >= dd - 1e-4) p.fleePathI++;
-        }
-        if (p.rig) {
-          const sp = p.fleeSpeed || 6.2;
-          setAnim(p.rig, 'Walk', { speed: sp / CHAR_SCALE });
-          const wa = p.rig.actions.Walk;
-          if (wa) wa.timeScale = clamp(sp / (0.95 * CHAR_SCALE), 0.65, 2.8);
         }
       } else {
         const dx = p.fleeX - p.x, dz = p.fleeZ - p.z;
@@ -5364,8 +5396,9 @@ function update(dt) {
         continue;
       }
       if (p.rig) {
+        animateCharacterMotion(p,dt);
         p.rig.root.position.set(p.x, p.y || 0, p.z);
-        easeRigYaw(p, dt);
+        easeRigYaw(p, dt, 20);
       }
       if (p.panicT <= 0) {
         p.panicKind = null;
@@ -5375,54 +5408,21 @@ function update(dt) {
       }
       continue;
     }
-    if (p.runT > 0) {
-      // sprinting to cover / between cover spots: stepAreaMode drives position
-      if (p.rig) {
-        setAnim(p.rig, 'Walk', { speed: 2.6 });
-        const wa = p.rig.actions.Walk;
-        if (wa) wa.timeScale = clamp(2.6 / (0.95 * CHAR_SCALE), 0.55, 2.0);
-      }
-    } else if (p.walk) {
+    if (p.walk && !p.runT && !p.bossMove && !p.coverMotion) {
       const g = S.walkGroups[p.walk];
-      if (!g) continue;
-      if (g.axis === 'x') {
-        p.x = g.pos + (p.off || 0);
-        p.z = g.fixedZ + (p.lateral || 0);
-        p.faceY = g.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
-      } else {
-        p.z = g.pos + (p.off || 0);
-        p.x = g.fixedX + (p.lateral || 0);
-        p.faceY = g.dir > 0 ? 0 : Math.PI;
+      if (g) {
+        if (g.axis === 'x') { p.x = g.pos + (p.off || 0); p.z = g.fixedZ + (p.lateral || 0); }
+        else { p.z = g.pos + (p.off || 0); p.x = g.fixedX + (p.lateral || 0); }
       }
-      if (p.rig) {
-        setAnim(p.rig, 'Walk', { speed: g.speed / CHAR_SCALE });
-        const wa = p.rig.actions.Walk;
-        if (wa) wa.timeScale = clamp(g.speed / (0.95 * CHAR_SCALE), 0.55, 1.7);
-      }
-    } else if (p.contractRun && p.role === 'contract') {
-      if (p.rig) {
-        const sp = p.contractSpeed || 5.6;
-        setAnim(p.rig, 'Walk', { speed: sp / CHAR_SCALE });
-        const wa = p.rig.actions.Walk;
-        if (wa) wa.timeScale = clamp(sp / (0.95 * CHAR_SCALE), 0.7, 2.6);
-      }
-    } else if (p.bossMove) {
-      if (p.rig) {
-        const sp = p.bossRunSpeed || 3.4;
-        setAnim(p.rig, 'Walk', { speed: sp / CHAR_SCALE });
-        const wa = p.rig.actions.Walk;
-        if (wa) wa.timeScale = clamp(sp / (0.95 * CHAR_SCALE), 0.65, 2.4);
-      }
-    } else if (p.rig) {
-      if (p.pose === 'sit') setAnim(p.rig, 'SitDown', { freeze: true });
-      else if (p.popCycle && !p.popUp && !isPillarCover(p)) setAnim(p.rig, 'Idle');
-      else setAnim(p.rig, 'Idle');
     }
+    if (p.rig && p.pose === 'sit' && !p.walk && !p.contractRun && !p.coverMotion && !(p.runT > 0)) setAnim(p.rig,'SitDown',{freeze:true});
+    const movingNow = animateCharacterMotion(p,dt);
+    if (!movingNow && p.rig && p.rig.animName !== 'SitDown') setAnim(p.rig,'Idle');
     // armoured gunmen shoulder the rifle at the scope when taking aim, then
     // fire; a crouched or hidden enemy lowers the rifle and stops aiming
     let aimingNow = false;
     if (p.rig && p.rig.rifle) {
-      const aiming = isAimingAtPlayer(p) && !p.hidden && p.role !== 'contract' && p.isTarget;
+      const aiming = !movingNow && isAimingAtPlayer(p) && !p.hidden && p.role !== 'contract' && p.isTarget;
       aimingNow = aiming;
       if (aiming) p.faceY = facePlayerY(p);
       // V5 rigs drive mount, arms and recoil through WeaponRig; the legacy
@@ -5435,18 +5435,14 @@ function update(dt) {
       p.kick = Math.max(0, (p.kick || 0) - dt * 5.5);
       if (!p.rig.weaponRig && p.kick > 0) p.rig.rifle.position.z -= p.kick * 0.12;
     }
-    if (p.popCycle) {
-      const stepK = dt * 4.8;
-      p.coverK = clamp((p.coverK || 0) + (p.popUp ? -stepK : stepK), 0, 1);
-    }
     if (p.rig) {
       const rp = charHitXZ(p);
       const rigX = rp.x;
       const rigZ = rp.z;
       const crouchY = p.y || 0;
-      if (S.wave && S.wave.mode === 'sniper' && p.isTarget && p.role !== 'contract' && !p.down) p.faceY = facePlayerY(p);
+      if (p.isTarget && p.role !== 'contract' && !p.down && !movingNow && !p.coverMotion) p.faceY = facePlayerY(p);
       p.rig.root.position.set(rigX, crouchY, rigZ);
-      easeRigYaw(p, dt);
+      easeRigYaw(p, dt, movingNow ? 24 : 11);
       p.rig.root.scale.setScalar(CHAR_SCALE);
       // Hit flinch: struck raiders reel back and tilt before settling, so every
       // non-lethal round on a multi-HP raider visibly registers.
@@ -5512,7 +5508,6 @@ function update(dt) {
 
   if (S.phase === 'playing') {
     S.waveT += dt;
-    stepAreaMode(dt);
     stepBarrels();
     stepVcopHelis(dt);
     if (S.wave && S.wave.mode === 'chase') {
@@ -5587,7 +5582,7 @@ function update(dt) {
     syncWaitPeek();
     const readyChars = S.chars.filter((c) => c.role !== 'car');
     for (const c of S.chars) if (c.aimWait > 0) c.aimWait = Math.max(0, c.aimWait - dt);
-    const aimReady = readyChars.filter((c) => !(c.aimWait > 0));
+    const aimReady = readyChars.filter((c) => !(c.aimWait > 0) && !c.coverMotion && !(c.runT > 0) && !c.bossMove && !c.bossRetreatMove);
     // Hidden raiders and a boss mid-cover-run do not tick aim clocks. Sniper
     // regulars stay idle until the first round wakes them, then wait 1-5s
     // before their next aim; bosses are always active.

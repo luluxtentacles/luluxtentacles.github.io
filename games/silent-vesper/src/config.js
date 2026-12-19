@@ -1,3 +1,4 @@
+import { describeAppearance } from './appearance.js?v=sv75';
 /* silent vesper - a 3D vaporwave arcade sniper in three.js (r170, MIT).
    Structured after Konami's Silent Scope: five story stages across five city
    districts (avenue, hotel rooftop, tower atrium, dry docks, bridge); each stage
@@ -118,6 +119,14 @@ export const CAST = [
   { id: 'i', hair: 'auburn', hairHex: '#7a3826', jacket: 'ivory',   jacketHex: '#d9d2c3', pants: '#242434', skin: '#e6bd97', model: 'Suit_Female.glb',     height: 1.72, garment: 'suit', shirtHex: '#d8d0c0', tieHex: '#3a1830' },
   { id: 'j', hair: 'teal',   hairHex: '#3b9a96', jacket: 'navy',    jacketHex: '#294c7a', pants: '#1b2235', skin: '#f0c9a5', model: 'Doctor_Female_Young.glb', height: 1.71, garment: 'shirt' },
   { id: 'k', hair: 'white',  hairHex: '#e6e2dc', jacket: 'rust',    jacketHex: '#a34a2e', pants: '#2a2026', skin: '#b98b66', model: 'Worker_Male.glb',     height: 1.82, garment: 'shirt' },
+  { id: 'l', hair: 'brunette', hairHex: '#4d291d', jacket: 'rose', jacketHex: '#b94b75', skin: '#e9bd9b', model: 'Worker_Female.glb', height: 1.72 },
+  { id: 'm', hair: 'black', hairHex: '#25202a', jacket: 'mint', jacketHex: '#63b9a6', skin: '#c99a79', model: 'Worker_Female.glb', height: 1.68 },
+  { id: 'n', hair: 'auburn', hairHex: '#9a4732', jacket: 'cream', jacketHex: '#e4d8b8', skin: '#a87552', model: 'Worker_Female.glb', height: 1.69 },
+  { id: 'o', hair: 'blonde', hairHex: '#e6c67b', jacket: 'red', jacketHex: '#b33148', skin: '#edc7a5', model: 'Worker_Female.glb', height: 1.73 },
+  { id: 'p', hair: 'brown', hairHex: '#5a3a24', jacket: 'blue', jacketHex: '#4879b9', skin: '#d5a580', model: 'Worker_Male.glb', height: 1.83 },
+  { id: 'q', hair: 'black', hairHex: '#25202a', jacket: 'cream', jacketHex: '#d7cbaa', skin: '#ad7955', model: 'Worker_Male.glb', height: 1.80 },
+  { id: 'r', hair: 'black', hairHex: '#25202a', jacket: 'red', jacketHex: '#b54850', skin: '#825c47', model: 'Worker_Male.glb', height: 1.85 },
+  { id: 's', hair: 'sandy', hairHex: '#c9985c', jacket: 'navy', jacketHex: '#35436a', skin: '#e3b58e', model: 'Worker_Male.glb', height: 1.78 },
 ];
 
 export const ENEMY_CASTS = [
@@ -969,7 +978,7 @@ export function randomSeed() {
 }
 
 export function targetLabel(cast) {
-  return `${cast.hair} hair, ${cast.jacket} ${cast.garment || 'shirt'}`;
+  return describeAppearance(cast).label;
 }
 
 export function rankForScore(score) {

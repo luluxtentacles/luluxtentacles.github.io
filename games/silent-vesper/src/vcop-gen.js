@@ -5,7 +5,7 @@
 // stairs/escalators/corridors), 6 cover props per section (each with a gunman
 // spot behind it), civilians off the firing lanes, and scene-0 pairs for
 // hostage / charge / medkit placement.
-import { VCOP_FOV, mulberry32 } from './config.js?v=sv74';
+import { VCOP_FOV, mulberry32 } from './config.js?v=sv75';
 
 export const VCOP_LABELS = {
   'vc-car': 'behind a car', 'vc-crates': 'behind crates', 'vc-barrier': 'behind a barrier',
@@ -44,6 +44,8 @@ const ROOM_AREAS = [
 ];
 const STREET_THEMES = ['street', 'market', 'docks', 'bazaar', 'overpass', 'metro'];
 const ROOM_THEMES = ['suite', 'office', 'mall', 'arcade', 'club', 'hotel', 'museum', 'vault'];
+const PARKING_KINDS = ['car','pillar','foundation','barrier','crates','dumpster'];
+const METRO_KINDS = ['pillar','barrier','adstand','counter','shelf','crates'];
 
 const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -147,11 +149,20 @@ export function generateVcopLayout(opts = {}) {
   const themePool = indoor ? ROOM_THEMES : STREET_THEMES;
   const areaNames = shuffleWith(areaPool, rand).slice(0, 3);
   const areaThemes = shuffleWith(themePool, rand);
+  const underground = rs % 4 === 0 || locId === 'metro';
+  const mixed = !indoor && underground;
+  if (underground) {
+    areaNames[0] = indoor ? 'station concourse' : 'street entrance';
+    areaNames[1] = 'underground car park'; areaNames[2] = 'subway platform';
+    areaThemes[0] = indoor ? 'office' : 'street';
+    areaThemes[1] = 'parking'; areaThemes[2] = 'subway';
+  }
   const theme = areaThemes[0];
   const floorPats = indoor
     ? [[0, 2.2, 4.4], [0, 2.2, 0], [0, 0, 2.2], [0, 2.2, 2.2], [0, 1.8, 3.6]]
     : [[0, 1.8, 1.8], [0, 1.8, 0], [0, 0, 1.8], [0, 1.7, 0], [0, 0, 1.7]];
   const floorYs = floorPats[Math.floor(rand() * floorPats.length)].slice();
+  if (underground) floorYs.splice(0,3,4.4,2.2,0);
   const boundaries = indoor ? [14, -7] : [11.6, -6.2];
   const flatBands = [
     [boundaries[0] + STAIR_LEN, indoor ? 37 : zNear],
@@ -231,7 +242,7 @@ export function generateVcopLayout(opts = {}) {
     const sc = scenes[s];
     const area = areas[s];
     const fy = floorYs[s];
-    const kinds = shuffleWith(coverPool, rand);
+    const kinds = shuffleWith(area.theme === 'parking' ? PARKING_KINDS : area.theme === 'subway' ? METRO_KINDS : coverPool, rand);
     const lanePick = shuffleWith(lanes, rand).slice(0, area.count).sort((a, b) => a - b);
     const sceneCovers = [];
     const sceneEnemies = [];
@@ -564,7 +575,7 @@ export function generateVcopLayout(opts = {}) {
     const cur = chunks[i];
     const exitPt = { x: cur.center.x + out.x * cur.halfD, z: cur.center.z + out.z * cur.halfD };
     if (shapes[i] === 'straight') {
-      let gap = indoor ? 3.2 : 4.4;
+      let gap = Math.max(indoor ? 4.5 : 5.0, Math.abs(floorYs[i+1]-floorYs[i])*2.4);
       let entryPt = null, centerNext = null, nextChunk = null;
       for (let tries = 0; tries < 14; tries++, gap += 1.4) {
         entryPt = { x: exitPt.x + out.x * gap, z: exitPt.z + out.z * gap };
@@ -581,7 +592,7 @@ export function generateVcopLayout(opts = {}) {
       });
       continue;
     }
-    const gapB = indoor ? 3.8 : 4.8;
+    const gapB = indoor ? 5.0 : 5.6;
     let armA = geoHalfW + (indoor ? 0.9 : 1.0);
     let corner = null, entryPt = null, centerNext = null, nextChunk = null;
     for (let tries = 0; tries < 24; tries++, armA += 1.0) {
@@ -635,7 +646,8 @@ export function generateVcopLayout(opts = {}) {
     const y0 = floorYs[i] || 0, y1 = floorYs[i + 1] || 0, dy = y1 - y0;
     const straight = !!co.straight;
     let kind, label;
-    if (indoor) {
+    const enclosed = indoor || (mixed && i >= 0);
+    if (enclosed) {
       if (dy > 0.3) kind = (straight && rand() < 0.55) || rand() < 0.28 ? 'escalator-up' : 'stairs-up';
       else if (dy < -0.3) kind = (straight && rand() < 0.55) || rand() < 0.28 ? 'escalator-down' : 'stairs-down';
       else kind = straight ? (rand() < 0.6 ? 'corridor' : 'archway') : (rand() < 0.65 ? 'archway' : 'corridor');
@@ -643,7 +655,7 @@ export function generateVcopLayout(opts = {}) {
     else if (dy < -0.3) kind = 'stairs-down';
     else kind = straight ? (rand() < 0.5 ? 'alley' : 'side-street') : (rand() < 0.55 ? 'alley' : 'side-street');
     label = transLabels[kind] || 'ADVANCING';
-    const halfW = indoor ? 2.15 : (kind === 'alley' ? 2.25 : 2.8);
+    const halfW = enclosed ? 2.15 : (kind === 'alley' ? 2.25 : 2.8);
     const pace = paceFor[kind] || 1;
     const E = co.exit, C = co.corner, N = co.entry, out = co.dirOut, inn = co.dirIn;
     const fromCam = scenes[i].cam, toCam = scenes[i + 1].cam;
@@ -683,7 +695,7 @@ export function generateVcopLayout(opts = {}) {
     }));
     return {
       from: i, to: i + 1, kind, label, shape: straight ? 'straight' : 'corner', straight,
-      pace, y0: r2(y0), y1: r2(y1),
+      enclosed, pace, y0: r2(y0), y1: r2(y1),
       exit: co.exit, corner: co.corner, entry: co.entry, dirOut: out, dirIn: inn,
       armA: co.armA, armB: co.armB, halfW, steps: 12, name: areaNames[i + 1], route,
     };
@@ -699,6 +711,7 @@ export function generateVcopLayout(opts = {}) {
       scene: s, center: ch.center, yaw: ch.yaw, dir: ch.dir, dirVec: ch.dirVec,
       halfW: ch.halfW, walkHalfW, halfD: ch.halfD, geoHalfW,
       x0: ch.aabb.x0, x1: ch.aabb.x1, z0: ch.aabb.z0, z1: ch.aabb.z1,
+      enclosed: indoor || (mixed && s > 0), theme: areaThemes[s % areaThemes.length],
       floorY: floorYs[s], exitDoor, entryDoor, exitInside: insideFront, entryInside: insideBack,
       fleeLeft: xf(s, -(sidewalkEdge - 0.65), fleeZ), fleeRight: xf(s, (sidewalkEdge - 0.65), fleeZ),
     };

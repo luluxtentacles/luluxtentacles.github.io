@@ -1,26 +1,16 @@
 // V5 modular cast service: preloads the fitted character/weapon templates in
 // loadModels(), then spawns clones synchronously from createPersonRig().
 import * as THREE from 'three';
+import { CIVILIAN_LOOKS } from './appearance.js?v=sv75';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
-import { CAST, ENEMY_CASTS, SUBBOSS_CAST, SNIPER_CAST, BOSS_CASTS, HOSTAGE_CASTS, CHAR_SCALE, clamp } from './config.js?v=sv74';
-import { WardrobeLibrary } from './wardrobe.js?v=sv74';
-import { WeaponLibrary, WeaponRig } from './weapons.js?v=sv74';
+import { CAST, ENEMY_CASTS, SUBBOSS_CAST, SNIPER_CAST, BOSS_CASTS, HOSTAGE_CASTS, CHAR_SCALE, clamp } from './config.js?v=sv75';
+import { WardrobeLibrary } from './wardrobe.js?v=sv75';
+import { WeaponLibrary, WeaponRig } from './weapons.js?v=sv75';
 
 // Explicit per-cast looks (manifest IDs only). A cast may override any field
 // with cast.wardrobe = { body, outfit, hair, weapon, tone, hairTint, clothingTint }.
 const LOOKS = {
-  // civilians / contract pool
-  a: { body: 'm_urban', outfit: 'street', hair: 'short01' },
-  b: { body: 'f_urban', outfit: 'street', hair: 'ponytail01' },
-  c: { body: 'm_veteran', outfit: 'suit', hair: 'short04' },
-  d: { body: 'f_professional', outfit: 'blouse', hair: 'bob01' },
-  e: { body: 'm_urban', outfit: 'worker', hair: 'short02' },
-  f: { body: 'f_athletic', outfit: 'sports', hair: 'ponytail01' },
-  g: { body: 'm_urban', outfit: 'tee', hair: 'bald' },
-  h: { body: 'm_urban', outfit: 'buttonup', hair: 'short02' },
-  i: { body: 'f_professional', outfit: 'suit', hair: 'braid01' },
-  j: { body: 'f_urban', outfit: 'blouse', hair: 'bob02' },
-  k: { body: 'm_urban', outfit: 'worker', hair: 'short03' },
+  ...CIVILIAN_LOOKS,
   // raiders
   e1: { body: 'm_urban', outfit: 'infantry', hair: 'short03', weapon: 'rifle_carbine' },
   e2: { body: 'm_urban', outfit: 'infantry', hair: 'short01', weapon: 'rifle_field' },
@@ -29,8 +19,8 @@ const LOOKS = {
   e5: { body: 'm_urban', outfit: 'infantry', hair: 'short02', weapon: 'rifle_field' },
   e6: { body: 'm_heavy', outfit: 'infantry', hair: 'short04', weapon: 'rifle_field' },
   e7: { body: 'm_heavy', outfit: 'infantry', hair: 'short02', weapon: 'rifle_carbine' },
-  e8: { body: 'f_athletic', outfit: 'infantry', hair: 'ponytail01', weapon: 'rifle_field' },
-  e9: { body: 'f_professional', outfit: 'infantry', hair: 'bob01', weapon: 'rifle_carbine' },
+  e8: { body: 'f_athletic', outfit: 'infantry', hair: 'long01', weapon: 'rifle_field' },
+  e9: { body: 'f_professional', outfit: 'infantry', hair: 'braid01', weapon: 'rifle_carbine' },
   sub: { body: 'm_veteran', outfit: 'assassin', hair: 'short04', weapon: 'pistol_tactical' },
   sniper: { body: 'm_veteran', outfit: 'sniper', hair: 'jujube_newsboy_cap', weapon: 'sniper_marksman' },
   // armoured bosses
@@ -89,6 +79,8 @@ function lookFor(cast, role) {
     body: w.body || base.body,
     outfit: w.outfit || base.outfit,
     hair: w.hair || base.hair,
+    hairShape: w.hairShape || base.hairShape,
+    face: w.face || cast.id,
     weapon: w.weapon !== undefined ? w.weapon : (base.weapon || null),
     tone: w.tone !== undefined ? clamp(Number(w.tone) || 0, 0, 1) : toneFromSkin(cast.skin),
     hairTint: w.hairTint || cast.hairHex || '#ffffff',
@@ -163,6 +155,7 @@ export function loadModels() {
         const look = looks.get(cast.id);
         const person = await wardrobe.create(look.body, { outfit: look.outfit, hair: look.hair, tone: look.tone });
         person.setColors({ hair: look.hairTint, clothing: look.clothingTint });
+        person.styleFace(look.face, look.hairShape);
         let top = 0;
         person.root.traverse((o) => {
           if (o.isSkinnedMesh && o.name.startsWith('SkinBody')) {
@@ -175,11 +168,11 @@ export function loadModels() {
         for (const clip of person.clips || []) clips[clip.name] = clip;
         const extra = compatBodies[look.body] && compatBodies[look.body].clips;
         if (extra) {
-          for (const name of ['Idle', 'Walk', 'Death', 'SitDown']) {
+          for (const name of ['Idle', 'Death', 'SitDown']) {
             if (extra[name]) clips[name] = buildCompatClip(name, extra[name]);
           }
         }
-        templates.set(cast.id, { person, look, height, clips });
+        templates.set(cast.id, { person, look, height, clips, gait: measureGait(person.root, clips) });
       }),
     ]);
     loaded = true;
@@ -224,7 +217,7 @@ export function createPersonRig(cast, height, opts = {}) {
   for (const nm of ['Idle', 'Walk', 'Run', 'Alert', 'Death', 'SitDown']) {
     if (tpl.clips[nm]) actions[nm] = mixer.clipAction(tpl.clips[nm]);
   }
-  const rig = { root, model, bones, mixer, actions, animName: null, weaponRig: null, rifle: null };
+  const rig = { root, model, bones, mixer, actions, gait: tpl.gait, modelScale: height / tpl.height * (opts.charScale ?? CHAR_SCALE), animName: null, weaponRig: null, rifle: null };
   if (opts.armed) {
     const ow = cast.wardrobe && cast.wardrobe.weapon;
     const wid = ow !== undefined ? ow : (tpl.look.weapon || 'rifle_carbine');
@@ -247,7 +240,13 @@ export function poseArmedArms(rig, dt = 1 / 60, aiming = 0, kick = 0) {
 }
 
 export function setAnim(rig, name, opts) {
-  if (!rig || !rig.actions[name] || rig.animName === name) return;
+  if (!rig) return;
+  if (!rig.actions[name] && name === 'Run') name = 'Walk';
+  if (!rig.actions[name]) return;
+  if (rig.animName === name) {
+    if (opts && Number.isFinite(opts.rate)) rig.actions[name].timeScale = opts.rate;
+    return;
+  }
   const prev = rig.animName ? rig.actions[rig.animName] : null;
   if (prev) {
     if (prev.paused) { prev.stop(); prev.paused = false; }
@@ -273,8 +272,46 @@ export function setAnim(rig, name, opts) {
     }
   } else {
     next.setLoop(THREE.LoopRepeat, Infinity);
-    next.timeScale = name === 'Walk' ? clamp((opts && opts.speed ? opts.speed : 0.95) / 0.95, 0.55, 1.7) : 1;
+    next.timeScale = opts && Number.isFinite(opts.rate) ? opts.rate : 1;
     next.fadeIn(0.16).play();
   }
   rig.animName = name;
+}
+
+// Sample one native stride at load time. The lowest foot is assumed to be
+// planted; its backward travel gives a model-space ground speed.
+function measureGait(root, clips) {
+  const copy = cloneSkeleton(root), mixer = new THREE.AnimationMixer(copy);
+  const feet = ['ball_l', 'ball_r'].map(n => copy.getObjectByName(n));
+  const speeds = { Walk: 1.25, Run: 3.6 };
+  if (!feet.every(Boolean)) return speeds;
+  for (const name of ['Walk', 'Run']) {
+    const clip = clips[name]; if (!clip || clip.duration <= 0) continue;
+    const a = mixer.clipAction(clip); a.reset().play();
+    let prev = null, travel = 0;
+    for (let i = 0; i <= 48; i++) {
+      mixer.setTime(i * clip.duration / 48);
+      copy.updateMatrixWorld(true);
+      const pos = feet.map(f => f.getWorldPosition(new THREE.Vector3()));
+      if (prev) {
+        const k = (pos[0].y + prev[0].y < pos[1].y + prev[1].y) ? 0 : 1;
+        travel += Math.max(0, prev[k].z - pos[k].z);
+      }
+      prev = pos;
+    }
+    a.stop();
+    const measured = travel / clip.duration;
+    if (measured > 0.2 && measured < 8) speeds[name] = measured;
+  }
+  mixer.uncacheRoot(copy);
+  return speeds;
+}
+export function updateLocomotion(rig, speed, dt, moving) {
+  if (!rig) return;
+  if (moving) {
+    const name = speed >= 2.35 && rig.actions.Run ? 'Run' : 'Walk';
+    const nominal = (rig.gait[name] || 1.25) * rig.modelScale;
+    setAnim(rig, name, { rate: clamp(speed / nominal, 0.12, 3.1) });
+  }
+  rig.mixer.update(dt);
 }

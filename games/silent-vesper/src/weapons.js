@@ -368,6 +368,22 @@ export class WeaponRig {
     this.mount.position.copy(pos);
     this.mount.quaternion.copy(mountQuat(dir));
     this.root.updateMatrixWorld(true);
+    // Keep the primary hand within its reach envelope, including the actual
+    // scale of shorter/taller bodies. Reposition the mount instead of leaving
+    // the weapon floating away from the gripping hand.
+    const ur=findBone(this.bones,'upperarm_r','upperarmr'), lr=findBone(this.bones,'lowerarm_r','lowerarmr'), hr=findBone(this.bones,'hand_r','fistr');
+    if(ur && lr && hr && this.gripR) {
+      const shoulder=ur.getWorldPosition(new THREE.Vector3()), elbow=lr.getWorldPosition(new THREE.Vector3()), wrist=hr.getWorldPosition(new THREE.Vector3());
+      const reach=shoulder.distanceTo(elbow)+elbow.distanceTo(wrist);
+      const anchor=this.gripR.getWorldPosition(new THREE.Vector3());
+      const offset=anchor.clone().sub(shoulder), d=offset.length();
+      if(d>reach*.91 && d>0.0001) {
+        const corrected=anchor.addScaledVector(offset,-(d-reach*.91)/d);
+        const shift=root.worldToLocal(corrected).sub(root.worldToLocal(this.gripR.getWorldPosition(new THREE.Vector3())));
+        this.mount.position.add(shift);
+        this.root.updateMatrixWorld(true);
+      }
+    }
     const weaponQ = this.current.root.getWorldQuaternion(new THREE.Quaternion());
     const apply = (s, anchor) => {
       if (!anchor) return;
@@ -392,7 +408,7 @@ export class WeaponRig {
       const rot = new THREE.Matrix4().makeBasis(fw, nw, bw)
         .multiply(new THREE.Matrix4().makeBasis(frame.F, frame.N, frame.B).transpose());
       const handQ = new THREE.Quaternion().setFromRotationMatrix(rot);
-      const gripW = frame.gripLocal.clone().applyQuaternion(handQ);
+      const gripW = frame.gripLocal.clone().multiply(hand.getWorldScale(new THREE.Vector3())).applyQuaternion(handQ);
       if (s === 'l') {
         // The V5 arm can be a little short of the fore-end marker when the
         // stock is actually shouldered. Slide the support hand back along
