@@ -2,9 +2,9 @@
 // loadModels(), then spawns clones synchronously from createPersonRig().
 import * as THREE from 'three';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
-import { CAST, ENEMY_CASTS, SUBBOSS_CAST, SNIPER_CAST, BOSS_CASTS, HOSTAGE_CASTS, CHAR_SCALE, clamp } from './config.js?v=sv72';
-import { WardrobeLibrary } from './wardrobe.js?v=sv72';
-import { WeaponLibrary, WeaponRig } from './weapons.js?v=sv72';
+import { CAST, ENEMY_CASTS, SUBBOSS_CAST, SNIPER_CAST, BOSS_CASTS, HOSTAGE_CASTS, CHAR_SCALE, clamp } from './config.js?v=sv73';
+import { WardrobeLibrary } from './wardrobe.js?v=sv73';
+import { WeaponLibrary, WeaponRig } from './weapons.js?v=sv73';
 
 // Explicit per-cast looks (manifest IDs only). A cast may override any field
 // with cast.wardrobe = { body, outfit, hair, weapon, tone, hairTint, clothingTint }.
@@ -175,7 +175,7 @@ export function loadModels() {
         for (const clip of person.clips || []) clips[clip.name] = clip;
         const extra = compatBodies[look.body] && compatBodies[look.body].clips;
         if (extra) {
-          for (const name of ['Death', 'SitDown']) {
+          for (const name of ['Idle', 'Walk', 'Death', 'SitDown']) {
             if (extra[name]) clips[name] = buildCompatClip(name, extra[name]);
           }
         }

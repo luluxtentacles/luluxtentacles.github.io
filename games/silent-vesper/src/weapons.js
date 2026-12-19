@@ -97,6 +97,23 @@ function solveArm(upper, lower, hand, target, pole) {
   aimBone(lower, hand, s.clone().addScaledVector(dir, d));
 }
 
+function dirFromYawPitch(yaw, pitch) {
+  const cp = Math.cos(pitch);
+  return new THREE.Vector3(Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp);
+}
+
+// Weapon local +X is the bore, +Y is up; build the root-local orientation
+// from a forward vector without roll.
+function mountQuat(forward) {
+  const d = forward.clone().normalize();
+  const side = new THREE.Vector3().crossVectors(d, new THREE.Vector3(0, 1, 0));
+  if (side.lengthSq() < 1e-8) side.set(0, 0, -1); else side.normalize();
+  const up = new THREE.Vector3().crossVectors(side, d).normalize();
+  return new THREE.Quaternion().setFromRotationMatrix(
+    new THREE.Matrix4().makeBasis(d, up, side),
+  );
+}
+
 // Desired hand axes in WEAPON space: +X muzzle forward, +Y up, +Z to the
 // shooter's right. N is the palm normal pointing from the palm into the grip.
 const GRIP = {
@@ -215,6 +232,21 @@ export class WeaponRig {
     for (const b of new Set(list)) {
       if (/^(index|middle|ring|pinky|thumb)/i.test(b.name || '')) this.fingerBase.push([b, b.quaternion.clone()]);
     }
+    this.headBone = findBone(this.bones, 'head', 'head');
+    this.shoulderR = findBone(this.bones, 'upperarm_r', 'upperarmr');
+    this.posture = [];
+    for (const [name, alias] of [
+      ['spine_02', 'spine02'], ['spine_03', 'spine03'],
+      ['neck_01', 'neck01'], ['head', 'head'],
+      ['clavicle_l', 'claviclel'], ['clavicle_r', 'clavicler'],
+    ]) {
+      const bone = findBone(this.bones, name, alias);
+      if (bone && !this.posture.some((p) => p.bone === bone)) {
+        this.posture.push({ bone, base: bone.quaternion.clone(), last: null });
+      }
+    }
+    this.aimLocal = new THREE.Vector3();
+    this.stockX = -0.3;
   }
   equip(weapon) {
     this.mount.clear();
@@ -224,8 +256,31 @@ export class WeaponRig {
     this.gripR = weapon.root.getObjectByName(spec.primaryGrip);
     this.gripL = spec.supportGrip ? weapon.root.getObjectByName(spec.supportGrip) : null;
     this.muzzle = weapon.root.getObjectByName(spec.muzzle);
+    this.aimRef = spec.aimReference ? weapon.root.getObjectByName(spec.aimReference) : null;
     if (!this.gripR || !this.muzzle) throw new Error('V5 weapon is missing an attachment marker');
     this.mount.scale.setScalar(this.height / 1.75);
+    this.root.updateMatrixWorld(true);
+    this.aimLocal.set(-0.09, 0.158, 0);
+    if (this.aimRef) {
+      this.aimRef.getWorldPosition(this.aimLocal);
+      weapon.root.worldToLocal(this.aimLocal);
+    }
+    // Local mesh extent along the bore: the stock butt is the rear-most point
+    // and is what has to rest against the shoulder when aiming.
+    const box = new THREE.Box3();
+    const inv = new THREE.Matrix4().copy(weapon.root.matrixWorld).invert();
+    weapon.root.traverse((o) => {
+      if (!o.isMesh || !o.geometry) return;
+      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      const b = o.geometry.boundingBox;
+      for (let i = 0; i < 8; i++) {
+        const p = new THREE.Vector3(
+          i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z,
+        ).applyMatrix4(o.matrixWorld).applyMatrix4(inv);
+        box.expandByPoint(p);
+      }
+    });
+    this.stockX = box.isEmpty() ? -0.3 : Math.min(0, box.min.x);
     this.update(0);
   }
   setAim(value) {
@@ -236,23 +291,83 @@ export class WeaponRig {
     for (const [b, rotation] of this.fingerBase) b.quaternion.copy(rotation);
     this.aim = THREE.MathUtils.lerp(this.aim, this.targetAim, 1 - Math.exp(-12 * Math.max(0, dt)));
     const h = this.height;
+    const s = h / 1.75;
+    const a = this.aim;
     const pistol = this.current.spec.hands === 1;
-    // Weapon root +X -> character +Z, like the legacy mount. Position is in
-    // character-root units so it scales with the NPC, not the outer scale.
-    // Slung (aim 0) carries the fore-end a little closer and angled left so
-    // the support hand can reach Grip_L on every body; aimed pose is unchanged.
-    this.mount.position.set(
-      (-0.05 - 0.035 * this.aim) * (h / 1.75),
-      h * (0.60 + 0.13 * this.aim),
-      h * (0.035 + 0.06 * this.aim) - Math.max(0, recoil) * 0.12,
-    );
-    this.mount.quaternion.setFromEuler(new THREE.Euler(
-      0.16 * (1 - this.aim),
-      -Math.PI / 2 + 0.22 * (1 - this.aim),
-      -0.10 * (1 - this.aim),
-    ));
+
+    // Restore animated bone bases before re-applying the aim posture. The
+    // stored base only advances when something other than this solver (the
+    // AnimationMixer) wrote the bone, so repeated update() calls are safe.
+    for (const p of this.posture) {
+      if (!p.last || !p.last.equals(p.bone.quaternion)) p.base.copy(p.bone.quaternion);
+      p.bone.quaternion.copy(p.base);
+    }
     this.root.updateMatrixWorld(true);
     const rootQ = this.root.getWorldQuaternion(new THREE.Quaternion());
+    const upAxis = new THREE.Vector3(0, 1, 0).applyQuaternion(rootQ).normalize();
+    const blade = pistol ? 0 : a;
+    const twist = [
+      ['spine_02', -0.13 * blade],
+      ['spine_03', -0.17 * blade],
+      ['clavicle_l', -0.10 * blade],
+      ['clavicle_r', -0.10 * blade],
+      ['neck_01', 0.15 * blade],
+      ['head', 0.15 * blade],
+    ];
+    for (const [name, angle] of twist) {
+      if (Math.abs(angle) < 1e-6) continue;
+      const b = findBone(this.bones, name, name.replace(/_/g, ''));
+      if (b) rotateWorld(b, upAxis, angle);
+    }
+    for (const p of this.posture) p.last = p.bone.quaternion.clone();
+    this.root.updateMatrixWorld(true);
+
+    // Measure the posed actor in root space to place the weapon against the
+    // actual shoulder and eye line instead of a guessed chest height.
+    const root = this.root;
+    const headW = this.headBone ? this.headBone.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(0, h * 0.91, 0.04);
+    const shW = this.shoulderR ? this.shoulderR.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(-h * 0.105, h * 0.80, 0.02);
+    const headL = root.worldToLocal(headW);
+    const shR = root.worldToLocal(shW);
+    const eye = new THREE.Vector3(headL.x - 0.03 * s, headL.y + 0.06 * s, headL.z + 0.045 * s);
+    const aimL = this.aimLocal;
+    const stockX = this.stockX;
+    let p0, d0, p1, d1;
+    if (pistol) {
+      // Carry at the right hip; aimed, the pistol arm is nearly straight at
+      // eye line with the sight centred on the firing eye.
+      p0 = new THREE.Vector3(shR.x + 0.04 * s, shR.y - 0.34 * s, shR.z + 0.07 * s);
+      d0 = dirFromYawPitch(0.04, -0.95);
+      p1 = new THREE.Vector3(
+        eye.x,
+        eye.y - aimL.y * s - 0.012 * s,
+        shR.z + 0.43 * s,
+      );
+      d1 = new THREE.Vector3(0, 0, 1);
+    } else {
+      // Low ready: rifle across the body, muzzle down-left, stock clear of
+      // the torso near the right shoulder. Aimed: stock butt in the shoulder
+      // pocket, bore to the eye line, support hand still on the fore-end.
+      p0 = new THREE.Vector3(shR.x + 0.05 * s, shR.y - 0.195 * s, shR.z + 0.155 * s);
+      d0 = dirFromYawPitch(0.698, -0.611);
+      const targetStockX = shR.x + 0.085 * s;
+      const targetStockZ = shR.z + 0.045 * s;
+      const yaw = 0.05;
+      const sinYaw = Math.sin(yaw);
+      const cosYaw = Math.cos(yaw);
+      p1 = new THREE.Vector3(
+        targetStockX - stockX * s * sinYaw,
+        eye.y - aimL.y * s - 0.012 * s,
+        targetStockZ - stockX * s * cosYaw,
+      );
+      d1 = new THREE.Vector3(sinYaw, 0, cosYaw);
+    }
+    const pos = p0.lerp(p1, a);
+    const dir = d0.lerp(d1, a).normalize();
+    pos.addScaledVector(dir, -Math.max(0, recoil) * 0.035 * s);
+    this.mount.position.copy(pos);
+    this.mount.quaternion.copy(mountQuat(dir));
+    this.root.updateMatrixWorld(true);
     const weaponQ = this.current.root.getWorldQuaternion(new THREE.Quaternion());
     const apply = (s, anchor) => {
       if (!anchor) return;
@@ -278,6 +393,27 @@ export class WeaponRig {
         .multiply(new THREE.Matrix4().makeBasis(frame.F, frame.N, frame.B).transpose());
       const handQ = new THREE.Quaternion().setFromRotationMatrix(rot);
       const gripW = frame.gripLocal.clone().applyQuaternion(handQ);
+      if (s === 'l') {
+        // The V5 arm can be a little short of the fore-end marker when the
+        // stock is actually shouldered. Slide the support hand back along
+        // the handguard toward the receiver just enough to keep contact
+        // instead of letting IK clamp and leave the hand floating.
+        const sPos = upper.getWorldPosition(new THREE.Vector3());
+        const ePos = lower.getWorldPosition(new THREE.Vector3());
+        const wPos = hand.getWorldPosition(new THREE.Vector3());
+        const maxReach = (sPos.distanceTo(ePos) + ePos.distanceTo(wPos)) * 0.985;
+        const fwdW = new THREE.Vector3(1, 0, 0).applyQuaternion(weaponQ);
+        let slide = 0;
+        for (let i = 0; i < 3; i++) {
+          const dv = anchorW.clone().addScaledVector(fwdW, -slide).sub(gripW).sub(sPos);
+          const dist = dv.length();
+          if (dist <= maxReach) break;
+          const toward = dv.normalize().dot(fwdW);
+          if (toward < 0.15) break;
+          slide = Math.min(0.19 * h / 1.75, slide + (dist - maxReach) / toward);
+        }
+        if (slide > 0) anchorW.addScaledVector(fwdW, -slide);
+      }
       solveArm(upper, lower, hand, anchorW.clone().sub(gripW), pole);
       // Set the wrist orientation after IK: the hand origin does not move.
       hand.parent.updateMatrixWorld(true);

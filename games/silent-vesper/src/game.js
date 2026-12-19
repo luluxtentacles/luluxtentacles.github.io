@@ -9,15 +9,15 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv72';
-import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv72';
-import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson } from './ballistics.js?v=sv72';
-import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv72';
-import { buildLocation } from './world-builders.js?v=sv72';
-import { buildVcopStage } from './vcop-stage.js?v=sv72';
-import { buildChaseStage } from './chase-stage.js?v=sv72';
-import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv72';
-import { planVcopPath, vcopFloorAt, vcopLocalToWorld } from './vcop-nav.js?v=sv72';
+} from './config.js?v=sv73';
+import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv73';
+import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson } from './ballistics.js?v=sv73';
+import { loadModels, createPersonRig, setAnim, poseArmedArms } from './characters.js?v=sv73';
+import { buildLocation } from './world-builders.js?v=sv73';
+import { buildVcopStage } from './vcop-stage.js?v=sv73';
+import { buildChaseStage } from './chase-stage.js?v=sv73';
+import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase } from './chase.js?v=sv73';
+import { planVcopPath, vcopFloorAt, vcopLocalToWorld } from './vcop-nav.js?v=sv73';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -3434,7 +3434,9 @@ function enemyShoot(ch) {
   if (!(S.wave && S.wave.mode === 'sniper')) panicCiviliansAt(rp.x, rp.z, 9.5);
   ch.kick = 1;
   sfxEnemyShot();
-  const sc = worldToScreen(_v.set(rp.x, (ch.y || 0) + ch.height + 0.25, rp.z));
+  const sc = (ch.rig && ch.rig.weaponRig && ch.rig.weaponRig.muzzleWorld(_v))
+    ? worldToScreen(_v)
+    : worldToScreen(_v.set(rp.x, (ch.y || 0) + ch.height + 0.25, rp.z));
   const ap = aimPoint();
   if (!playerPeeking()) {
     // Rounds into your cover chew the cover. Next aim starts only after the

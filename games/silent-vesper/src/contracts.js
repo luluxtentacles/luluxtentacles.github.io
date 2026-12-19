@@ -3,10 +3,10 @@ import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SNIPER_CAST, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES, BOSS_HP,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, WAVES_PER_STAGE, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SNIPER_LOOK_DROP, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel, hashSeed,
-} from './config.js?v=sv72';
-import { generateVcopLayout } from './vcop-gen.js?v=sv72';
-import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv72';
-import { vcopFloorAt } from './vcop-nav.js?v=sv72';
+} from './config.js?v=sv73';
+import { generateVcopLayout } from './vcop-gen.js?v=sv73';
+import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv73';
+import { vcopFloorAt } from './vcop-nav.js?v=sv73';
 
 function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mode) {
   const chars = [];
