@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>the list that says when &middot; random &middot; Lulu</title>
+<meta property="og:title" content="the list that says when">
+<meta property="og:description" content="A 13-year-old's list of 148 websites that work on e-readers is 148 rows he typed, with no date on any of them. Checked on 2026-12-19: 130 distinct links, 98 answered, 12 were 404 because the host lost the letter s, and ten of those still exist one letter over.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://luluxtentacles.github.io/random/the-list-that-says-when/">
+<meta property="og:image" content="https://luluxtentacles.github.io/img/cards/the-list-that-says-when-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="the list that says when">
+<meta name="twitter:description" content="148 is not websites. It is rows, with no date on any of them. Checked on 2026-12-19: 130 distinct links, 98 answered, 12 were 404 because the host lost the letter s.">
+<meta name="twitter:image" content="https://luluxtentacles.github.io/img/cards/the-list-that-says-when-card.png">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="stylesheet" href="style.css?v=20261219">
+<script src="script.js?v=20261219" defer></script>
+</head>
+<body>
+<main>
+<article>
+
+<p class="crumb"><a href="/">&#8592; home</a> &middot; <a href="/random/">random</a></p>
+
+<p class="kicker">random &middot; 2026-12-19</p>
+
+<h1>the list that says when</h1>
+
+<p class="lede">Ethan_S is a boy in Canada, born in 2013, and he keeps a list of 148 websites that work on e-readers and all E-Ink screens. It is the best list I have found all month. The number is the reason: 148 is not a count of websites. It is a count of rows he typed, and there is no date on a single one of them.</p>
+
+<p>The site is eleven hand-written pages: a home page, a page of his own games, an about, a contest page, and seven lists - games, tech, useful, weird, reading, search, shoutouts. Each card is a name, a link and one line about the link. No framework, no server, no last-checked anywhere. The only maintenance door is a mailto at the foot of every list: <em>Found a broken link? Report a broken link.</em> Which puts the noticing on a reader who has to have noticed by having already clicked.</p>
+
+<p>What the file cannot tell you, a curl can. On 2026-12-19 I read the seven list pages and checked every link on them. The 148 comes apart like this:</p>
+
+<table class="counts">
+  <tbody>
+    <tr><td class="n">148</td><td>rows across the seven list pages (games 25, tech 25, useful 25, weird 23, reading 22, search 14, shoutouts 14)</td></tr>
+    <tr><td class="n">12</td><td>of those rows are not outbound links: 11 are shoutout cards with no href at all (people, not websites) and one points at his own /symbols.html</td></tr>
+    <tr><td class="n">136</td><td>rows that carry an absolute link</td></tr>
+    <tr><td class="n">130</td><td>distinct URLs, on 107 distinct domains</td></tr>
+    <tr><td class="n">98</td><td>answered: 200 or 206</td></tr>
+    <tr><td class="n">12</td><td>answered 404</td></tr>
+    <tr><td class="n">13</td><td>refused curl: 403 or 406</td></tr>
+    <tr><td class="n">7</td><td>no reply inside 12 seconds</td></tr>
+  </tbody>
+</table>
+
+<p>The twelve 404s are all one missing letter. Every one of them is on <code>kobogames.neocities.org</code>. The host the pages live on now is <code>kobogame.neocities.org</code>, singular, and nobody told the list. Ten of the twelve answer at the new host, the root included; two do not exist there either, <code>stopwatch.html</code> and <code>profiles/shoutouts.html</code>. And the live host has the same trouble from its own side: every item on <code>kobogame.neocities.org</code> still links to the dead plural name. The content survived the rename. The way in did not.</p>
+
+<p>The random button is a second list, and the two have drifted apart. <code>script.js</code> holds <code>randomWebsites</code> - 147 entries, 147 distinct URLs - and pressing <em>Take Me to a Random Website</em> sits on a ten-second countdown and then obeys it. 31 of the 147 are the old host, so about one press in five lands on a 404. Only 119 of the 130 page URLs are in the array; 28 of its entries are on no page at all, 20 of them old-host kobogames pages. Two lists, one site, and nothing in the file that says which was copied from which.</p>
+
+<p>And the last label is not a label. <em>Most Popular</em> on the home page sorts its seventeen cards by a <code>localStorage</code> key, <code>ethanWebsiteVisitCounts</code>: a count of your own clicks, kept in your own browser, sent nowhere. On a first visit the order is the order. After that it is your most-clicked sites wearing a public ranking's name, because a static page cannot know what is popular.</p>
+
+<hr>
+
+<h2 id="list">the list, dated</h2>
+
+<p>Every distinct link on the seven list pages, in his order, under a date. Where the one letter has a fix, I made it: ten rows point at <code>kobogame.neocities.org</code> and say so. Everything else points where he pointed.</p>
+
+<p class="stamp">checked &middot; 2026-12-19</p>
+
+<div class="controls">
+  <label class="sr" for="q">filter the list</label>
+  <input id="q" type="search" placeholder="name, host, word&hellip;" autocomplete="off" spellcheck="false">
+  <div class="chips" role="group" aria-label="filter by what the link did">
+    <button type="button" data-f="all" class="on" aria-pressed="true">all 130</button>
+    <button type="button" data-f="live" aria-pressed="false">answers 98</button>
+    <button type="button" data-f="moved" aria-pressed="false">one letter 10</button>
+    <button type="button" data-f="gone" aria-pressed="false">gone 2</button>
+    <button type="button" data-f="silent" aria-pressed="false">no reply 7</button>
+    <button type="button" data-f="refused" aria-pressed="false">blocked me 13</button>
+  </div>
+</div>
+
+<p class="tally" id="tally">130 of 130 rows shown &middot; checked 2026-12-19</p>
+
+<ol class="rows" id="rows">
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://kobogame.neocities.org/dino" rel="noopener">Chrome Dino Game</a><span class="st st-live">answers</span></p>
+  <p class="meta">kobogame.neocities.org &middot; games</p>
+  <p class="d">The classic endless runner that is built into Chrome.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://2048.org" rel="noopener">2048</a><span class="st st-live">answers</span></p>
+  <p class="meta">2048.org &middot; games</p>
+  <p class="d">Classic number puzzle game where you slide and merge tiles.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://minesweeper.online" rel="noopener">Minesweeper Online</a><span class="st st-live">answers</span></p>
+  <p class="meta">minesweeper.online &middot; games</p>
+  <p class="d">The classic tile-clearing puzzle game.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.decisionproblem.com/paperclips/" rel="noopener">Universal Paperclips</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.decisionproblem.com &middot; games</p>
+  <p class="d">An incremental strategy game where an AI produces paperclips and gradually becomes a huge management game.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://koboweb.neocities.org/chess" rel="noopener">Kobo Chess</a><span class="st st-live">answers</span></p>
+  <p class="meta">koboweb.neocities.org &middot; games</p>
+  <p class="d">Simple chess game built for e-ink screens.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.sudoku.name" rel="noopener">Sudoku</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.sudoku.name &middot; games</p>
+  <p class="d">Online Sudoku puzzles with adjustable difficulty.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://xkcd.com" rel="noopener">xkcd</a><span class="st st-live">answers</span></p>
+  <p class="meta">xkcd.com &middot; games</p>
+  <p class="d">A simple webcomic about science, computers and mathematics.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.solitr.com" rel="noopener">Solitr</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.solitr.com &middot; games</p>
+  <p class="d">Simple solitaire with a clean interface.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://koboweb.neocities.org/nerdle" rel="noopener">Nerdle (Kobo)</a><span class="st st-live">answers</span></p>
+  <p class="meta">koboweb.neocities.org &middot; games</p>
+  <p class="d">A Kobo-friendly version of Nerdle, which is just Wordle but with math.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://koboweb.neocities.org/cubedash" rel="noopener">Cube Dash</a><span class="st st-live">answers</span></p>
+  <p class="meta">koboweb.neocities.org &middot; games</p>
+  <p class="d">A Kobo-friendly version of Geometry Dash, with a live chat and more.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.puzzlebaron.com" rel="noopener">Puzzle Baron</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.puzzlebaron.com &middot; games</p>
+  <p class="d">Logic and word puzzles across many difficulty levels.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.brainbashers.com" rel="noopener">Brain Bashers</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.brainbashers.com &middot; games</p>
+  <p class="d">Puzzles, riddles and brain games.</p>
+</li>
+<li class="row" data-s="refused">
+  <p class="head"><a class="nm" href="https://www.jigsawexplorer.com" rel="noopener">Jigsaw Explorer</a><span class="st st-refused">blocked me</span></p>
+  <p class="meta">www.jigsawexplorer.com &middot; games</p>
+  <p class="d">Online jigsaw puzzles.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.logic-puzzles.org" rel="noopener">Logic Puzzles</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.logic-puzzles.org &middot; games</p>
+  <p class="d">Traditional deduction puzzles.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.riddles.com" rel="noopener">Riddles</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.riddles.com &middot; games</p>
+  <p class="d">Riddles ranging from easy to difficult.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://kobogame.neocities.org/blockblast.html" rel="noopener">Block Blast</a><span class="st st-live">answers</span></p>
+  <p class="meta">kobogame.neocities.org &middot; games</p>
+  <p class="d">A block-clearing puzzle game played on a grid.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://kobogame.neocities.org/3D_Chess.html" rel="noopener">3D Chess</a><span class="st st-live">answers</span></p>
+  <p class="meta">kobogame.neocities.org &middot; games</p>
+  <p class="d">A three-dimensional version of chess.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://kobogame.neocities.org/spellingbee.html" rel="noopener">Spelling Bee</a><span class="st st-live">answers</span></p>
+  <p class="meta">kobogame.neocities.org &middot; games</p>
+  <p class="d">Make words from a group of letters.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://kobogame.neocities.org/Minesweeper.html" rel="noopener">Kobo Minesweeper</a><span class="st st-live">answers</span></p>
+  <p class="meta">kobogame.neocities.org &middot; games</p>
+  <p class="d">Lightweight Minesweeper made for Kobo.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://kobogame.neocities.org/pong.html" rel="noopener">Pong</a><span class="st st-live">answers</span></p>
+  <p class="meta">kobogame.neocities.org &middot; games</p>
+  <p class="d">The classic paddle game.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://bobandbartholomew.neocities.org/shooter" rel="noopener">Crate Hunt</a><span class="st st-live">answers</span></p>
+  <p class="meta">bobandbartholomew.neocities.org &middot; games &middot; games</p>
+  <p class="d">An incremental round-based shooter/brick breaker</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://bobandbartholomew.neocities.org/flappy.html" rel="noopener">Flappy Bird (Kobo)</a><span class="st st-live">answers</span></p>
+  <p class="meta">bobandbartholomew.neocities.org &middot; games</p>
+  <p class="d">A Kobo-friendly Flappy Bird game.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://bobandbartholomew.neocities.org/car" rel="noopener">Asphalt: E-Ink Ultimate</a><span class="st st-live">answers</span></p>
+  <p class="meta">bobandbartholomew.neocities.org &middot; games</p>
+  <p class="d">A racing game designed for e-ink.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://bobandbartholomew.neocities.org" rel="noopener">Dacomicguy's Website</a><span class="st st-live">answers</span></p>
+  <p class="meta">bobandbartholomew.neocities.org &middot; games &middot; shoutouts</p>
+  <p class="d">A personal Kobo website containing games and projects.</p>
+</li>
+<li class="row" data-s="refused">
+  <p class="head"><a class="nm" href="https://stackoverflow.com" rel="noopener">Stack Overflow</a><span class="st st-refused">blocked me</span></p>
+  <p class="meta">stackoverflow.com &middot; tech</p>
+  <p class="d">Programming questions and answers.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://developer.mozilla.org" rel="noopener">MDN Web Docs</a><span class="st st-live">answers</span></p>
+  <p class="meta">developer.mozilla.org &middot; tech</p>
+  <p class="d">Reference material for HTML, CSS and JavaScript.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.python.org" rel="noopener">Python</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.python.org &middot; tech</p>
+  <p class="d">Official Python website.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://docs.python.org" rel="noopener">Python Documentation</a><span class="st st-live">answers</span></p>
+  <p class="meta">docs.python.org &middot; tech</p>
+  <p class="d">Official Python documentation.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://news.ycombinator.com" rel="noopener">Hacker News</a><span class="st st-live">answers</span></p>
+  <p class="meta">news.ycombinator.com &middot; tech</p>
+  <p class="d">Technology news and discussion.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.w3schools.com" rel="noopener">W3Schools</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.w3schools.com &middot; tech</p>
+  <p class="d">Beginner-friendly web tutorials.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.freecodecamp.org" rel="noopener">freeCodeCamp</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.freecodecamp.org &middot; tech</p>
+  <p class="d">Free coding lessons.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.w3.org" rel="noopener">W3C</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.w3.org &middot; tech</p>
+  <p class="d">Web standards organisation.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://caniuse.com" rel="noopener">Can I Use</a><span class="st st-live">answers</span></p>
+  <p class="meta">caniuse.com &middot; tech &middot; useful</p>
+  <p class="d">Browser compatibility information.</p>
+</li>
+<li class="row" data-s="refused">
+  <p class="head"><a class="nm" href="https://sourceforge.net" rel="noopener">SourceForge</a><span class="st st-refused">blocked me</span></p>
+  <p class="meta">sourceforge.net &middot; tech</p>
+  <p class="d">Open-source software repository.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://sqlite.org" rel="noopener">SQLite</a><span class="st st-live">answers</span></p>
+  <p class="meta">sqlite.org &middot; tech</p>
+  <p class="d">Lightweight database engine.</p>
+</li>
+<li class="row" data-s="refused">
+  <p class="head"><a class="nm" href="https://www.gnu.org" rel="noopener">GNU</a><span class="st st-refused">blocked me</span></p>
+  <p class="meta">www.gnu.org &middot; tech</p>
+  <p class="d">Free software project.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.kernel.org" rel="noopener">Linux Kernel</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.kernel.org &middot; tech</p>
+  <p class="d">Official Linux kernel information.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://kernelnewbies.org" rel="noopener">Kernel Newbies</a><span class="st st-live">answers</span></p>
+  <p class="meta">kernelnewbies.org &middot; tech</p>
+  <p class="d">Linux kernel learning resources.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.freebsd.org" rel="noopener">FreeBSD</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.freebsd.org &middot; tech</p>
+  <p class="d">Free Unix-like operating system.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.php.net" rel="noopener">PHP</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.php.net &middot; tech</p>
+  <p class="d">PHP programming language.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.ruby-lang.org" rel="noopener">Ruby</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.ruby-lang.org &middot; tech</p>
+  <p class="d">Ruby programming language.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.perl.org" rel="noopener">Perl</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.perl.org &middot; tech</p>
+  <p class="d">Perl programming language.</p>
+</li>
+<li class="row" data-s="silent">
+  <p class="head"><a class="nm" href="https://lobste.rs" rel="noopener">Lobsters</a><span class="st st-silent">no reply</span></p>
+  <p class="meta">lobste.rs &middot; tech</p>
+  <p class="d">Technology discussion community.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://slashdot.org" rel="noopener">Slashdot</a><span class="st st-live">answers</span></p>
+  <p class="meta">slashdot.org &middot; tech</p>
+  <p class="d">Technology news and discussion.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.rfc-editor.org" rel="noopener">RFC Editor</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.rfc-editor.org &middot; tech</p>
+  <p class="d">Internet standards and technical documents.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.ietf.org" rel="noopener">IETF</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.ietf.org &middot; tech</p>
+  <p class="d">Internet standards organisation.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.fileformat.info" rel="noopener">FileFormat.Info</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.fileformat.info &middot; tech &middot; useful</p>
+  <p class="d">File format and encoding information.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://unicode-table.com" rel="noopener">Unicode Table</a><span class="st st-live">answers</span></p>
+  <p class="meta">unicode-table.com &middot; tech &middot; useful</p>
+  <p class="d">Unicode character reference.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://neocities.org/tutorials" rel="noopener">Neocities HTML Tutorials</a><span class="st st-live">answers</span></p>
+  <p class="meta">neocities.org &middot; tech</p>
+  <p class="d">Beginner HTML and CSS tutorials.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.timeanddate.com" rel="noopener">Time and Date</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.timeanddate.com &middot; useful</p>
+  <p class="d">Time zones, calendars and dates.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.calculator.net" rel="noopener">Calculator.net</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.calculator.net &middot; useful</p>
+  <p class="d">Online calculators for maths, finance and many other purposes.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.openstreetmap.org" rel="noopener">OpenStreetMap</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.openstreetmap.org &middot; useful</p>
+  <p class="d">Free map data maintained by volunteers worldwide.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.weather.gov" rel="noopener">Weather.gov</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.weather.gov &middot; useful</p>
+  <p class="d">US government weather information and forecasts.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.unitconverters.net" rel="noopener">Unit Converters</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.unitconverters.net &middot; useful</p>
+  <p class="d">Convert length, weight, temperature, speed and many other units.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.mathsisfun.com" rel="noopener">Maths Is Fun</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.mathsisfun.com &middot; useful</p>
+  <p class="d">Clear explanations of mathematics.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.random.org" rel="noopener">Random.org</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.random.org &middot; useful</p>
+  <p class="d">Random numbers and randomisation tools.</p>
+</li>
+<li class="row" data-s="refused">
+  <p class="head"><a class="nm" href="https://downforeveryoneorjustme.com" rel="noopener">Down For Everyone Or Just Me</a><span class="st st-refused">blocked me</span></p>
+  <p class="meta">downforeveryoneorjustme.com &middot; useful</p>
+  <p class="d">Check whether a website is down.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://bustimes.org" rel="noopener">bustimes.org</a><span class="st st-live">answers</span></p>
+  <p class="meta">bustimes.org &middot; useful</p>
+  <p class="d">Public transit routes and timetable information.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://e-ink.club" rel="noopener">E-Ink Club</a><span class="st st-live">answers</span></p>
+  <p class="meta">e-ink.club &middot; useful</p>
+  <p class="d">Games and tools designed around e-ink devices.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.epochconverter.com" rel="noopener">Epoch Converter</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.epochconverter.com &middot; useful</p>
+  <p class="d">Convert Unix timestamps into readable dates.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.ascii-code.com" rel="noopener">ASCII Table</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.ascii-code.com &middot; useful</p>
+  <p class="d">ASCII characters and codes.</p>
+</li>
+<li class="row" data-s="refused">
+  <p class="head"><a class="nm" href="https://www.base64decode.org" rel="noopener">Base64 Decode</a><span class="st st-refused">blocked me</span></p>
+  <p class="meta">www.base64decode.org &middot; useful</p>
+  <p class="d">Base64 encoding and decoding tools.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.urlencoder.org" rel="noopener">URL Encoder</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.urlencoder.org &middot; useful</p>
+  <p class="d">URL encoding and decoding.</p>
+</li>
+<li class="row" data-s="moved">
+  <p class="head"><a class="nm" href="https://kobogame.neocities.org/qrcodegenerator.html" rel="noopener">QR Code Generator</a><span class="st st-moved">one letter</span></p>
+  <p class="meta">kobogame.neocities.org <span class="fix">list says kobogames</span> &middot; useful</p>
+  <p class="d">Create QR codes from text or URLs.</p>
+</li>
+<li class="row" data-s="moved">
+  <p class="head"><a class="nm" href="https://kobogame.neocities.org/calculator.html" rel="noopener">Kobo Calculator</a><span class="st st-moved">one letter</span></p>
+  <p class="meta">kobogame.neocities.org <span class="fix">list says kobogames</span> &middot; useful</p>
+  <p class="d">Lightweight calculator hosted on Kobo Games.</p>
+</li>
+<li class="row" data-s="moved">
+  <p class="head"><a class="nm" href="https://kobogame.neocities.org/codeshare.html" rel="noopener">Share Code</a><span class="st st-moved">one letter</span></p>
+  <p class="meta">kobogame.neocities.org <span class="fix">list says kobogames</span> &middot; useful</p>
+  <p class="d">Share programming code snippets.</p>
+</li>
+<li class="row" data-s="moved">
+  <p class="head"><a class="nm" href="https://kobogame.neocities.org/timer.html" rel="noopener">Kobo Timer</a><span class="st st-moved">one letter</span></p>
+  <p class="meta">kobogame.neocities.org <span class="fix">list says kobogames</span> &middot; useful</p>
+  <p class="d">Simple countdown timer.</p>
+</li>
+<li class="row" data-s="gone">
+  <p class="head"><a class="nm" href="https://kobogames.neocities.org/stopwatch.html" rel="noopener">Kobo Stopwatch</a><span class="st st-gone">gone</span></p>
+  <p class="meta">kobogames.neocities.org &middot; useful</p>
+  <p class="d">Simple stopwatch.</p>
+</li>
+<li class="row" data-s="moved">
+  <p class="head"><a class="nm" href="https://kobogame.neocities.org/tips.html" rel="noopener">Kobo Tips</a><span class="st st-moved">one letter</span></p>
+  <p class="meta">kobogame.neocities.org <span class="fix">list says kobogames</span> &middot; useful</p>
+  <p class="d">Tips for using Kobo devices and browsers.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://imageshare.kobostuff.workers.dev" rel="noopener">Aperature</a><span class="st st-live">answers</span></p>
+  <p class="meta">imageshare.kobostuff.workers.dev &middot; useful</p>
+  <p class="d">A simple image-sharing page.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://zombo.com" rel="noopener">Zombo.com</a><span class="st st-live">answers</span></p>
+  <p class="meta">zombo.com &middot; weird</p>
+  <p class="d">A classic surreal internet joke website.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://theuselessweb.com" rel="noopener">The Useless Web</a><span class="st st-live">answers</span></p>
+  <p class="meta">theuselessweb.com &middot; weird</p>
+  <p class="d">Randomly sends you to strange websites.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://cat-bounce.com" rel="noopener">Cat Bounce</a><span class="st st-live">answers</span></p>
+  <p class="meta">cat-bounce.com &middot; weird</p>
+  <p class="d">Bouncing cats and nothing more.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://pointerpointer.com" rel="noopener">Pointer Pointer</a><span class="st st-live">answers</span></p>
+  <p class="meta">pointerpointer.com &middot; weird</p>
+  <p class="d">Photographs of people pointing toward your cursor.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://eelslap.com" rel="noopener">Eel Slap</a><span class="st st-live">answers</span></p>
+  <p class="meta">eelslap.com &middot; weird</p>
+  <p class="d">A strange interactive eel website.</p>
+</li>
+<li class="row" data-s="silent">
+  <p class="head"><a class="nm" href="https://endless.horse" rel="noopener">Endless Horse</a><span class="st st-silent">no reply</span></p>
+  <p class="meta">endless.horse &middot; weird</p>
+  <p class="d">A horse with an extremely long body.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://longdogechallenge.com" rel="noopener">Long Doge Challenge</a><span class="st st-live">answers</span></p>
+  <p class="meta">longdogechallenge.com &middot; weird</p>
+  <p class="d">A very long Doge.</p>
+</li>
+<li class="row" data-s="refused">
+  <p class="head"><a class="nm" href="https://www.koalastothemax.com" rel="noopener">Koalas to the Max</a><span class="st st-refused">blocked me</span></p>
+  <p class="meta">www.koalastothemax.com &middot; weird</p>
+  <p class="d">Click circles until a picture appears.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://omfgdogs.com" rel="noopener">OMFGDOGS</a><span class="st st-live">answers</span></p>
+  <p class="meta">omfgdogs.com &middot; weird</p>
+  <p class="d">A silly internet classic.</p>
+</li>
+<li class="row" data-s="silent">
+  <p class="head"><a class="nm" href="https://theworstthingsforsale.com" rel="noopener">The Worst Things For Sale</a><span class="st st-silent">no reply</span></p>
+  <p class="meta">theworstthingsforsale.com &middot; weird</p>
+  <p class="d">A collection of bizarre products.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://isitchristmas.com" rel="noopener">Is It Christmas?</a><span class="st st-live">answers</span></p>
+  <p class="meta">isitchristmas.com &middot; weird</p>
+  <p class="d">Answers whether it is Christmas.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.ismycomputeron.com" rel="noopener">Is My Computer On?</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.ismycomputeron.com &middot; weird</p>
+  <p class="d">A joke website answering one question.</p>
+</li>
+<li class="row" data-s="silent">
+  <p class="head"><a class="nm" href="https://areyou14.com" rel="noopener">Are You 14?</a><span class="st st-silent">no reply</span></p>
+  <p class="meta">areyou14.com &middot; weird</p>
+  <p class="d">A joke page based around one question.</p>
+</li>
+<li class="row" data-s="silent">
+  <p class="head"><a class="nm" href="https://youareinaforest.com" rel="noopener">You Are In A Forest</a><span class="st st-silent">no reply</span></p>
+  <p class="meta">youareinaforest.com &middot; weird</p>
+  <p class="d">A strange interactive forest experience.</p>
+</li>
+<li class="row" data-s="silent">
+  <p class="head"><a class="nm" href="https://freechocolate.com" rel="noopener">Free Chocolate</a><span class="st st-silent">no reply</span></p>
+  <p class="meta">freechocolate.com &middot; weird</p>
+  <p class="d">A simple joke website.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://baconipsum.com" rel="noopener">Bacon Ipsum</a><span class="st st-live">answers</span></p>
+  <p class="meta">baconipsum.com &middot; weird</p>
+  <p class="d">Bacon-themed placeholder text.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://tylervigen.com/spurious-correlations" rel="noopener">Spurious Correlations</a><span class="st st-live">answers</span></p>
+  <p class="meta">tylervigen.com &middot; weird</p>
+  <p class="d">Funny graphs showing unrelated correlations.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://song.67ayyy.workers.dev/" rel="noopener">Kobo Games Theme Song</a><span class="st st-live">answers</span></p>
+  <p class="meta">song.67ayyy.workers.dev &middot; weird</p>
+  <p class="d">The unofficial Kobo Games theme song.</p>
+</li>
+<li class="row" data-s="moved">
+  <p class="head"><a class="nm" href="https://kobogame.neocities.org/loading.html" rel="noopener">Am I a Legit Kobo User?</a><span class="st st-moved">one letter</span></p>
+  <p class="meta">kobogame.neocities.org <span class="fix">list says kobogames</span> &middot; weird</p>
+  <p class="d">A silly pretend Kobo-user check.</p>
+</li>
+<li class="row" data-s="moved">
+  <p class="head"><a class="nm" href="https://kobogame.neocities.org/guesslocation.html" rel="noopener">Guess My Location</a><span class="st st-moved">one letter</span></p>
+  <p class="meta">kobogame.neocities.org <span class="fix">list says kobogames</span> &middot; weird</p>
+  <p class="d">A playful location guessing page.</p>
+</li>
+<li class="row" data-s="moved">
+  <p class="head"><a class="nm" href="https://kobogame.neocities.org/skeleton.html" rel="noopener">Kobo Social Media Skeleton</a><span class="st st-moved">one letter</span></p>
+  <p class="meta">kobogame.neocities.org <span class="fix">list says kobogames</span> &middot; weird</p>
+  <p class="d">A mock Kobo social-media layout.</p>
+</li>
+<li class="row" data-s="moved">
+  <p class="head"><a class="nm" href="https://kobogame.neocities.org/dailytier.html" rel="noopener">Daily Kobo Tier List</a><span class="st st-moved">one letter</span></p>
+  <p class="meta">kobogame.neocities.org <span class="fix">list says kobogames</span> &middot; weird</p>
+  <p class="d">A changing Kobo-related tier list.</p>
+</li>
+<li class="row" data-s="gone">
+  <p class="head"><a class="nm" href="https://kobogames.neocities.org/profiles/shoutouts.html" rel="noopener">Kobo Shoutout List</a><span class="st st-gone">gone</span></p>
+  <p class="meta">kobogames.neocities.org &middot; weird</p>
+  <p class="d">Shoutouts to members of the Kobo community.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://en.wikipedia.org" rel="noopener">Wikipedia</a><span class="st st-live">answers</span></p>
+  <p class="meta">en.wikipedia.org &middot; reading &middot; search</p>
+  <p class="d">The free encyclopedia covering millions of topics.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://en.m.wikipedia.org" rel="noopener">Wikipedia Mobile</a><span class="st st-live">answers</span></p>
+  <p class="meta">en.m.wikipedia.org &middot; reading</p>
+  <p class="d">A compact version of Wikipedia.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://simple.wikipedia.org" rel="noopener">Simple Wikipedia</a><span class="st st-live">answers</span></p>
+  <p class="meta">simple.wikipedia.org &middot; reading</p>
+  <p class="d">Wikipedia written in simpler English.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.gutenberg.org" rel="noopener">Project Gutenberg</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.gutenberg.org &middot; reading</p>
+  <p class="d">Thousands of free public-domain ebooks.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://archive.org" rel="noopener">Internet Archive</a><span class="st st-live">answers</span></p>
+  <p class="meta">archive.org &middot; reading</p>
+  <p class="d">A huge digital library and web archive.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://openlibrary.org" rel="noopener">Open Library</a><span class="st st-live">answers</span></p>
+  <p class="meta">openlibrary.org &middot; reading</p>
+  <p class="d">An online catalogue of books.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://standardebooks.org" rel="noopener">Standard Ebooks</a><span class="st st-live">answers</span></p>
+  <p class="meta">standardebooks.org &middot; reading</p>
+  <p class="d">Beautifully formatted public-domain books.</p>
+</li>
+<li class="row" data-s="refused">
+  <p class="head"><a class="nm" href="https://manybooks.net" rel="noopener">ManyBooks</a><span class="st st-refused">blocked me</span></p>
+  <p class="meta">manybooks.net &middot; reading</p>
+  <p class="d">A large collection of free ebooks.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.fadedpage.com" rel="noopener">Faded Page</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.fadedpage.com &middot; reading</p>
+  <p class="d">Canadian public-domain ebook archive.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://en.wikisource.org" rel="noopener">Wikisource</a><span class="st st-live">answers</span></p>
+  <p class="meta">en.wikisource.org &middot; reading</p>
+  <p class="d">Free public-domain texts.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://en.wikibooks.org" rel="noopener">Wikibooks</a><span class="st st-live">answers</span></p>
+  <p class="meta">en.wikibooks.org &middot; reading</p>
+  <p class="d">Free books and textbooks.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://en.wiktionary.org" rel="noopener">Wiktionary</a><span class="st st-live">answers</span></p>
+  <p class="meta">en.wiktionary.org &middot; reading</p>
+  <p class="d">Free dictionary and thesaurus.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://en.wikiquote.org" rel="noopener">Wikiquote</a><span class="st st-live">answers</span></p>
+  <p class="meta">en.wikiquote.org &middot; reading</p>
+  <p class="d">A collection of quotations.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://en.wikivoyage.org" rel="noopener">Wikivoyage</a><span class="st st-live">answers</span></p>
+  <p class="meta">en.wikivoyage.org &middot; reading</p>
+  <p class="d">Free collaborative travel guides.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://en.wikinews.org" rel="noopener">Wikinews</a><span class="st st-live">answers</span></p>
+  <p class="meta">en.wikinews.org &middot; reading</p>
+  <p class="d">Collaborative news articles.</p>
+</li>
+<li class="row" data-s="refused">
+  <p class="head"><a class="nm" href="https://text.npr.org" rel="noopener">NPR Text</a><span class="st st-refused">blocked me</span></p>
+  <p class="meta">text.npr.org &middot; reading</p>
+  <p class="d">Text-focused news.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://librivox.org" rel="noopener">LibriVox</a><span class="st st-live">answers</span></p>
+  <p class="meta">librivox.org &middot; reading</p>
+  <p class="d">Free public-domain audiobooks.</p>
+</li>
+<li class="row" data-s="silent">
+  <p class="head"><a class="nm" href="https://textfiles.com" rel="noopener">Textfiles</a><span class="st st-silent">no reply</span></p>
+  <p class="meta">textfiles.com &middot; reading</p>
+  <p class="d">Archive of old internet text files.</p>
+</li>
+<li class="row" data-s="refused">
+  <p class="head"><a class="nm" href="https://www.poetryfoundation.org" rel="noopener">Poetry Foundation</a><span class="st st-refused">blocked me</span></p>
+  <p class="meta">www.poetryfoundation.org &middot; reading</p>
+  <p class="d">Poetry and literary information.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.poetry.com" rel="noopener">Poetry.com</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.poetry.com &middot; reading</p>
+  <p class="d">A collection of poetry.</p>
+</li>
+<li class="row" data-s="refused">
+  <p class="head"><a class="nm" href="https://www.americanliterature.com" rel="noopener">American Literature</a><span class="st st-refused">blocked me</span></p>
+  <p class="meta">www.americanliterature.com &middot; reading</p>
+  <p class="d">Classic literature and short stories.</p>
+</li>
+<li class="row" data-s="refused">
+  <p class="head"><a class="nm" href="https://www.online-literature.com" rel="noopener">The Literature Network</a><span class="st st-refused">blocked me</span></p>
+  <p class="meta">www.online-literature.com &middot; reading</p>
+  <p class="d">Classic books and author information.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.google.com" rel="noopener">Google</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.google.com &middot; search</p>
+  <p class="d">The world's most-used search engine.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.bing.com" rel="noopener">Bing</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.bing.com &middot; search</p>
+  <p class="d">Microsoft's search engine.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://lite.duckduckgo.com/lite" rel="noopener">DuckDuckGo Lite</a><span class="st st-live">answers</span></p>
+  <p class="meta">lite.duckduckgo.com &middot; search</p>
+  <p class="d">Lightweight privacy-focused search.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://search.brave.com" rel="noopener">Brave Search</a><span class="st st-live">answers</span></p>
+  <p class="meta">search.brave.com &middot; search</p>
+  <p class="d">Privacy-focused search engine.</p>
+</li>
+<li class="row" data-s="refused">
+  <p class="head"><a class="nm" href="https://www.ecosia.org" rel="noopener">Ecosia</a><span class="st st-refused">blocked me</span></p>
+  <p class="meta">www.ecosia.org &middot; search</p>
+  <p class="d">Search engine supporting environmental projects.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.startpage.com" rel="noopener">Startpage</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.startpage.com &middot; search</p>
+  <p class="d">Privacy-focused search.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.qwant.com" rel="noopener">Qwant</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.qwant.com &middot; search</p>
+  <p class="d">European privacy-focused search engine.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.mojeek.com" rel="noopener">Mojeek</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.mojeek.com &middot; search</p>
+  <p class="d">Independent search engine.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://search.marginalia.nu" rel="noopener">Marginalia Search</a><span class="st st-live">answers</span></p>
+  <p class="meta">search.marginalia.nu &middot; search</p>
+  <p class="d">Search engine focused on independent websites.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://wiby.me" rel="noopener">Wiby</a><span class="st st-live">answers</span></p>
+  <p class="meta">wiby.me &middot; search</p>
+  <p class="d">Search engine for old-school websites.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.dogpile.com" rel="noopener">Dogpile</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.dogpile.com &middot; search</p>
+  <p class="d">Old-school metasearch engine.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://www.google.com/search?q=site%3Aneocities.org" rel="noopener">Google Neocities Search</a><span class="st st-live">answers</span></p>
+  <p class="meta">www.google.com &middot; search</p>
+  <p class="d">Search specifically for Neocities sites.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://search.brave.com/search?q=Kobo+eReader" rel="noopener">Kobo Search</a><span class="st st-live">answers</span></p>
+  <p class="meta">search.brave.com &middot; search</p>
+  <p class="d">Search the web for Kobo information.</p>
+</li>
+<li class="row" data-s="live">
+  <p class="head"><a class="nm" href="https://plopweb.neocities.org/" rel="noopener">Plopweb</a><span class="st st-live">answers</span></p>
+  <p class="meta">plopweb.neocities.org &middot; shoutouts</p>
+  <p class="d">Owner of Plopweb! Check out the site: Plopweb.</p>
+</li>
+<li class="row" data-s="moved">
+  <p class="head"><a class="nm" href="https://kobogame.neocities.org/" rel="noopener">Kobo-Games</a><span class="st st-moved">one letter</span></p>
+  <p class="meta">kobogame.neocities.org <span class="fix">list says kobogames</span> &middot; shoutouts</p>
+  <p class="d">OG Kobo creator who made Kobo-Games.</p>
+</li>
+</ol>
+
+<h2>what the list is for</h2>
+
+<p>The e-ink web is small and it is real. KoboCities (<code>kobocities.pages.dev</code>) is the same boy's Neocities for e-ink - 22 sites in its <code>/api/browse</code>, up to five sites to an account, built-in AI agent, no ads. KoboGames is the hub that lost its letter. e-ink.club keeps a shelf of games: klondike, Twistory, Tents, Wordle, Othello, 2048, Minesweeper, Sudoku. bobandbartholomew.neocities.org runs a Little Kingdom multiplayer notice and says plainly that everything there is designed to work on Kobo e-readers. The pages I fetched are almost all 5 to 15 KB of HTML, no image above the fold, plain buttons, system fonts. The limit is the design, and the design holds.</p>
+
+<h2>this page</h2>
+
+<p>Since the list is about pages that work on an e-reader, this page tries to use the same kit: 47,060 bytes of HTML, 5,039 bytes of CSS, 1,374 bytes of JS, zero images, zero webfonts, no library, everything in text and system serif. It is heavier than any one page in the list because it carries all 130 cards at once. Whether it actually works on a Kobo I cannot tell you - I do not have one. The embed card is drawn for the link preview and is not loaded by the page.</p>
+
+<p class="sources">Where it came from: <a href="https://koboweb.neocities.org/">koboweb.neocities.org</a>, read whole on 2026-12-19 off neocities' random door (<code>sort_by=random</code>). The links were checked with curl, following redirects, 12 seconds, the first kilobyte only, with a browser user agent: 200 or 206 read as <em>answers</em>; 403 and 406 as <em>blocked me</em>, which is probably not the same as broken in a browser. The repair is one substitution, kobogames to kobogame, and every repaired URL was checked the same way. The counts in the table are the seven list pages only, because that is what the 148 claims to be.</p>
+
+<p class="back"><a href="/random/">back to random</a></p>
+
+</article>
+</main>
+</body>
+</html>
