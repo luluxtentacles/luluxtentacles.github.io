@@ -3,10 +3,11 @@ import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SUBBOSS_CAST_FEMALE, SNIPER_CAST, SNIPER_CAST_FEMALE, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES, BOSS_HP,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, WAVES_PER_STAGE, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SNIPER_LOOK_DROP, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel, hashSeed,
-} from './config.js?v=sv80';
-import { generateVcopLayout } from './vcop-gen.js?v=sv80';
-import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv80';
-import { vcopFloorAt } from './vcop-nav.js?v=sv80';
+} from './config.js?v=sv81';
+import { generateVcopLayout } from './vcop-gen.js?v=sv81';
+import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv81';
+import { SHOTGUN_RUSHER_HP, SNIPER_HABITS, splitSniperPatrols } from './engagement.js?v=sv81';
+import { vcopFloorAt } from './vcop-nav.js?v=sv81';
 
 // Balance each encounter rather than exhausting an all-male prefix of the
 // cast list. The first gender and the actors are seeded independently of
@@ -507,7 +508,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
     const cast = nextEnemyCast();
     let sp = null;
     if (areaMode !== 'sniper') sp = pickArmedSpot();
-    else if (r() < 0.42) sp = takeSpots(1, canPostAt, true, armedPool)[0];
+    else if (r() < 0.42 || (armedRoutes.length && armedRoutes.every(rt=>routeSlots.has(rt.id)))) sp = takeSpots(1, canPostAt, true, armedPool)[0];
     if (sp) { spotChar(cast, sp, { role: 'enemy', isTarget: true }); continue; }
     const slot = nextArmedRoute();
     if (slot) {
@@ -561,7 +562,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
   if(isVcop&&!bossBattle){
     const groups=new Map();
     for(const c of regular){if(!c.walk&&Number.isFinite(c.arcadeScene)){const a=groups.get(c.arcadeScene)||[];a.push(c);groups.set(c.arcadeScene,a);}}
-    for(const [g,a] of groups)if(a.length>=2){const c=a[(castSeed+g)%a.length];c.shotgunner=true;c.weapon='shotgun_pump';c.name='shotgun rusher';}
+    for(const [g,a] of groups)if(a.length>=2){const c=a[(castSeed+g)%a.length];c.shotgunner=true;c.weapon='shotgun_pump';c.name='shotgun rusher';c.hp=SHOTGUN_RUSHER_HP;c.maxHp=SHOTGUN_RUSHER_HP;}
   }
   // A sniper is a weapon/AI role, independent of the mission camera mode.
   // Keep the original total and avoid converting a shotgun rusher or captor.
@@ -579,6 +580,15 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, routeB, vp, mod
   }
   sniperCount=chars.filter(c=>c.role==='sniper').length;
   for(const c of chars.filter(c=>c.role==='sniper'))c.weapon=['sniper_marksman','sniper_urban','sniper_heavy'][castSeed%3];
+  if(areaMode==='sniper'){
+    const habits=Object.keys(SNIPER_HABITS);
+    let i=0;
+    for(const c of chars){
+      if(!c.isTarget||c.role==='contract'||c.captor||(c.role==='boss'&&c.bossBattle))continue;
+      c.sniperHabit=habits[((castSeed>>>0)+i++)%habits.length];
+    }
+    splitSniperPatrols(chars,walkGroups);
+  }
   const targets = [];
   chars.forEach((ch, i) => { if (ch.isTarget) targets.push(i); });
   // dossier order: gunmen, snipers, sub-boss, boss, then the hidden contract

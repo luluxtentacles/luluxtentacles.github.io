@@ -1,6 +1,6 @@
 // ---------- ballistics (pure) ----------
 import * as THREE from 'three';
-import { SHOT_SPEED, GRAVITY, WIND_F } from './config.js?v=sv80';
+import { SHOT_SPEED, GRAVITY, WIND_F } from './config.js?v=sv81';
 
 export function bulletAt(cam, dir, right, s, wind) {
   // Dead-straight arcade round: no gravity, no wind drift.
@@ -108,9 +108,10 @@ export function partialPeekHit(peek,cam,dir) {
     const point={x:cam.x+dir.x*along,y:cam.y+dir.y*along,z:cam.z+dir.z*along};
     if(Math.hypot(point.x-center.x,point.y-center.y,point.z-center.z)>radius)continue;
     if(peekCoverBlocks(peek,point,cam))continue;
-    candidates.push({zone,s:along,point:new THREE.Vector3(point.x,point.y,point.z)});
+    const entry=rayCapsule(cam,dir,center,center,radius);
+    if(entry!=null)candidates.push({zone,s:entry,point:bulletAt(cam,dir,null,entry,0)});
   }
-  return candidates.find(c=>c.zone==='head') || candidates[0] || null;
+  return candidates.sort((a,b)=>a.s-b.s)[0] || null;
 }
 
 // Cover props are boxes rotated about Y: { x, y, z, rot, hw, hd, h }, where y
@@ -159,6 +160,33 @@ function raySphere(cam,dir,sph,r){
  const t=x*dir.x+y*dir.y+z*dir.z,disc=r*r-(x*x+y*y+z*z-t*t);
  return disc>=0&&t>0.5?t-Math.sqrt(disc):null;
 }
+// Exact ray entry into a rounded bone segment. Unlike projection onto the
+// actor's centre plane, this follows limbs that extend out to either side.
+export function rayCapsule(cam,dir,a,b,r){
+  const abx=b.x-a.x,aby=b.y-a.y,abz=b.z-a.z;
+  const ox=cam.x-a.x,oy=cam.y-a.y,oz=cam.z-a.z;
+  const len2=abx*abx+aby*aby+abz*abz, hits=[];
+  for(const c of [a,b]){
+    const x=c.x-cam.x,y=c.y-cam.y,z=c.z-cam.z;
+    const t=x*dir.x+y*dir.y+z*dir.z,disc=r*r-(x*x+y*y+z*z-t*t);
+    if(disc>=0){const q=t-Math.sqrt(disc);if(q>=.5)hits.push(q);}
+  }
+  if(len2>1e-9){
+    const bard=abx*dir.x+aby*dir.y+abz*dir.z,baoa=abx*ox+aby*oy+abz*oz;
+    const A=len2-bard*bard,B=len2*(dir.x*ox+dir.y*oy+dir.z*oz)-baoa*bard;
+    const C=len2*(ox*ox+oy*oy+oz*oz-r*r)-baoa*baoa,dis=B*B-A*C;
+    if(A>1e-10&&dis>=0){const q=(-B-Math.sqrt(dis))/A,h=baoa+q*bard;if(q>=.5&&h>=0&&h<=len2)hits.push(q);}
+  }
+  const t=Math.min(...hits);return t<=800?t:null;
+}
+export function posedPersonHit(volumes,cam,dir){
+  let best=null;
+  for(const {a,b,r,zone} of volumes||[]){
+    const s=rayCapsule(cam,dir,a,b,r);
+    if(s!=null&&(!best||s<best.s))best={zone,s,point:bulletAt(cam,dir,null,s,0)};
+  }
+  return best;
+}
 export function vehicleRayHit(car,cam,dir){
  if(car.hidden||car.pendingChase)return null;
  const parts=[];
@@ -181,6 +209,13 @@ export function findAllHits(cam, dir, right, wind, people, poseOf) {
     if (!pose || pose.pendingChase) continue;
     if ((pose.down && !pose.dying) || pose.escaped) continue;
     if(pose.car||pose.role==='car'){const hit=vehicleRayHit(pose,cam,dir);if(hit)hits.push({p,...hit,head:false});continue;}
+    // A real rig supplies a complete posed silhouette (even when tucked).
+    // Only actual cover geometry decides whether the shot reaches the limb.
+    if (Array.isArray(pose.hitVolumes)) {
+      const h=posedPersonHit(pose.hitVolumes,cam,dir);
+      if(h)hits.push({p,...h,head:h.zone==='head'});
+      continue;
+    }
     if (pose.peekHit && (!pose.hidden || pose.coverHittable)) {
       const h=partialPeekHit(pose.peekHit,cam,dir);
       if(h)hits.push({p,...h,head:h.zone==='head'});

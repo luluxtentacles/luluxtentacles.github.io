@@ -456,3 +456,45 @@ export class WeaponRig {
     this.gripR = this.gripL = this.muzzle = null;
   }
 }
+
+// The same two-link IK used by the weapon rig now grips a world-space rope.
+// Both palms stay on the rope even when the body sways or the knees bend.
+export function poseRappelGrip(rig, rope, height, progress, landing=0){
+  if(!rig?.bones)return;
+  const b=rig.bones, root=rig.root;
+  root.updateMatrixWorld(true);
+  const rootQ=root.getWorldQuaternion(new THREE.Quaternion());
+  const sideAxis=new THREE.Vector3(1,0,0).applyQuaternion(rootQ);
+  const forward=new THREE.Vector3(0,0,1).applyQuaternion(rootQ);
+  const bend=(1-landing)*(.70+.08*Math.sin(progress*Math.PI*6));
+  for(const s of ['l','r']){
+    const shift=s==='r'?.06:-.06;
+    if(b['thigh_'+s])rotateWorld(b['thigh_'+s],sideAxis,-bend+shift*(1-landing));
+    if(b['calf_'+s])rotateWorld(b['calf_'+s],sideAxis,bend*1.55);
+    if(b['foot_'+s])rotateWorld(b['foot_'+s],sideAxis,-bend*.55);
+    const upper=b['upperarm_'+s],lower=b['lowerarm_'+s],hand=b['hand_'+s];
+    if(!upper||!lower||!hand)continue;
+    const frame=rig.weaponRig?.frames?.[s]||readHandFrame(b,s);
+    // The top hand guides the rope, lower hand brakes at chest level.
+    const anchor=new THREE.Vector3(rope.x,root.position.y+height*(s==='r'?.91:.70),rope.z);
+    anchor.y-=landing*height*.15;
+    const pole=sideAxis.clone().multiplyScalar(s==='r'?-1:1).addScaledVector(forward,-.3);
+    if(!frame){solveArm(upper,lower,hand,anchor,pole);continue;}
+    const fw=new THREE.Vector3(0,s==='r'?.10:-.15,0).addScaledVector(forward,1).normalize();
+    const nw=sideAxis.clone().multiplyScalar(s==='r'?1:-1);nw.addScaledVector(fw,-nw.dot(fw)).normalize();
+    const bw=new THREE.Vector3().crossVectors(fw,nw).normalize();
+    const rot=new THREE.Matrix4().makeBasis(fw,nw,bw).multiply(new THREE.Matrix4().makeBasis(frame.F,frame.N,frame.B).transpose());
+    const handQ=new THREE.Quaternion().setFromRotationMatrix(rot);
+    const grip=frame.gripLocal.clone().multiply(hand.getWorldScale(new THREE.Vector3())).applyQuaternion(handQ);
+    solveArm(upper,lower,hand,anchor.clone().sub(grip),pole);
+    hand.quaternion.copy(hand.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(handQ)).normalize();
+    hand.updateMatrixWorld(true);
+    curlFingers(b,s,nw,anchor);
+  }
+  if(rig.rifle){
+    // Muzzle-up sling on the back, leaving both hands free for descent.
+    rig.rifle.position.set(0,height*.56,-height*.16);
+    rig.rifle.rotation.set(0,0,Math.PI*.47);
+  }
+  root.updateMatrixWorld(true);
+}

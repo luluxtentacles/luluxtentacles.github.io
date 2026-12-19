@@ -797,3 +797,15 @@ header .rite { color: var(--dim); font-style: italic; margin: 0 0 1.3rem; max-wi
 .aim-settings output { color:var(--amber); white-space:nowrap; }
 .aim-settings input { display:block; width:100%; min-height:32px; accent-color:var(--amber); touch-action:pan-x; }
 .aim-settings p { margin:0; font-size:.68rem; color:#a9b2c0; }
+
+/* Two-finger aim/fire replaces the redundant touch buttons, including fullscreen. */
+.stage.touch-mode .stage-fire, .stage.touch-mode .stage-peek,
+.touch-only-controls #peek-btn, .touch-only-controls #fire-btn { display:none !important; }
+.touch-hint { display:none; }
+.touch-only-controls .mouse-hint { display:none; }
+.touch-only-controls .touch-hint { display:block; }
+@media (pointer:coarse) {
+  #peek-btn,#fire-btn,.stage-fire,.stage-peek { display:none !important; }
+  .mouse-hint { display:none; }
+  .touch-hint { display:block; }
+}

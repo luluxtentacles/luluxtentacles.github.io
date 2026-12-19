@@ -1,8 +1,8 @@
-import {finishEnvironment} from './scene-art.js?v=sv80';
+import {finishEnvironment} from './scene-art.js?v=sv81';
 // ---------- textures ----------
 import * as THREE from 'three';
-import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv80';
-import { makeCityKit } from './city-kit.js?v=sv80';
+import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv81';
+import { makeCityKit } from './city-kit.js?v=sv81';
 
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');

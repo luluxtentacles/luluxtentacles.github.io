@@ -1,12 +1,12 @@
-import {createUrbanVehicle} from './vehicle-art.js?v=sv80';
-import {finishEnvironment,cargoCrate,ventilationUnit} from './scene-art.js?v=sv80';
+import {createUrbanVehicle} from './vehicle-art.js?v=sv81';
+import {finishEnvironment,cargoCrate,ventilationUnit} from './scene-art.js?v=sv81';
 // Virtua Cop stage builder. Builds either the outdoor arcade street or an
 // indoor room-to-room run from the layout handed in by the procedural generator
 // (vcop-gen.js). All cover props are placed from layout.covers; all camera
 // scene data comes from layout.scenes. One scene per generated layout.
 import * as THREE from 'three';
-import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv80';
-import { makeCityKit } from './city-kit.js?v=sv80';
+import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv81';
+import { makeCityKit } from './city-kit.js?v=sv81';
 
 function hashStr(s) {
   let h = 2166136261 >>> 0;
@@ -1098,7 +1098,9 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
     g.position.set(c.x, c.y || 0, c.z); g.rotation.y = c.rot || 0; scene.add(g);
   }
 
+  const impactCovers=[];
   (layout.coversLocal || layout.covers || []).forEach((c, i) => {
+    const start=scene.children.length;
     if (c.kind === 'car') addCar(c, i);
     else if (c.kind === 'crates') addCrates(c, i);
     else if (c.kind === 'barrier') addBarrier(c);
@@ -1112,7 +1114,9 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
     else if (c.kind === 'sofa') addSofa(c, i);
     else if (c.kind === 'shelf') addShelf(c, i);
     else addCrates(c, i);
+    impactCovers.push(...scene.children.slice(start));
   });
+  worldScene.userData.impactCovers=impactCovers;
 
   // Background/fog belong to the real Scene, not the rotated stage group.
   if (worldScene) {

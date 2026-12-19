@@ -4,9 +4,9 @@ import { register } from 'node:module';
 
 register('./three-loader.mjs', import.meta.url);
 
-const { makeStageContract } = await import('../src/contracts.js?v=sv80');
-const { hitTestPerson, effectiveCoverTop } = await import('../src/ballistics.js?v=sv80');
-const { hashSeed, BOSS_POST_PEEK_AIM, BOSS_VCOP_POST_PEEK_AIM } = await import('../src/config.js?v=sv80');
+const { makeStageContract } = await import('../src/contracts.js?v=sv81');
+const { hitTestPerson, effectiveCoverTop } = await import('../src/ballistics.js?v=sv81');
+const { hashSeed, BOSS_POST_PEEK_AIM, BOSS_VCOP_POST_PEEK_AIM } = await import('../src/config.js?v=sv81');
 
 let failures = 0;
 const ok = (cond, msg) => {

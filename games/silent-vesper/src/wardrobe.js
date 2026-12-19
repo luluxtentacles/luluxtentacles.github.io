@@ -12,6 +12,7 @@ export class WardrobeLibrary {
     this.images = new Map();
     this.skinTextures = new Map();
     this.tintTextures = new WeakMap();
+    this.hairTintTextures = new WeakMap();
     this.manifest = null;
   }
   async init() {
@@ -79,27 +80,32 @@ export class WardrobeLibrary {
   // The source hair and clothing maps are already coloured. Multiplying a
   // brown texture by blonde used to produce brown hair. Neutralise the base
   // hue, preserve detail and transparency, and then tint the actual material.
-  neutralTintMap(map) {
+  neutralTintMap(map, hair = false) {
     if (!map || !map.image) return map;
-    if (this.tintTextures.has(map)) return this.tintTextures.get(map);
+    const cache=hair?this.hairTintTextures:this.tintTextures;
+    if (cache.has(map)) return cache.get(map);
     const img = map.image, cv = document.createElement('canvas');
     const w = img.width || img.naturalWidth, h = img.height || img.naturalHeight;
     if (!w || !h) return map;
     cv.width = Math.min(w, 1024); cv.height = Math.min(h, 1024);
     const ctx = cv.getContext('2d', { willReadFrequently: true });
-    ctx.drawImage(img, 0, 0, cv.width, cv.height);
+    if(!ctx)return map;
+    try{ctx.drawImage(img, 0, 0, cv.width, cv.height);
     const pixels = ctx.getImageData(0, 0, cv.width, cv.height);
     const d = pixels.data;
     for (let i = 0; i < d.length; i += 4) {
       const lum = (0.2126*d[i] + 0.7152*d[i+1] + 0.0722*d[i+2]) / 255;
       const tone = Math.round(255 * (0.58 + 0.42 * Math.pow(lum, 0.65)));
       d[i] = d[i+1] = d[i+2] = tone;
+      // Keep the fine alpha-cutout strands alive in smaller mip levels.
+      if(hair&&d[i+3])d[i+3]=Math.round(255*Math.pow(d[i+3]/255,.65));
     }
     ctx.putImageData(pixels, 0, 0);
     const tex = map.clone(); tex.source = new THREE.Source(cv); tex.needsUpdate = true;
-    this.tintTextures.set(map, tex);
-    this.tintTextures.set(tex, tex);
+    cache.set(map, tex);
+    cache.set(tex, tex);
     return tex;
+    }catch(e){console.warn("Could not tint wardrobe texture",e);return map;}
   }
   async create(bodyId, options = {}) {
     if (!this.manifest) await this.init();
@@ -162,13 +168,15 @@ export class WardrobeCharacter {
         group.add(mesh);
       });
     }
+    if(path&&!group.children.length)throw new Error('Empty wardrobe module '+path);
     if (this.slots[slot]) {
       const old = this.slots[slot];
-      this.root.remove(old);
+      old.removeFromParent();
       old.traverse((o) => {
-        if (!o.isSkinnedMesh) return;
+        if (!o.isMesh) return;
         for (const m of Array.isArray(o.material) ? o.material : [o.material]) m.dispose();
-        o.skeleton.dispose();
+        if(o.isSkinnedMesh)o.skeleton.dispose();
+        if(o.userData.fallbackHair)o.geometry.dispose();
       });
     }
     this.slots[slot] = group;
@@ -182,7 +190,74 @@ export class WardrobeCharacter {
   }
   async setHair(id) {
     if (!this.info.hair.includes(id)) throw new Error('Hair ' + id + ' not fitted to ' + this.info.id);
-    if (await this.replace('hair', id === 'bald' ? null : 'assets/' + this.info.id + '/hair/' + id + '.glb')) this.hair = id;
+    const request=(this.hairRequest||0)+1;this.hairRequest=request;
+    const path=id==='bald'?null:'assets/'+this.info.id+'/hair/'+id+'.glb';
+    let error;
+    for(let attempt=0;attempt<3;attempt++){
+      if(request!==this.hairRequest)return;
+      try{
+        if(await this.replace('hair',path))this.hair=id;
+        return;
+      }catch(e){error=e;if(attempt<2)await new Promise(r=>setTimeout(r,150*(attempt+1)));}
+    }
+    if(request!==this.hairRequest)return;
+    if(!/^(short|bob|long|afro|braid|ponytail)/.test(id))throw error;
+    // A missing module must not make a non-bald dossier target bald.
+    console.warn('Recovering missing fitted hairstyle',id,error);
+    this.fallbackHair(id);this.hair=id;
+  }
+  fallbackHair(id) {
+    const head=this.bones.get('head');
+    if(!head)throw new Error('No head joint for hair recovery');
+    if(this.slots.hair)this.slots.hair.removeFromParent();
+    this.root.updateMatrixWorld(true);
+    const h=head.getWorldPosition(new THREE.Vector3());
+    let top=0;
+    this.root.traverse(o=>{
+      if(o.isSkinnedMesh&&o.name.startsWith('SkinBody')){
+        o.geometry.computeBoundingBox();top=Math.max(top,o.geometry.boundingBox.max.y);
+      }
+    });
+    if(!(top>h.y))top=h.y+.16;
+    const size=top, group=new THREE.Group();
+    group.name='Wardrobe_hair';
+    group.position.copy(head.worldToLocal(new THREE.Vector3(h.x,top-size*.071,h.z-size*.012)));
+    group.quaternion.copy(head.getWorldQuaternion(new THREE.Quaternion()).invert());
+    head.add(group);this.slots.hair=group;
+    const mat=new THREE.MeshStandardMaterial({color:this.hairTint,roughness:.91,side:THREE.DoubleSide});
+    const add=(geo,x=0,y=0,z=0)=>{
+      const mesh=new THREE.Mesh(geo,mat.clone());mesh.name='Hair_recovery';
+      mesh.userData.fallbackHair=true;mesh.position.set(x,y,z);mesh.frustumCulled=false;mesh.castShadow=true;group.add(mesh);return mesh;
+    };
+    const long=/^(bob|long)/.test(id), afro=id==='afro01';
+    // Create a fitted skull cap which ends above the brows in front and
+    // extends down the sides/back, with recognizable style-specific lengths.
+    const verts=[],indices=[],nx=36,ny=14;
+    for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){
+      const phi=i/nx*Math.PI*2, front=(Math.cos(phi)+1)/2;
+      const limit=long?2.5-1.48*Math.pow(front,4):2.0-.98*Math.pow(front,2);
+      const theta=j/ny*limit, detail=1+.012*Math.sin(phi*14)*Math.sin(theta*8);
+      verts.push(Math.sin(phi)*Math.sin(theta)*size*(afro?.079:.061)*detail,
+        Math.cos(theta)*size*(afro?.094:.075),
+        Math.cos(phi)*Math.sin(theta)*size*.071*detail);
+      if(j<ny&&i<nx){const k=j*(nx+1)+i;indices.push(k,k+1,k+nx+1,k+1,k+nx+2,k+nx+1);}
+    }
+    const cap=new THREE.BufferGeometry();cap.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));cap.setIndex(indices);cap.computeVertexNormals();add(cap);
+    if(id==='long01'||id==='bob01'||id==='bob02'){
+      const length=size*(id==='long01'?.135:.075);
+      for(const side of [-1,1]){
+        const g=new THREE.SphereGeometry(1,14,12);g.scale(size*.037,length,size*.042);
+        add(g,side*size*.05,-length*.76,-size*.035);
+      }
+    }else if(id==='ponytail01'||id==='braid01'){
+      const count=id==='braid01'?6:3;
+      for(let i=0;i<count;i++){
+        const g=new THREE.SphereGeometry(1,12,10);
+        g.scale(size*.026*(1-i/count*.5),size*(id==='braid01'?.030:.049),size*.026);
+        add(g,0,-i*size*.032,-size*(.067+i*.004));
+      }
+    }
+    mat.dispose();this.applyColors();
   }
   async setSkinTone(value) {
     this.tone = THREE.MathUtils.clamp(Number(value) || 0, 0, 1);
@@ -252,7 +327,7 @@ export class WardrobeCharacter {
   }
   applyColors() {
     this.root.traverse((o) => {
-      if (!o.isSkinnedMesh) return;
+      if (!o.isSkinnedMesh&&!o.userData.fallbackHair) return;
       for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
         if (o.name.startsWith('SkinBody')) {
           if (this.skinTexture) {
@@ -261,10 +336,16 @@ export class WardrobeCharacter {
             m.needsUpdate = true;
           }
         } else if (o.name.startsWith('Hair_')) {
+          o.visible=true;o.frustumCulled=false;
           if (this.hairTint !== '#ffffff') {
-            m.map = this.lib.neutralTintMap(m.map);
-            m.color.set(this.hairTint); m.needsUpdate = true;
+            m.map = this.lib.neutralTintMap(m.map,true);
+            m.color.set(this.hairTint);
           }
+          if(m.map&&m.alphaTest>0){
+            m.alphaTest=.15;m.transparent=false;m.depthWrite=true;
+            m.side=THREE.DoubleSide;
+          }
+          m.needsUpdate=true;
         } else if (o.name.startsWith('Outfit_')) {
           if (this.clothingTint !== '#ffffff') {
             m.map = this.lib.neutralTintMap(m.map);
