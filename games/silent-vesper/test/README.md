@@ -19,3 +19,7 @@ Browser: open `/games/silent-vesper/test/` on GitHub Pages. Choose a scenario or
 From the game directory using Node 22+, run `node test/run-tests.mjs`. The new `test/regressions.test.mjs` verifies damage per projectile, chase phase scheduling, vehicle cabin hit volumes, escape portals and transit seeds. The runner also executes the existing suites in `tests/`. The test loader maps Three.js to a small geometry-math stub for deterministic logic tests. These do not replace an actual browser playthrough or GPU profiler; test all high-load scenes on real desktop/mobile hardware.
 
 Version sv101: `test/mission-routes.test.mjs` uses the vendored Three.js rather than the math stub to instantiate and step all 25 endpoint pairs, plus the linked rooftop landing. It also checks rocket timing, cover anchors, rear pursuit reserve groups and pedestrian navigation.
+
+Version sv102: `test/world-armour.test.mjs` constructs all twelve new indoor/outdoor/sniper scenarios and eight legacy sniper backgrounds with the real vendored Three.js module. It checks the continuous city foundations (including the helicopter insertion), UV scrolling and physical road streamers in both directions, seeded HP/armour tiers, 3 HP rocket troopers, and ten fabric patterns. Canvas drawing is mocked; visual clipping and GPU performance still need an interactive browser pass.
+
+New playable test seeds (also selectable in the test menu): TSKYPORTI/O/S, TGARDENI/O/S, TARCHIVEI/O/S, TESTATEI/O/S (I=indoor, O=outdoor, S=sniper).

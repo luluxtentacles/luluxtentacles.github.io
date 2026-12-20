@@ -1,16 +1,16 @@
-import {paintSign} from './signage.js?v=sv101';
-import {addUrbanGround} from './urban-ground.js?v=sv101';
-import {streetSightScreens} from './vcop-connectors.js?v=sv101';
-import {facadeTexture} from './art-images.js?v=sv101';
-import {createUrbanVehicle} from './vehicle-art.js?v=sv101';
-import {finishEnvironment,separateCoplanarWalls,cargoCrate,ventilationUnit} from './scene-art.js?v=sv101';
+import {paintSign} from './signage.js?v=sv102';
+import {addUrbanGround} from './urban-ground.js?v=sv102';
+import {streetSightScreens} from './vcop-connectors.js?v=sv102';
+import {facadeTexture} from './art-images.js?v=sv102';
+import {createUrbanVehicle} from './vehicle-art.js?v=sv102';
+import {finishEnvironment,separateCoplanarWalls,cargoCrate,ventilationUnit} from './scene-art.js?v=sv102';
 // Virtua Cop stage builder. Builds either the outdoor arcade street or an
 // indoor room-to-room run from the layout handed in by the procedural generator
 // (vcop-gen.js). All cover props are placed from layout.covers; all camera
 // scene data comes from layout.scenes. One scene per generated layout.
 import * as THREE from 'three';
-import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv101';
-import { makeCityKit } from './city-kit.js?v=sv101';
+import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv102';
+import { makeCityKit } from './city-kit.js?v=sv102';
 
 function hashStr(s) {
   let h = 2166136261 >>> 0;
@@ -19,12 +19,17 @@ function hashStr(s) {
 }
 
 const THEME_BY_LOC = {
+  skyport:"docks",glassgarden:"avenue",archive:"tower",estate:"avenue",
   canal:"docks",foundry:"docks",datahub:"tower",terminal:"tower",
   avenue: 'avenue', rooftop: 'rooftop', tower: 'tower', docks: 'docks',
   bridge: 'bridge', skyline: 'bridge', bazaar: 'avenue', metro: 'tower',
 };
 
 const ROOM_PALETTES = {
+ skyport:{bg:0x1b242f,fog:0x324250,wall:0x8b9aa3,floor:0x485766,trim:0x35434f,accent:0xffbc62,light:0xffe5cd,side:0x809da8},
+ glassgarden:{bg:0x14221f,fog:0x2d4740,wall:0x78928a,floor:0x465b55,trim:0x344a40,accent:0x99e6a4,light:0xe0ffe6,side:0x719d83},
+ archive:{bg:0x211d1a,fog:0x453d36,wall:0x9c8c79,floor:0x5f554a,trim:0x5b4739,accent:0xe9bb89,light:0xffe9ce,side:0x91796b},
+ estate:{bg:0x231b22,fog:0x453640,wall:0x907e7a,floor:0x5b5051,trim:0x604c49,accent:0xe7a2c8,light:0xffe7d2,side:0xa9888f},
  canal:{bg:0x101a20,fog:0x20303a,wall:0x627275,floor:0x394b50,trim:0x39464a,accent:0x58d9ca,light:0xe5e9de,side:0x789694},
  foundry:{bg:0x1d1918,fog:0x332b29,wall:0x766b60,floor:0x413f3d,trim:0x53473a,accent:0xffbd65,light:0xffe1bc,side:0x9b8170},
  datahub:{bg:0x101722,fog:0x202c3e,wall:0x607482,floor:0x333e4b,trim:0x374a66,accent:0x8aafff,light:0xe7f4ff,side:0x687ca7},
@@ -260,16 +265,16 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
       cool.position.set(22, 26, 8); scene.add(cool);
     }
     const chunks = Array.isArray(layout.rooms) ? layout.rooms : [];
-    if(!indoors)addUrbanGround(scene,{y:-.28,extent:260,spacing:30});
+    if(!indoors)addUrbanGround(scene,{y:-.28,extent:680,detailExtent:400,spacing:30});
     if(layout.rooftop){
       scene.background=new THREE.Color(layout.roofTheme==='harbour'?0x182b3f:0x182033);
       scene.fog=new THREE.Fog(0x182638,75,250);
       scene.add(new THREE.HemisphereLight(0xc3e6ff,0x424254,1.35));
       const moon=new THREE.DirectionalLight(0xd9e7ff,1.6);moon.position.set(15,36,20);scene.add(moon);
       const b=layout.bounds;
-      addUrbanGround(scene,{y:-3,extent:420,spacing:28});
-      for(let i=0;i<80;i++){
-        const col=i%10,row=Math.floor(i/10),x=-126+col*28,z=-98+row*28;
+      addUrbanGround(scene,{y:-3,extent:880,detailExtent:520,spacing:28});
+      for(let i=0;i<144;i++){
+        const col=i%12,row=Math.floor(i/12),x=-154+col*28,z=-154+row*28;
         if(x>b.xMin-14&&x<b.xMax+14&&z>b.zMin-14&&z<b.zMax+14)continue;
         const bh=8+rand()*30,bw=15+rand()*3,bd=14+rand()*4;
         addBox(scene,bw,bh,bd,x,bh/2-3,z,kit.facade(kit.pickFacade(.55),bw,bh));
@@ -405,7 +410,7 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
           addBox(g, 0.06, 0.07, Math.max(2, hd * 1.45), side * (rh - 0.3), fy + 1.12, 0, glowPick());
           for (let k = 0; k < 2; k++) {
             const pz = (k ? 1 : -1) * Math.min(4.8, hd * 0.45);
-            const artKind={canal:'service',foundry:'vent',datahub:'server',terminal:'ticket',parking:'shutter',subway:'ticket'}[localTheme]||'officewindow';
+            const artKind={canal:'service',foundry:'vent',datahub:'server',terminal:'ticket',skyport:'ticket',glassgarden:'officewindow',archive:'service',estate:'officewindow',parking:'shutter',subway:'ticket'}[localTheme]||'officewindow';
             const art=facadeTexture(artKind);
             const panelMat=new THREE.MeshStandardMaterial({color:art?0xffffff:0x3c4852,map:art||null,roughness:.7,metalness:.15,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
             if(rm.portal?.side===side&&Math.abs(pz)<3.0)continue;
@@ -444,6 +449,44 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
             for(const k of [-.8,0,.8])addBox(g,.58,.09,.68,side*(rh-.32),fy+1.10,z+k,chromeMat);
             addBox(g,.56,.11,2.55,side*(rh-.34),fy+2.47,z,doorSide);
             signAt(clinic?'ASTER  •  CARE':food?'NIGHT MARKET':'MIRAGE  •  SCREEN',side*(rh-.61),fy+2.1,z,2.4,.48,clinic?0x96f2e0:food?0xffc382:0xd8a0ff,side>0?-Math.PI/2:Math.PI/2,g);
+          }
+        }
+        // Location-specific side-wall furniture sits outside the combat
+        // lane. It is anchored to each area's actual floor, including stairs.
+        if(['skyport','glassgarden','archive','estate'].includes(localTheme)){
+          const themeMetal=new THREE.MeshStandardMaterial({color:palette.trim,roughness:.65,metalness:.34});
+          const foliage=new THREE.MeshStandardMaterial({color:0x397b49,roughness:.9});
+          const bookMats=[0x987456,0x4d6a79,0x8d5850,0x607d66].map(color=>new THREE.MeshStandardMaterial({color,roughness:.9}));
+          const label={skyport:'ARRIVALS  /  01',glassgarden:'HYDROPONICS',archive:'READING ROOM',estate:'LANTERN  /  RESIDENCES'}[localTheme];
+          for(const side of [-1,1])for(const z of [-hd*.58,hd*.58]){
+            if(rm.portal?.side===side&&Math.abs(z)<3.0)continue;
+            const x=side*(rh-.26),face=side*(rh-.59);
+            if(localTheme==='skyport'){
+              addBox(g,.55,.65,3.4,x,fy+.40,z,themeMetal);
+              addBox(g,.59,.10,3.45,x,fy+.77,z,darkMetal);
+              for(let k=-1;k<=1;k++){addBox(g,.43,.37,.64,x,fy+1.0,z+k*.94,bookMats[(k+3)%4]);addBox(g,.07,.025,.23,x,fy+1.20,z+k*.94,chromeMat);}
+            }else if(localTheme==='glassgarden'){
+              for(const h of [.48,1.3,2.12]){
+                addBox(g,.59,.14,3.15,x,fy+h,z,themeMetal);
+                for(let k=-2;k<=2;k++){
+                  addBox(g,.39,.22,.48,x,fy+h+.19,z+k*.56,bookMats[3]);
+                  for(const q of [-1,1]){const plant=new THREE.Mesh(new THREE.SphereGeometry(.17,6,5),foliage);plant.scale.set(.65,1.1,1.25);plant.position.set(x,fy+h+.4,z+k*.56+q*.1);g.add(plant);}
+                }
+              }
+            }else if(localTheme==='archive'){
+              addBox(g,.46,2.48,3.25,x,fy+1.26,z,themeMetal);
+              for(const h of [.43,1.02,1.61,2.2]){
+                addBox(g,.53,.07,3.28,x,fy+h,z,chromeMat);
+                for(let j=0;j<14;j++)addBox(g,.27,.31+(j%3)*.055,.17,x-side*.13,fy+h+.23,z-1.42+j*.216,bookMats[j%4]);
+              }
+            }else{
+              addBox(g,.42,2.6,2.75,x,fy+1.3,z,themeMetal);
+              addBox(g,.07,2.33,1.25,face,fy+1.25,z-.65,chromeMat);
+              addBox(g,.07,2.33,1.25,face,fy+1.25,z+.65,chromeMat);
+              addBox(g,.09,.36,.44,face,fy+1.43,z,darkMetal);
+              for(const h of [1.36,1.51])addBox(g,.10,.06,.09,face-side*.04,fy+h,z,glowPick(palette.accent));
+            }
+            signAt(label,side*(rh-.66),fy+3.36,z,3.25,.44,palette.accent,side>0?-Math.PI/2:Math.PI/2,g);
           }
         }
         if(localTheme==='mall'||localTheme==='office'){
@@ -539,11 +582,13 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
         let bIdx = idx * 9;
         for (const side of [-1, 1]) {
           for (let z = -hd + 4.0; z < hd - 2.6; z += 6.9 + rand() * 1.1) {
-            const bh = 8.2 + rand() * 11.5, bw = 4.5, bd = 6.1 + rand() * 0.7;
+            const profile={skyport:[5.8,2.2],glassgarden:[6.5,3],archive:[9,3.5],estate:[13,8]}[localTheme]||[8.2,11.5];
+            const bh = profile[0] + rand() * profile[1], bw = 4.5, bd = 6.1 + rand() * 0.7;
             if(rm.portal?.side===side&&Math.abs(z)<bd/2+1.7)continue;
             const bg = kit.facade(kit.pickFacade(.42),bd,bh);
             addBox(g, bw, bh, bd, side * (edge + 2.45), bh / 2, z, bg);
-            const ac = streetNeon[bIdx % streetNeon.length];
+            if(fy>.15)addBox(g,bw,fy+.26,bd,side*(edge+2.45),-fy/2-.13,z,concreteMat);
+            const ac = ROOM_PALETTES[localTheme]?.accent||streetNeon[bIdx % streetNeon.length];
             addBox(g, 0.42, 0.14, bd * 0.86, side * (edge + 0.15), 2.9, z, new THREE.MeshStandardMaterial({ color: ac, roughness: 0.5, metalness: 0.2, emissive: ac, emissiveIntensity: 0.35 }));
             // Storefront glazing, mullions and recessed doorway, all flush
             // with the original building edge rather than in the nav lane.
@@ -556,7 +601,7 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
             for(const k of [-1,1])addBox(g,.11,2.1,.09,front-side*.22,1.18,z+k*.62,chromeMat);
             addBox(g,.09,2.12,1.15,front-side*.155,1.18,z,new THREE.MeshStandardMaterial({color:0x18262f,roughness:.50,metalness:.46}));
             addBox(g,.12,.10,.15,front-side*.22,1.14,z+.40,chromeMat);
-            for(let level=1;level<=Math.min(4,Math.floor((bh-2)/3.0));level++){
+            for(let level=1;level<=Math.min(localTheme==='estate'?5:4,Math.floor((bh-2)/3.0));level++){
               const y=3.15+level*2.9;
               if(y+2.3>bh)break;
               const bx=front-side*.47;
@@ -568,8 +613,24 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
               addBox(g,.12,1.89,1.52,front-side*.145,y+1.03,z,glassMat);
               addBox(g,.13,1.89,.055,front-side*.23,y+1.03,z,chromeMat);
             }
+            if(localTheme==='skyport'){
+              addBox(g,.16,3.65,bd-.54,front-side*.25,2.12,z,darkMetal);
+              for(let h=.5;h<3.9;h+=.28)addBox(g,.19,.05,bd-.66,front-side*.34,h,z,chromeMat);
+              addBox(g,.3,.19,bd,front-side*.22,bh-.18,z,glowPick(ac));
+            }else if(localTheme==='glassgarden'){
+              for(const q of [-1,1])addBox(g,.17,4.3,.18,front-side*.24,4.8,z+q*(bd/2-.2),chromeMat);
+              for(let h=3.4;h<bh-.6;h+=1.18)addBox(g,.11,.82,bd-.55,front-side*.12,h,z,glassMat);
+              addBox(g,4.6,.16,bd+.12,side*(edge+2.45),bh+.07,z,chromeMat);
+            }else if(localTheme==='archive'){
+              for(const q of [-1,1])addBox(g,.48,Math.min(6,bh-.8),.52,front-side*.31,Math.min(6,bh-.8)/2,z+q*(bd/2-.53),concreteMat);
+              addBox(g,.52,.36,bd+.05,front-side*.22,Math.min(6,bh-.8),z,concreteMat);
+            }else if(localTheme==='estate'){
+              addBox(g,.70,.18,bd-.55,front-side*.20,3.0,z,trimMat);
+              for(const q of [-1,1])addBox(g,.18,1.0,.60,front-side*.60,3.53,z+q*(bd*.40),concreteMat);
+            }
             const hvac=ventilationUnit(.85,.48,.15);hvac.rotation.y=side>0?-Math.PI/2:Math.PI/2;hvac.position.set(front-side*.13,5.4,z-bd*.30);g.add(hvac);
-            const word = signWords[(bIdx + (side > 0 ? 3 : 0)) % signWords.length];
+            const localWords={skyport:['CINDER AIR','CARGO 06','GROUND OPS'],glassgarden:['VERDANT','SEED LAB','CANOPY'],archive:['MARROW','PUBLIC LIBRARY','CIVIC RECORDS'],estate:['LANTERN','NO. 08','CORNER GROCER']}[localTheme]||signWords;
+            const word = localWords[(bIdx + (side > 0 ? 3 : 0)) % localWords.length];
             signAt(word, side * (edge - 0.16), 4.35 + (bIdx % 3) * 0.62, z, 3.7, 0.9, ac, side > 0 ? -Math.PI / 2 : Math.PI / 2, g);
             bIdx++;
           }

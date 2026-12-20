@@ -1,14 +1,14 @@
-import {paintSign} from './signage.js?v=sv101';
-import {addUrbanGround} from './urban-ground.js?v=sv101';
-import { AVENUE_STAIR } from './sniper-nav.js?v=sv101';
-import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv101';
-import {buildExpansionDistrict} from './expansion-world.js?v=sv101';
-import {dressDistrict} from './district-detail.js?v=sv101';
-import {finishEnvironment,separateCoplanarWalls} from './scene-art.js?v=sv101';
+import {paintSign} from './signage.js?v=sv102';
+import {addUrbanGround} from './urban-ground.js?v=sv102';
+import { AVENUE_STAIR } from './sniper-nav.js?v=sv102';
+import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv102';
+import {buildExpansionDistrict} from './expansion-world.js?v=sv102';
+import {dressDistrict} from './district-detail.js?v=sv102';
+import {finishEnvironment,separateCoplanarWalls} from './scene-art.js?v=sv102';
 // ---------- textures ----------
 import * as THREE from 'three';
-import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv101';
-import { makeCityKit } from './city-kit.js?v=sv101';
+import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv102';
+import { makeCityKit } from './city-kit.js?v=sv102';
 
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');
@@ -68,6 +68,13 @@ function makeSkyTexture() {
     g.fillStyle = glow;
     g.fillRect(0, h * 0.83, w, h * 0.12);
   });
+}
+
+function finishSkyBackground(scene){
+ const skyMap=canvasTex(16,256,(g,w,h)=>{const grad=g.createLinearGradient(0,0,0,h);grad.addColorStop(0,'#101725');grad.addColorStop(.44,'#293b50');grad.addColorStop(.53,'#60515e');grad.addColorStop(.65,'#242d3f');grad.addColorStop(1,'#171d29');g.fillStyle=grad;g.fillRect(0,0,w,h);});
+ const dome=new THREE.Mesh(new THREE.SphereGeometry(850,24,16),new THREE.MeshBasicMaterial({map:skyMap,side:THREE.BackSide,depthTest:false,depthWrite:false,fog:false,toneMapped:false}));
+ dome.name='360-degree-background';dome.renderOrder=-1000;dome.frustumCulled=false;dome.userData.keepBackdrop=true;scene.add(dome);
+ scene.traverse(o=>{if(o.isMesh&&o.geometry?.type==='PlaneGeometry'&&o.material?.fog===false&&o.material?.depthWrite===false&&!o.material?.transparent&&o.geometry.parameters.width>=100){o.renderOrder=-999;o.material.depthTest=false;o.userData.keepBackdrop=true;}});
 }
 
 function makeFacadeMaps(variant) {
@@ -176,6 +183,7 @@ export function buildAvenue(scene) {
   scene.add(sky);
   
 
+  addUrbanGround(scene,{y:-.28,extent:900,detailExtent:450,spacing:28,centerZ:-10});
   const roadMat = new THREE.MeshStandardMaterial({ color: 0x33373a, roughness: 0.78, metalness: 0.08 });
   const road = new THREE.Mesh(new THREE.PlaneGeometry(13, 320), roadMat);
   road.rotation.x = -Math.PI / 2;
@@ -479,8 +487,7 @@ export function buildRooftop(scene) {
   const farMat = matBasic(0x130b28);
   const cityWallMat = kit.facade(1, 26.4, 44);
   const vantageMat = kit.facade(3, 56, 60);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(700, 700), matStd(0x07051a, 0.9, 0.1));
-  addUrbanGround(scene,{y:-46,extent:620,spacing:28,centerZ:-20});
+  addUrbanGround(scene,{y:-46,extent:1100,detailExtent:580,spacing:28,centerZ:-30});
   // Hotel tower beneath the roof deck so the set reads as a real rooftop.
   const hotel = new THREE.Mesh(new THREE.BoxGeometry(26.4, 44, 21.8), [cityWallMat, cityWallMat, matStd(0x0b0718, 0.85, 0.1), matStd(0x0b0718, 0.85, 0.1), cityWallMat, cityWallMat]);
   hotel.position.set(0, -23, -1.3); hotel.scale.y=46/44; scene.add(hotel);
@@ -660,6 +667,7 @@ export function buildTower(scene) {
   const sky = new THREE.Mesh(new THREE.PlaneGeometry(120, 70), new THREE.MeshBasicMaterial({ map: makeSkyTexture(), fog: false, depthWrite: false, toneMapped: false }));
   sky.position.set(0, 12, -26);
   scene.add(sky);
+  addUrbanGround(scene,{y:-.48,extent:850,detailExtent:470,spacing:28,centerZ:-60});
   // the atrium glass wall opens onto a full vertical megacity
   kit.addSkyline(scene, { zNear: -68, zFar: -250, xNear: 12, xFar: 118, perSide: 14, minH: 34, maxH: 160, adChance: 0.35, center: true, centerCount: 14 });
   kit.addSpire(scene, -24, -188, 22, 52, { tiers: 5, neonA: 0xb388ff, neonB: 0x4fe6ff });
@@ -926,10 +934,11 @@ export function buildDocks(scene) {
   addCityBackdrop(scene, 0x51d0c0, { zNear: -38, zFar: -108, xHalf: 62, cell: 12, minH: 8, maxH: 42, signChance: 0.2 });
 
   // harbour water + neon reflections
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(300, 210), matStd(0x06101f, 0.18, 0.7));
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(1000, 780), matStd(0x06101f, 0.18, 0.7));
   water.rotation.x = -Math.PI / 2;
   water.position.set(0, -0.55, 25);
   scene.add(water);
+  addUrbanGround(scene,{y:-.38,extent:850,depth:430,detailExtent:420,spacing:28,centerZ:-240});
   // foreground harbour silhouettes for depth between the vantages and the quay
   box(scene, 6.0, 1.2, 14, -18, 0.2, 52, matStd(0x131a2c, 0.55, 0.25));
   box(scene, 4.6, 1.7, 5, -18, 1.5, 48, matStd(0x1a2238, 0.5, 0.3));
@@ -1110,7 +1119,7 @@ export function buildBridge(scene) {
   addCityBackdrop(scene, 0xb21d6e, { zNear: -44, zFar: -112, xHalf: 64, cell: 12, minH: 8, maxH: 44, signChance: 0.2 });
 
   // river below + neon streaks on both sides
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(320, 240), matStd(0x050f20, 0.16, 0.75));
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(1000, 780), matStd(0x050f20, 0.16, 0.75));
   water.rotation.x = -Math.PI / 2;
   water.position.set(0, -0.75, 0);
   scene.add(water);
@@ -1122,6 +1131,7 @@ export function buildBridge(scene) {
     scene.add(gl);
   }
 
+  addUrbanGround(scene,{y:-.48,extent:850,depth:430,detailExtent:420,spacing:28,centerZ:-254});
   // bridge deck and sidewalk extension toward the bridge-house vantages
   const DECK_Z0 = -38, DECK_Z1 = 108;
   const DECK_LEN = DECK_Z1 - DECK_Z0;
@@ -1271,8 +1281,7 @@ export function buildSkyline(scene) {
   const p2 = new THREE.PointLight(0x4fe6ff, 100, 40, 2); p2.position.set(8, 6, -5); scene.add(p2);
   const sky = new THREE.Mesh(new THREE.PlaneGeometry(520, 260), new THREE.MeshBasicMaterial({ map: makeSkyTexture(), fog: false, depthWrite: false, toneMapped: false }));
   sky.position.set(0, 65, -170); scene.add(sky);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(700, 700), matStd(0x060814, 0.88, 0.1));
-  addUrbanGround(scene,{y:-44,extent:620,spacing:28,centerZ:-30});
+  addUrbanGround(scene,{y:-44,extent:1100,detailExtent:580,spacing:28,centerZ:-30});
   // Grounded tower beneath the actual rooftop deck.
   box(scene,26,44,22,0,-22,0,kit.facade(kit.pickFacade(.65),26,44));
 
@@ -1378,6 +1387,7 @@ export function buildBazaar(scene) {
   const sky = new THREE.Mesh(new THREE.PlaneGeometry(460, 230), new THREE.MeshBasicMaterial({ map: makeSkyTexture(), fog: false, depthWrite: false, toneMapped: false }));
   sky.position.set(0, 62, -160); scene.add(sky);
 
+  addUrbanGround(scene,{y:-.44,extent:850,detailExtent:450,spacing:28,centerZ:-45});
   // wet street and raised side walks
   box(scene, 23, 0.35, 132, 0, -0.18, 10, matStd(0x15101e, 0.42, 0.38), { recv: true });
   box(scene, 11, 0.05, 132, 0, 0.02, 10, matStd(0x0d0a16, 0.22, 0.65), { recv: true });
@@ -1514,6 +1524,7 @@ export function buildMetro(scene) {
   kit.addSkyline(scene, { zNear: -58, zFar: -250, xNear: 18, xFar: 118, perSide: 14, minH: 38, maxH: 155, adChance: 0.35, center: true, centerCount: 12 });
   kit.addSpire(scene, -18, -170, 22, 50, { tiers: 5, neonA: 0xb388ff, neonB: 0x4fe6ff });
 
+  addUrbanGround(scene,{y:-.48,extent:850,detailExtent:450,spacing:28,centerZ:-45});
   // concourse floor, wet sheen, tracks
   box(scene, 28, 0.4, 124, 0, -0.2, 22, matStd(0x16142a, 0.36, 0.48), { recv: true });
   box(scene, 16, 0.03, 118, 0, 0.015, 22, matStd(0x1b1838, 0.2, 0.62), { recv: true });
@@ -1610,7 +1621,7 @@ export function buildWorld(scene) {
 // scope pans and ultrawide canvases still have their edges covered.
 function pruneToVantageViews(scene, id) {
   const loc = LOCATIONS[id];
-  if (!loc || !loc.vantages || !loc.vantages.length) return;
+  if (!loc || !loc.vantages || !loc.vantages.length || ['rooftop','skyline'].includes(id) || EXPANSION_SPECS[id]) return;
   const frustums = loc.vantages.map((v) => {
     const cam = new THREE.PerspectiveCamera((FOV_WIDE || 30) * 1.3, 2.4, 0.3, 1500);
     cam.position.set(v.cam.x, v.cam.y, v.cam.z);
@@ -1624,14 +1635,14 @@ function pruneToVantageViews(scene, id) {
   const box = new THREE.Box3();
   const victims = [];
   for (const child of scene.children) {
-    if (!child || child.isLight || child.isCamera) continue;
+    if (!child || child.isLight || child.isCamera || child.userData.keepBackdrop) continue;
     box.setFromObject(child).expandByScalar(10);
     if (box.isEmpty()) continue;
     if (!frustums.some((f) => f.intersectsBox(box))) victims.push(child);
   }
   for (const c of victims) {
     scene.remove(c);
-    c.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+    // Geometries may be shared by retained props; do not dispose them here.
   }
 }
 
@@ -1680,6 +1691,7 @@ export function buildLocation(scene, id) {
   else if (id === 'bazaar') ref = buildBazaar(scene);
   else if (id === 'metro') ref = buildMetro(scene);
   else ref = buildAvenue(scene);
+  finishSkyBackground(scene);
   enrichDistrict(scene,id);
   if(id!=='avenue')dressDistrict(scene,id,LOCATIONS[id]?.spots||[]);
   pruneToVantageViews(scene, id);

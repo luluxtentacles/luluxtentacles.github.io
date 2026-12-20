@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import {register} from 'node:module';
 register('./three-loader.mjs',import.meta.url);
-const {makeRoofOperation,makeStageContract}=await import('../src/contracts.js?v=sv101');
-const {aerialPose}=await import('../src/aerial-flight.js?v=sv101');
-const {damageChaseHealth,initChaseDurability}=await import('../src/chase-damage.js?v=sv101');
-const {arcadeThreatVisual}=await import('../src/aim-budget.js?v=sv101');
-const {vehicleRayHit}=await import('../src/ballistics.js?v=sv101');
+const {makeRoofOperation,makeStageContract}=await import('../src/contracts.js?v=sv102');
+const {aerialPose}=await import('../src/aerial-flight.js?v=sv102');
+const {damageChaseHealth,initChaseDurability}=await import('../src/chase-damage.js?v=sv102');
+const {arcadeThreatVisual}=await import('../src/aim-budget.js?v=sv102');
+const {vehicleRayHit}=await import('../src/ballistics.js?v=sv102');
 for(const bossVehicle of [false,true]){
  const c=initChaseDurability({bossVehicle});
  assert.equal(c.carHp,10);assert.equal(c.driverHp,5);

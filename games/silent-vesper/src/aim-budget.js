@@ -1,6 +1,6 @@
 // One budget for all hostile aiming and firing, including specialist enemies.
-import {difficultyRules} from './difficulty.js?v=sv101';
-import {DANGER_MARKER_LEAD,DANGER_LEAD,VCOP_SHOOT_TIME} from './config.js?v=sv101';
+import {difficultyRules} from './difficulty.js?v=sv102';
+import {DANGER_MARKER_LEAD,DANGER_LEAD,VCOP_SHOOT_TIME} from './config.js?v=sv102';
 export const MAX_AIMERS = 3; // default (Normal)
 // A completed damaging/blocked shot creates a global hand-off interval.
 // Existing aims can finish, but no empty slot is filled until the wait ends.

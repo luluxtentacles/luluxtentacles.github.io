@@ -1,5 +1,5 @@
-import { CIVILIAN_LOOKS } from './appearance.js?v=sv101';
-import { CAST, ENEMY_CASTS, SUBBOSS_CAST, SUBBOSS_CAST_FEMALE, SNIPER_CAST, SNIPER_CAST_FEMALE, BOSS_CASTS, HOSTAGE_CASTS, clamp } from './config.js?v=sv101';
+import { CIVILIAN_LOOKS, civilianPatternFor } from './appearance.js?v=sv102';
+import { CAST, ENEMY_CASTS, SUBBOSS_CAST, SUBBOSS_CAST_FEMALE, SNIPER_CAST, SNIPER_CAST_FEMALE, BOSS_CASTS, HOSTAGE_CASTS, clamp } from './config.js?v=sv102';
 
 // Explicit per-cast looks (manifest IDs only). A cast may override any field
 // with cast.wardrobe = { body, outfit, hair, weapon, tone, hairTint, clothingTint }.
@@ -71,6 +71,7 @@ export function lookFor(cast, role) {
     hair: w.hair || base.hair,
     hairShape: w.hairShape || base.hairShape,
     face: w.face || cast.id,
+    pattern: civilianPatternFor(cast),
     weapon: w.weapon !== undefined ? w.weapon : (base.weapon || null),
     tone: w.tone !== undefined ? clamp(Number(w.tone) || 0, 0, 1) : toneFromSkin(cast.skin),
     hairTint: w.hairTint || cast.hairHex || '#ffffff',

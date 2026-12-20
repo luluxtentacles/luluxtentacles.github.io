@@ -1,9 +1,9 @@
 // Arrival geometry is part of the destination, not a disposable transition set.
 import * as THREE from 'three';
-import {createUrbanVehicle} from './vehicle-art.js?v=sv101';
-import {finishEnvironment} from './scene-art.js?v=sv101';
-import {sampleTransfer,transferKind,transferLabel,transferEndpoint,roundTransferPath} from './mission-transit.js?v=sv101';
-import {planVcopPath} from './vcop-nav.js?v=sv101';
+import {createUrbanVehicle} from './vehicle-art.js?v=sv102';
+import {finishEnvironment} from './scene-art.js?v=sv102';
+import {sampleTransfer,transferKind,transferLabel,transferEndpoint,roundTransferPath} from './mission-transit.js?v=sv102';
+import {planVcopPath} from './vcop-nav.js?v=sv102';
 const arr=p=>[p.x,p.y,p.z];
 const V=p=>new THREE.Vector3(...p);
 const limit=x=>Math.max(0,Math.min(1,x));

@@ -21,6 +21,8 @@ export const CIVILIAN_LOOKS = {
   r: { body: 'm_heavy', outfit: 'tee', hair: 'short03' },
   s: { body: 'm_urban', outfit: 'suit', hair: 'short02' },
 };
+export const CIVILIAN_PATTERNS={a:'twill',b:'ribbed',c:'pinstripe',d:'floral',e:'basket',f:'sport',g:'microdot',h:'check',i:'windowpane',j:'microdot',k:'twill',l:'floral',m:'ribbed',n:'sport',o:'herringbone',p:'windowpane',q:'basket',r:'ribbed',s:'pinstripe'};
+export const civilianPatternFor=cast=>CIVILIAN_PATTERNS[cast.id]||null;
 const HAIR_NAMES = { short01: 'short hair', short02: 'short hair', short03: 'short hair', short04: 'short hair',
   bob01: 'bob', bob02: 'bob', ponytail01: 'ponytail', braid01: 'braid', long01: 'long hair' };
 export function describeAppearance(cast) {

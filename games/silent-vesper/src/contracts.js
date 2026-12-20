@@ -3,16 +3,18 @@ import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SUBBOSS_CAST_FEMALE, SNIPER_CAST, SNIPER_CAST_FEMALE, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES, BOSS_HP,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, WAVES_PER_STAGE, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SNIPER_LOOK_DROP, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel, hashSeed,
-} from './config.js?v=sv101';
-import { rooftopFlight, aerialPose } from './aerial-flight.js?v=sv101';
-import { generateVcopLayout } from './vcop-gen.js?v=sv101';
-import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv101';
-import { SHOTGUN_RUSHER_HP, SNIPER_HABITS, splitSniperPatrols } from './engagement.js?v=sv101';
-import {avenuePedestrianSpot} from './sniper-nav.js?v=sv101';
-import { vcopFloorAt } from './vcop-nav.js?v=sv101';
+} from './config.js?v=sv102';
+import {assignEnemyArmour,ROCKET_TROOPER_HP} from './enemy-armour.js?v=sv102';
+import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv102';
+import { rooftopFlight, aerialPose } from './aerial-flight.js?v=sv102';
+import { generateVcopLayout } from './vcop-gen.js?v=sv102';
+import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv102';
+import { SHOTGUN_RUSHER_HP, SNIPER_HABITS, splitSniperPatrols } from './engagement.js?v=sv102';
+import {avenuePedestrianSpot} from './sniper-nav.js?v=sv102';
+import { vcopFloorAt } from './vcop-nav.js?v=sv102';
 
-import {chaseDurability,convoyGroup} from './chase-damage.js?v=sv101';
-import {difficultyRules, normalizeDifficulty, ENTRY_ROUTES, reorderForEntry} from './difficulty.js?v=sv101';
+import {chaseDurability,convoyGroup} from './chase-damage.js?v=sv102';
+import {difficultyRules, normalizeDifficulty, ENTRY_ROUTES, reorderForEntry} from './difficulty.js?v=sv102';
 
 // Balance each encounter rather than exhausting an all-male prefix of the
 // cast list. The first gender and the actors are seeded independently of
@@ -645,7 +647,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
     }
     splitSniperPatrols(chars,walkGroups);
   }
-  // Regular rocket troopers: 3-5 HP each and a barrel-style blast on death.
+  // Regular rocket troopers: 3 HP each and a barrel-style blast on death.
   // One seeded trooper per ground encounter; helicopter airstrike waves keep
   // the rocket commander as their only launcher.
   const rocketPool=chars.filter(c=>c.role==='enemy'&&c.isTarget&&!c.captor&&!c.shotgunner&&!c.mountedGunner);
@@ -655,10 +657,11 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
     const base=snipers.length?snipers:reserves.length?reserves:rocketPool;
     const h=((castSeed>>>0)^Math.imul(waveIdx+1,0x45d9f3b))>>>0;
     const trooper=base[h%base.length];
-    const hp=3+(h>>>3)%3;
+    const hp=ROCKET_TROOPER_HP;
     trooper.rocketTrooper=true;trooper.weapon='rocket_arcade';trooper.name='rocket trooper';
     trooper.hp=hp;trooper.maxHp=hp;
   }
+  chars.forEach((ch,i)=>assignEnemyArmour(ch,areaMode,castSeed,i));
   const targets = [];
   chars.forEach((ch, i) => { if (ch.isTarget) targets.push(i); });
   // dossier order: gunmen, snipers, sub-boss, boss, then the hidden contract
@@ -773,7 +776,8 @@ export function makeRoofOperation(seed,stageIndex,difficulty='normal'){
       ch.bossCovers=anchors.slice(0,Math.max(3,anchors.length)).map(({x,y,z,group,peekX,peekZ,peekSide})=>({x,y,z,group,peekX,peekZ,peekSide}));
       if(ch.bossCovers.length){const a=ch.bossCovers[0];ch.homeX=a.x;ch.homeZ=a.z;ch.coverGroup=a.group;}
     }
-    air.targets.push(air.chars.length);air.chars.push(ch);
+    air.targets.push(air.chars.length);assignEnemyArmour(ch,'sniper',seed,i);
+    air.chars.push(ch);
     air.targetsInfo.push({tag:ch.tag,key:ch.role,cast,name:ch.name,boss,contract:false,label:targetLabel(cast),place:'on the rooftop',short:ch.name});
   });
   // The landing fight: keep the roof cover spots in the ground wave so that
@@ -888,7 +892,7 @@ export function makeStageContract(seed, index, route, difficulty = 'normal') {
     } else if (waveMode === 'vcop') {
       const style = vcopStyles[vcopSlot++ % vcopStyles.length];
       const arc = generateVcopLayout({
-        seed, stageIndex: si, waveIndex: wi, route: 'a', style, locId: waveLocId, roomTheme:style==='rooms'&&!isBossWave?(['mall','office','clinic','foodhall','theatre',undefined][si%6]):undefined, minCovers:rules.coverMinimum,
+        seed, stageIndex: si, waveIndex: wi, route: 'a', style, locId: waveLocId, roomTheme:style==='rooms'&&!isBossWave&&!EXPANSION_SPECS[waveLocId]?(['mall','office','clinic','foodhall','theatre',undefined][si%6]):undefined, minCovers:rules.coverMinimum,
       });
       vp = {
         name: arc.name, cam: arc.scenes[0].cam, look: arc.scenes[0].look,
@@ -990,6 +994,18 @@ export function makeAllContracts(seed) {
 // be tested from the start button without a stage picker. Seed codes are also
 // exposed as quick-test buttons on the start screen.
 const TEST_SCENARIOS = {
+  TSKYPORTI:{label:'Test: Cinder Skyport indoors',mode:'vcop',style:'rooms',locId:'skyport'},
+  TSKYPORTO:{label:'Test: Cinder Skyport outdoors',mode:'vcop',style:'street',locId:'skyport'},
+  TSKYPORTS:{label:'Test: Cinder Skyport sniper',mode:'sniper',locId:'skyport'},
+  TGARDENI:{label:'Test: Verdant Arcology indoors',mode:'vcop',style:'rooms',locId:'glassgarden'},
+  TGARDENO:{label:'Test: Verdant Arcology outdoors',mode:'vcop',style:'street',locId:'glassgarden'},
+  TGARDENS:{label:'Test: Verdant Arcology sniper',mode:'sniper',locId:'glassgarden'},
+  TARCHIVEI:{label:'Test: Marrow Civic Archive indoors',mode:'vcop',style:'rooms',locId:'archive'},
+  TARCHIVEO:{label:'Test: Marrow Civic Archive outdoors',mode:'vcop',style:'street',locId:'archive'},
+  TARCHIVES:{label:'Test: Marrow Civic Archive sniper',mode:'sniper',locId:'archive'},
+  TESTATEI:{label:'Test: Lantern Heights indoors',mode:'vcop',style:'rooms',locId:'estate'},
+  TESTATEO:{label:'Test: Lantern Heights outdoors',mode:'vcop',style:'street',locId:'estate'},
+  TESTATES:{label:'Test: Lantern Heights sniper',mode:'sniper',locId:'estate'},
   TESCALATOR:{label:'Test: escalator mall',mode:'vcop',style:'rooms',roomTheme:'mall',connectorStyle:'escalator',locId:'tower'},
   TCLINIC:{label:'Test: clinic service wing',mode:'vcop',style:'rooms',roomTheme:'clinic',locId:'tower'},
   TFOOD:{label:'Test: food hall',mode:'vcop',style:'rooms',roomTheme:'foodhall',locId:'tower'},

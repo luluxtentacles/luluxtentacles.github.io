@@ -1,5 +1,5 @@
-import {makeCityKit} from './city-kit.js?v=sv101';
-import {finishEnvironment} from './scene-art.js?v=sv101';
+import {makeCityKit} from './city-kit.js?v=sv102';
+import {finishEnvironment,tileMaterial} from './scene-art.js?v=sv102';
 // Dedicated car-chase stage. The player is in the back seat of their own car
 // looking back down an endless streaming neon highway at pursuing cars.
 // Every prop wraps individually beyond the fog line; nothing is group-reset.
@@ -36,6 +36,13 @@ export function chaseRoadPose(z,t,lane=0,forward=false){
   const p=roadCenter(z,t,forward);
   return {x:p.x+Math.cos(p.yaw)*lane,z:p.z-Math.sin(p.yaw)*lane,yaw:p.yaw};
 }
+export const CHASE_SPEED=27.5;
+export function streamRoadZ(z,clock,forward,span=390,min=-248){
+ const d=(forward?1:-1)*clock*CHASE_SPEED;
+ return min+((z+d-min)%span+span)%span;
+}
+// Road surface UV travels at the same speed as stationary scenery.
+export const roadTextureV=(z,clock,forward,tileLength=3)=>((24-z)+(forward?1:-1)*clock*CHASE_SPEED)/tileLength;
 export function chaseRoadOffset(z,t){return roadCenter(z,t).x;}
 export function chaseRoadYaw(z,t){return roadCenter(z,t).yaw;}
 
@@ -61,7 +68,9 @@ export function buildChaseStage(scene,{forward=false}={}) {
   key.position.set(-10, 20, 14);
   scene.add(key);
 
-  const roadMat = new THREE.MeshStandardMaterial({ color: 0x343b40, roughness: 0.86, metalness: 0.08 });
+  const roadMat = tileMaterial(new THREE.MeshStandardMaterial({ color: 0x50575b, roughness: 0.86, metalness: 0.08 }), 'asphalt', 1);
+  const shoulderMat=tileMaterial(new THREE.MeshStandardMaterial({color:0x687176,roughness:.91}),'concrete',1);
+  const outerMat=tileMaterial(new THREE.MeshStandardMaterial({color:0x48545b,roughness:.91}),'pavers',1);
   const kerbMat = new THREE.MeshStandardMaterial({ color: 0x1a2436, roughness: 0.8, metalness: 0.18 });
   const railMat = new THREE.MeshStandardMaterial({ color: 0x394860, roughness: 0.4, metalness: 0.7 });
   const stripWhite = new THREE.MeshBasicMaterial({ color: 0xd9ecff, toneMapped: false });
@@ -79,15 +88,17 @@ export function buildChaseStage(scene,{forward=false}={}) {
   // or overlapping slabs when the road takes a bend.
   const roadStrips=[], zs=[];
   for(let z=130;z>=-260;z-=5)zs.push(z);
-  function strip(left,right,y,mat){
+  function strip(left,right,y,mat,textureScale=0){
     const pos=new Float32Array(zs.length*6),idx=[];
     for(let i=0;i<zs.length-1;i++){const j=i*2;idx.push(j,j+1,j+2,j+1,j+3,j+2);}
     const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(pos,3));geo.setIndex(idx);
     const uv=new Float32Array(zs.length*4);for(let i=0;i<zs.length;i++){uv[i*4]=0;uv[i*4+1]=i/3;uv[i*4+2]=1;uv[i*4+3]=i/3;}geo.setAttribute('uv',new THREE.BufferAttribute(uv,2));
-    const mesh=new THREE.Mesh(geo,mat);mesh.frustumCulled=false;scene.add(mesh);
-    const rec={left,right,y,geo,pos};roadStrips.push(rec);return rec;
+    const mesh=new THREE.Mesh(geo,mat);mesh.frustumCulled=false;mesh.name=textureScale?'streamed-road-surface':'road-edge';scene.add(mesh);
+    const rec={left,right,y,geo,pos,uv,textureScale};roadStrips.push(rec);return rec;
   }
-  strip(-10.8,10.8,-.02,roadMat);
+  strip(-10.8,10.8,-.02,roadMat,3);
+  strip(-55,-12.1,-.14,outerMat,4);strip(12.1,55,-.14,outerMat,4);
+  strip(-12.1,-10.8,.02,shoulderMat,2.3);strip(10.8,12.1,.02,shoulderMat,2.3);
   for(const side of [-1,1]){
     strip(side*11.4-.28,side*11.4+.28,.10,kerbMat);
     strip(side*8.1-.045,side*8.1+.045,.018,stripAmber);
@@ -104,8 +115,12 @@ export function buildChaseStage(scene,{forward=false}={}) {
         rec.pos[j]=p.x;rec.pos[j+1]=rec.y;rec.pos[j+2]=p.z;
       }
       rec.geo.attributes.position.needsUpdate=true;rec.geo.computeVertexNormals();
+      if(rec.textureScale){
+        for(let i=0;i<zs.length;i++){rec.uv[i*4]=0;rec.uv[i*4+2]=(rec.right-rec.left)/rec.textureScale;rec.uv[i*4+1]=rec.uv[i*4+3]=roadTextureV(zs[i],clock,forward,rec.textureScale);}
+        rec.geo.attributes.uv.needsUpdate=true;
+      }
     }
-    for(const {m,z,lane} of posts){const p=chaseRoadPose(z,clock,lane,forward);m.position.set(p.x,.38,p.z);m.rotation.y=p.yaw;}
+    for(const {m,z,lane} of posts){const p=chaseRoadPose(streamRoadZ(z,clock,forward,390,-260),clock,lane,forward);m.position.set(p.x,.38,p.z);m.rotation.y=p.yaw;}
   }
   updateRoad(0);
   // Far skyline silhouettes, static behind the fog.
@@ -121,14 +136,8 @@ export function buildChaseStage(scene,{forward=false}={}) {
   function addStreamer(obj, speed, span, z, onWrap) {
     obj.position.z = z;
     scene.add(obj);
-    streamers.push({ obj, speed, span, onWrap, baseX:obj.position.x, roadZ:z });
+    streamers.push({ obj, span, onWrap, baseX:obj.position.x, startZ:z, roadZ:z, cycle:null });
   }
-  const wrapZ = (rec) => {
-    // Re-enters well behind the camera (z > 90), then streams into the fog.
-    rec.roadZ += forward?-rec.span:rec.span;
-    if (rec.onWrap) {rec.obj.position.x=rec.baseX;rec.onWrap(rec.obj);rec.baseX=rec.obj.position.x;}
-  };
-
   // Lane dashes: individual meshes wrap out of sight, so the rhythm never snaps.
   const dashGeo = new THREE.BoxGeometry(0.14, 0.026, 3.1);
   for (const lane of [-6.05, -2.0, 2.0, 6.05]) {
@@ -136,6 +145,22 @@ export function buildChaseStage(scene,{forward=false}={}) {
       const m = new THREE.Mesh(dashGeo, stripWhite);
       m.position.set(lane, 0.025, z);
       addStreamer(m, 27.5 + (lane % 2) * 0.04, 390, z);
+    }
+  }
+
+  // Physical repairs, access covers, drains and reflector studs share the
+  // same route coordinate as everything else, providing close-range parallax.
+  const repairMat=tileMaterial(new THREE.MeshStandardMaterial({color:0x3f4749,roughness:.92}),'asphalt',1);
+  const hatchMat=new THREE.MeshStandardMaterial({color:0x444849,metalness:.55,roughness:.55});
+  const patchGeo=new THREE.BoxGeometry(2.1,.012,3.4),hatchGeo=new THREE.CylinderGeometry(.38,.38,.022,16);
+  const studGeo=new THREE.BoxGeometry(.14,.032,.22);
+  for(let i=0;i<30;i++){
+    const z=-246+i*12.6,lane=[-4.1,0,4.1][i%3];
+    const patch=new THREE.Mesh(patchGeo,repairMat);patch.position.set(lane,.001,z);patch.rotation.y=(i%3-1)*.07;addStreamer(patch,CHASE_SPEED,378,z);
+    if(i%2===0){const hatch=new THREE.Mesh(hatchGeo,hatchMat);hatch.position.set(lane,.013,z+2.4);addStreamer(hatch,CHASE_SPEED,378,z+2.4);}
+    for(const side of [-1,1]){
+      const stud=new THREE.Mesh(studGeo,stripAmber);stud.position.set(side*8.15,.033,z);addStreamer(stud,CHASE_SPEED,378,z);
+      const drain=box(new THREE.Group(),.58,.035,.8,0,0,0,hatchMat);drain.position.set(side*10.93,.055,z+4);addStreamer(drain,CHASE_SPEED,378,z+4);
     }
   }
 
@@ -241,11 +266,16 @@ export function buildChaseStage(scene,{forward=false}={}) {
     const clock=scene.userData.chaseClock??t;
     updateRoad(clock);
     for (const rec of streamers) {
-      rec.roadZ += (forward?1:-1)*27.5*dt;
-      if (forward?rec.roadZ>130:rec.roadZ<MIN_Z) wrapZ(rec);
+      const raw=rec.startZ+(forward?1:-1)*clock*CHASE_SPEED,cycle=Math.floor((raw-MIN_Z)/rec.span);
+      rec.roadZ=streamRoadZ(rec.startZ,clock,forward,rec.span,MIN_Z);
+      if(rec.cycle!==null&&cycle!==rec.cycle&&rec.onWrap){rec.obj.position.x=rec.baseX;rec.onWrap(rec.obj);rec.baseX=rec.obj.position.x;}
+      rec.cycle=cycle;
       const p=chaseRoadPose(rec.roadZ,clock,rec.baseX,forward);rec.obj.position.x=p.x;rec.obj.position.z=p.z;rec.obj.rotation.y=p.yaw;
     }
   };
   finishEnvironment(scene);
+  // Populate all world objects before the first rendered frame.
+  updater(0,0);
+  scene.userData.roadStreamers=streamers;
   return { decor: [], updaters: [updater], rain: null };
 }

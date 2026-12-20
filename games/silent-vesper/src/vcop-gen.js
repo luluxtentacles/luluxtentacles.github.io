@@ -1,4 +1,4 @@
-import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv101';
+import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv102';
 // Procedural Virtua Cop section generator. Pure and seeded: produces the same
 // layout shape as the legacy VCOP_LAYOUT plus env metadata for vcop-stage.
 // Two families: outdoor neon streets and indoor room-to-room runs. Every layout
@@ -6,7 +6,7 @@ import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv101';
 // stairs/escalators/corridors), 6 cover props per section (each with a gunman
 // spot behind it), civilians off the firing lanes, and scene-0 pairs for
 // hostage / charge / medkit placement.
-import { VCOP_FOV, mulberry32 } from './config.js?v=sv101';
+import { VCOP_FOV, mulberry32 } from './config.js?v=sv102';
 
 export const VCOP_LABELS = {
   'vc-car': 'behind a car', 'vc-crates': 'behind crates', 'vc-barrier': 'behind a barrier',
@@ -160,7 +160,7 @@ export function generateVcopLayout(opts = {}) {
     areaThemes[1] = 'parking'; areaThemes[2] = 'subway';
   }
   const expansion=EXPANSION_SPECS[locId];
-  if(expansion){areaThemes[0]=expansion.theme;areaNames[0]=indoor?({canal:"flood control station",foundry:"turbine hall",datahub:"server exchange",terminal:"ticket concourse"}[locId]):expansion.label;}
+  if(expansion){areaThemes[0]=expansion.theme;areaNames[0]=indoor?(expansion.indoorLabel||{canal:"flood control station",foundry:"turbine hall",datahub:"server exchange",terminal:"ticket concourse"}[locId]||expansion.label):expansion.label;}
   if(rooftop){areaNames.splice(0,3,opts.roofTheme==='harbour'?'harbour relay helipad':'communications tower roof',opts.roofTheme==='harbour'?'control offices':'network operations centre',opts.roofTheme==='harbour'?'engineering workshop':'service and power floor');areaThemes.splice(0,3,'office',opts.roofTheme==='harbour'?'office':'vault',opts.roofTheme==='harbour'?'museum':'office');}
   if(indoor&&!underground&&!rooftop){
     const labels={suite:'residential suites',office:'Meridian offices',mall:'Halcyon shopping galleria',arcade:'Pixel Nine arcade',club:'Afterimage lounge',hotel:'Sable House hotel lobby',museum:'Saito exhibition gallery',vault:'secure storage',clinic:'Aster medical centre',foodhall:'Lantern food court',theatre:'Mirage cinema lobby'};

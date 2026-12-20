@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv101';
-import {makeCityKit} from './city-kit.js?v=sv101';
-import {tileMaterial,cargoCrate} from './scene-art.js?v=sv101';
-import {facadeTexture} from './art-images.js?v=sv101';
-import {createUrbanVehicle} from './vehicle-art.js?v=sv101';
+import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv102';
+import {makeCityKit} from './city-kit.js?v=sv102';
+import {tileMaterial,cargoCrate} from './scene-art.js?v=sv102';
+import {facadeTexture} from './art-images.js?v=sv102';
+import {addUrbanGround} from './urban-ground.js?v=sv102';
+import {createUrbanVehicle} from './vehicle-art.js?v=sv102';
 export function buildExpansionDistrict(scene,id){
- const spec=EXPANSION_SPECS[id],kit=makeCityKit(19213+id.length*327,id==='canal'?'docks':'tower');
+ const spec=EXPANSION_SPECS[id],span=spec.span||1,kit=makeCityKit(19213+id.length*327,id==='canal'?'docks':'tower');
  const material=(color,roughness=.76,metalness=.15)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
  const stone=tileMaterial(material(spec.color),'concrete',4),metal=tileMaterial(material(0x4b555c,.48,.55),'steel',2),floor=tileMaterial(material(0x81868a),'pavers',12),dark=tileMaterial(material(0x424c52),'panel',2);
  const glow=new THREE.MeshBasicMaterial({color:spec.accent,toneMapped:false});
@@ -14,18 +15,23 @@ export function buildExpansionDistrict(scene,id){
  const sign=(value,x,y,z,w=5)=>box(w,.68,.08,x,y,z,kit.marqueeMat(value,spec.accent,false));
  scene.background=new THREE.Color(0x101926);scene.fog=new THREE.FogExp2(0x192532,.0036);
  scene.add(new THREE.HemisphereLight(0xddebf7,0x655e5a,1.62));const key=new THREE.DirectionalLight(0xe8d6cb,2.1);key.position.set(-24,42,30);scene.add(key);
- box(26,.5,116,0,-.25,35,floor);
+ addUrbanGround(scene,{y:id==='canal'?-.94:-.55,extent:760,detailExtent:420,spacing:30,centerZ:-25});
+ box(26*span,.5,116,0,-.25,35,floor);
+ // Every vantage stands on a real observation building, not midair.
+ box(25*span,14,13,0,6.75,82,kit.facade(2,25*span,14));
+ box(25*span,.22,13.2,0,13.77,82,stone);
+ for(const side of [-1,1])box(.18,.9,12,side*12.2*span,14.32,82,metal);
  // Gallery, stairs and continuous handrails above the rear plaza.
- box(25,.4,4.4,0,3.3,-13.7,stone);box(25,.11,.12,0,4.49,-11.53,metal);
- for(let x=-12;x<=12;x+=1.15)box(.055,.91,.055,x,4,-11.53,metal);
+ box(25*span,.4,4.4,0,3.3,-13.7,stone);box(25*span,.11,.12,0,4.49,-11.53,metal);
+ for(let x=-12*span;x<=12*span;x+=1.15)box(.055,.91,.055,x,4,-11.53,metal);
  for(const side of [-1,1]){
-   for(let i=0;i<14;i++)box(1.8,(i+1)*.25,.62,side*11.8,(i+1)*.125,-3.05-i*.62,stone);
+   for(let i=0;i<14;i++)box(1.8,(i+1)*.25,.62,side*11.8*span,(i+1)*.125,-3.05-i*.62,stone);
    for(let z=-8;z<16;z+=6){box(.20,4.6,.20,side*10.4,2.3,z,metal);box(.8,.11,.38,side*10.05,4.6,z,glow);}
  }
- box(28,8,.6,0,4,-16.4,stone);
+ box(28*span,8,.6,0,4,-16.4,stone);
  for(let i=-2;i<=2;i++){
-   image(id==='datahub'?'server':id==='foundry'?'vent':id==='terminal'?'ticket':'service',3.8,3.1,i*4.9,1.75,-16.07);
-   image(id==='canal'?'balcony':'officewindow',3.8,3.1,i*4.9,5.55,-16.06);
+   image(id==='datahub'?'server':id==='foundry'?'vent':id==='terminal'?'ticket':'service',3.8*span,3.1,i*4.9*span,1.75,-16.07);
+   image(id==='canal'?'balcony':'officewindow',3.8*span,3.1,i*4.9*span,5.55,-16.06);
  }
  sign(spec.title.toUpperCase(),0,7.85,-15.9,13);
  if(id==='canal'){
@@ -48,7 +54,7 @@ export function buildExpansionDistrict(scene,id){
     box(.11,.11,5.6,s*12.88,3.8,z,glow);
    }
    for(let z=-10;z<15;z+=7)box(26,.30,.28,0,7.9,z,metal);
- }else{
+ }else if(id==='terminal'){
    for(const s of [-1,1]){
     box(5,.5,105,s*16.2,-.6,28,stone);
     for(const x of [s*15.6,s*17.0])box(.078,.12,104,x,-.29,28,metal);
@@ -61,8 +67,87 @@ export function buildExpansionDistrict(scene,id){
    }
    for(let z=-14;z<25;z+=7)box(36,.40,.32,0,6.7,z,metal);
  }
+ else if(id==='skyport'){
+   // A cargo apron, jet bridge, terminal facade and parked aircraft.
+   const tarmac=tileMaterial(material(0x4e575b),'asphalt',6);
+   box(94,.42,92,0,-.24,-47,tarmac);
+   for(const side of [-1,1]){
+     box(9.5,.32,42,side*16,-.12,9,tarmac);
+     for(let z=-9;z<31;z+=5.2){box(.15,.018,2.6,side*17.2,.06,z,glow);box(3.9,.018,.14,side*16.0,.06,z+1,metal);}
+     box(8.6,8.2,22,side*21,4.1,-5,kit.facade(3,9,8));
+     for(let z=-13;z<5;z+=5.5)image('shutter',4.7,4.9,side*16.65,2.52,z,side>0?-Math.PI/2:Math.PI/2);
+     box(7.8,.32,3.3,side*19,7.6,10,metal);
+     for(let i=0;i<3;i++){const crate=cargoCrate(0x706858,1.7,1.35,1.6);crate.position.set(side*16.5,0,6+i*3.2);scene.add(crate);}
+   }
+   const aircraft=material(0xb7c4c9,.36,.45),wing=material(0x687b85,.4,.50),glass=material(0x192d3b,.28,.55);
+   const fuselage=new THREE.Mesh(new THREE.CylinderGeometry(1.9,1.9,25,24),aircraft);fuselage.rotation.x=Math.PI/2;fuselage.position.set(17,3,-36);scene.add(fuselage);
+   const nose=new THREE.Mesh(new THREE.SphereGeometry(1,24,14),aircraft);nose.scale.set(1.9,1.9,3.6);nose.position.set(17,3,-23.5);scene.add(nose);
+   for(const side of [-1,1]){const w=box(14,.22,6.0,17+side*7,2.4,-38,wing);w.rotation.y=side*.20;box(2.9,1.8,3,17+side*5.5,1.65,-36,wing);}
+   box(.42,6.4,4.2,17,6,-47,aircraft);box(8.7,.18,2.8,17,4.3,-46,wing);
+   for(let i=0;i<6;i++)box(.08,.68,1.3,15.08,3.45,-32-i*2.2,glass);
+   sign('CINDER  /  AIR FREIGHT',0,8.8,-15.9,11);
+ }else if(id==='glassgarden'){
+   // Glass pavilion structural ribs with plants outside all combat lanes.
+   const glass=new THREE.MeshStandardMaterial({color:0xa3cacc,metalness:.12,roughness:.23,transparent:true,opacity:.18,depthWrite:false,side:THREE.DoubleSide});
+   const foliage=[material(0x4d7761,.94),material(0x6e8d51,.94),material(0x365b50,.98)];
+   for(const side of [-1,1]){
+     box(4.9,.32,33,side*15.2,-.12,3,stone);
+     box(3.7,.65,29,side*15.2,.29,3,stone);
+     for(let z=-10;z<18;z+=3.5){
+       const x=side*15.2;
+       box(.16,3.0,.16,x,1.99,z,metal);
+       for(let k=0;k<3;k++){const f=new THREE.Mesh(new THREE.SphereGeometry(1,8,5),foliage[(k+Math.round(z))%3<0?0:(k+Math.round(z))%3]);f.scale.set(.62,.72,.57);f.position.set(x+(k-1)*.7,1.2+k*.43,z);scene.add(f);}
+       box(.11,6.2,.12,side*12.55,3.1,z,metal);box(.12,6.2,.12,side*17.7,3.1,z,metal);
+       box(5.2,.09,.12,side*15.15,6.15,z,metal);
+       box(.055,4.7,3.36,side*17.76,3.6,z+1.72,glass);
+     }
+     box(5.5,.07,33,side*15.15,6.23,3,glass);
+     box(.65,.15,33,side*12.75,.10,3,material(0x396e70,.35,.25));
+   }
+   for(const x of [-10,10])box(.21,7.2,.2,x,3.6,-15.2,metal);
+   box(24,.24,.24,0,7.1,-15.3,metal);
+   sign('VERDANT  /  GROWTH LAB',0,8.83,-15.9,11);
+ }else if(id==='archive'){
+   // Stone colonnade, steps, reading-room windows, sculpture gardens.
+   const limestone=tileMaterial(material(0xb0a391),'masonry',3),bronze=material(0x696156,.39,.55);
+   box(33,.28,3.4,0,.10,-17.8,limestone);
+   for(let i=-5;i<=5;i++){
+     const x=i*2.85;
+     box(.92,.35,.92,x,.22,-15.38,limestone);
+     const c=new THREE.Mesh(new THREE.CylinderGeometry(.35,.45,7.0,12),limestone);c.position.set(x,3.85,-15.38);scene.add(c);
+     box(.8,.25,.8,x,7.4,-15.38,limestone);
+   }
+   box(32.5,.65,2.5,0,7.95,-15.6,limestone);
+   for(const side of [-1,1]){
+     box(6.3,.25,27,side*17,-.12,0,limestone);
+     for(let z=-7;z<17;z+=7.5){
+       box(2.4,.58,2.4,side*16.7,.29,z,limestone);const art=new THREE.Mesh(new THREE.TorusKnotGeometry(.74,.21,40,8),bronze);art.rotation.x=.5;art.position.set(side*16.7,1.5,z);scene.add(art);
+       box(.14,3.2,.14,side*19,1.6,z,metal);box(.55,.18,.42,side*19,3.2,z,glow);
+     }
+   }
+   sign('MARROW  /  CIVIC ARCHIVE',0,8.65,-15.9,13);
+ }else if(id==='estate'){
+   // Terraced apartments with balcony frames, lobby canopies and gardens.
+   const brick=tileMaterial(material(0x82766e),'masonry',3),rail=material(0x43535b,.55,.65);
+   for(const side of [-1,1]){
+     for(let i=0;i<3;i++){
+       const z=-7+i*12.7,h=13+i*3,x=side*19;
+       box(9,h,11.6,x,h/2,z,kit.facade(1,11.6,h));
+       box(9.2,.22,11.8,x,h+.11,z,stone);
+       for(let y=3.6;y<h-1;y+=3.2){
+         box(2.0,.19,9.5,side*13.65,y-.095,z,brick);
+         box(.10,.9,9.5,side*12.7,y+.45,z,rail);
+         for(let zz=-4.3;zz<=4.3;zz+=2.85)image('balcony',2.5,2.0,side*14.42,y+1.18,z+zz,side>0?-Math.PI/2:Math.PI/2);
+       }
+       box(2.3,.20,4.8,side*13.8,2.75,z,metal);
+       image('cafe',4.6,2.2,side*14.45,1.4,z,side>0?-Math.PI/2:Math.PI/2);
+     }
+     for(let z=-5;z<21;z+=8){box(1.4,.64,2.6,side*13.1,.32,z,stone);box(1.25,.24,2.4,side*13.1,.70,z,material(0x47674f,.95));}
+   }
+   sign('LANTERN  /  RESIDENCES',0,8.8,-15.9,12);
+ }
  // Real urban silhouettes and lit storefronts behind the playable gallery.
  for(let x=-55;x<=55;x+=11){const h=20+((x+60)*17%31);box(10,h,12,x,h*.5,-37,kit.facade(Math.abs(x)%10,10,h));}
- const v=createUrbanVehicle({variant:Object.keys(EXPANSION_SPECS).indexOf(id),color:0x65737b});v.position.set(-12.3,0,18);v.rotation.y=.14;scene.add(v);
+ const v=createUrbanVehicle({variant:Object.keys(EXPANSION_SPECS).indexOf(id),color:0x65737b});v.position.set(-12.3*span,0,18);v.rotation.y=.14;scene.add(v);
  return {decor:[],updaters:[],rain:null};
 }

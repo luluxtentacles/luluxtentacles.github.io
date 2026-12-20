@@ -1,16 +1,18 @@
 // V5 modular cast service: preloads the fitted character/weapon templates in
 // loadModels(), then spawns clones synchronously from createPersonRig().
 import * as THREE from 'three';
-import { buildGaitClips } from './gait.js?v=sv101';
-import { ROLES, ARMED_ROLES, lookFor, fittedLook } from './cast-looks.js?v=sv101';
+import { buildGaitClips } from './gait.js?v=sv102';
+import { ROLES, ARMED_ROLES, lookFor, fittedLook } from './cast-looks.js?v=sv102';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
-import { CHAR_SCALE, clamp } from './config.js?v=sv101';
-import { WardrobeLibrary } from './wardrobe.js?v=sv101';
-import { createPumpWeapon, createRocketWeapon } from './weapon-art.js?v=sv101';
-import { WeaponLibrary, WeaponRig } from './weapons.js?v=sv101';
+import { CHAR_SCALE, clamp } from './config.js?v=sv102';
+import {applyCivilianTextile} from './clothing-textures.js?v=sv102';
+import { WardrobeLibrary } from './wardrobe.js?v=sv102';
+import { createPumpWeapon, createRocketWeapon } from './weapon-art.js?v=sv102';
+import { WeaponLibrary, WeaponRig } from './weapons.js?v=sv102';
 
 const templates = new Map();
 const weaponTemplates = new Map();
+const armourTemplates=new Map();
 let loaded = false;
 let loadPromise = null;
 
@@ -75,9 +77,16 @@ export function loadModels(onProgress = () => {}) {
     }
     const compatBodies = compat.bodies || {};
     const gaitByBody = new Map();
-    const total = weaponIds.size + entries.size;
+    const armourBodies=[...new Set([...entries.values()].filter(e=>['enemy','sniper','subboss'].includes(e.role)).map(e=>looks.get(e.cast.id).body))];
+    const total = weaponIds.size + entries.size + armourBodies.length;
     let done = 0;
     const tasks = [
+      ...armourBodies.map(body=>async()=>{
+        try{
+          const fitted=wardrobe.manifest.bodies.find(b=>b.id===body)?.outfits.find(o=>o.id==='assassin');
+          if(fitted){const gltf=await wardrobe.load('assets/'+body+'/outfits/assassin.glb');gltf.scene.updateMatrixWorld(true);armourTemplates.set(body,gltf.scene);}
+        }catch(e){console.warn('Optional armour unavailable for '+body,e);}
+      }),
       ...Array.from(weaponIds, (id) => async () => {
         weaponTemplates.set(id, await weaponLib.create(id));
       }),
@@ -86,6 +95,7 @@ export function loadModels(onProgress = () => {}) {
         const person = await wardrobe.create(look.body, { outfit: look.outfit, hair: look.hair, tone: look.tone });
         person.setColors({ hair: look.hairTint, clothing: look.clothingTint });
         person.styleFace(look.face, look.hairShape);
+        applyCivilianTextile(person.root,look.pattern);
         let top = 0;
         person.root.traverse((o) => {
           if (o.isSkinnedMesh && o.name.startsWith('SkinBody')) {
@@ -134,6 +144,44 @@ export function loadModels(onProgress = () => {}) {
   return loadPromise;
 }
 
+// Fit the original vest on the same skeleton; only heavy soldiers get the
+// articulated plates, placed on limb bones so kneeling and running still work.
+let plateGeometry,plateMaterial;
+function applySoldierArmour(model,bones,body,tier){
+ const tint=tier==='heavy'?0x58636a:tier==='medium'?0x747d64:0x9a9d84;
+ let vested=false;
+ model.traverse(o=>{
+  if(!o.isMesh)return;
+  if(o.name.startsWith('Armor_'))vested=true;
+  if(!/^(Outfit_|Armor_)/.test(o.name))return;
+  const copy=m=>{const n=m.clone();n.color.multiply(new THREE.Color(tint));return n;};
+  o.material=Array.isArray(o.material)?o.material.map(copy):copy(o.material);
+ });
+ if(tier==='light')return;
+ const src=armourTemplates.get(body);
+ if(src&&!vested){
+  const group=new THREE.Group();group.name='FittedBallisticVest';
+  src.traverse(o=>{
+   if(!o.isSkinnedMesh||!o.name.startsWith('Armor_'))return;
+   const joints=o.skeleton.bones.map(b=>bones[b.name]);if(joints.some(b=>!b))return;
+   const mesh=o.clone(false),copy=m=>{const n=m.clone();n.color.multiply(new THREE.Color(tint));return n;};
+   mesh.material=Array.isArray(o.material)?o.material.map(copy):copy(o.material);
+   o.matrixWorld.decompose(mesh.position,mesh.quaternion,mesh.scale);
+   mesh.bind(new THREE.Skeleton(joints,o.skeleton.boneInverses.map(m=>m.clone())),o.bindMatrix.clone());
+   mesh.frustumCulled=false;mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);
+  });model.add(group);
+ }
+ if(tier!=='heavy')return;
+ plateGeometry??=new THREE.SphereGeometry(1,10,8);
+ plateMaterial??=new THREE.MeshStandardMaterial({color:0x37434b,roughness:.78,metalness:.24});
+ for(const side of ['l','r'])for(const [joint,sz,f] of [['upperarm',[.105,.14,.106],.19],['calf',[.09,.115,.09],.09],['lowerarm',[.075,.12,.075],.30]]){
+  const bone=bones[joint+'_'+side],child=bone?.children.find(c=>c.isBone);
+  if(!bone||!child||child.position.lengthSq()<.00001)continue;
+  const p=new THREE.Mesh(plateGeometry,plateMaterial);p.name='ArmourPlate_'+joint+'_'+side;
+  p.scale.set(...sz);p.position.copy(child.position).multiplyScalar(f);
+  p.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),child.position.clone().normalize());p.castShadow=true;bone.add(p);
+ }
+}
 export function createPersonRig(cast, height, opts = {}) {
   if (!loaded || !cast) return null;
   const tpl = templates.get(cast.id);
@@ -162,6 +210,7 @@ export function createPersonRig(cast, height, opts = {}) {
   });
   if (bones.hand_r) bones.fistr = bones.hand_r;
   if (bones.hand_l) bones.fistl = bones.hand_l;
+  if(opts.armourClass)applySoldierArmour(model,bones,tpl.look.body,opts.armourClass);
   const mixer = new THREE.AnimationMixer(model);
   const actions = {};
   for (const nm of ['Idle', 'IdleLook', 'IdleTalk', 'IdleCheck', 'Walk', 'Run', 'StrafeL', 'StrafeR', 'Alert', 'Death', 'SitDown']) {
