@@ -314,7 +314,20 @@ export class WardrobeCharacter {
         p.setXYZ(i, x,y,z);
       }
       p.needsUpdate = true; geo.computeBoundingBox();
-      o.geometry = geo;
+      if(facial&&(!geo.morphAttributes.position?.length||geo.morphTargetsRelative)){
+        const delta=new Float32Array(p.count*3);
+        for(let i=0;i<p.count;i++){
+          const x=p.getX(i),y=p.getY(i),z=p.getZ(i),rel=(top-y)/top;
+          const brow=Math.exp(-Math.pow((rel-.055)/.016,2));
+          const mouth=Math.exp(-Math.pow((rel-.102)/.012,2))*Math.exp(-Math.pow(x/(top*.042),2));
+          const front=THREE.MathUtils.smoothstep(z,top*.034,top*.075);
+          if(o.name.startsWith('Eyebrows_'))delta[i*3+1]=-top*.007*(1-Math.min(1,Math.abs(x)/(top*.08)));
+          else if(o.name.startsWith('SkinBody')){delta[i*3+1]=front*top*(-.004*brow+.003*mouth);delta[i*3]=x*mouth*.13*front;}
+        }
+        const attr=new THREE.Float32BufferAttribute(delta,3);attr.name='HitGrimace';
+        geo.morphTargetsRelative=true;geo.morphAttributes.position=[...(geo.morphAttributes.position||[]),attr];
+      }
+      o.geometry = geo;o.updateMorphTargets?.();
     });
     // Keep brows coordinated with the hair, without colouring the eyes.
     this.root.traverse(o => {

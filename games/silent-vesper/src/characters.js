@@ -1,13 +1,13 @@
 // V5 modular cast service: preloads the fitted character/weapon templates in
 // loadModels(), then spawns clones synchronously from createPersonRig().
 import * as THREE from 'three';
-import { buildGaitClips } from './gait.js?v=sv90';
-import { ROLES, ARMED_ROLES, lookFor, fittedLook } from './cast-looks.js?v=sv90';
+import { buildGaitClips } from './gait.js?v=sv91';
+import { ROLES, ARMED_ROLES, lookFor, fittedLook } from './cast-looks.js?v=sv91';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
-import { CHAR_SCALE, clamp } from './config.js?v=sv90';
-import { WardrobeLibrary } from './wardrobe.js?v=sv90';
-import { createPumpWeapon } from './weapon-art.js?v=sv90';
-import { WeaponLibrary, WeaponRig } from './weapons.js?v=sv90';
+import { CHAR_SCALE, clamp } from './config.js?v=sv91';
+import { WardrobeLibrary } from './wardrobe.js?v=sv91';
+import { createPumpWeapon, createRocketWeapon } from './weapon-art.js?v=sv91';
+import { WeaponLibrary, WeaponRig } from './weapons.js?v=sv91';
 
 const templates = new Map();
 const weaponTemplates = new Map();
@@ -63,6 +63,7 @@ export function loadModels(onProgress = () => {}) {
     const looks = new Map();
     const weaponIds = new Set(weaponLib.manifest.map(w=>w.id));
     weaponTemplates.set('shotgun_pump',createPumpWeapon());
+    weaponTemplates.set('rocket_arcade',createRocketWeapon());
     for (const { cast, role } of entries.values()) {
       const requested = lookFor(cast, role);
       const look = fittedLook(requested, wardrobe.manifest, role);
@@ -167,6 +168,7 @@ export function createPersonRig(cast, height, opts = {}) {
     if (tpl.clips[nm]) actions[nm] = mixer.clipAction(tpl.clips[nm]);
   }
   const rig = { root, model, bones, mixer, actions, gait: tpl.gait, crouch:tpl.crouch, modelScale: height / tpl.height * (opts.charScale ?? CHAR_SCALE), animName: null, weaponRig: null, rifle: null };
+  rig.hitExpressions=[];model.traverse(o=>{const i=o.morphTargetDictionary?.HitGrimace;if(Number.isInteger(i))rig.hitExpressions.push({o,i});});
   if (opts.armed) {
     const ow = cast.wardrobe && cast.wardrobe.weapon;
     const wid = opts.weapon || (ow !== undefined ? ow : (tpl.look.weapon || 'rifle_carbine'));

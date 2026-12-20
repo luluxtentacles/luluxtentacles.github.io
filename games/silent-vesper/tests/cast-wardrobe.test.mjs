@@ -2,7 +2,7 @@
 // previous tests which only checked that the scene and character definitions ran.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ROLES, lookFor, fittedLook } from '../src/cast-looks.js?v=sv90';
+import { ROLES, lookFor, fittedLook } from '../src/cast-looks.js?v=sv91';
 const manifest = JSON.parse(readFileSync(process.argv[2] || new URL('../assets/v5/manifest.json', import.meta.url), 'utf8'));
 const seen = new Set();
 const resolved = [];

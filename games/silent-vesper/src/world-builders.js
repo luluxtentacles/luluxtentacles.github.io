@@ -1,12 +1,14 @@
-import { AVENUE_STAIR } from './sniper-nav.js?v=sv90';
-import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv90';
-import {buildExpansionDistrict} from './expansion-world.js?v=sv90';
-import {dressDistrict} from './district-detail.js?v=sv90';
-import {finishEnvironment} from './scene-art.js?v=sv90';
+import {paintSign} from './signage.js?v=sv91';
+import {addUrbanGround} from './urban-ground.js?v=sv91';
+import { AVENUE_STAIR } from './sniper-nav.js?v=sv91';
+import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv91';
+import {buildExpansionDistrict} from './expansion-world.js?v=sv91';
+import {dressDistrict} from './district-detail.js?v=sv91';
+import {finishEnvironment,separateCoplanarWalls} from './scene-art.js?v=sv91';
 // ---------- textures ----------
 import * as THREE from 'three';
-import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv90';
-import { makeCityKit } from './city-kit.js?v=sv90';
+import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv91';
+import { makeCityKit } from './city-kit.js?v=sv91';
 
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');
@@ -112,23 +114,7 @@ function makeFacadeMaps(variant) {
 
 function makeSignTexture(text, color) {
   return canvasTex(512, 128, (g, w, h) => {
-    g.clearRect(0, 0, w, h);
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.font = 'bold 72px "Trebuchet MS", Arial, sans-serif';
-    g.shadowColor = color;
-    g.shadowBlur = 26;
-    g.strokeStyle = color;
-    g.lineWidth = 4;
-    g.strokeRect(10, 12, w - 20, h - 24);
-    g.fillStyle = color;
-    g.fillText(text, w / 2, h / 2 + 4);
-    g.shadowBlur = 8;
-    g.fillStyle = '#fff6ff';
-    g.globalAlpha = 0.72;
-    g.fillText(text, w / 2, h / 2 + 4);
-    g.globalAlpha = 1;
-    g.shadowBlur = 0;
+    paintSign(g,w,h,text,color);
   });
 }
 
@@ -494,13 +480,13 @@ export function buildRooftop(scene) {
   const cityWallMat = kit.facade(1, 26.4, 44);
   const vantageMat = kit.facade(3, 56, 60);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(700, 700), matStd(0x07051a, 0.9, 0.1));
-  ground.rotation.x = -Math.PI / 2; ground.position.set(0, -46, -20); scene.add(ground);
+  addUrbanGround(scene,{y:-46,extent:620,spacing:28,centerZ:-20});
   // Hotel tower beneath the roof deck so the set reads as a real rooftop.
   const hotel = new THREE.Mesh(new THREE.BoxGeometry(26.4, 44, 21.8), [cityWallMat, cityWallMat, matStd(0x0b0718, 0.85, 0.1), matStd(0x0b0718, 0.85, 0.1), cityWallMat, cityWallMat]);
-  hotel.position.set(0, -22, -1.3); scene.add(hotel);
+  hotel.position.set(0, -23, -1.3); hotel.scale.y=46/44; scene.add(hotel);
   // Vantage building across from the hotel (roof edge just under the camera).
   const vantage = new THREE.Mesh(new THREE.BoxGeometry(56, 60, 42), [vantageMat, vantageMat, matStd(0x0b0718, 0.85, 0.1), matStd(0x0b0718, 0.85, 0.1), vantageMat, vantageMat]);
-  vantage.position.set(0, 14.8 - 30, 103); scene.add(vantage);
+  vantage.position.set(0, (14.8-46)/2, 103); vantage.scale.y=60.8/60; scene.add(vantage);
   // Surrounding blocks, kept below the sightline corridor and under the eye line.
   for (let gx = -120; gx <= 120; gx += 24) {
     for (let gz = -150; gz <= 44; gz += 26) {
@@ -638,8 +624,9 @@ export function buildRooftop(scene) {
   const poolSign = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.15), kit.marqueeMat('POOL BAR', '#ff5fd2'));
   poolSign.position.set(-9.5, 3.05, -7.72); scene.add(poolSign);
   for (const cz of [-4.1, -0.3, 3.5]) kit.box(scene, 0.07, 0.07, 2.4, 9.62, 2.39, cz, kit.neonMat(0xff5fd2));
-  kit.addSkyline(scene, { zNear: -38, zFar: -200, xNear: 26, xFar: 108, perSide: 16, minH: 28, maxH: 150, adChance: 0.35, center: true, centerCount: 9 });
-  kit.addSpire(scene, 22, -166, 20, 46, { tiers: 5, neonA: 0xff6ad5, neonB: 0x57e0ff });
+  const groundedSkyline=new THREE.Group();groundedSkyline.position.y=-46;scene.add(groundedSkyline);
+  kit.addSkyline(groundedSkyline, { zNear: -38, zFar: -200, xNear: 26, xFar: 108, perSide: 16, minH: 74, maxH: 196, adChance: 0.35, center: true, centerCount: 9 });
+  kit.addSpire(groundedSkyline, 22, -166, 20, 46, { tiers: 5, neonA: 0xff6ad5, neonB: 0x57e0ff });
   kit.addWetReflections(scene, { xMin: -12, xMax: 12, zStart: 8, zEnd: -12, count: 12, y: 0.061, widthMin: 0.35, widthMax: 0.9, lenMin: 1.2, lenMax: 3.4 });
   out.rain = REDUCED ? null : kit.addRain(scene, { count: 380, xHalf: 22, yMax: 34, zNear: 74, zFar: -18, opacity: 0.13, len: 1.2 });
   out.updaters.push(kit.addHoloFish(scene, { x: 0, y: 27, z: -58, scale: 1.7, color: 0x6bf0d0, color2: 0xff6ad5, speed: 1.4 }));
@@ -1285,7 +1272,9 @@ export function buildSkyline(scene) {
   const sky = new THREE.Mesh(new THREE.PlaneGeometry(520, 260), new THREE.MeshBasicMaterial({ map: makeSkyTexture(), fog: false, depthWrite: false, toneMapped: false }));
   sky.position.set(0, 65, -170); scene.add(sky);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(700, 700), matStd(0x060814, 0.88, 0.1));
-  ground.rotation.x = -Math.PI / 2; ground.position.set(0, -44, -30); scene.add(ground);
+  addUrbanGround(scene,{y:-44,extent:620,spacing:28,centerZ:-30});
+  // Grounded tower beneath the actual rooftop deck.
+  box(scene,26,44,22,0,-22,0,kit.facade(kit.pickFacade(.65),26,44));
 
   // rooftop deck at y=0, fast-looking helipad and skybridge perches
   box(scene, 26, 0.6, 22, 0, -0.3, 0, matStd(0x141428, 0.55, 0.35), { recv: true });
@@ -1329,9 +1318,10 @@ export function buildSkyline(scene) {
     [-32, -36, 18, 18, 104], [31, -39, 19, 19, 116], [-15, -31, 13, 13, 78], [15, -34, 13, 13, 88],
     [0, -42, 15, 15, 70], [-44, 16, 17, 17, 118], [44, 20, 17, 17, 124],
   ];
-  for (const [tx, tz, tw, td, th] of towers) kit.addTower(scene, tx, tz, tw, td, th, { ad: true, adChance: 0.45 });
-  kit.addSkyline(scene, { zNear: -52, zFar: -270, xNear: 28, xFar: 124, perSide: 16, minH: 44, maxH: 165, adChance: 0.4, center: true, centerCount: 15 });
-  kit.addSpire(scene, 0, -238, 24, 56, { tiers: 6, neonA: 0xff4fd8, neonB: 0x4fe6ff });
+  const cityBase=new THREE.Group();cityBase.position.y=-44;scene.add(cityBase);
+  for (const [tx, tz, tw, td, th] of towers) kit.addTower(cityBase, tx, tz, tw, td, th+44, { ad: true, adChance: 0.45 });
+  kit.addSkyline(cityBase, { zNear: -52, zFar: -270, xNear: 28, xFar: 124, perSide: 16, minH: 88, maxH: 209, adChance: 0.4, center: true, centerCount: 15 });
+  kit.addSpire(cityBase, 0, -238, 24, 56, { tiers: 6, neonA: 0xff4fd8, neonB: 0x4fe6ff });
 
   // friendly spotter chopper hanging off the starboard side
   const heli = new THREE.Group();
@@ -1694,6 +1684,7 @@ export function buildLocation(scene, id) {
   if(id!=='avenue')dressDistrict(scene,id,LOCATIONS[id]?.spots||[]);
   pruneToVantageViews(scene, id);
   finishEnvironment(scene);
+  separateCoplanarWalls(scene);
   if (ref && ref.rain && ref.rain.userData && typeof ref.rain.userData.tick === 'function') {
     ref.updaters.push(ref.rain.userData.tick);
   }

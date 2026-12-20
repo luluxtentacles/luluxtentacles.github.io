@@ -1,14 +1,16 @@
-import {streetSightScreens} from './vcop-connectors.js?v=sv90';
-import {facadeTexture} from './art-images.js?v=sv90';
-import {createUrbanVehicle} from './vehicle-art.js?v=sv90';
-import {finishEnvironment,cargoCrate,ventilationUnit} from './scene-art.js?v=sv90';
+import {paintSign} from './signage.js?v=sv91';
+import {addUrbanGround} from './urban-ground.js?v=sv91';
+import {streetSightScreens} from './vcop-connectors.js?v=sv91';
+import {facadeTexture} from './art-images.js?v=sv91';
+import {createUrbanVehicle} from './vehicle-art.js?v=sv91';
+import {finishEnvironment,separateCoplanarWalls,cargoCrate,ventilationUnit} from './scene-art.js?v=sv91';
 // Virtua Cop stage builder. Builds either the outdoor arcade street or an
 // indoor room-to-room run from the layout handed in by the procedural generator
 // (vcop-gen.js). All cover props are placed from layout.covers; all camera
 // scene data comes from layout.scenes. One scene per generated layout.
 import * as THREE from 'three';
-import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv90';
-import { makeCityKit } from './city-kit.js?v=sv90';
+import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv91';
+import { makeCityKit } from './city-kit.js?v=sv91';
 
 function hashStr(s) {
   let h = 2166136261 >>> 0;
@@ -76,6 +78,7 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
   const pick = () => (indoors ? neon : streetNeon)[Math.floor(rand() * (indoors ? neon : streetNeon).length)];
   const hex = (n) => '#' + (n >>> 0).toString(16).padStart(6, '0');
   const out = { decor: [], updaters: [] };
+  const parkedCars=[];
   // Local y-offset-aware box helper: per-room loops set yOff so one room builder
   // can be stacked at any floor level; covers/transitions reset yOff to 0.
   let yOff = 0;
@@ -89,14 +92,10 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
   const signWords = ['ARCADE', 'HOTEL', 'RAMEN', '24H', 'PAWN', 'CLUB', 'NEON', 'TAXI', 'NIGHT', 'VESPER'];
   const signAt = (word, x, y, z, w, h, col, ry, parent = scene) => {
     const tex = kit.tex(384, 96, (g, cw, ch) => {
-      g.fillStyle = 'rgba(6,4,14,0.92)'; g.fillRect(0, 0, cw, ch);
-      g.strokeStyle = hex(col); g.lineWidth = 4; g.strokeRect(5, 5, cw - 10, ch - 10);
-      g.font = 'bold 56px "Trebuchet MS", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.shadowColor = hex(col); g.shadowBlur = 18; g.fillStyle = '#fff3fa';
-      g.fillText(word, cw / 2, ch / 2 + 3);
+      paintSign(g,cw,ch,word,hex(col));
     });
     const mat = tex
-      ? new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false, side: THREE.DoubleSide })
+      ? new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, side: THREE.DoubleSide, polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2 })
       : new THREE.MeshBasicMaterial({ color: col, toneMapped: false, side: THREE.DoubleSide });
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
     sign.position.set(x, y + yOff, z);
@@ -250,17 +249,18 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
       cool.position.set(22, 26, 8); scene.add(cool);
     }
     const chunks = Array.isArray(layout.rooms) ? layout.rooms : [];
+    if(!indoors)addUrbanGround(scene,{y:-.28,extent:260,spacing:30});
     if(layout.rooftop){
       scene.background=new THREE.Color(layout.roofTheme==='harbour'?0x182b3f:0x182033);
       scene.fog=new THREE.Fog(0x182638,75,250);
       scene.add(new THREE.HemisphereLight(0xc3e6ff,0x424254,1.35));
       const moon=new THREE.DirectionalLight(0xd9e7ff,1.6);moon.position.set(15,36,20);scene.add(moon);
-      const b=layout.bounds,groundMat=new THREE.MeshStandardMaterial({color:0x1e2935,roughness:.89});
-      addBox(scene,260,.3,260,(b.xMin+b.xMax)/2,-3.25,(b.zMin+b.zMax)/2,groundMat);
-      for(let i=0;i<32;i++){
-        const col=i%8,row=Math.floor(i/8),x=-85+col*24,z=-68+row*43;
-        if(x>b.xMin-9&&x<b.xMax+9&&z>b.zMin-9&&z<b.zMax+9)continue;
-        const bh=10+rand()*29,bw=9+rand()*7,bd=10+rand()*7;
+      const b=layout.bounds;
+      addUrbanGround(scene,{y:-3,extent:420,spacing:28});
+      for(let i=0;i<80;i++){
+        const col=i%10,row=Math.floor(i/10),x=-126+col*28,z=-98+row*28;
+        if(x>b.xMin-14&&x<b.xMax+14&&z>b.zMin-14&&z<b.zMax+14)continue;
+        const bh=8+rand()*30,bw=15+rand()*3,bd=14+rand()*4;
         addBox(scene,bw,bh,bd,x,bh/2-3,z,kit.facade(kit.pickFacade(.55),bw,bh));
         addBox(scene,bw+.2,.23,bd+.2,x,bh-2.9,z,darkMetal);
       }
@@ -413,6 +413,26 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
         }
         const pl1 = new THREE.PointLight(roomPal.light, 12, 23, 2); pl1.position.set(-rh * 0.35, fy + H - 0.55, hd * 0.28); g.add(pl1);
         const pl2 = new THREE.PointLight(roomPal.accent, 10, 21, 2); pl2.position.set(rh * 0.35, fy + H - 0.55, -hd * 0.28); g.add(pl2);
+        if(localTheme==='mall'||localTheme==='office'){
+          const isMall=localTheme==='mall',shops=['RAMEN','NEON','NIGHT','ARCADE','24H','PAWN'];
+          const pale=new THREE.MeshStandardMaterial({color:isMall?0x8a8780:0x596a72,roughness:.68,metalness:.12});
+          const shopGlass=new THREE.MeshStandardMaterial({color:0x6ba1af,roughness:.23,metalness:.55,transparent:true,opacity:.29,depthWrite:false});
+          const warm=new THREE.MeshBasicMaterial({color:isMall?0xffe1ae:0xc5e6ed});
+          for(const side of [-1,1])for(let j=0;j<3;j++){
+            const z=-hd+2.5+j*(hd*2-5)/2;
+            if(side===(idx%2?1:-1)&&Math.abs(z)<2.7)continue;
+            const x=side*(rh-.38),span=Math.min(3.7,hd*.45);
+            addBox(g,.11,2.75,span,x,fy+1.48,z,pale);
+            const tex=facadeTexture(isMall?['retail','cafe','closedshop'][j%3]:'officewindow');
+            if(tex){const panel=new THREE.Mesh(new THREE.PlaneGeometry(span-.35,2.04),new THREE.MeshStandardMaterial({map:tex,color:0xffffff,roughness:.65,metalness:.1,side:THREE.DoubleSide}));panel.position.set(x-side*.08,fy+1.3,z);panel.rotation.y=side>0?-Math.PI/2:Math.PI/2;g.add(panel);}
+            addBox(g,.055,2.04,span-.36,x-side*.13,fy+1.3,z,shopGlass);
+            for(const k of [-1,0,1])addBox(g,.075,2.14,.055,x-side*.17,fy+1.33,z+k*(span-.36)/2,darkMetal);
+            addBox(g,.35,.12,span,x-side*.1,fy+2.66,z,warm);
+            signAt(isMall?shops[(j+(side>0?3:0))%shops.length]:['MERIDIAN','MEETING 04','WORKSPACE'][j],x-side*.23,fy+2.93,z,span-.15,.48,isMall?pick():0x80bfc6,side>0?-Math.PI/2:Math.PI/2,g);
+          }
+          if(isMall){for(let z=-hd+1;z<hd-1;z+=2.4){addBox(g,.075,.016,2.18,-rh+.82,fy+.014,z,whitePaint);addBox(g,.075,.016,2.18,rh-.82,fy+.014,z,whitePaint);}}
+          else {for(let j=0;j<3;j++)addBox(g,1.3,.065,1.9,-rh*.55+j*rh*.55,fy+H-.29,0,warm);}
+        }
         if (localTheme === 'parking') {
           const yellow = new THREE.MeshStandardMaterial({color:0xe8b74b,roughness:.72});
           for (const side of [-1,1]) {
@@ -423,7 +443,7 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
             // Real parked vehicles behind the marked edge, clear of nav.
             for(let z=-hd+3.4;z<hd-2.3;z+=6.1){
               const car=createUrbanVehicle({color:side<0?0x566577:0x67494a,variant:Math.round(z+hd)%4});
-              car.scale.setScalar(.96);car.position.set(side*(rh+1.05),fy,z);car.rotation.y=side>0?Math.PI:0;g.add(car);
+              car.scale.setScalar(.96);car.position.set(side*(rh+1.05),fy,z);car.rotation.y=side>0?Math.PI:0;g.add(car);parkedCars.push(car);
             }
             addBox(g,.06,.018,hd*2-1,side*(rh-2.75),fy+.012,0,whitePaint);
             signAt('P  B1',side*(rh+1.92),fy+2.65,-hd*.35,2.5,.7,0xffcb55,side>0?-Math.PI/2:Math.PI/2,g);
@@ -496,12 +516,12 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
             const front=side*(edge+.05);
             addBox(g,.12,2.28,bd-.72,front,1.30,z,darkMetal);
             for(const k of [-1,1]){
-              addBox(g,.055,1.65,(bd-1.65)/2,front-side*.08,1.43,z+k*(bd*.25+.12),glassMat);
-              addBox(g,.072,.045,(bd-1.65)/2,front-side*.10,1.06,z+k*(bd*.25+.12),chromeMat);
+              addBox(g,.055,1.65,(bd-1.65)/2,front-side*.14,1.43,z+k*(bd*.25+.12),glassMat);
+              addBox(g,.072,.045,(bd-1.65)/2,front-side*.19,1.06,z+k*(bd*.25+.12),chromeMat);
             }
-            for(const k of [-1,1])addBox(g,.11,2.1,.09,front-side*.11,1.18,z+k*.62,chromeMat);
-            addBox(g,.09,2.12,1.15,front-side*.07,1.18,z,new THREE.MeshStandardMaterial({color:0x18262f,roughness:.50,metalness:.46}));
-            addBox(g,.12,.10,.15,front-side*.15,1.14,z+.40,chromeMat);
+            for(const k of [-1,1])addBox(g,.11,2.1,.09,front-side*.22,1.18,z+k*.62,chromeMat);
+            addBox(g,.09,2.12,1.15,front-side*.155,1.18,z,new THREE.MeshStandardMaterial({color:0x18262f,roughness:.50,metalness:.46}));
+            addBox(g,.12,.10,.15,front-side*.22,1.14,z+.40,chromeMat);
             for(let level=1;level<=Math.min(4,Math.floor((bh-2)/3.0));level++){
               const y=3.15+level*2.9;
               if(y+2.3>bh)break;
@@ -510,9 +530,9 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
               addBox(g,.08,.09,2.75,front-side*.91,y+.96,z,chromeMat);
               for(const k of [-1.3,-.65,0,.65,1.3])addBox(g,.055,.94,.055,front-side*.9,y+.48,z+k,chromeMat);
               for(const k of [-1.28,1.28])addBox(g,.85,.07,.07,bx,y+.94,z+k,chromeMat);
-              addBox(g,.10,2.05,1.68,front-side*.035,y+1.03,z,darkMetal);
-              addBox(g,.12,1.89,1.52,front-side*.10,y+1.03,z,glassMat);
-              addBox(g,.13,1.89,.055,front-side*.16,y+1.03,z,chromeMat);
+              addBox(g,.10,2.05,1.68,front-side*.045,y+1.03,z,darkMetal);
+              addBox(g,.12,1.89,1.52,front-side*.145,y+1.03,z,glassMat);
+              addBox(g,.13,1.89,.055,front-side*.23,y+1.03,z,chromeMat);
             }
             const hvac=ventilationUnit(.85,.48,.15);hvac.rotation.y=side>0?-Math.PI/2:Math.PI/2;hvac.position.set(front-side*.13,5.4,z-bd*.30);g.add(hvac);
             const word = signWords[(bIdx + (side > 0 ? 3 : 0)) % signWords.length];
@@ -531,7 +551,7 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
       const width=b.hw*2,depth=b.hd*2;
       const mat=kit.facade(kit.pickFacade(.22),Math.max(width,depth),b.h);
       addBox(scene,width,b.h,depth,b.x,b.y+b.h/2,b.z,mat,b.rot);
-      addBox(scene,width+.10,.18,depth+.10,b.x,b.y+b.h-.18,b.z,darkMetal,b.rot);
+      addBox(scene,width+.10,.18,depth+.10,b.x,b.y+b.h+.09,b.z,darkMetal,b.rot);
     }
     const trFloorMat = (i) => indoors ? roomFloorMats[i % roomFloorMats.length] : asphalt;
     const armFloor = (a, b, ya, yb, hw, mat) => {
@@ -601,10 +621,10 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
         const wallH = 5.2 + dy, m1 = new THREE.MeshStandardMaterial({ color: 0x1a1730, roughness: 0.85, metalness: 0.1 });
         for (const s of [-1, 1]) {
           if (axisX) {
-            addBox(scene, len + 0.5, wallH, 0.42, cx, lo + wallH / 2, a.z + s * (hw + 0.3), m1);
+            addBox(scene, Math.max(.05,len-.06), wallH, 0.42, cx, lo + wallH / 2, a.z + s * (hw + 0.3), m1);
             addBox(scene, len * 0.8, 0.14, 0.08, cx, midY + 1.9, a.z + s * (hw + 0.06), glowPick());
           } else {
-            addBox(scene, 0.42, wallH, len + 0.5, a.x + s * (hw + 0.3), lo + wallH / 2, cz, m1);
+            addBox(scene, 0.42, wallH, Math.max(.05,len-.06), a.x + s * (hw + 0.3), lo + wallH / 2, cz, m1);
             addBox(scene, 0.08, 0.14, len * 0.8, a.x + s * (hw + 0.06), midY + 1.9, cz, glowPick());
           }
         }
@@ -1179,10 +1199,10 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
     g.position.set(c.x, c.y || 0, c.z); g.rotation.y = c.rot || 0; scene.add(g);
   }
 
-  const impactCovers=[];
+  const impactCovers=[...parkedCars],carCovers=[...parkedCars];
   (layout.coversLocal || layout.covers || []).forEach((c, i) => {
     const start=scene.children.length;
-    if (c.kind === 'car') addCar(c, i);
+    if (c.kind === 'car') {addCar(c,i);carCovers.push(...scene.children.slice(start));}
     else if (c.kind === 'crates') addCrates(c, i);
     else if (c.kind === 'barrier') addBarrier(c);
     else if (c.kind === 'dumpster') addDumpster(c);
@@ -1198,6 +1218,7 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
     impactCovers.push(...scene.children.slice(start));
   });
   worldScene.userData.impactCovers=impactCovers;
+  worldScene.userData.carCoverMeshes=carCovers;
 
   // Background/fog belong to the real Scene, not the rotated stage group.
   if (worldScene) {
@@ -1205,5 +1226,6 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
     if (scene.fog) worldScene.fog = scene.fog;
   }
   finishEnvironment(stageRoot);
+  separateCoplanarWalls(stageRoot);
   return out;
 }

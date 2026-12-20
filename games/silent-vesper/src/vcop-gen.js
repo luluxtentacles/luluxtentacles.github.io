@@ -1,4 +1,4 @@
-import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv90';
+import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv91';
 // Procedural Virtua Cop section generator. Pure and seeded: produces the same
 // layout shape as the legacy VCOP_LAYOUT plus env metadata for vcop-stage.
 // Two families: outdoor neon streets and indoor room-to-room runs. Every layout
@@ -6,7 +6,7 @@ import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv90';
 // stairs/escalators/corridors), 6 cover props per section (each with a gunman
 // spot behind it), civilians off the firing lanes, and scene-0 pairs for
 // hostage / charge / medkit placement.
-import { VCOP_FOV, mulberry32 } from './config.js?v=sv90';
+import { VCOP_FOV, mulberry32 } from './config.js?v=sv91';
 
 export const VCOP_LABELS = {
   'vc-car': 'behind a car', 'vc-crates': 'behind crates', 'vc-barrier': 'behind a barrier',
@@ -151,7 +151,7 @@ export function generateVcopLayout(opts = {}) {
   const themePool = indoor ? ROOM_THEMES : STREET_THEMES;
   const areaNames = shuffleWith(areaPool, rand).slice(0, 3);
   const areaThemes = shuffleWith(themePool, rand);
-  const underground = !rooftop && (rs % (indoor ? 2 : 3) === 0 || locId === 'metro');
+  const underground = !rooftop && !opts.roomTheme && (rs % (indoor ? 2 : 3) === 0 || locId === 'metro');
   const mixed = !indoor && underground;
   if (underground) {
     areaNames[0] = indoor ? 'station concourse' : 'street entrance';
@@ -162,6 +162,11 @@ export function generateVcopLayout(opts = {}) {
   const expansion=EXPANSION_SPECS[locId];
   if(expansion){areaThemes[0]=expansion.theme;areaNames[0]=indoor?({canal:"flood control station",foundry:"turbine hall",datahub:"server exchange",terminal:"ticket concourse"}[locId]):expansion.label;}
   if(rooftop){areaNames.splice(0,3,opts.roofTheme==='harbour'?'harbour relay helipad':'communications tower roof',opts.roofTheme==='harbour'?'control offices':'network operations centre',opts.roofTheme==='harbour'?'engineering workshop':'service and power floor');areaThemes.splice(0,3,'office',opts.roofTheme==='harbour'?'office':'vault',opts.roofTheme==='harbour'?'museum':'office');}
+  if(indoor&&!underground&&!rooftop){
+    const labels={suite:'residential suites',office:'Meridian offices',mall:'Halcyon shopping galleria',arcade:'Pixel Nine arcade',club:'Afterimage lounge',hotel:'Sable House hotel lobby',museum:'Saito exhibition gallery',vault:'secure storage'};
+    if(opts.roomTheme)areaThemes.splice(0,3,opts.roomTheme,opts.roomTheme==='mall'?'mall':'office',opts.roomTheme==='mall'?'office':'vault');
+    for(let i=0;i<3;i++)if(labels[areaThemes[i]])areaNames[i]=labels[areaThemes[i]];
+  }
   const theme = areaThemes[0];
   const floorPats = indoor
     ? [[0, 2.2, 4.4], [0, 2.2, 0], [0, 0, 2.2], [0, 2.2, 2.2], [0, 1.8, 3.6], [0, 0, 0], [2.2, 0, 0]]

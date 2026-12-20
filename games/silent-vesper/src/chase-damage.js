@@ -2,8 +2,8 @@
 // of damage on THAT tyre, not four hits scattered across the car.
 export const WHEEL_HP=4;
 export const CHASE_DURABILITY=Object.freeze({
- regular:Object.freeze({body:16,driver:5,commander:1}),
- boss:Object.freeze({body:28,driver:12,commander:10}),
+ regular:Object.freeze({body:10,driver:5,commander:1}),
+ boss:Object.freeze({body:30,driver:12,commander:20}),
 });
 export const chaseDurability=boss=>CHASE_DURABILITY[boss?'boss':'regular'];
 export function initChaseDurability(car) {
@@ -18,6 +18,7 @@ export function damageChaseHealth(car,hit){
  if(!Number.isFinite(car.driverHp))car.driverHp=hp.driver;
  if(!car.wheelHp)car.wheelHp=[WHEEL_HP,WHEEL_HP,WHEEL_HP,WHEEL_HP];
  if(hit.zone==='wheel'){
+   if(car.bossVehicle)return {wrecked:false,partBroken:false,remaining:WHEEL_HP,max:WHEEL_HP,immune:true};
    const i=Number.isInteger(hit.wheelIndex)?hit.wheelIndex:-1;
    if(i<0||i>=car.wheelHp.length)return {wrecked:false,partBroken:false,remaining:null};
    car.wheelHp[i]=Math.max(0,car.wheelHp[i]-damage);

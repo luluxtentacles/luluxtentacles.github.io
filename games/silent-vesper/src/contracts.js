@@ -3,15 +3,15 @@ import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SUBBOSS_CAST_FEMALE, SNIPER_CAST, SNIPER_CAST_FEMALE, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES, BOSS_HP,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, WAVES_PER_STAGE, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SNIPER_LOOK_DROP, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel, hashSeed,
-} from './config.js?v=sv90';
-import { rooftopFlight, aerialPose } from './aerial-flight.js?v=sv90';
-import { generateVcopLayout } from './vcop-gen.js?v=sv90';
-import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv90';
-import { SHOTGUN_RUSHER_HP, SNIPER_HABITS, splitSniperPatrols } from './engagement.js?v=sv90';
-import { vcopFloorAt } from './vcop-nav.js?v=sv90';
+} from './config.js?v=sv91';
+import { rooftopFlight, aerialPose } from './aerial-flight.js?v=sv91';
+import { generateVcopLayout } from './vcop-gen.js?v=sv91';
+import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv91';
+import { SHOTGUN_RUSHER_HP, SNIPER_HABITS, splitSniperPatrols } from './engagement.js?v=sv91';
+import { vcopFloorAt } from './vcop-nav.js?v=sv91';
 
-import {chaseDurability} from './chase-damage.js?v=sv90';
-import {difficultyRules, normalizeDifficulty, ENTRY_ROUTES, reorderForEntry} from './difficulty.js?v=sv90';
+import {chaseDurability} from './chase-damage.js?v=sv91';
+import {difficultyRules, normalizeDifficulty, ENTRY_ROUTES, reorderForEntry} from './difficulty.js?v=sv91';
 
 // Balance each encounter rather than exhausting an all-male prefix of the
 // cast list. The first gender and the actors are seeded independently of
@@ -325,7 +325,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
   const lp = lookPairs[Math.floor(r() * lookPairs.length)];
   const contractCast = CAST.find((c) => c.id === lp[0]);
   const decoyCast = CAST.find((c) => c.id === lp[1]);
-  const contractName = CONTRACT_NAMES[(stageIndex * 3 + waveIdx) % CONTRACT_NAMES.length];
+  let contractName = CONTRACT_NAMES[(stageIndex * 3 + waveIdx) % CONTRACT_NAMES.length];
 
   // hostage + flanking captors first so nothing else lands on them
   const hostages = [];
@@ -377,7 +377,19 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
 
   // Sniper contract target goes in before the armed sentries so it always gets
   // a clean visible spot away from the armed lanes; later placements keep clear.
+  let contractStyle=wcfg.contractStyle || ['single','dual','meeting'][(castSeed>>>0)%3];
   if (wcfg.contract) {
+    const firstName=contractName, secondName=CONTRACT_NAMES[(stageIndex*3+waveIdx+3)%CONTRACT_NAMES.length];
+    const secondCast=CAST.filter(c=>c.id!==contractCast.id&&c.id!==decoyCast.id)[(castSeed>>>0)%(CAST.length-2)];
+    if(contractStyle==='meeting'){
+      const p=vPairs.find(p=>pairClearOfRoutes(p)&&farFromChars(p,2.6));
+      if(p){
+        const a=addChar(contractCast,{x:p.x-.86,y:p.y||0,z:p.z,homeX:p.x-.86,homeZ:p.z,faceY:Math.PI/2,role:'contract',isTarget:true,contract:true,name:firstName,activity:'talk',spotGroup:p.group});
+        const b=addChar(secondCast,{x:p.x+.86,y:p.y||0,z:p.z,homeX:p.x+.86,homeZ:p.z,faceY:-Math.PI/2,role:'contract',isTarget:true,contract:true,name:secondName,activity:'talk',spotGroup:p.group});
+        a.socialPartner=b.id;b.socialPartner=a.id;
+      }else contractStyle='dual';
+    }
+    if(!chars.some(c=>c.role==='contract')){
     const laneClear = (s, m) => armedRoutes.every((rt) => !routeNearPoint(rt, s.x, s.z, m));
     // Prefer a clear pedestrian lane. Never share an armed patrol route.
     const safeRoute = vRoutes.find(rt=>!armedRoutes.includes(rt) && !armedRoutes.some(a=>routesCross(a,rt))
@@ -394,7 +406,13 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
         if(rt)walkChar(contractCast,rt,{extra:{role:'contract',isTarget:true,contract:true,name:contractName}});
       }
     }
-
+    if(contractStyle==='dual'){
+      const cs=takeSpots(1,s=>spotClearOfArmed(s)&&laneClear(s,2),true,civPool)[0]||takeSpots(1,s=>spotClearOfArmed(s),true,civPool)[0];
+      if(cs)spotChar(secondCast,cs,{role:'contract',isTarget:true,contract:true,name:secondName});
+      else contractStyle='single';
+    }
+    }
+    contractName=chars.filter(c=>c.role==='contract').map(c=>c.name).join(' & ');
   }
 
   // Armed targets are a mixture of lane roamers and posted sentries; a posted
@@ -541,7 +559,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
   }
   // Virtua Cop street: keep the sidewalk crowd light so raiders stay readable
   // and few bystanders ever share a lane with the action.
-  const civCount = isChase ? 0 : (isVcop ? Math.min(7, Math.max(4, Math.round(wcfg.civilians * 0.3))) : wcfg.civilians);
+  const civCount = isChase ? 0 : (isVcop ? Math.min(7, Math.max(4, Math.round(wcfg.civilians * 0.3))) : (wcfg.civilians>0?wcfg.civilians+6:0));
   const restCasts = shuffle(CAST.filter((c) => c.id !== contractCast.id && c.id !== decoyCast.id), r);
   for (let i = 0; i < civCount; i++) {
     const cast = i === 0 ? decoyCast : restCasts[(i - 1) % restCasts.length];
@@ -555,6 +573,19 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
     if (sp) { spotChar(cast, sp, { role: 'civilian' }); continue; }
     const safeRoute = freeCivilianRoute();
     if (safeRoute) walkChar(cast, safeRoute, { speed: 0.78 + r() * 0.45, extra: { role: 'civilian' } });
+  }
+  if(areaMode==='sniper'){
+    const ambient=chars.filter(c=>c.role==='civilian'&&!c.walk&&(c.y||0)<.3);
+    for(const c of ambient){
+      if(c.activity)continue;
+      const partner=ambient.find(o=>o!==c&&!o.activity&&Math.abs(o.y-c.y)<.2&&Math.hypot(o.x-c.x,o.z-c.z)>1.2&&Math.hypot(o.x-c.x,o.z-c.z)<3.3);
+      if(partner){c.activity=partner.activity='talk';c.socialPartner=partner.id;partner.socialPartner=c.id;c.faceY=Math.atan2(partner.x-c.x,partner.z-c.z);partner.faceY=Math.atan2(c.x-partner.x,c.z-partner.z);}
+      else c.activity=(ambient.indexOf(c)%3===0?'phone':'look');
+    }
+    if(locId==='avenue'){
+      const seated=ambient.filter(c=>!c.socialPartner&&Math.abs(c.x)>7.4&&Math.abs(c.x)<10.3).slice(0,2);
+      for(const c of seated){c.activity='cafe';c.pose='sit';c.faceY=Math.sign(c.x)*Math.PI/2;}
+    }
   }
   // last-resort medkit: a leftover visible spot when hostage + bomb consumed
   // every pair in a two-pair vantage
@@ -668,7 +699,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
 
   const note = def.note
     + (sniperWipe ? ' Wipe every armed enemy in the area to clear it - the area ends only when every target is down.' : '')
-    + (wcfg.contract ? ` Contract kill: find and drop ${contractName}; the contract will bolt once gunfire starts.` : '')
+    + (wcfg.contract ? ` Contract kill: find and drop ${contractName}; identify the assigned targets by description; no automatic escape timer.` : '')
     + (wantHostage ? ` the kneeling hostage must not be hit; captors are counting down to executing them, so drop every captor before the timer runs out.` : '')
     + (bomb ? ' a planted charge is ticking down - put a round through the pulsing device before the timer ends.' : '')
     + (medkit ? ' a green medkit floats in the scene - shoot it to recover a strike.' : '')
@@ -688,7 +719,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
     objectives, hostageCount: hostages.length, hostageGroup: hostagePair ? hostagePair.group : null,
     hostageTime: wantHostage ? (wcfg.hostageTime || 32) : 0,
     bomb, bombTimer: bomb ? bomb.timer : 0, medkit,
-    contract: !!wcfg.contract,
+    contract: !!wcfg.contract, contractStyle,
     sniperVariant: wcfg.sniperVariant || null,
     vantage: { name: vp.name, cam: vp.cam, look: vp.look, roadStops: vp.roadStops || null, road: !!vp.road, roadLooks: vp.roadLooks || null, roadCtrl: vp.roadCtrl || null, roadTransitions: vp.roadTransitions || null, roadAreas: vp.roadAreas || null, roadFloors: vp.roadFloors || null, arcade: !!vp.arcade, arcadeLayout: vp.arcadeLayout || null },
   };
@@ -714,7 +745,15 @@ export function makeRoofOperation(seed,stageIndex,difficulty='normal'){
   }
   const airLoc={...LOCATIONS.skyline,spots:roofSpots,pairs:[],routes:[],title:def.title};
   const airVp={name:'the circling helicopter',...initial,spots:roofSpots.map(s=>s.id),armedSpots:roofSpots.map(s=>s.id),pairs:[],routes:[],labels:{},floorY:fy};
-  const air=makeWave(def,airLoc,locId,stageIndex,7,{gunmen:5,sniper:1,boss:false,hostage:false,contract:false,bomb:false,civilians:0,scenario:'airstrike',time:100},rng,airVp,'sniper',difficulty);
+  const air=makeWave(def,airLoc,locId,stageIndex,7,{gunmen:5,sniper:1,boss:false,hostage:false,contract:false,bomb:false,civilians:0,scenario:'airstrike',time:170},rng,airVp,'sniper',difficulty);
+  const reserve=shuffle(roofSpots.slice(),rng).slice(0,5);
+  const entry={x:room.center.x+(-room.halfD+1.1)*ss,z:room.center.z+(-room.halfD+1.1)*c,y:fy};
+  reserve.forEach((spot,i)=>{
+    const boss=i===reserve.length-1,cast=boss?BOSS_CASTS[(seed>>>0)%BOSS_CASTS.length]:soldierOrder(seed)[i];
+    const ch={...spot,id:'roof-reserve-'+i,cast,height:cast.height||1.78,homeX:spot.x,homeZ:spot.z,phase:rng()*10,role:boss?'boss':'enemy',isTarget:true,roofReserve:true,roofReserveOrder:i,roofEntry:entry,weapon:boss?'rocket_arcade':i%2?'rifle_field':'pistol_service',rpgBoss:boss,hp:boss?10:undefined,maxHp:boss?10:undefined,aimAgain:boss?5:undefined,name:boss?'rocket commander':'rooftop reinforcement',tag:air.targetsInfo.length+1,spotGroup:spot.group,pose:'stand',armor:0};
+    air.targets.push(air.chars.length);air.chars.push(ch);
+    air.targetsInfo.push({tag:ch.tag,key:ch.role,cast,name:ch.name,boss,contract:false,label:targetLabel(cast),place:'on the rooftop',short:ch.name});
+  });
   // The lower levels have a separate cast, but never respawn the roof crew.
   const groundLayout={...layout,enemySpots:layout.enemySpots.filter(s=>s.scene>0),civSpots:layout.civSpots.filter(s=>s.scene>0)};
   groundLayout.spots=groundLayout.enemySpots.concat(groundLayout.civSpots);
@@ -733,7 +772,7 @@ export function makeRoofOperation(seed,stageIndex,difficulty='normal'){
     w.rangeMax=Math.round(Math.max(...w.chars.map(ch=>Math.hypot(ch.x-vp.cam.x,ch.y+1-vp.cam.y,ch.z-vp.cam.z))));
   };
   finish(air,'sniper',airVp);finish(ground,'vcop',vp);
-  air.airborne=flight;air.modeLabel='HELICOPTER SNIPER';air.scenarioLabel='roof clearance';air.objectiveShort='Clear the rooftop from the circling helicopter';
+  air.airborne=flight;air.modeLabel='HELICOPTER SNIPER';air.scenarioLabel='roof clearance';air.objectiveShort='Clear both waves; interrupt the rocket commander before he fires';
   ground.roofLanding=true;ground.modeLabel='ROOFTOP INSERTION';ground.scenarioLabel='tower descent';ground.objectiveShort='Leave the cleared helipad and sweep the lower floors';
   return [air,ground];
 }
@@ -792,7 +831,7 @@ export function makeStageContract(seed, index, route, difficulty = 'normal') {
       // either way; there is no contract-only clear.
       const variants = ['contract', 'hostage'];
       sniperVariant = variants[si % variants.length];
-      const baseCiv = Math.min(20, Math.max(14, Number(wcfg.civilians) || 16));
+      const baseCiv = Math.min(28, Math.max(14, Number(wcfg.civilians) || 16));
       const baseTime = Math.max(Number(wcfg.time) || 60, 82);
       if (sniperVariant === 'contract') {
         wcfg = Object.assign({}, wcfg, {
@@ -825,7 +864,7 @@ export function makeStageContract(seed, index, route, difficulty = 'normal') {
     } else if (waveMode === 'vcop') {
       const style = vcopStyles[vcopSlot++ % vcopStyles.length];
       const arc = generateVcopLayout({
-        seed, stageIndex: si, waveIndex: wi, route: 'a', style, locId: waveLocId, minCovers:rules.coverMinimum,
+        seed, stageIndex: si, waveIndex: wi, route: 'a', style, locId: waveLocId, roomTheme:style==='rooms'&&!isBossWave?(si%4===0?'mall':si%4===1?'office':undefined):undefined, minCovers:rules.coverMinimum,
       });
       vp = {
         name: arc.name, cam: arc.scenes[0].cam, look: arc.scenes[0].look,
@@ -913,6 +952,10 @@ export function makeAllContracts(seed) {
 // be tested from the start button without a stage picker. Seed codes are also
 // exposed as quick-test buttons on the start screen.
 const TEST_SCENARIOS = {
+  TMALL:{label:'Test: shopping mall',mode:'vcop',style:'rooms',roomTheme:'mall',locId:'tower'},
+  TOFFICE:{label:'Test: office complex',mode:'vcop',style:'rooms',roomTheme:'office',locId:'tower'},
+  TMEET:{label:'Test: contract meeting',mode:'sniper',locId:'avenue',contract:true,contractStyle:'meeting'},
+  TDUAL:{label:'Test: two contracts',mode:'sniper',locId:'avenue',contract:true,contractStyle:'dual'},
   TROOF:{label:'Test: helicopter insertion and tower descent',mode:'sniper',locId:'skyline',roof:true},
   TCHASEF:{label:'Test: convoy pursuit',mode:'chase',locId:'avenue',forward:true},
   TCHASER:{label:'Test: rear pursuit',mode:'chase',locId:'avenue',forward:false},
@@ -959,7 +1002,7 @@ export function makeTestContract(seedStr, route, difficulty = 'normal') {
   }else if (mode === 'vcop') {
     const arc = generateVcopLayout({
       seed, stageIndex: 0, waveIndex: 0, route: route === 'b' ? 'b' : 'a',
-      style: sc.style || 'rooms', locId, minCovers:difficultyRules(difficulty).coverMinimum,
+      style: sc.style || 'rooms', roomTheme:sc.roomTheme, locId, minCovers:difficultyRules(difficulty).coverMinimum,
     });
     vp = {
       name: arc.name, cam: arc.scenes[0].cam, look: arc.scenes[0].look,
@@ -987,6 +1030,7 @@ export function makeTestContract(seedStr, route, difficulty = 'normal') {
         ? { boss: false, bossBattle: false, subboss: false, contract: false, hostage: true, captors: 2, bomb: false, sniper: 0, gunmen: 4, civilians: 14, scenario: 'rescue', time: 90, weather: 'clear' }
         : { boss: false, bossBattle: false, subboss: false, contract: true, hostage: false, captors: 0, bomb: false, sniper: 0, gunmen: 4, civilians: 12, scenario: 'contract', time: 90, weather: 'clear' };
   }
+  if(sc.contractStyle)wcfg.contractStyle=sc.contractStyle;
   const def = Object.assign({}, STAGES[0], {
     title: sc.label, place: waveLoc.title, location: locId,
     aside: 'Single-scenario test seed: clear this one area to finish the run.',
@@ -1040,7 +1084,7 @@ export function stepAims(chars, dt) {
     // ducking never pauses or resets the countdown. An enemy whose clock runs
     // out in cover is popped up by the game before it fires. Virtua Cop raiders
     // do not tick behind cover: the game resets their fuse when they duck.
-    if (!c.isTarget || c.down || c.escaped || c.role === 'contract') continue;
+    if (!c.isTarget || c.down || c.escaped || c.role === 'contract' || c.staggerT>0) continue;
     if (!Number.isFinite(c.aimT)) c.aimT = AIM_AGAIN;
     c.aimT -= dt;
     if (c.aimT <= 0) {

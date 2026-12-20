@@ -1,6 +1,6 @@
 // ---------- world generation lab: seven distinct clean-room Three.js worlds ----------
 import * as THREE from 'three';
-import { WORLD_INFO, BUILDERS } from './worldgens.js?v=sv90';
+import { WORLD_INFO, BUILDERS } from './worldgens.js?v=sv91';
 
 const BY_ID = Object.fromEntries(WORLD_INFO.map((w) => [w.id, w]));
 

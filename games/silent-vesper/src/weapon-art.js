@@ -18,3 +18,14 @@ export function createPumpWeapon(){
   }
   return {spec:PUMP_SPEC,root};
 }
+
+// Fictional heavy launcher for the rooftop arcade encounter.
+export function createRocketWeapon(){
+  const root=new THREE.Group(),body=new THREE.MeshStandardMaterial({color:0x56615b,roughness:.55,metalness:.45}),trim=new THREE.MeshStandardMaterial({color:0x292e33,roughness:.6}),amber=new THREE.MeshStandardMaterial({color:0xd6a949,emissive:0x332208});
+  const tube=(r,len,x,y,mat)=>{const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,len,16),mat);m.rotation.z=Math.PI/2;m.position.set(x,y,0);root.add(m);};
+  const box=(w,h,d,x,y,z,mat)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);root.add(m);};
+  tube(.073,.88,.08,.13,body);tube(.087,.085,.51,.13,trim);tube(.085,.1,-.36,.13,trim);tube(.076,.035,.31,.13,amber);
+  box(.13,.14,.08,-.06,.02,0,trim);box(.10,.11,.09,.25,.035,0,trim);box(.12,.07,.08,-.05,.24,0,trim);
+  for(const [name,x,y] of [['Grip_R',-.06,-.015],['Grip_L',.25,.004],['Muzzle',.56,.13],['Sight',-.05,.26]]){const a=new THREE.Object3D();a.name=name;a.position.set(x,y,0);root.add(a);}
+  return {spec:{...PUMP_SPEC,id:'rocket_arcade',category:'heavy'},root};
+}

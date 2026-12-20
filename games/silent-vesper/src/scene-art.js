@@ -2,7 +2,7 @@
 // roadway aggregate, ceramic panels, wood grain and upholstery. DataTexture
 // assets are generated once without network/decode overhead or extra draws.
 import * as THREE from 'three';
-import {artSurface} from './art-images.js?v=sv90';
+import {artSurface} from './art-images.js?v=sv91';
 const tiles=new Map(),materials=new WeakMap();
 function hash(x,y){let n=Math.imul(x+19,73856093)^Math.imul(y+41,19349663);n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967295;}
 function surface(kind){
@@ -84,4 +84,31 @@ export function ventilationUnit(w=1.1,h=.7,d=.35){
  const g=new THREE.Group(),body=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),steel);g.add(body);
  for(let i=0;i<7;i++){const slat=new THREE.Mesh(new THREE.BoxGeometry(w*.84,.035,.06),trim);slat.position.set(0,-h*.35+i*h*.116,d*.5+.018);g.add(slat);}
  return g;
+}
+
+// Separate overlapping, genuinely coplanar vertical box faces without moving
+// their colliders or the opposite side of the wall.
+export function separateCoplanarWalls(root){
+ root.updateMatrixWorld(true);
+ const buckets=new Map(),q=new THREE.Quaternion(),center=new THREE.Vector3(),scale=new THREE.Vector3();
+ root.traverse(o=>{
+  if(!o.isMesh||o.isInstancedMesh||o.geometry?.type!=='BoxGeometry')return;
+  const p=o.geometry.parameters;if(!p||p.height<.7)return;
+  o.matrixWorld.decompose(center,q,scale);
+  const h=p.height*Math.abs(scale.y);
+  if(h<.7)return;
+  const changed=[];
+  for(const [face,n,len,other] of [[0,[1,0,0],p.width*scale.x,p.depth*scale.z],[1,[-1,0,0],p.width*scale.x,p.depth*scale.z],[4,[0,0,1],p.depth*scale.z,p.width*scale.x],[5,[0,0,-1],p.depth*scale.z,p.width*scale.x]]){
+    const norm=new THREE.Vector3(...n).applyQuaternion(q);
+    const axis=Math.abs(norm.x)>.9999?'x':Math.abs(norm.z)>.9999?'z':null;if(!axis)continue;
+    const perp=axis==='x'?'z':'x', plane=center[axis]+norm[axis]*len*.5;
+    const key=axis+':'+Math.sign(norm[axis])+':'+Math.round(plane*500);
+    const bounds={a:center[perp]-Math.abs(other)*.5,b:center[perp]+Math.abs(other)*.5,c:center.y-h*.5,d:center.y+h*.5,depth:0};
+    const entries=buckets.get(key)||[];
+    for(const v of entries)if(Math.min(v.b,bounds.b)-Math.max(v.a,bounds.a)>.03&&Math.min(v.d,bounds.d)-Math.max(v.c,bounds.c)>.03)bounds.depth=Math.max(bounds.depth,v.depth+1);
+    entries.push(bounds);buckets.set(key,entries);
+    if(bounds.depth)changed.push({face,n,offset:.008*Math.min(8,bounds.depth)/Math.max(.01,Math.abs(axis==='x'?(face<2?scale.x:scale.z):(face<2?scale.x:scale.z)))});
+  }
+  if(changed.length){o.geometry=o.geometry.clone();const a=o.geometry.attributes.position;for(const {face,n,offset} of changed)for(let i=face*4;i<face*4+4;i++)a.setXYZ(i,a.getX(i)+n[0]*offset,a.getY(i),a.getZ(i)+n[2]*offset);a.needsUpdate=true;o.geometry.computeBoundingBox();o.geometry.computeBoundingSphere();}
+ });
 }

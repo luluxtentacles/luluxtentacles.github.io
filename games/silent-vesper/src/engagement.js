@@ -75,3 +75,17 @@ export function rappelProgress(t){
   if(t>1-ramp)return 1-(1-t)*(1-t)/(2*ramp*norm);
   return (t-ramp*.5)/norm;
 }
+
+export const HIT_STAGGER_SECONDS=.2;
+export function addHitStagger(actor,projectiles=1){
+  actor.staggerT=(actor.staggerT||0)+HIT_STAGGER_SECONDS*Math.max(1,projectiles);
+  return actor.staggerT;
+}
+export function markProximity(origin,dir,actor,extra=.34){
+  const x=actor.x-origin.x,z=actor.z-origin.z,base=actor.y||0,h=actor.height||1.8;
+  for(const f of [.22,.42,.62,.82,.96]){
+    const y=base+h*f-origin.y,t=x*dir.x+y*dir.y+z*dir.z;
+    if(t>.5&&t<800&&Math.hypot(x-t*dir.x,y-t*dir.y,z-t*dir.z)<extra+.25)return true;
+  }
+  return false;
+}

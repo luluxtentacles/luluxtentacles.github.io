@@ -1,10 +1,10 @@
 // Pursuit vehicles: original modular mesh, exact wheel and driver volumes.
 import * as THREE from 'three';
-import {chasePeekFuse,releaseAimSlot} from './aim-budget.js?v=sv90';
-import {clamp} from './config.js?v=sv90';
-import {createUrbanVehicle,mountConvoyGun} from './vehicle-art.js?v=sv90';
-import {createPersonRig,setAnim} from './characters.js?v=sv90';
-import {chaseRoadPose} from './chase-stage.js?v=sv90';
+import {chasePeekFuse,releaseAimSlot} from './aim-budget.js?v=sv91';
+import {clamp} from './config.js?v=sv91';
+import {createUrbanVehicle,mountConvoyGun} from './vehicle-art.js?v=sv91';
+import {createPersonRig,setAnim} from './characters.js?v=sv91';
+import {chaseRoadPose} from './chase-stage.js?v=sv91';
 export function loadChaseModel(){return Promise.resolve();}
 export function buildChaseCar(ch,parent){
  const colors=[0x285d70,0x6e3339,0x74674b,0x46555b,0x35374d,0x56665c,0x626975,0x392f41];
@@ -63,7 +63,8 @@ export function stepChase(S, dt) {
     const sway=Math.sin(t*(ch.chaseWob||.55)+(ch.chasePhase||0))*.7;
     let z=(ch.chaseZ||-10)+Math.sin(t*.42+(ch.chasePhase||0)*.7)*1.6;
     if(ch.arrivalT!=null){ch.arrivalT+=dt;z-=Math.max(0,1-ch.arrivalT/3.0)**2*31;}
-    const pose=chaseRoadPose(z,elapsed,clamp((ch.chaseLane||0)+sway,-7.2,7.2),!!S.wave.forwardChase),yaw=pose.yaw;
+    ch.roadParamZ=z;ch.roadLane=clamp((ch.chaseLane||0)+sway,-7.2,7.2);
+    const pose=chaseRoadPose(z,elapsed,ch.roadLane,!!S.wave.forwardChase),yaw=pose.yaw;
     ch.x=pose.x;
     ch.z=pose.z;ch.y=Number.isFinite(ch.baseY)?ch.baseY:0;ch.faceY=(S.wave.forwardChase?0:Math.PI)+yaw+Math.cos(t*.65)*.045;
     syncChaseCar(ch);

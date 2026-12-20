@@ -827,3 +827,5 @@ header .rite { color: var(--dim); font-style: italic; margin: 0 0 1.3rem; max-wi
 
 /* End-of-stage route selection exposes exactly two actionable choices. */
 .route-btn[hidden] { display: none !important; }
+
+.contract-entry{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem;flex:0 0 100%;}
