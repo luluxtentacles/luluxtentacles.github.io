@@ -1,14 +1,14 @@
-import {streetSightScreens} from './vcop-connectors.js?v=sv88';
-import {facadeTexture} from './art-images.js?v=sv88';
-import {createUrbanVehicle} from './vehicle-art.js?v=sv88';
-import {finishEnvironment,cargoCrate,ventilationUnit} from './scene-art.js?v=sv88';
+import {streetSightScreens} from './vcop-connectors.js?v=sv89';
+import {facadeTexture} from './art-images.js?v=sv89';
+import {createUrbanVehicle} from './vehicle-art.js?v=sv89';
+import {finishEnvironment,cargoCrate,ventilationUnit} from './scene-art.js?v=sv89';
 // Virtua Cop stage builder. Builds either the outdoor arcade street or an
 // indoor room-to-room run from the layout handed in by the procedural generator
 // (vcop-gen.js). All cover props are placed from layout.covers; all camera
 // scene data comes from layout.scenes. One scene per generated layout.
 import * as THREE from 'three';
-import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv88';
-import { makeCityKit } from './city-kit.js?v=sv88';
+import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv89';
+import { makeCityKit } from './city-kit.js?v=sv89';
 
 function hashStr(s) {
   let h = 2166136261 >>> 0;
@@ -332,7 +332,7 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
             const pz = (k ? 1 : -1) * Math.min(4.8, hd * 0.45);
             const artKind={canal:'service',foundry:'vent',datahub:'server',terminal:'ticket',parking:'shutter',subway:'ticket'}[localTheme]||'officewindow';
             const art=facadeTexture(artKind);
-            const panelMat=new THREE.MeshStandardMaterial({color:art?0xffffff:0x3c4852,map:art||null,roughness:.7,metalness:.15,side:THREE.DoubleSide});
+            const panelMat=new THREE.MeshStandardMaterial({color:art?0xffffff:0x3c4852,map:art||null,roughness:.7,metalness:.15,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
             const detail=new THREE.Mesh(new THREE.PlaneGeometry(2.9,1.9),panelMat);
             detail.rotation.y=side>0?-Math.PI/2:Math.PI/2;
             detail.position.set(side*(rh-.31),fy+2.25,pz);g.add(detail);
@@ -493,11 +493,11 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
         const yCenter = top-thickness/2;
         if (axisX) {
           const cx = a.x + (b.x - a.x) * tm;
-          addBox(scene, len / steps + 0.025, thickness, hw * 2, cx, yCenter, a.z, mat);
+          addBox(scene, len / steps + (sloped?.005:0), thickness, hw * 2, cx, yCenter, a.z, mat);
           if (sloped && (k % 3 === 0 || k === steps - 1)) addBox(scene, len / steps - 0.02, 0.035, hw * 2 - 0.3, cx, top + 0.015, a.z, concreteTop);
         } else {
           const cz = a.z + (b.z - a.z) * tm;
-          addBox(scene, hw * 2, thickness, len / steps + 0.025, a.x, yCenter, cz, mat);
+          addBox(scene, hw * 2, thickness, len / steps + (sloped?.005:0), a.x, yCenter, cz, mat);
           if (sloped && (k % 3 === 0 || k === steps - 1)) addBox(scene, hw * 2 - 0.3, 0.035, len / steps - 0.02, a.x, top + 0.015, cz, concreteTop);
         }
       }
@@ -515,11 +515,11 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
         const wm = roomWallMats[idx % roomWallMats.length];
         for (const s of [-1, 1]) {
           if (axisX) {
-            addBox(scene, len + 0.45, wallH, 0.24, cx, wallMid, a.z + s * (hw + 0.12), wm);
+            addBox(scene, len + 0.14, wallH, 0.24, cx, wallMid, a.z + s * (hw + 0.15), wm);
             addBox(scene, len, 0.07, 0.06, cx, midY + 0.92, a.z + s * (hw + 0.02), glowPick());
             addBox(scene, len, 0.12, 0.08, cx, midY + 2.0, a.z + s * (hw + 0.04), chromeMat);
           } else {
-            addBox(scene, 0.24, wallH, len + 0.45, a.x + s * (hw + 0.12), wallMid, cz, wm);
+            addBox(scene, 0.24, wallH, len + 0.14, a.x + s * (hw + 0.15), wallMid, cz, wm);
             addBox(scene, 0.06, 0.07, len, a.x + s * (hw + 0.02), midY + 0.92, cz, glowPick());
             addBox(scene, 0.08, 0.12, len, a.x + s * (hw + 0.04), midY + 2.0, cz, chromeMat);
           }
@@ -581,7 +581,7 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
             C.x+v.x*(hw+.12),yCorner+h/2,C.z+v.z*(hw+.12),wall);
         }
         // corner landing + ceiling so the turn reads as a real junction
-        addBox(scene, hw * 2 + 0.28, 0.2, hw * 2 + 0.28, tr.corner.x, yCorner - 0.1, tr.corner.z, mat);
+        addBox(scene, hw * 2 + 0.28, 0.2, hw * 2 + 0.28, tr.corner.x, yCorner - 0.115, tr.corner.z, mat);
         if (tr.enclosed ?? indoors) {
           addBox(scene, hw * 2 + 0.6, 0.2, hw * 2 + 0.6, tr.corner.x, Math.max(y0, y1) + H + 0.05, tr.corner.z, ceilMat);
         }
@@ -699,7 +699,7 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
             for (let k = 0; k < steps; k++) {
               const top = y0 + (y1 - y0) * ((k + 1) / steps);
               const zz = lo + (k + 0.5) * len / steps;
-              addBox(scene, hw * 2, 0.2, len / steps + 0.025, xc, top - 0.1, zz, tread);
+              addBox(scene, hw * 2, 0.2, len / steps + (sloped?.005:0), xc, top - 0.1, zz, tread);
               if (k % 3 === 0 || k === steps - 1) addBox(scene, hw * 2 - 0.3, 0.035, len / steps - 0.02, xc, top + 0.015, zz, concreteTop);
             }
           } else {
@@ -728,7 +728,7 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
           for (let k = 0; k < steps; k++) {
             const top = y0 + (y1 - y0) * ((k + 1) / steps);
             const xc = lo + (k + 0.5) * len / steps;
-            addBox(scene, len / steps + 0.025, 0.2, hw * 2, xc, top - 0.1, zc, tread);
+            addBox(scene, len / steps + (sloped?.005:0), 0.2, hw * 2, xc, top - 0.1, zc, tread);
             if (k % 3 === 0 || k === steps - 1) addBox(scene, len / steps - 0.02, 0.035, hw * 2 - 0.3, xc, top + 0.015, zc, concreteTop);
           }
         } else {

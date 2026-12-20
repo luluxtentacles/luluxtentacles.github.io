@@ -1,11 +1,12 @@
-import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv88';
-import {buildExpansionDistrict} from './expansion-world.js?v=sv88';
-import {dressDistrict} from './district-detail.js?v=sv88';
-import {finishEnvironment} from './scene-art.js?v=sv88';
+import { AVENUE_STAIR } from './sniper-nav.js?v=sv89';
+import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv89';
+import {buildExpansionDistrict} from './expansion-world.js?v=sv89';
+import {dressDistrict} from './district-detail.js?v=sv89';
+import {finishEnvironment} from './scene-art.js?v=sv89';
 // ---------- textures ----------
 import * as THREE from 'three';
-import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv88';
-import { makeCityKit } from './city-kit.js?v=sv88';
+import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv89';
+import { makeCityKit } from './city-kit.js?v=sv89';
 
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');
@@ -396,10 +397,11 @@ export function buildAvenue(scene) {
   // to the street at both sidewalk ends)
   box(scene, 22, 0.22, 2.0, 0, 9.31, -30.5, slabMat, { recv: true });
   box(scene, 22, 0.16, 2.0, 0, 11.68, -30.5, frameMat);
-  for (let x = -11; x <= 11.01; x += 2.2) box(scene, 0.09, 0.55, 0.09, x, 9.7, -29.47, railMat);
-  box(scene, 22, 0.07, 0.07, 0, 9.96, -29.47, railMat);
+  for (let x = -6.6; x <= 6.61; x += 2.2) box(scene, 0.09, 0.55, 0.09, x, 9.7, -29.47, railMat);
+  box(scene, 14.4, 0.07, 0.07, 0, 9.96, -29.47, railMat);
   box(scene, 20, 0.05, 0.3, 0, 11.58, -30.5, matBasic(0xffe0b0));
-  box(scene, 22, 0.05, 0.06, 0, 9.43, -29.44, matBasic(0x3fe8ff));
+  box(scene, 14.4, 0.05, 0.06, 0, 9.43, -29.44, matBasic(0x3fe8ff));
+  for(const sx of [-1,1]){box(scene,2.0,.07,.07,sx*10,9.96,-29.47,railMat);for(const x of [9.05,11])box(scene,.09,.55,.09,sx*x,9.7,-29.47,railMat);}
   // Load-bearing lower girders and rear truss; keep the front glass-free
   // at the actual combat perches so elevated characters have clear silhouettes.
   const beamBetween=(a,b,w,mat)=>{
@@ -415,7 +417,7 @@ export function buildAvenue(scene) {
   }
   // Human-scale stair risers, wide landings and continuous handrails.
   for (const sx of [-1, 1]) {
-    const stairX=sx*9.75,steps=54,run=18.1,rise=9.25,start=-11.95;
+    const {x,steps,run,rise,start}=AVENUE_STAIR,stairX=sx*x;
     for(let k=0;k<steps;k++){
       const t=(k+1)/steps,z=start-run*(k+.5)/steps;
       box(scene,1.55,.20,run/steps+.015,stairX,rise*t-.10,z,slabMat,{recv:true});
@@ -429,7 +431,7 @@ export function buildAvenue(scene) {
     for(const t of [.33,.66,1]){
       box(scene,.24,rise*t,.24,stairX,rise*t/2,start-run*t,frameMat);
     }
-    box(scene,1.65,.22,1.0,stairX,9.31,-30.30,slabMat);
+    box(scene,1.65,.20,1.0,stairX,9.305,-30.30,slabMat);
   }
 
   dressDistrict(scene,'avenue',AVENUE_SPOTS);

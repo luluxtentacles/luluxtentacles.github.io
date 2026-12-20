@@ -1,5 +1,5 @@
 // One budget for all hostile aiming and firing, including specialist enemies.
-import {difficultyRules} from './difficulty.js?v=sv88';
+import {difficultyRules} from './difficulty.js?v=sv89';
 export const MAX_AIMERS = 3; // default (Normal)
 // A completed damaging/blocked shot creates a global hand-off interval.
 // Existing aims can finish, but no empty slot is filled until the wait ends.
@@ -71,4 +71,13 @@ export function selectAimSlots(chars, context, dt, onGrant = () => {}) {
   }
   for (const c of newHolders) onGrant(c, chosen);
   return chosen;
+}
+
+// Qualitative arcade threat tell: a small amber muzzle cue while aiming,
+// then a bright red danger cue before the actual damaging round. Timing stays
+// exactly the same; this function only controls presentation.
+export function arcadeThreatVisual(aimT, span) {
+  const seconds=Math.max(0,Number(aimT)||0);
+  const lead=Math.max(.45,Math.min(1.05,(Number(span)||2)*.45));
+  return {urgent:seconds<=lead,intensity:seconds<=lead?1-Math.min(1,seconds/lead):0};
 }

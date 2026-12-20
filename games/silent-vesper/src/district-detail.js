@@ -69,10 +69,10 @@ export function dressDistrict(root,id,spots=[]){
      }
    }
    for(let x=-10.7;x<=10.7;x+=.71){
-     add(1,x,9.64,-29.46,.048,.64,.055);
+     if(Math.abs(x)<7.31||Math.abs(x)>9.04)add(1,x,9.64,-29.39,.048,.64,.055);
      add(1,x,9.64,-31.50,.048,.64,.055);
    }
-   add(1,0,9.05,-30.5,22,.32,.31);
+   add(1,0,8.85,-30.5,21.9,.24,.28);
    add(1,0,11.51,-30.5,22,.21,.25);
    for(const sp of spots.filter(s=>s.group==='balcony'))balcony(add,Math.sign(sp.x),Math.sign(sp.x)*11,sp.y,sp.z,2.65,1.45,true);
  }else if(id==='bazaar'){

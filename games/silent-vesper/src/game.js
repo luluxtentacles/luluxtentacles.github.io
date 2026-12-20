@@ -9,27 +9,29 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, CAST, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, CONTRACT_LEAVE_TIME, enemyWeaponKind, enemyFireMode, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv88';
-import { difficultyRules, normalizeDifficulty, ENTRY_ROUTES } from './difficulty.js?v=sv88';
-import { aimPriority, eligibleAim, selectAimSlots, releaseAimSlot, chaseAimSeconds, aimHandoffDelay, stepAimHandoff, recordAimHandoff } from './aim-budget.js?v=sv88';
-import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv88';
-import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=sv88';
-import { rushViews, rushInFrame, rushDestinations, rushArrived, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv88';
-import {railHeading,sampleHeading} from './rail-motion.js?v=sv88';
-import { PLAYER_WEAPONS, ammoDrop, pelletPattern, weaponForArea, canSwitchWeapon, ammoRewardKey } from './player-weapons.js?v=sv88';
-import { reportSamples, reportWav } from './player-report.js?v=sv88';
-import { touchAimPoint, touchPress, touchRelease, touchOffset, TOUCH_OFFSET_DEFAULT } from './touch-controls.js?v=sv88';
-import { poseRappelGrip } from './weapons.js?v=sv88';
-import { describeAppearance } from './appearance.js?v=sv88';
-import { loadModels, createPersonRig, setAnim, poseArmedArms, updateLocomotion } from './characters.js?v=sv88';
-import {loadEnvironmentArt} from './art-images.js?v=sv88';
-import { buildLocation } from './world-builders.js?v=sv88';
-import { buildVcopStage } from './vcop-stage.js?v=sv88';
-import { buildChaseStage } from './chase-stage.js?v=sv88';
-import { createUrbanVehicle } from './vehicle-art.js?v=sv88';
-import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart } from './chase.js?v=sv88';
-import {streetSightScreens} from './vcop-connectors.js?v=sv88';
-import { planVcopPath, planVcopRailPath, vcopFloorAt, vcopLocalToWorld, vcopObstacleBoxes, vcopPointBlocked } from './vcop-nav.js?v=sv88';
+} from './config.js?v=sv89';
+import { difficultyRules, normalizeDifficulty, routeChoices } from './difficulty.js?v=sv89';
+import { aimPriority, eligibleAim, selectAimSlots, releaseAimSlot, chaseAimSeconds, aimHandoffDelay, stepAimHandoff, recordAimHandoff, arcadeThreatVisual } from './aim-budget.js?v=sv89';
+import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv89';
+import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=sv89';
+import { rushViews, rushInFrame, rushDestinations, rushArrived, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv89';
+import { buildMissionTransit, transferKind, transferLabel, transferPose } from './mission-transit.js?v=sv89';
+import { avenueStairPath, bridgeEscape, onAvenueBridge, sniperNavPath } from './sniper-nav.js?v=sv89';
+import {railHeading,sampleHeading} from './rail-motion.js?v=sv89';
+import { PLAYER_WEAPONS, ammoDrop, pelletPattern, weaponForArea, canSwitchWeapon, ammoRewardKey } from './player-weapons.js?v=sv89';
+import { reportSamples, reportWav } from './player-report.js?v=sv89';
+import { touchAimPoint, touchPress, touchRelease, touchOffset, TOUCH_OFFSET_DEFAULT } from './touch-controls.js?v=sv89';
+import { poseRappelGrip } from './weapons.js?v=sv89';
+import { describeAppearance } from './appearance.js?v=sv89';
+import { loadModels, createPersonRig, setAnim, poseArmedArms, updateLocomotion } from './characters.js?v=sv89';
+import {loadEnvironmentArt} from './art-images.js?v=sv89';
+import { buildLocation } from './world-builders.js?v=sv89';
+import { buildVcopStage } from './vcop-stage.js?v=sv89';
+import { buildChaseStage } from './chase-stage.js?v=sv89';
+import { createUrbanVehicle } from './vehicle-art.js?v=sv89';
+import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart } from './chase.js?v=sv89';
+import {streetSightScreens} from './vcop-connectors.js?v=sv89';
+import { planVcopPath, planVcopRailPath, vcopFloorAt, vcopLocalToWorld, vcopObstacleBoxes, vcopPointBlocked } from './vcop-nav.js?v=sv89';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -493,7 +495,7 @@ function bossRoutePoints(fromX, fromY, fromZ, toX, toY, toZ) {
     if (pts && pts.length >= 2) return pts;
     return null;
   }
-  return [{ x: fromX, y: fromY || 0, z: fromZ }, { x: toX, y: toY || 0, z: toZ }];
+  return sniperNavPath(S.wave?.location,{x:fromX,y:fromY||0,z:fromZ},{x:toX,y:toY||0,z:toZ});
 }
 
 // Boss cover shift: damage cancels aim once, the boss runs to the next cover
@@ -1673,6 +1675,19 @@ function loadWave(wave, opts) {
       }
     }
   }
+  if(areaMode==='sniper'&&wave.location==='avenue'){
+    // A sidewalk pedestrian starts at the real access stairs, making upward
+    // trips visible even in contracts with no civilian spawned on the bridge.
+    const c=S.chars.find(c=>c.role==='civilian'&&!c.walk&&!(c.y>.55)&&c.pose!=='sit');
+    if(c){
+      const side=Math.sign(c.x||1),pts=avenueStairPath(side),start=pts[0];
+      if(!S.chars.some(o=>o!==c&&Math.hypot(o.x-start.x,o.z-start.z)<.65&&Math.abs((o.y||0)-start.y)<.6)){
+        c.x=start.x;c.y=start.y;c.z=start.z;
+        c.stairPatrol=pathMove(pts,1);c.stairPatrol.dur=c.stairPatrol.len/1.65;
+        if(c.rig)c.rig.root.position.set(c.x,c.y,c.z);
+      }
+    }
+  }
   // shuffle aim slots so each wave's targets start aiming at scattered times
   const aimTargets = S.chars.filter((ch) => ch.isTarget && ch.role !== 'contract' && ch.role !== 'car');
   const aimSlots = aimTargets.map((_, i) => i);
@@ -2152,6 +2167,20 @@ function isAmbientCivilian(c) {
 }
 function stepCivilianLoiter(c,dt) {
   if(!isAmbientCivilian(c)||c.walk||c.pose==='sit'||!scene||S.rail||S.phase!=='playing')return;
+  if(S.wave?.location==='avenue' && (c.stairPatrol||onAvenueBridge(c))){
+    if(!c.stairPatrol){
+      if(c.loiterWait==null)c.loiterWait=1+(c.phase||0)%4;
+      c.loiterWait-=dt;if(c.loiterWait>0)return;
+      const path=bridgeEscape('avenue',c);
+      if(!path)return;
+      c.stairPatrol=pathMove(path,1);
+      c.stairPatrol.dur=c.stairPatrol.len/1.65;
+    }
+    const m=c.stairPatrol;m.t=Math.min(m.dur,m.t+dt);
+    stepAlongPath(c,m,m.t/m.dur);
+    if(m.t>=m.dur){c.stairPatrol=pathMove(m.pts.slice().reverse(),1);c.stairPatrol.dur=c.stairPatrol.len/1.65;}
+    return;
+  }
   // Raised ledges, stairs and windows are idle-only for safety. Ground
   // actors stroll a short distance near their dossier location and return.
   if((c.y||0)>0.55 || c.place==='elevated' || /window|balcony|bridge|stair|rail/i.test(c.spotGroup||''))return;
@@ -2751,7 +2780,7 @@ export function startCoverRun(ch, x, y, z, speed) {
   ch.runFromX = ch.x; ch.runFromY = ch.y || 0; ch.runFromZ = ch.z;
   const layout = S.wave && S.wave.arcadeLayout;
   const from = {x:ch.x,y:ch.y||0,z:ch.z}, to = {x,y:y||0,z};
-  const route = layout ? planVcopPath(layout,from,to,vcopNavExtras()) : [from,to];
+  const route = layout ? planVcopPath(layout,from,to,vcopNavExtras()) : sniperNavPath(S.wave?.location,from,to);
   if (!route || route.length < 2) {
     duckIntoCover(ch,0.25); return false;
   }
@@ -2890,12 +2919,14 @@ function sniperFleePlan(c, gx, gz) {
   const y0 = c.y || 0;
   const path = [{ x: c.x, y: y0, z: c.z }];
   let mode = 'screen';
-  if (y0 > 0.55) {
-    const steps = 4;
-    for (let k = 1; k <= steps; k++) {
-      path.push({ x: c.x + dirX * (0.55 * k), z: c.z + dirZ * (0.55 * k), y: y0 * (1 - k / steps) });
-    }
-    mode = 'stairs';
+  if(y0>.55){
+    const stairs=bridgeEscape(S.wave?.location,c);
+    c.stairPatrol=null;
+    if(stairs)return {path:stairs,mode:'stairs'};
+    // Do not invent a staircase through walls or floors. Retreat only on
+    // the balcony/window platform; the character stays at its actual height.
+    const axis=S.wave?.location==='avenue'?{x:Math.sign(c.x)*.24,z:0}:{x:dirX*.40,z:dirZ*.40};
+    return {path:[...path,{x:c.x+axis.x,y:y0,z:c.z+axis.z}],mode:'platform'};
   }
   const loc = S.wave && S.wave.location && LOCATIONS[S.wave.location];
   const routes = loc && Array.isArray(loc.routes) ? loc.routes : [];
@@ -2933,6 +2964,7 @@ function startCivilianFlee(c, gx, gz, minT) {
   c.walk = null; c.off = 0;
   if (!c.panicKind) {
     const plan = civilianEscapePlan(c, gx, gz);
+    c.stairPatrol=null;
     if (!plan.path || plan.path.length < 2) return false;
     c.pose = null;
     c.panicKind = 'flee';
@@ -2944,7 +2976,7 @@ function startCivilianFlee(c, gx, gz, minT) {
     c.fleeMode = plan.mode;
     c.fleeSpeed = 3.6 + Math.random() * 0.9;
   }
-  c.panicT = Math.max(c.panicT || 0, minT || 3.4, c.fleePath ? 14 : 0);
+  c.panicT = Math.max(c.panicT || 0, minT || 3.4, c.fleePath ? 24 : 0);
   return true;
 }
 
@@ -3005,6 +3037,7 @@ function startContractFlee(ch) {
   ch.contractSpeed = 4.0 + Math.random() * 0.7;
   const plan = civilianEscapePlan(ch,CAM_V.x,CAM_V.z);
   ch.contractPath = plan.path && plan.path.length>=2 ? pathMove(plan.path,1) : null;
+  ch.contractFleeMode=plan.mode;
   if(ch.contractPath) ch.contractPath.dur=ch.contractPath.len/ch.contractSpeed;
   return true;
 }
@@ -3543,6 +3576,7 @@ function updateOverlay() {
 }
 
 function startStage(i) {
+  const fromWave=S.phase==='route'?S.wave:null;
   const testCode = testScenarioForSeed(S.seedStr);
   const c = testCode ? makeTestContract(S.seedStr, S.route, S.difficulty) : makeStageContract(S.seed, i, S.route, S.difficulty);
   S.contract = c;
@@ -3559,7 +3593,7 @@ function startStage(i) {
   // Automatic stage opening: the first area is loaded and the camera starts
   // turned away, then walks and turns onto the vantage by itself.
   startRail(0, {
-    intro: true, dur: RAIL_INTRO_TIME, keepClock: false,
+    intro: !fromWave, fromWave, keepClock: false,
     title: testCode ? `TEST \u00b7 ${c.title.toUpperCase()}` : `STAGE ${i + 1} \u00b7 ${c.title.toUpperCase()}`,
     sub: `${w0.locationTitle} \u00b7 ${w0.vantage.name} \u00b7 area 1 of ${c.waves.length}`,
   });
@@ -3611,6 +3645,11 @@ function openRouteChoice() {
   ui.routeTitle.textContent = `next: stage ${S.pendingStage + 1} · ${nextDef.title}`;
   if (ui.routeStory) ui.routeStory.textContent = `${cur.storyOut} ${nextDef.storyIn}`;
   if (ui.routeLine) ui.routeLine.textContent = 'Choose how to enter the next district. The remaining encounters and boss finale follow automatically.';
+  S.routeOptions=routeChoices(S.seed,S.pendingStage,S.wave?.mode);
+  for(const button of document.querySelectorAll('[data-entry-route]')){
+    button.hidden=!S.routeOptions.includes(button.dataset.entryRoute);
+    button.style.order=String(S.routeOptions.indexOf(button.dataset.entryRoute));
+  }
   updateHud();
   setPhase('route');
 }
@@ -3618,7 +3657,7 @@ function openRouteChoice() {
 function chooseRoute(route) {
   if (S.phase !== 'route') return;
   ensureAudio();
-  if(!ENTRY_ROUTES.includes(route))return;
+  if(!S.routeOptions?.includes(route))return;
   S.route = route;
   S.routeMult = 1;
   startStage(S.pendingStage);
@@ -3668,60 +3707,43 @@ function startRail(nextIdx, opts) {
   const nextWave = S.contract.waves[nextIdx];
   const toCam = new THREE.Vector3(nextWave.vantage.cam.x, nextWave.vantage.cam.y, nextWave.vantage.cam.z);
   const toLook = new THREE.Vector3(nextWave.vantage.look.x, nextWave.vantage.look.y, nextWave.vantage.look.z);
-  const turnSign = opts.intro ? ((S.seed + S.stage) % 2 ? 1 : -1) : (nextIdx % 2 ? 1 : -1);
   if (opts.intro) {
-    // One-phase stage opening: load the first area, start turned away from its
-    // set, then turn and step automatically onto the vantage.
-    S.waveIdx = nextIdx;
-    loadWave(nextWave, { keepClock: opts.keepClock !== false });
-    const dur = opts.dur || RAIL_INTRO_TIME;
-    S.rail = {
-      mode: 'intro', t: 0, dur, nextIdx, turnSign, turnAngle: RAIL_INTRO_TURN,
-      toCam, toLook, swapped: true, blip: 0,
-    };
-    S.transition = 0;
-    S.banner = {
-      text: opts.title || `STAGE ${S.contractIdx + 1} \u00b7 ${S.contract.title.toUpperCase()}`,
-      sub: opts.sub || `${nextWave.modeLabel || 'SNIPER'} \u00b7 ${nextWave.locationTitle} \u00b7 ${nextWave.vantage.name} \u00b7 area 1 of ${S.contract.waves.length}`,
-      t: 0, life: dur + 0.1, kind: 'good',
-    };
-    setPhase('playing');
-    sfxRail();
-    updateHud();
+    S.waveIdx=nextIdx;
+    loadWave(nextWave,{keepClock:opts.keepClock!==false});
+    S.rail={mode:'intro',t:0,dur:.85,nextIdx,toCam,toLook,swapped:true,fade:1};
+    S.transition=0;setPhase('playing');updateHud();
     return;
   }
-  // Two-phase district transfer. Phase 1 keeps the old scene and turns the
-  // camera away from the old set; at the turn apex the new district is loaded
-  // while the camera is facing away; phase 2 turns and walks onto the vantage.
-  const fromCam = CAM_V.clone();
-  const fromLook = LOOK_V.clone();
+  const fromWave=opts.fromWave||S.wave;
+  const kind=transferKind(fromWave,nextWave);
+  const [title,sub]=transferLabel(kind);
+  clearEnemyTracers();
+  if(S.playerCover)S.playerCover.visible=false;
   clearAreaProps();
-  const dur = opts.dur || RAIL_TRANSIT_TIME;
-  S.rail = {
-    mode: 'walk', t: 0, dur, nextIdx, turnSign, turnAngle: RAIL_TURN,
-    fromCam, fromLook, toCam, toLook, swapAt: RAIL_SWAP_AT, swapped: false, blip: 0,
-  };
-  S.transition = 0;
-  S.banner = {
-    text: opts.title || 'MOVING UP',
-    sub: opts.sub || `turning toward ${nextWave.modeLabel || 'SNIPER'} \u00b7 ${nextWave.locationTitle || ''} \u00b7 ${nextWave.vantage.name} \u00b7 area ${nextIdx + 1} of ${S.contract.waves.length}`,
-    t: 0, life: dur + 0.1, kind: 'good',
-  };
-  setPhase('playing');
-  sfxRail();
-  updateHud();
+  S.shot=null;S.flash=0;S.shells=[];S.popups=[];S.walkGroups={};
+  S.flashLight=null;S.rainMesh=null;S.fogColorBase=null;S.playerCover=null;
+  const set=buildMissionTransit(kind);
+  scene=set.scene;
+  worldRef={decor:[],updaters:[]};
+  if(renderPassW)renderPassW.scene=scene;
+  if(renderPassL)renderPassL.scene=scene;
+  setArcadeView(true);
+  const dur=kind.includes('stairs')?4.5:kind==='roof-walk'||kind==='doorway'?3.1:5.4;
+  S.rail={mode:'transit',t:0,dur,nextIdx,toCam,toLook,swapped:false,fade:1,set,title,sub,keepClock:opts.keepClock!==false};
+  S.transition=0;S.banner=null;S.roundCallout=null;
+  setPhase('playing');sfxRail();updateHud();
 }
 
-// Called at the apex of a district transfer, while the camera faces away from
-// both sets: loadWave switches the scene/weather/wave without a visible cut.
 function swapRailArea(r) {
-  S.waveIdx = r.nextIdx;
-  loadWave(S.contract.waves[r.nextIdx], { keepClock: true });
-  S.rail = r;
-  r.swapped = true;
-  r.blip = 1;
-  S.waveT = 0;
-  sfxRail();
+  S.waveIdx=r.nextIdx;
+  // The visual fade is fully opaque here, so switching sets is invisible.
+  // Keep cached vehicle materials alive: only release the temporary geometries.
+  r.set.scene.traverse(o=>{if(o.geometry?.dispose)o.geometry.dispose();});
+  r.set=null;
+  loadWave(S.contract.waves[r.nextIdx],{keepClock:r.keepClock});
+  r.finalArcade=S.arcadeView;
+  setArcadeView(true);
+  S.rail=r;r.swapped=true;S.waveT=0;
   updateHud();
 }
 
@@ -3729,6 +3751,7 @@ function finishRail() {
   const r = S.rail;
   if (!r) return;
   S.rail = null;
+  if(r.finalArcade!=null)setArcadeView(r.finalArcade);
   S.camRoll = 0;
   const ni = r.nextIdx;
   S.waveIdx = ni;
@@ -3882,16 +3905,16 @@ function spawnImpactFx(point, kind) {
   S.effects.push({ mesh: flash, mat: fMat, t: 0, life: 0.3, grow: 1.8 });
 }
 
-function addEnemyTracer(from,to,blocked) {
+function addEnemyTracer(from,to,blocked,critical=false) {
   if(!scene)return;
   const d=to.clone().sub(from),length=d.length();
   if(length<0.02)return;
-  const mat=new THREE.MeshBasicMaterial({color:0xffbb72,transparent:true,opacity:0.95,
+  const mat=new THREE.MeshBasicMaterial({color:critical?0xff243e:0xffbb72,transparent:true,opacity:0.95,
     depthWrite:false,toneMapped:false,blending:THREE.AdditiveBlending});
-  const mesh=new THREE.Mesh(new THREE.CylinderGeometry(0.015,0.025,1,5),mat);
+  const mesh=new THREE.Mesh(new THREE.CylinderGeometry(critical?.023:.015,critical?.039:.025,1,5),mat);
   mesh.position.copy(from);mesh.scale.y=0.001;mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());
   scene.add(mesh);
-  S.tracers.push({mesh,mat,from:from.clone(),dir:d,length,t:0,life:0.19});
+  S.tracers.push({mesh,mat,from:from.clone(),dir:d,length,t:0,life:critical?.24:.19});
 }
 const sniperLasers=new Map();
 function removeSniperLaser(ch,laser){
@@ -3965,10 +3988,10 @@ function enemyShotGeometry(ch) {
   }
   return { muzzle, endpoint, blocked };
 }
-function spawnMuzzleFlash(point) {
+function spawnMuzzleFlash(point,critical=false) {
   if (!scene) return;
-  const mat = new THREE.MeshBasicMaterial({ color: 0xffd890, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), mat);
+  const mat = new THREE.MeshBasicMaterial({ color: critical?0xff3048:0xffd890, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(critical?.11:.07, 6, 5), mat);
   mesh.position.copy(point);
   scene.add(mesh);
   S.effects.push({ mesh, mat, t: 0, life: 0.08, grow: 1.4 });
@@ -3981,7 +4004,7 @@ function enemySuppressShot(ch) {
   addEnemyTracer(muzzle, endpoint, blocked);
   spawnMuzzleFlash(muzzle);
   ch.kick = Math.max(ch.kick || 0, 0.8);
-  sfxEnemyShot(enemyWeaponKind(enemyWeaponSpec(ch)));
+  sfxEnemyShot(ch.shotgunner ? 'shotgun' : enemyWeaponKind(enemyWeaponSpec(ch)));
 }
 // Non-sniper enemies keep shooting at the player while aiming: assault rifles
 // in 2-3 round bursts, pistols semi-auto single shots. Sniper sections use the
@@ -4020,11 +4043,12 @@ function enemyShoot(ch) {
   const rp = charHitXZ(ch);
   if (!(S.wave && S.wave.mode === 'sniper')) panicCiviliansAt(rp.x, rp.z, 9.5);
   ch.kick = 1;
-  sfxEnemyShot(enemyWeaponKind(enemyWeaponSpec(ch)));
+  sfxEnemyShot(ch.shotgunner ? 'shotgun' : enemyWeaponKind(enemyWeaponSpec(ch)));
   const { muzzle, endpoint, blocked } = enemyShotGeometry(ch);
   const sc = worldToScreen(muzzle);
-  spawnMuzzleFlash(muzzle);
-  addEnemyTracer(muzzle, endpoint, blocked);
+  const critical=S.wave?.mode==='vcop'||S.wave?.mode==='chase';
+  spawnMuzzleFlash(muzzle,critical);
+  addEnemyTracer(muzzle, endpoint, blocked,critical);
   if (blocked) {
     // Rounds into your cover chew the cover. Next aim starts only after the
     // target's random aimWait beat (regular 1-5s, boss 1-2s).
@@ -4036,14 +4060,14 @@ function enemyShoot(ch) {
       ch.aimT = Math.max(1.0, ch.aimAgain || AIM_AGAIN);
       ch.aimWait = nextAimDelay(ch);
     }
-    addPopup(sc.x, sc.y - 14, 'COVER BLOCKED THE SHOT', 'good', 1.25);
+    if(!critical)addPopup(sc.x, sc.y - 14, 'COVER BLOCKED THE SHOT', 'good', 1.25);
     spawnImpactFx(endpoint, 'armor');
     return true;
   }
   S.strikes++;
   S.streak = 0;
   S.hurt = 1;
-  addPopup(sc.x, sc.y - 14, ch.shotgunner?'SHOTGUN RUSHER!  -1 HP':'DANGER! YOU WERE SHOT  -1 HP', 'bad', 1.7);
+  addPopup(sc.x, sc.y - 14, critical?'-1 HP':ch.shotgunner?'SHOTGUN RUSHER!  -1 HP':'YOU WERE SHOT  -1 HP', 'bad', 1.7);
   spawnImpactFx(muzzle, 'bad');
   if (S.strikes >= MAX_HP) {
     S.strikes = MAX_HP;
@@ -4518,12 +4542,15 @@ function resolveShot(){
   let {hits,blockT}=traceShot(shot);
   if(shot.rays){
     const grouped=new Map(), props=new Set();
+    shot.pelletEnds=[];
     let med=false,bomb=false,minBlock=Infinity;
     for(const dir of shot.rays){
       const ray={...shot,dir,right:new THREE.Vector3().crossVectors(dir,UP_V).normalize()};
       const tr=traceShot(ray);minBlock=Math.min(minBlock,tr.blockT);
       const h=tr.hits[0],m=medkitHitDistance(ray),b=bombHitDistance(ray),bar=nearestBarrelShot(ray);
       const near=Math.min(tr.blockT,h?.s??Infinity,m??Infinity,b??Infinity,bar?.t??Infinity);
+      const end=bulletAt(shotCam,dir,ray.right,Number.isFinite(near)?Math.min(near,95):Math.min(95,Math.max(12,shot.travel*SHOT_SPEED)),S.wind);
+      shot.pelletEnds.push(end);
       if(near===Infinity)continue;
       if(m!=null&&near===m){med=true;continue;}
       if(b!=null&&near===b){bomb=true;continue;}
@@ -5144,8 +5171,8 @@ function bindEvents() {
     // a focused HUD button. Only real form fields keep native Space behaviour.
     if (space && !isTypingTarget(e)) e.preventDefault();
     if (S.phase === 'route') {
-      if (/^[1-4]$/.test(k)) { chooseRoute(ENTRY_ROUTES[Number(k)-1]); e.preventDefault(); }
-      else if (k === 'Enter' && !e.target?.closest?.('[data-entry-route],button')) { chooseRoute(ENTRY_ROUTES[0]); e.preventDefault(); }
+      if (/^[1-2]$/.test(k)) { chooseRoute(S.routeOptions?.[Number(k)-1]); e.preventDefault(); }
+      else if (k === 'Enter' && !e.target?.closest?.('[data-entry-route],button')) { chooseRoute(S.routeOptions?.[0]); e.preventDefault(); }
       return;
     }
     if (k === 't' || k === 'T') { toggleBrief(); e.preventDefault(); return; }
@@ -5573,35 +5600,20 @@ function update(dt) {
     const r = S.rail;
     r.t += dt;
     const k = clamp(r.t / r.dur, 0, 1);
-    if (r.blip > 0) r.blip = Math.max(0, r.blip - dt * 5.5);
     let camPos, yawDir;
-    if (r.mode === 'intro') {
-      // Stage opening: start turned away from the first set and turn/walk in.
-      const e = k * k * (3 - 2 * k);
-      const fwd = r.toLook.clone().sub(r.toCam).normalize();
-      camPos = walkInPos(r.toCam, fwd, r.turnSign, 1 - e);
-      yawDir = fwd.clone().applyAxisAngle(UP_V, -r.turnSign * r.turnAngle * (1 - e));
-      roll = r.turnSign * Math.sin(k * Math.PI) * 0.045;
-    } else {
-      if (!r.swapped && k >= r.swapAt) swapRailArea(r);
-      if (!r.swapped) {
-        // Phase 1 (old district): pivot away from the cleared set.
-        const p = clamp(k / r.swapAt, 0, 1);
-        const e = p * p * (3 - 2 * p);
-        const fwd = r.fromLook.clone().sub(r.fromCam).normalize();
-        camPos = r.fromCam.clone();
-        camPos.y += Math.sin(p * Math.PI * 3) * 0.03;
-        yawDir = fwd.clone().applyAxisAngle(UP_V, r.turnSign * r.turnAngle * e);
-        roll = r.turnSign * Math.sin(p * Math.PI) * 0.055;
-      } else {
-        // Phase 2 (new district): keep turning the same way and walk onto the
-        // new vantage, so the district swap is hidden behind the pivot.
-        const q = clamp((k - r.swapAt) / (1 - r.swapAt), 0, 1);
-        const e = q * q * (3 - 2 * q);
-        const fwd = r.toLook.clone().sub(r.toCam).normalize();
-        camPos = walkInPos(r.toCam, fwd, r.turnSign, 1 - e);
-        yawDir = fwd.clone().applyAxisAngle(UP_V, -r.turnSign * r.turnAngle * (1 - e));
-        roll = r.turnSign * Math.sin(q * Math.PI) * 0.05;
+    if(r.mode==='intro'){
+      camPos=r.toCam.clone();yawDir=r.toLook.clone().sub(camPos).normalize();
+      r.fade=1-k;
+    }else{
+      const travelEnd=.91;
+      if(!r.swapped && k>=travelEnd)swapRailArea(r);
+      if(!r.swapped){
+        const pose=transferPose(r.set,clamp(k/travelEnd,0,1));
+        camPos=pose.cam;yawDir=pose.look.clone().sub(camPos);
+        r.fade=Math.max(0,1-k/.10,clamp((k-.82)/(.91-.82),0,1));
+      }else{
+        camPos=r.toCam.clone();yawDir=r.toLook.clone().sub(camPos).normalize();
+        r.fade=clamp((1-k)/(1-travelEnd),0,1);
       }
     }
     CAM_V.copy(camPos);
@@ -5614,6 +5626,7 @@ function update(dt) {
       wideCam.updateMatrixWorld(true);
     }
     if (k >= 1) finishRail();
+    else return;
   } else if (S.road && S.wave && S.wave.mode === 'vcop') {
     const rc = stepRoadCamera(dt);
     if (rc) {
@@ -5884,7 +5897,8 @@ function update(dt) {
       const step = sp * CHAR_SCALE * dt;
       if(p.contractPath) {
         p.contractPath.t += dt;
-        stepAlongPath(p,p.contractPath,clamp(p.contractPath.t/p.contractPath.dur,0,1));
+        const motion=stepAlongPath(p,p.contractPath,clamp(p.contractPath.t/p.contractPath.dur,0,1));
+        if(motion){p.contractRx=motion.dx;p.contractRz=motion.dz;}
       } else { p.x += (p.contractRx || 0) * step; p.z += (p.contractRz || 0) * step; }
       p.faceY = Math.atan2(p.contractRx || 0, p.contractRz || 0);
       p.walk = null; p.off = 0; p.panicT = 0;
@@ -5893,7 +5907,8 @@ function update(dt) {
       p.contractRunT = (p.contractRunT || 0) + dt;
       // A round already in flight was aimed while the target was visible;
       // let it resolve against the trigger-pull snapshot before despawning.
-      if ((gone || p.contractRunT > 5.0) && (!S.shot || S.shot.resolved)) {
+      const pathDone=!p.contractPath||p.contractPath.t>=p.contractPath.dur;
+      if ((p.contractFleeMode==='stairs'?pathDone:p.contractFleeMode==='platform'?p.contractRunT>5.0:(gone||p.contractRunT>5.0)) && (!S.shot || S.shot.resolved)) {
         despawnContractRunner(p);
         continue;
       }
@@ -5960,6 +5975,7 @@ function update(dt) {
           if (_v2.z < -1 || _v2.z > 1 || Math.abs(_v2.x) > 1.08 || Math.abs(_v2.y) > 1.08) gone = true;
         }
       }
+      if(gone && p.fleeMode==='platform'){p.panicT=0;p.panicKind=null;p.fleePath=null;p.loiterWait=4;continue;}
       if (gone) {
         p.escaped = true;
         p.panicT = 0;
@@ -6240,7 +6256,7 @@ function update(dt) {
       for (const c of S.chars) {
         if (!c.isTarget || c.down || c.escaped || c.hidden || c.role === 'contract') { c.inDanger = false; continue; }
         const d = isAimingAtPlayer(c);
-        if (d && !c.inDanger) sfxDanger();
+        if (d && !c.inDanger && S.wave?.mode==='sniper' && !c.shotgunner && enemyWeaponKind(enemyWeaponSpec(c)) !== 'shotgun') sfxDanger();
         c.inDanger = d;
         if (d) { anyDanger = true; dangerKey += c.tag + ','; }
       }
@@ -6312,6 +6328,26 @@ function drawReticle(g, lx, ly, R) {
   g.beginPath();
   g.arc(0, 0, 2, 0, TAU);
   g.fill();
+  g.restore();
+}
+
+// Arcade warning sits at the actual weapon, not over the face. A tiny
+// amber cue identifies active aim, changing to a red diamond and glow as
+// the shot approaches. The damaging tracer itself is red.
+function drawArcadeThreat(g,ch,w,h){
+  const p=ch.mountedMuzzle?.clone()||ch.rig?.weaponRig?.muzzleWorld(new THREE.Vector3());
+  const rp=charHitXZ(ch),v=(p||new THREE.Vector3(rp.x,(ch.y||0)+ch.height*.74,rp.z)).project(wideCam);
+  if(v.z<=-1||v.z>=1)return;
+  const x=(v.x*.5+.5)*w,y=(-v.y*.5+.5)*h;
+  if(x<3||x>w-3||y<3||y>h-3)return;
+  const {urgent,intensity}=arcadeThreatVisual(ch.aimT,aimDisplaySpan(ch));
+  const r=urgent?5+intensity*3:3.3;
+  const color=urgent?'255,48,68':'255,190,100';
+  g.save();g.translate(x,y);
+  g.shadowColor='rgba('+color+',.95)';g.shadowBlur=urgent?11+intensity*7:4;
+  g.strokeStyle='rgba('+color+','+(urgent?.86:.58)+')';g.lineWidth=urgent?2:1.15;
+  g.beginPath();g.moveTo(0,-r);g.lineTo(r,0);g.lineTo(0,r);g.lineTo(-r,0);g.closePath();g.stroke();
+  if(urgent){g.fillStyle='rgba(255,224,188,'+(.42+intensity*.5)+')';g.beginPath();g.arc(0,0,1.6,0,TAU);g.fill();}
   g.restore();
 }
 
@@ -6617,6 +6653,17 @@ function drawFx() {
   const g = fx;
   g.setTransform(S.dpr, 0, 0, S.dpr, 0, 0);
   g.clearRect(0, 0, w, h);
+  if(S.rail){
+    const r=S.rail,fade=clamp(r.fade||0,0,1);
+    g.fillStyle='rgba(4,8,15,'+fade+')';g.fillRect(0,0,w,h);
+    if(r.mode==='transit'){
+      g.fillStyle='rgba(8,13,20,.82)';g.fillRect(0,0,w,h*.065);g.fillRect(0,h*.86,w,h*.14);
+      g.textAlign='center';g.textBaseline='middle';
+      g.font='700 '+Math.min(23,w*.043)+'px ui-monospace, monospace';g.fillStyle='#d9f3fa';g.fillText(r.title,w/2,h*.906);
+      g.font=Math.min(14,w*.029)+'px system-ui, sans-serif';g.fillStyle='#b3c6cd';g.fillText(r.sub,w/2,h*.95);
+    }
+    return;
+  }
   const ap = aimPoint();
   const lx = ap.x, ly = ap.y;
   const R = S.lensR;
@@ -6674,36 +6721,6 @@ function drawFx() {
     g.lineWidth = 1.5;
     g.strokeStyle = 'rgba(255,255,255,0.10)';
     g.beginPath(); g.arc(lx, ly, R - 3, Math.PI * 1.05, Math.PI * 1.55); g.stroke();
-  }
-
-  // rail transit: speed streaks, turn flash and a progress bar while the
-  // camera turns/walks automatically toward the next district
-  if (S.rail) {
-    const rk = clamp(S.rail.t / S.rail.dur, 0, 1);
-    const ra = Math.sin(rk * Math.PI);
-    g.save();
-    g.strokeStyle = `rgba(160,220,255,${0.2 * ra})`;
-    g.lineWidth = 1.4;
-    for (let i = 0; i < 14; i++) {
-      const yy = ((i + 0.5) / 14) * h;
-      const len = (40 + (i % 4) * 26) * (0.45 + ra);
-      const off = ((S.clock * (280 + i * 37)) % (w + 260)) - 130;
-      g.beginPath();
-      g.moveTo(w - off, yy);
-      g.lineTo(w - off - len, yy);
-      g.stroke();
-    }
-    g.fillStyle = 'rgba(160,236,186,0.78)';
-    g.fillRect(w / 2 - 110, h * 0.2 + 46, 220 * rk, 2);
-    g.strokeStyle = 'rgba(160,236,186,0.28)';
-    g.strokeRect(w / 2 - 110, h * 0.2 + 46, 220, 2);
-    if (S.rail.blip > 0) {
-      g.fillStyle = `rgba(8,10,20,${0.46 * S.rail.blip})`;
-      g.fillRect(0, 0, w, h);
-      g.fillStyle = `rgba(190,230,255,${0.38 * S.rail.blip})`;
-      g.fillRect(0, h * 0.5 - 1, w, 2);
-    }
-    g.restore();
   }
 
   // Scope areas: red arrows outside the scope ring point at every enemy in DANGER.
@@ -6771,6 +6788,7 @@ function drawFx() {
       // the aim circle with its countdown appears only then.
       const danger = isAimingAtPlayer(ch);
       if (!danger) continue;
+      if(S.wave.mode==='vcop'||S.wave.mode==='chase'){drawArcadeThreat(g,ch,w,h);continue;}
       const hy = (ch.y || 0) + ch.height + 0.16;
       const aimSpan = aimDisplaySpan(ch);
       const rp = charHitXZ(ch);
@@ -6890,7 +6908,23 @@ function drawFx() {
   }
 
   // Local aim rings and red sniper lasers replace the obstructive banner.
-  if (S.shot && S.shot.endScreen) {
+  if(S.shot?.pelletEnds?.length && S.shot.arcade){
+    const shot=S.shot,age=shot.t,life=.24,alpha=clamp(1-age/life,0,1);
+    if(alpha>0){
+      g.save();g.globalCompositeOperation='lighter';
+      const mx=w*.55,my=h*.94; // visible muzzle origin below crosshair
+      for(const point of shot.pelletEnds){
+        const v=point.clone().project(wideCam);
+        if(v.z>1||v.z<-1)continue;
+        const x=(v.x*.5+.5)*w,y=(-v.y*.5+.5)*h;
+        const f=clamp(age/.095,0,1),tail=Math.max(0,f-.28);
+        g.strokeStyle='rgba(255,198,116,'+(alpha*.72)+')';g.lineWidth=1.45;
+        g.beginPath();g.moveTo(mx+(x-mx)*tail,my+(y-my)*tail);g.lineTo(mx+(x-mx)*f,my+(y-my)*f);g.stroke();
+        if(f>.9){g.fillStyle='rgba(255,238,190,'+alpha+')';g.beginPath();g.arc(x,y,2.4,0,TAU);g.fill();}
+      }
+      g.restore();
+    }
+  } else if (S.shot && S.shot.endScreen) {
     const p = clamp(S.shot.t / S.shot.travel, 0, 1);
     const ox = S.shot.origin ? S.shot.origin.x : lx;
     const oy = S.shot.origin ? S.shot.origin.y : ly;

@@ -824,3 +824,6 @@ header .rite { color: var(--dim); font-style: italic; margin: 0 0 1.3rem; max-wi
 .aim-settings select { width:100%; min-height:38px; background:var(--panel); color:var(--ink); border:1px solid #33425f; border-radius:3px; font:600 .74rem var(--mono); padding:.4rem; margin:.25rem 0; }
 .aim-settings select:focus-visible { outline:2px solid var(--amber); }
 @media(max-width:440px){.route-row{grid-template-columns:minmax(0,1fr);gap:.35rem}.route-btn{padding:.42rem .6rem}}
+
+/* End-of-stage route selection exposes exactly two actionable choices. */
+.route-btn[hidden] { display: none !important; }
