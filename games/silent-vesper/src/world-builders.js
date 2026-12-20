@@ -1,14 +1,14 @@
-import {paintSign} from './signage.js?v=sv94';
-import {addUrbanGround} from './urban-ground.js?v=sv94';
-import { AVENUE_STAIR } from './sniper-nav.js?v=sv94';
-import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv94';
-import {buildExpansionDistrict} from './expansion-world.js?v=sv94';
-import {dressDistrict} from './district-detail.js?v=sv94';
-import {finishEnvironment,separateCoplanarWalls} from './scene-art.js?v=sv94';
+import {paintSign} from './signage.js?v=sv95';
+import {addUrbanGround} from './urban-ground.js?v=sv95';
+import { AVENUE_STAIR } from './sniper-nav.js?v=sv95';
+import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv95';
+import {buildExpansionDistrict} from './expansion-world.js?v=sv95';
+import {dressDistrict} from './district-detail.js?v=sv95';
+import {finishEnvironment,separateCoplanarWalls} from './scene-art.js?v=sv95';
 // ---------- textures ----------
 import * as THREE from 'three';
-import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv94';
-import { makeCityKit } from './city-kit.js?v=sv94';
+import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv95';
+import { makeCityKit } from './city-kit.js?v=sv95';
 
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');

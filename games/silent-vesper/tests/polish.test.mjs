@@ -2,12 +2,12 @@ import { register } from 'node:module';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 register('./three-loader.mjs', import.meta.url);
-const {touchAimPoint,touchPress,touchRelease,touchOffset}=await import('../src/touch-controls.js?v=sv94');
-const {describeAppearance,CIVILIAN_LOOKS}=await import('../src/appearance.js?v=sv94');
-const {CAST,ENEMY_CASTS,targetLabel,enemyWeaponKind,enemyFireMode}=await import('../src/config.js?v=sv94');
-const {soldierOrder}=await import('../src/contracts.js?v=sv94');
-const {generateVcopLayout}=await import('../src/vcop-gen.js?v=sv94');
-const {planVcopPath,vcopFloorAt}=await import('../src/vcop-nav.js?v=sv94');
+const {touchAimPoint,touchPress,touchRelease,touchOffset}=await import('../src/touch-controls.js?v=sv95');
+const {describeAppearance,CIVILIAN_LOOKS}=await import('../src/appearance.js?v=sv95');
+const {CAST,ENEMY_CASTS,targetLabel,enemyWeaponKind,enemyFireMode}=await import('../src/config.js?v=sv95');
+const {soldierOrder}=await import('../src/contracts.js?v=sv95');
+const {generateVcopLayout}=await import('../src/vcop-gen.js?v=sv95');
+const {planVcopPath,vcopFloorAt}=await import('../src/vcop-nav.js?v=sv95');
 const state={primaryId:null}, rect={left:20,top:30,width:300,height:200};
 assert.equal(touchPress(state,1),'aim');
 assert.deepEqual(touchAimPoint(100,114,rect,16),{x:80,y:4});
@@ -45,7 +45,7 @@ for(const style of ['rooms','street']){
  assert.ok(path && path.length > 2,style+' underground route');
  for(const p of path)assert.ok(vcopFloorAt(layout,p.x,p.z,0),style+' on-floor route');
 }
-const {partialPeekHit,peekCoverBlocks,rayCastBoxes,boxesBlockSegment}=await import('../src/ballistics.js?v=sv94');
+const {partialPeekHit,peekCoverBlocks,rayCastBoxes,boxesBlockSegment}=await import('../src/ballistics.js?v=sv95');
 const cam={x:0,y:1.5,z:0};
 const cover={coverX:0,coverZ:10,coverY:0,coverTop:2.4,coverFront:1,coverWidth:0.55};
 assert.equal(peekCoverBlocks(cover,{x:0.1,y:1.5,z:10},cam),true);
@@ -90,9 +90,9 @@ console.log('ALL POLISH TESTS PASSED');
 // counted from the outset so clearing the opening vehicles cannot skip it.
 assert.equal(enemyWeaponKind({category:'shotgun'}),'shotgun');
 assert.equal(enemyFireMode({category:'shotgun'}),'pump');
-const {makeStageContract}=await import('../src/contracts.js?v=sv94');
-const {vehicleRayHit}=await import('../src/ballistics.js?v=sv94');
-const {chaseRoadOffset,chaseRoadYaw}=await import('../src/chase-stage.js?v=sv94');
+const {makeStageContract}=await import('../src/contracts.js?v=sv95');
+const {vehicleRayHit}=await import('../src/ballistics.js?v=sv95');
+const {chaseRoadOffset,chaseRoadYaw}=await import('../src/chase-stage.js?v=sv95');
 const mission=makeStageContract(19,0,'a');
 const chase=mission.waves.find(w=>w.mode==='chase');
 const cars=chase.chars.filter(c=>c.role==='car');
@@ -121,7 +121,7 @@ console.log('SHOTGUN AND CHASE REGRESSION TESTS PASSED');
 
 // Framing regression: a rusher must fit as a complete silhouette through
 // both tuck and either peek, including narrow portrait mobile displays.
-const {rushViews,rushInFrame,rushDestinations}=await import('../src/engagement.js?v=sv94');
+const {rushViews,rushInFrame,rushDestinations}=await import('../src/engagement.js?v=sv95');
 for(const aspect of [16/9,4/3,9/16])for(const side of [-1,1]){
  const cam={x:0,y:1.62,z:0},look={x:0,y:1.35,z:-12},frame=rushViews(cam,look,side,1.35,.32,50,aspect);
  const p=rushDestinations(cam,frame).find(p=>rushInFrame(frame,{...p,y:0,height:1.8}));
@@ -129,7 +129,7 @@ for(const aspect of [16/9,4/3,9/16])for(const side of [-1,1]){
  assert.ok(!rushInFrame(frame,{x:0,y:0,z:2,height:1.8}),'no behind-camera stopping point');
  assert.ok(!rushInFrame(frame,{x:8,y:0,z:-1,height:1.8}),'no offscreen stopping point');
 }
-const {chaseRoadPose}=await import('../src/chase-stage.js?v=sv94');
+const {chaseRoadPose}=await import('../src/chase-stage.js?v=sv95');
 for(let t=0;t<60;t+=.5)for(let z=-160;z<24;z+=8){
  const p=chaseRoadPose(z,t,0),left=chaseRoadPose(z,t,-6),right=chaseRoadPose(z,t,6);
  assert.ok(Math.abs(Math.hypot(left.x-right.x,left.z-right.z)-12)<1e-8,'lane width invariant on bends');
@@ -147,7 +147,7 @@ console.log('FRAMING, MIXED ENEMIES AND CURVED ROAD TESTS PASSED');
 
 // SV81: a visible animated forearm, hand, leg and head all have hit volumes;
 // the cover surface wins only when it is actually in front of the volume.
-const {posedPersonHit,rayCapsule,findAllHits}=await import('../src/ballistics.js?v=sv94');
+const {posedPersonHit,rayCapsule,findAllHits}=await import('../src/ballistics.js?v=sv95');
 const straight={x:0,y:0,z:1}, rayStart={x:1.2,y:1.1,z:0};
 const volumes=[
  {a:{x:0,y:.7,z:10},b:{x:0,y:1.45,z:10},r:.2,zone:'body'},
@@ -168,7 +168,7 @@ const actor={role:'enemy',isTarget:true,hidden:true,hitVolumes:volumes};
 assert.equal(findAllHits(rayStart,straight,null,0,[actor]).length,1);
 assert.equal(findAllHits(rayStart,straight,null,0,[{...actor,hitVolumes:[]}]).length,0);
 
-const {SNIPER_HABITS,splitSniperPatrols,rushArrived,SHOTGUN_RUSHER_HP,SHOTGUN_COOLDOWN}=await import('../src/engagement.js?v=sv94');
+const {SNIPER_HABITS,splitSniperPatrols,rushArrived,SHOTGUN_RUSHER_HP,SHOTGUN_COOLDOWN}=await import('../src/engagement.js?v=sv95');
 assert.equal(SHOTGUN_COOLDOWN,2.0);
 const weaponKindOf=(id)=>{const w=id||'rifle_carbine';return w.startsWith('pistol')?{category:'pistol',id:w}:w.startsWith('sniper')?{category:'sniper',id:w}:{category:'assault',id:w};};
 for(let seed=1;seed<=20;seed++)for(let si=0;si<10;si++)for(const w of makeStageContract(seed,si,'a').waves){
@@ -178,7 +178,7 @@ for(let seed=1;seed<=20;seed++)for(let si=0;si<10;si++)for(const w of makeStageC
  const kinds=new Set(armed.map(c=>enemyWeaponKind(weaponKindOf(c.weapon))));
  if(armed.length>=4)assert.deepEqual([...kinds].sort(),['assault','heavy','pistol','sniper'],'sniper section fields every enemy type');
 }
-const {CONTRACT_LEAVE_TIME}=await import('../src/config.js?v=sv94');
+const {CONTRACT_LEAVE_TIME}=await import('../src/config.js?v=sv95');
 assert.equal(CONTRACT_LEAVE_TIME,30,'contract escapes 30 seconds after first shot');
 const gameSrc=readFileSync(new URL('../src/game.js',import.meta.url),'utf8');
 assert.match(gameSrc,/if \(ch\?\.shotgunner\) return SHOTGUN_COOLDOWN;/);
@@ -219,7 +219,7 @@ const rushCam={x:0,y:1.62,z:0},rushLook={x:0,y:1.35,z:-15};
 const rushFrame=rushViews(rushCam,rushLook,1,1.35,.32,50,16/9);
 const closer=rushDestinations(rushCam,rushFrame).find(p=>rushInFrame(rushFrame,{...p,y:0,height:1.8}));
 assert.ok(Math.hypot(closer.x,closer.z)<4.35);
-const {reportSamples,reportWav}=await import('../src/player-report.js?v=sv94');
+const {reportSamples,reportWav}=await import('../src/player-report.js?v=sv95');
 for(const mode of ['rifle','pistol']){
  const samples=reportSamples(mode),wav=reportWav(samples),v=new DataView(wav);
  assert.equal(v.getUint32(24,true),44100);
@@ -231,7 +231,7 @@ for(const mode of ['rifle','pistol']){
 const css=readFileSync(new URL('../style.css',import.meta.url),'utf8');
 assert.match(css,/\.touch-only-controls #peek-btn, \.touch-only-controls #fire-btn \{ display:none !important;/);
 console.log('POSED HIT VOLUMES, PERSONAL PATROLS, RUSHER HP, TOUCH UI AND AUDIO FALLBACK TESTS PASSED');
-const {rappelProgress}=await import('../src/engagement.js?v=sv94');
+const {rappelProgress}=await import('../src/engagement.js?v=sv95');
 assert.equal(rappelProgress(0),0);assert.equal(rappelProgress(1),1);
 for(let i=0;i<100;i++)assert.ok(rappelProgress(i/100)<=rappelProgress((i+1)/100));
 assert.ok(rappelProgress(.05)<.05&&rappelProgress(.95)>.95);

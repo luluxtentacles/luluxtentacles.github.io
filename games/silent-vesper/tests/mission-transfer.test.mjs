@@ -26,7 +26,7 @@ for(const side of [-1,1]){
  assert.equal(sniperNavPath('avenue',{x:10,y:8.8,z:-44},bottom),null);
 }
 console.log('Two-route rotation and shared real stair navigation tests passed.');
-const {arcadeThreatVisual}=await import('../src/aim-budget.js?v=sv94');
+const {arcadeThreatVisual}=await import('../src/aim-budget.js?v=sv95');
 for(const span of [.8,2,4,6]){
  assert.equal(arcadeThreatVisual(span,span).urgent,span<=1.5);
  assert.equal(arcadeThreatVisual(1.5,span).urgent,true);

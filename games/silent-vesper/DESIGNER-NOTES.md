@@ -42,6 +42,8 @@ never fired there.
 ## Rules to keep
 
 - Bump the `?v=svNN` cache-buster on every JS change.
+- Keep the visible `version svNN` line in `index.html` (bottom, just before
+  `how to play`) in sync with the cache-buster.
 - Run `node test/run-tests.mjs` from this folder (covers both `tests/` and
   `test/`). The Three.js stub keeps it logic-only — still do a browser pass.
 - Enemy HP bars are `#ffd166`; keep indoor prop bars off that hue.
