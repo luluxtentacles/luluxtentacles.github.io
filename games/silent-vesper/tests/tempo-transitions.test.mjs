@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import {register} from 'node:module';
 register('./three-loader.mjs',import.meta.url);
-const {aimHandoffDelay,stepAimHandoff,recordAimHandoff,selectAimSlots,releaseAimSlot}=await import('../src/aim-budget.js?v=sv100');
-const {generateVcopLayout}=await import('../src/vcop-gen.js?v=sv100');
-const {streetSightScreens}=await import('../src/vcop-connectors.js?v=sv100');
-const {boxesBlockSegment}=await import('../src/ballistics.js?v=sv100');
-const {planVcopRailPath,vcopFloorAt}=await import('../src/vcop-nav.js?v=sv100');
+const {aimHandoffDelay,stepAimHandoff,recordAimHandoff,selectAimSlots,releaseAimSlot}=await import('../src/aim-budget.js?v=sv101');
+const {generateVcopLayout}=await import('../src/vcop-gen.js?v=sv101');
+const {streetSightScreens}=await import('../src/vcop-connectors.js?v=sv101');
+const {boxesBlockSegment}=await import('../src/ballistics.js?v=sv101');
+const {planVcopRailPath,vcopFloorAt}=await import('../src/vcop-nav.js?v=sv101');
 for(const [mode,min,max] of [['chase',2,4],['vcop',1,2],['sniper',0,0]]){
   assert.equal(aimHandoffDelay(mode,()=>0),min);
   assert.equal(aimHandoffDelay(mode,()=>1),max);

@@ -1,5 +1,5 @@
-import {NEW_LOCATIONS,NEW_GROUP_LABELS,NEW_STAGES} from './expansion-layouts.js?v=sv100';
-import { describeAppearance } from './appearance.js?v=sv100';
+import {NEW_LOCATIONS,NEW_GROUP_LABELS,NEW_STAGES} from './expansion-layouts.js?v=sv101';
+import { describeAppearance } from './appearance.js?v=sv101';
 /* silent vesper - a 3D vaporwave arcade sniper in three.js (r170, MIT).
    Structured after Konami's Silent Scope: five story stages across five city
    districts (avenue, hotel rooftop, tower atrium, dry docks, bridge); each stage
@@ -256,18 +256,18 @@ export const AVENUE_SPOTS = [
   { id: 'bridge-2', group: 'bridge', place: 'elevated', x: 2.8, y: 9.43, z: -30.5, faceY: 0 },
 ];
 const AVENUE_PAIRS = [
-  { id: 'pair-corner', group: 'corner', x: -7.1, y: 0, z: 11.9, faceY: 0.12 },
-  { id: 'pair-arcade', group: 'arcade', x: 5.3, y: 0, z: 0.4, faceY: -0.1 },
-  { id: 'pair-hotel', group: 'hotel', x: -6.9, y: 0, z: -24.0, faceY: 0.1 },
-  { id: 'pair-plaza', group: 'plaza', x: 2.9, y: 0, z: -36.4, faceY: -0.1 },
-  { id: 'pair-market', group: 'market', x: -5.9, y: 0, z: -51.2, faceY: 0.1 },
+  { id: 'pair-corner', group: 'corner', x: -8.1, y: .06, z: 11.9, faceY: 0.12 },
+  { id: 'pair-arcade', group: 'arcade', x: 8.7, y: .06, z: 0.4, faceY: -0.1 },
+  { id: 'pair-hotel', group: 'hotel', x: -7.9, y: .06, z: -10.0, faceY: 0.1 },
+  { id: 'pair-plaza', group: 'plaza', x: 8.7, y: .06, z: -36.4, faceY: -0.1 },
+  { id: 'pair-market', group: 'market', x: -8.7, y: .06, z: -51.2, faceY: 0.1 },
 ];
 const AVENUE_ROUTES = [
-  { id: 'lane-cross', axis: 'x', z: -11.6, min: -5.5, max: 5.5 },
-  { id: 'lane-front', axis: 'x', z: 2.0, min: -5.5, max: 5.5 },
-  { id: 'lane-centre', axis: 'z', x: 0.0, min: -24, max: -10 },
-  { id: 'lane-plaza', axis: 'x', z: -33.0, min: -5.5, max: 5.5 },
-  { id: 'lane-market', axis: 'x', z: -49.5, min: -5.5, max: 5.5 },
+  { id: 'lane-cross', axis: 'z', x: -7.15, min: -10.5, max: -3.0 },
+  { id: 'lane-front', axis: 'z', x: 8.8, min: -6.0, max: 11.0 },
+  { id: 'lane-centre', axis: 'z', x: 6.95, min: -27.0, max: -14.0 },
+  { id: 'lane-plaza', axis: 'z', x: -8.7, min: -43.5, max: -34.0 },
+  { id: 'lane-market', axis: 'z', x: 8.7, min: -57.0, max: -46.0 },
 ];
 
 const ROOFTOP_SPOTS = [

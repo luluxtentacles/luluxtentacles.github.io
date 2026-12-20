@@ -1,6 +1,6 @@
 // One budget for all hostile aiming and firing, including specialist enemies.
-import {difficultyRules} from './difficulty.js?v=sv100';
-import {DANGER_MARKER_LEAD} from './config.js?v=sv100';
+import {difficultyRules} from './difficulty.js?v=sv101';
+import {DANGER_MARKER_LEAD,DANGER_LEAD,VCOP_SHOOT_TIME} from './config.js?v=sv101';
 export const MAX_AIMERS = 3; // default (Normal)
 // A completed damaging/blocked shot creates a global hand-off interval.
 // Existing aims can finish, but no empty slot is filled until the wait ends.
@@ -13,12 +13,20 @@ export function recordAimHandoff(wait,mode,random=Math.random) {
 }
 export const CHASE_AIM_MULTIPLIER = 2;
 export const chaseAimSeconds = seconds => seconds * CHASE_AIM_MULTIPLIER;
+export const isRocketActor=c=>!!(c?.rpgBoss||c?.rocketTrooper||c?.rocketChaseBoss);
+// The added second is on the actual lock, not just the warning animation.
+export function rocketLockSeconds(actor, mode, base){
+  if(!isRocketActor(actor))return base;
+  if(actor.rpgBoss)return 6;
+  if(actor.rocketChaseBoss)return chaseAimSeconds(2.7)+1;
+  return (base??(mode==='vcop'?VCOP_SHOOT_TIME:mode==='chase'?chaseAimSeconds(2.7):DANGER_LEAD))+1;
+}
 export function chasePeekFuse(actor, random = Math.random) {
   if (actor.mountedGunner) return chaseAimSeconds(2.7);
-  return chaseAimSeconds(actor.role === 'sniper' ? 1.8 + random() * .55 : 1.6 + random() * 2.6);
+  return rocketLockSeconds(actor,'chase',chaseAimSeconds(actor.role === 'sniper' ? 1.8 + random() * .55 : 1.6 + random() * 2.6));
 }
 export function aimPriority(c) {
-  return c.role === 'boss' || c.mountedGunner ? 2 : c.role === 'subboss' ? 1 : 0;
+  return c.role === 'boss' || c.mountedGunner || c.rocketChaseBoss ? 2 : c.role === 'subboss' ? 1 : 0;
 }
 export function eligibleAim(c, {mode, section = 0, transition = false, awake = true, canSee = () => true} = {}) {
   if (transition || !c || !c.isTarget || c.down || c.escaped || c.pendingChase || c.chaseRetreating || c.pendingRoof || c.roofEntering || c.hidden ||
@@ -46,7 +54,7 @@ export function selectAimSlots(chars, context, dt, onGrant = () => {}) {
     }
     // Sniper awareness timers can prepare in parallel, but only a granted
     // shooter can begin their active countdown or fire.
-    if (context.mode === 'sniper' && !aimPriority(c) && Number.isFinite(c.aimT) &&
+    if (context.mode === 'sniper' && !aimPriority(c) && !isRocketActor(c) && Number.isFinite(c.aimT) &&
         c.aimT > context.dangerLead) {
       c.aimT = Math.max(context.dangerLead, c.aimT - dt);
       c.aimSlot = false; c.vcopAimOn = false;

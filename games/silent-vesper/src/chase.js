@@ -1,17 +1,17 @@
 // Pursuit vehicles: original modular mesh, exact wheel and driver volumes.
 import * as THREE from 'three';
-import {chasePeekFuse,releaseAimSlot} from './aim-budget.js?v=sv100';
-import {clamp} from './config.js?v=sv100';
-import {createUrbanVehicle,mountConvoyGun} from './vehicle-art.js?v=sv100';
-import {createPersonRig,setAnim} from './characters.js?v=sv100';
-import {initChaseDurability,chaseDurability,convoyRetreatOffset,CONVOY_PHASES} from './chase-damage.js?v=sv100';
-import {chaseRoadPose} from './chase-stage.js?v=sv100';
+import {chasePeekFuse,releaseAimSlot} from './aim-budget.js?v=sv101';
+import {clamp} from './config.js?v=sv101';
+import {createUrbanVehicle,mountConvoyGun} from './vehicle-art.js?v=sv101';
+import {createPersonRig,setAnim} from './characters.js?v=sv101';
+import {initChaseDurability,chaseDurability,convoyRetreatOffset,CONVOY_PHASES} from './chase-damage.js?v=sv101';
+import {chaseRoadPose} from './chase-stage.js?v=sv101';
 export function loadChaseModel(){return Promise.resolve();}
 export function buildChaseCar(ch,parent){
  const colors=[0x285d70,0x6e3339,0x74674b,0x46555b,0x35374d,0x56665c,0x626975,0x392f41];
  const i=Number.parseInt(String(ch.id||'0').replace(/[^0-9]/g,''))||0;
  const g=createUrbanVehicle({color:colors[i%colors.length],variant:i,kind:ch.vehicleKind});
- if(ch.bossVehicle)g.userData.mountedGun=mountConvoyGun(g);
+ if(ch.bossVehicle&&!ch.rocketBossVehicle)g.userData.mountedGun=mountConvoyGun(g);
  const driver=createPersonRig(ch.cast,1.72,{armed:false});
  if(driver){
    setAnim(driver,'SitDown',{freeze:true});driver.mixer.update(.02);
@@ -61,11 +61,11 @@ function arriveConvoyPhase(S,car){
  initChaseDurability(car);car.chaseRetreating=false;car.hidden=false;car.arrivalT=0;car.chaseT=0;car.carMesh.visible=true;
  for(const g of S.chars)if(g.carOwner===car.id){
    if(g.down){S.targetsDown=Math.max(0,S.targetsDown-1);g.down=false;g.dying=false;g.detached=false;g.corpseAge=0;g.corpseRoadZ=null;g.corpseLane=null;}
-   g.chaseRetreating=false;g.hidden=true;g.pendingChase=false;g.aimWait=.7;g.gunCycleT=0;g.staggerT=0;g.flinch=0;g.kick=0;g.rocketExploded=false;g.hp=g.mountedGunner?chaseDurability(true).commander:g.rocketTrooper?Math.max(3,Math.min(5,g.maxHp||g.hp||4)):1;
+   g.chaseRetreating=false;g.hidden=true;g.pendingChase=false;g.aimWait=.7;g.gunCycleT=0;g.staggerT=0;g.flinch=0;g.kick=0;g.rocketExploded=false;g.duckT=0;g.hp=(g.mountedGunner||g.rocketChaseBoss)?chaseDurability(true).commander:g.rocketTrooper?Math.max(3,Math.min(5,g.maxHp||g.hp||4)):1;
    if(g.rig){g.rig.root.visible=false;setAnim(g.rig,'Idle');if(g.rig.rifle)g.rig.rifle.visible=true;}
  }
  S.convoyRetreat=null;
- S.banner={text:'CONVOY PHASE '+(S.chasePhase+1)+' / '+CONVOY_PHASES,sub:'Commander and fresh escorts ahead',t:0,life:2.2,kind:'bad'};
+ S.banner={text:'CONVOY PHASE '+(S.chasePhase+1)+' / '+CONVOY_PHASES,sub:S.wave.forwardChase?'Commander and fresh escorts ahead':'Rocket commander and new pursuers behind us',t:0,life:2.2,kind:'bad'};
 }
 export function stepChase(S, dt) {
   if (!S || !S.wave || S.wave.mode !== 'chase' || !S.chars) return;
@@ -73,8 +73,8 @@ export function stepChase(S, dt) {
   S.chasePhaseT=(S.chasePhaseT||0)+dt;
   const phase=S.chasePhase||0,forward=!!S.wave.forwardChase;
   const active=S.chars.filter(c=>c.car&&!c.down&&!c.pendingChase&&!c.chaseRetreating).length;
-  const reserve=S.chars.find(c=>c.car&&!c.down&&c.pendingChase&&(!forward||c.chasePhaseGroup===phase));
-  if(reserve&&(active<(forward?2:2)||S.chasePhaseT>=reserve.chaseDelay)&&(!S.lastChaseArrival||elapsed-S.lastChaseArrival>2.0)){
+  const reserve=S.chars.find(c=>c.car&&!c.down&&c.pendingChase&&c.chasePhaseGroup===phase);
+  if(reserve&&(active<2||S.chasePhaseT>=reserve.chaseDelay)&&(!S.lastChaseArrival||elapsed-S.lastChaseArrival>2.0)){
     S.lastChaseArrival=elapsed;reserve.pendingChase=false;reserve.hidden=false;reserve.carMesh.visible=true;
     reserve.arrivalT=0;reserve.chaseT=0;
     for(const g of S.chars)if(g.carOwner===reserve.id){g.pendingChase=false;g.hidden=true;g.gunCycleT=0;}

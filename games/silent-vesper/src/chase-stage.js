@@ -1,5 +1,5 @@
-import {makeCityKit} from './city-kit.js?v=sv100';
-import {finishEnvironment} from './scene-art.js?v=sv100';
+import {makeCityKit} from './city-kit.js?v=sv101';
+import {finishEnvironment} from './scene-art.js?v=sv101';
 // Dedicated car-chase stage. The player is in the back seat of their own car
 // looking back down an endless streaming neon highway at pursuing cars.
 // Every prop wraps individually beyond the fog line; nothing is group-reset.

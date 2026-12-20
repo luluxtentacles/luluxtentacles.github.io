@@ -3,15 +3,16 @@ import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SUBBOSS_CAST_FEMALE, SNIPER_CAST, SNIPER_CAST_FEMALE, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES, BOSS_HP,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, WAVES_PER_STAGE, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SNIPER_LOOK_DROP, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel, hashSeed,
-} from './config.js?v=sv100';
-import { rooftopFlight, aerialPose } from './aerial-flight.js?v=sv100';
-import { generateVcopLayout } from './vcop-gen.js?v=sv100';
-import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv100';
-import { SHOTGUN_RUSHER_HP, SNIPER_HABITS, splitSniperPatrols } from './engagement.js?v=sv100';
-import { vcopFloorAt } from './vcop-nav.js?v=sv100';
+} from './config.js?v=sv101';
+import { rooftopFlight, aerialPose } from './aerial-flight.js?v=sv101';
+import { generateVcopLayout } from './vcop-gen.js?v=sv101';
+import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv101';
+import { SHOTGUN_RUSHER_HP, SNIPER_HABITS, splitSniperPatrols } from './engagement.js?v=sv101';
+import {avenuePedestrianSpot} from './sniper-nav.js?v=sv101';
+import { vcopFloorAt } from './vcop-nav.js?v=sv101';
 
-import {chaseDurability,convoyGroup} from './chase-damage.js?v=sv100';
-import {difficultyRules, normalizeDifficulty, ENTRY_ROUTES, reorderForEntry} from './difficulty.js?v=sv100';
+import {chaseDurability,convoyGroup} from './chase-damage.js?v=sv101';
+import {difficultyRules, normalizeDifficulty, ENTRY_ROUTES, reorderForEntry} from './difficulty.js?v=sv101';
 
 // Balance each encounter rather than exhausting an all-male prefix of the
 // cast list. The first gender and the actors are seeded independently of
@@ -60,7 +61,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
   const vRoutes = loc.routes.filter((rt) => vp.routes.indexOf(rt.id) >= 0);
   const labels = Object.assign({}, GROUP_LABELS[locId] || {}, (vp && vp.labels) || {});
   const armedPool = (vp && vp.armedSpots && vp.armedSpots.length) ? vSpots.filter((s) => vp.armedSpots.indexOf(s.id) >= 0) : vSpots;
-  const civPool = (vp && vp.civSpots && vp.civSpots.length) ? vSpots.filter((s) => vp.civSpots.indexOf(s.id) >= 0) : vSpots;
+  const civPool = ((vp && vp.civSpots && vp.civSpots.length) ? vSpots.filter((s) => vp.civSpots.indexOf(s.id) >= 0) : vSpots).map(s=>areaMode==='sniper'&&locId==='avenue'?avenuePedestrianSpot(s):s);
   const ARMED_GAP = 2.8;   // metres civilians keep away from armed targets
   const CROWD_GAP = 1.4;   // metres between crowd members
   const isArmedRole = (role) => role === 'enemy' || role === 'boss' || role === 'subboss' || role === 'sniper';
@@ -217,7 +218,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
     const z = route.axis === 'x' ? g.fixedZ + lat : g.pos + off;
     const faceY = route.axis === 'x' ? (g.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (g.dir > 0 ? 0 : Math.PI);
     return addChar(cast, Object.assign({
-      x, y: 0, z, homeX: x, homeZ: z, faceY,
+      x, y: areaMode==='sniper'&&locId==='avenue'?.06:0, z, homeX: x, homeZ: z, faceY,
       walk: gid, off, lateral: lat, place: 'floor', spotGroup: 'walk',
     }, o.extra || {}));
   }
@@ -229,7 +230,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
     const padY=vp.floorY||0, camZ=vp.cam?.z??24;
     const carCount=(vp.baseCarCount??(forward?6:8))+rules.extraCars;
     for(let i=0;i<carCount;i++){
-      const bossVehicle=forward&&i===0, group=forward?convoyGroup(i,carCount):0, reserve=forward?(group>0||i>=2):i>=3;
+      const bossVehicle=i===0, group=convoyGroup(i,carCount), reserve=group>0||(forward?i>=2:i>=3);
       const x=bossVehicle?0:lanes[forward?(i-1)%lanes.length:i%lanes.length];
       const z=camZ-(bossVehicle?23:12+(i%3)*6);
       const crewCount=i===0?2:1+((castSeed+i)%3===0?1:0);
@@ -237,18 +238,18 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
       chars.push({id:'chase'+i,cast:driverCast,height:1.25,x,y:padY,z,baseY:padY,
         homeX:x,homeZ:z,faceY:forward?0:Math.PI,walk:null,off:0,place:'on the highway',
         role:'car',isTarget:true,pose:'stand',armor:0,spotGroup:'chase',
-        name:bossVehicle?'convoy commander vehicle':'pursuit car',car:true,bossVehicle,
+        name:bossVehicle?(forward?'convoy commander vehicle':'rocket commander vehicle'):'pursuit car',car:true,bossVehicle,rocketBossVehicle:bossVehicle&&!forward,
         carMaxHp:chaseDurability(bossVehicle).body,driverMaxHp:chaseDurability(bossVehicle).driver,driverHp:chaseDurability(bossVehicle).driver,vehicleKind:bossVehicle?'pickup':undefined,
-        chaseReserve:reserve,chasePhaseGroup:group,chaseDelay:forward?4+(i%3)*3:Math.max(0,i-2)*7,
+        chaseReserve:reserve,chasePhaseGroup:group,chaseDelay:4+(i%3)*3,
         chaseLane:x,chaseZ:z,chasePhase:i*1.73,chaseWob:.55+i*.11});
       for(let j=0;j<crewCount;j++){
-        const mountedGunner=bossVehicle&&j===0;
-        const gcast=mountedGunner?BOSS_CASTS[castSeed%BOSS_CASTS.length]:roster[(i*3+j)%roster.length];
+        const mountedGunner=forward&&bossVehicle&&j===0,rocketChaseBoss=!forward&&bossVehicle&&j===0;
+        const gcast=(mountedGunner||rocketChaseBoss)?BOSS_CASTS[castSeed%BOSS_CASTS.length]:roster[(i*3+j)%roster.length];
         chars.push({id:'gunner'+i+'-'+j,cast:gcast,height:1.78,x:x+(j?-.8:.8),y:padY+.22,z:z+.12,
           baseY:padY+.22,aimAgain:mountedGunner?4.2:8.5,homeX:x,homeZ:z,faceY:0,walk:null,off:0,
-          place:mountedGunner?'on the convoy utility truck':'at a car window',role:'enemy',isTarget:true,tag:'chaseGunner',
-          name:mountedGunner?'convoy commander':'window gunner',pose:'stand',armor:0,spotGroup:'chase',
-          weapon:mountedGunner?'rifle_tactical':undefined,carGunner:true,mountedGunner,
+          place:mountedGunner?'on the convoy utility truck':'at a car window',role:rocketChaseBoss?'boss':'enemy',isTarget:true,tag:'chaseGunner',
+          name:rocketChaseBoss?'rocket commander':mountedGunner?'convoy commander':'window gunner',pose:'stand',armor:0,spotGroup:'chase',
+          weapon:rocketChaseBoss?'rocket_arcade':mountedGunner?'rifle_tactical':undefined,carGunner:true,mountedGunner,rocketChaseBoss,hp:rocketChaseBoss?chaseDurability(true).commander:undefined,maxHp:rocketChaseBoss?chaseDurability(true).commander:undefined,
           chaseReserve:reserve,chasePhaseGroup:group,carOwner:'chase'+i,gunnerSide:j?1:-1,chasePhase:2.1+i*1.73+j*2.24,hidden:false});
       }
     }
@@ -396,10 +397,10 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
       && !routeUsedByAnyone(rt) && routeClearOfArmed(rt,0));
     if(safeRoute) walkChar(contractCast,safeRoute,{speed:0.85+r()*0.35,extra:{role:'contract',isTarget:true,contract:true,name:contractName}});
     else {
-      const cs=takeSpots(1,s=>(s.y||0)<0.55&&spotClearOfArmed(s)&&laneClear(s,ARMED_GAP-0.3),true)[0]
-        || takeSpots(1,s=>spotClearOfArmed(s)&&laneClear(s,ARMED_GAP-0.3),true)[0]
-        || takeSpots(1,s=>farFromChars(s,1.4)&&laneClear(s,1.8),true)[0]
-        || takeSpots(1,null,true)[0];
+      const cs=takeSpots(1,s=>(s.y||0)<0.55&&spotClearOfArmed(s)&&laneClear(s,ARMED_GAP-0.3),true,civPool)[0]
+        || takeSpots(1,s=>spotClearOfArmed(s)&&laneClear(s,ARMED_GAP-0.3),true,civPool)[0]
+        || takeSpots(1,s=>farFromChars(s,1.4)&&laneClear(s,1.8),true,civPool)[0]
+        || takeSpots(1,null,true,civPool)[0];
       if(cs)spotChar(contractCast,cs,{role:'contract',isTarget:true,contract:true,name:contractName});
       else {
         const rt=vRoutes.find(rt=>!routeUsedByAnyone(rt)&&routeClearOfArmed(rt,0));
@@ -700,10 +701,10 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
   else if (scenario === 'contract' && contractName) objectiveShort = `Contract kill - drop ${contractName} and wipe every armed enemy`;
   const modeLabel = areaMode === 'vcop' ? 'VIRTUA COP' : areaMode === 'chase' ? 'CAR CHASE' : 'SNIPER';
   if (areaMode === 'vcop') objectiveShort = `VIRTUA COP - hold the crosshair: ${objectiveShort}`;
-  else if (areaMode === 'chase') objectiveShort = vp.forwardChase?'CONVOY PURSUIT - defeat all three commander phases and incoming backup':'CAR CHASE - stop the pursuit cars and their crews';
+  else if (areaMode === 'chase') objectiveShort = vp.forwardChase?'CONVOY PURSUIT - defeat all three commander phases and incoming backup':'REAR PURSUIT - defeat the rocket commander across three waves';
   const objectives = [];
   if (areaMode === 'vcop') objectives.push({ kind: 'mode', text: 'Virtua Cop street - raiders pop from cover and sprint between spots; ducking resets their aim; close calls pay x1.5' });
-  if (areaMode === 'chase') objectives.push({ kind: 'mode', text: (vp.forwardChase?'Pursue the convoy, disable its mounted gun and stop arriving backup. ':'Stop the cars chasing you. ')+'Vehicles: 10 HP; drivers: 5 HP. Shoot wheels to disable vehicles. Hold Space to lean out.' });
+  if (areaMode === 'chase') objectives.push({ kind: 'mode', text: (vp.forwardChase?'Pursue the convoy, disable its mounted gun and stop arriving backup. ':'Stop the rocket commander and fresh pursuit vehicles across three phases. ')+'Vehicles: 10 HP; drivers: 5 HP. Shoot wheels to disable vehicles. Hold Space to lean out.' });
   if (sniperWipe) objectives.push({ kind: 'mode', text: 'Wipe-out rule - every armed target in the area must be down to clear it; civilians stay out of your sights' });
   if (wantHostage) objectives.push({ kind: 'rescue', text: `Hostage rescue - drop ${captorCount} captors` });
   if (bomb) objectives.push({ kind: 'bomb', text: `Disarm the charge - ${bomb.timer}s` });
@@ -723,7 +724,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
     + (areaMode === 'vcop'
       ? ' Virtua Cop street: the camera rides three neon sections; gunmen pop up from behind pillars, cars, crates, skips and barriers, duck under fire and sprint to new cover when allies drop. Raiders take turns aiming according to your difficulty; taking cover resets the fuse, and dropping one while it is aiming pays a close-call bonus. Civilians bolt for the pavement edge or a doorway as soon as shooting starts.'
       : areaMode === 'chase'
-        ? (vp.forwardChase?' Convoy pursuit: your car chases the commander and their arriving backup. The commander sprays fire from a mounted gun.':' Rear pursuit: defeat the cars chasing you.')+' Cars have 10 HP and drivers have 5 HP; up to two shooters ride in each vehicle.'
+        ? (vp.forwardChase?' Convoy pursuit: your car chases the commander and their arriving backup. The commander sprays fire from a mounted gun.':' Rear pursuit: the rocket commander falls back twice and returns with reinforcements.')+' Cars have 10 HP and drivers have 5 HP; up to two shooters ride in each vehicle.'
         : ' Every gunman uses cover: they stand behind low cover pieces, and when a soldier drops they duck or run back to cover. Only the active aiming enemies can fire; other gunmen wait their turn. Civilians near gunfire run for cover or off the edge.');
   return {
     chars, walkGroups, targets, targetsInfo, time: wcfg.time + (isChase ? rules.extraCars*12 : rules.extraGuards*3), note, difficulty:normalizeDifficulty(difficulty),
@@ -765,7 +766,13 @@ export function makeRoofOperation(seed,stageIndex,difficulty='normal'){
   const entry={x:room.center.x+(-room.halfD+1.1)*ss,z:room.center.z+(-room.halfD+1.1)*c,y:fy};
   reserve.forEach((spot,i)=>{
     const boss=i===reserve.length-1,cast=boss?BOSS_CASTS[(seed>>>0)%BOSS_CASTS.length]:soldierOrder(seed)[i];
-    const ch={...spot,id:'roof-reserve-'+i,cast,height:cast.height||1.78,homeX:spot.x,homeZ:spot.z,phase:rng()*10,role:boss?'boss':'enemy',isTarget:true,roofReserve:true,roofReserveOrder:i,roofEntry:entry,weapon:boss?'rocket_arcade':i%2?'rifle_field':'pistol_service',rpgBoss:boss,hp:boss?10:undefined,maxHp:boss?10:undefined,aimAgain:boss?5:undefined,name:boss?'rocket commander':'rooftop reinforcement',tag:air.targetsInfo.length+1,spotGroup:spot.group,pose:'stand',armor:0};
+    const ch={...spot,id:'roof-reserve-'+i,cast,height:cast.height||1.78,homeX:spot.x,homeZ:spot.z,phase:rng()*10,role:boss?'boss':'enemy',isTarget:true,roofReserve:true,roofReserveOrder:i,roofEntry:entry,weapon:boss?'rocket_arcade':i%2?'rifle_field':'pistol_service',rpgBoss:boss,hp:boss?10:undefined,maxHp:boss?10:undefined,aimAgain:boss?6:undefined,name:boss?'rocket commander':'rooftop reinforcement',tag:air.targetsInfo.length+1,spotGroup:spot.group,pose:'stand',armor:0};
+    if(boss){
+      const anchors=layout.enemySpots.filter(s=>s.scene===0).map(s=>({...s}));
+      anchors.sort((a,b)=>Math.hypot(a.x-spot.x,a.z-spot.z)-Math.hypot(b.x-spot.x,b.z-spot.z));
+      ch.bossCovers=anchors.slice(0,Math.max(3,anchors.length)).map(({x,y,z,group,peekX,peekZ,peekSide})=>({x,y,z,group,peekX,peekZ,peekSide}));
+      if(ch.bossCovers.length){const a=ch.bossCovers[0];ch.homeX=a.x;ch.homeZ=a.z;ch.coverGroup=a.group;}
+    }
     air.targets.push(air.chars.length);air.chars.push(ch);
     air.targetsInfo.push({tag:ch.tag,key:ch.role,cast,name:ch.name,boss,contract:false,label:targetLabel(cast),place:'on the rooftop',short:ch.name});
   });
@@ -936,7 +943,21 @@ export function makeStageContract(seed, index, route, difficulty = 'normal') {
   reorderForEntry(waves,route);
   if(si===2||si===6){
     const pair=makeRoofOperation(seed,si===2?3:6,difficulty);
-    waves.splice(waves.length-1,0,...pair);
+    const chaseAt=waves.findIndex(w=>w.mode==='chase');
+    if(si===2)waves.splice(chaseAt+1,0,...pair);
+    else {
+      const sniper=waves.find((w,i)=>w.mode==='sniper'&&i>0&&i<waves.length-1);
+      if(!sniper)waves.splice(chaseAt+1,0,...pair);
+      else {
+        // Preserve the chosen entry encounter, while permitting a flight to
+        // redeploy to overwatch before the subsequent tower fight.
+        const air=pair[0];air.linkedRoof=null;
+        waves.splice(chaseAt+1,0,air);
+        waves.splice(waves.indexOf(sniper),1);
+        waves.splice(waves.indexOf(air)+1,0,sniper);
+        waves.splice(waves.length-1,0,pair[1]);
+      }
+    }
     waves.forEach((w,i)=>w.stageAreaLabel='area '+(i+1));
     // Longer connected episode gets a time allowance regardless of chosen entry.
     waves.forEach(w=>w.time+=95);
@@ -973,6 +994,13 @@ const TEST_SCENARIOS = {
   TCLINIC:{label:'Test: clinic service wing',mode:'vcop',style:'rooms',roomTheme:'clinic',locId:'tower'},
   TFOOD:{label:'Test: food hall',mode:'vcop',style:'rooms',roomTheme:'foodhall',locId:'tower'},
   TTHEATRE:{label:'Test: cinema concourse',mode:'vcop',style:'rooms',roomTheme:'theatre',locId:'tower'},
+  TCARHELI:{label:'Test: pursuit to helicopter',sequence:['TCHASER','TROOF'],locId:'skyline'},
+  TAIRSNIPER:{label:'Test: helicopter to avenue overwatch',sequence:['TROOF','TCONTR'],locId:'avenue'},
+  TEXITSTREET:{label:'Test: building to side street',sequence:['TOFFICE','TVCOPO'],locId:'avenue'},
+  TSTREETENTRY:{label:'Test: street to office',sequence:['TVCOPO','TOFFICE'],locId:'tower'},
+  TUPSTAIRS:{label:'Test: office to rooftop overwatch',sequence:['TOFFICE','TCONTRR'],locId:'tower'},
+  TROOFESCAPE:{label:'Test: rooftop helicopter extraction',sequence:['TCONTRR','TROOF'],locId:'skyline'},
+  THELICAR:{label:'Test: helicopter to getaway car',sequence:['TROOF','TCHASER'],locId:'avenue'},
   TELEVATOR:{label:'Test: elevator insertion',sequence:['TCONTR','TOFFICE'],locId:'tower'},
   TBOARD:{label:'Test: board pursuit car',sequence:['TOFFICE','TCHASEF'],locId:'tower'},
   TDISEMBARK:{label:'Test: leave pursuit car',sequence:['TCHASER','TOFFICE'],locId:'tower'},

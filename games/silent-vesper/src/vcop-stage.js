@@ -1,16 +1,16 @@
-import {paintSign} from './signage.js?v=sv100';
-import {addUrbanGround} from './urban-ground.js?v=sv100';
-import {streetSightScreens} from './vcop-connectors.js?v=sv100';
-import {facadeTexture} from './art-images.js?v=sv100';
-import {createUrbanVehicle} from './vehicle-art.js?v=sv100';
-import {finishEnvironment,separateCoplanarWalls,cargoCrate,ventilationUnit} from './scene-art.js?v=sv100';
+import {paintSign} from './signage.js?v=sv101';
+import {addUrbanGround} from './urban-ground.js?v=sv101';
+import {streetSightScreens} from './vcop-connectors.js?v=sv101';
+import {facadeTexture} from './art-images.js?v=sv101';
+import {createUrbanVehicle} from './vehicle-art.js?v=sv101';
+import {finishEnvironment,separateCoplanarWalls,cargoCrate,ventilationUnit} from './scene-art.js?v=sv101';
 // Virtua Cop stage builder. Builds either the outdoor arcade street or an
 // indoor room-to-room run from the layout handed in by the procedural generator
 // (vcop-gen.js). All cover props are placed from layout.covers; all camera
 // scene data comes from layout.scenes. One scene per generated layout.
 import * as THREE from 'three';
-import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv100';
-import { makeCityKit } from './city-kit.js?v=sv100';
+import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv101';
+import { makeCityKit } from './city-kit.js?v=sv101';
 
 function hashStr(s) {
   let h = 2166136261 >>> 0;
@@ -391,7 +391,15 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
           addBox(g, 0.16, doorH, 0.12, doorHalf, fy + doorH / 2, wz, doorGlow);
           addBox(g, doorHalf * 2 + 0.16, 0.16, 0.12, 0, fy + doorH, wz, doorSide);
         };
-        endWall(-hd, -1, idx < 2);
+        endWall(-hd, -1, true);
+        if(idx===layout.rooms.length-1){
+          const depth=2.9;
+          addBox(g,doorHalf*2+.45,.18,depth,0,fy-.09,-hd-depth/2,fm);
+          for(const side of [-1,1])addBox(g,.20,H,depth,side*(doorHalf+.2),fy+H/2,-hd-depth/2,wm);
+          addBox(g,doorHalf*2+.45,.18,depth,0,fy+H,-hd-depth/2,ceilMat);
+          addBox(g,doorHalf*2+.45,H,.22,0,fy+H/2,-hd-depth,wm);
+          addBox(g,.7,.08,.14,0,fy+doorH+.18,-hd-depth+.16,doorGlow);
+        }
         endWall(hd, 1, true);
         for (const side of [-1, 1]) {
           addBox(g, 0.06, 0.07, Math.max(2, hd * 1.45), side * (rh - 0.3), fy + 1.12, 0, glowPick());

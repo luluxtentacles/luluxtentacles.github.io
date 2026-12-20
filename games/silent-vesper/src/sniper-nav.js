@@ -1,5 +1,11 @@
 // Coordinates shared by the avenue world mesh and its pedestrian network.
 export const AVENUE_STAIR = Object.freeze({ x:8.15, steps:54, run:18.1, rise:9.25, start:-11.95, bridgeY:9.42, bridgeZ:-30.5 });
+export const avenueWalkable=p=>Math.abs(p.x)>=6.7&&Math.abs(p.x)<=10.0;
+export function avenuePedestrianSpot(p){
+ if((p.y||0)>.55)return p;
+ const side=Math.sign(p.x||1),stairs=p.z<=-11.5&&p.z>=-31;
+ return {...p,x:side*(stairs?6.95:Math.max(7.1,Math.min(9.3,Math.abs(p.x)||8.5))),y:.06};
+}
 const copy=p=>({x:p.x,y:p.y||0,z:p.z});
 export function avenueStairPath(side=1) {
   const a=AVENUE_STAIR,x=Math.sign(side||1)*a.x;
@@ -47,6 +53,9 @@ export function bridgeEscape(location,p) {
 // Select real pedestrian-lane access points. Roof/office exits reuse their
 // authored elevator; urban routes end in a short service alcove.
 export function sniperExitPortals(location,routes){
+ if(location==='avenue')return [-1,1].flatMap(side=>[-5,-58].map(z=>({
+  lane:{x:side*7.2,y:.06,z},end:{x:side*9.65,y:.06,z},dx:side,dz:0,avenue:true
+ })));
  if(location==='rooftop')return [{lane:{x:7,y:0,z:7.4},end:{x:11.4,y:0,z:7.2},existing:true,dx:1,dz:0}];
  if(location==='tower')return [{lane:{x:-8,y:0,z:.8},end:{x:-13.55,y:0,z:.2},existing:true,dx:-1,dz:0}];
  const xs=routes.filter(r=>r.axis==='x');
@@ -63,6 +72,8 @@ export function sniperExitPath(actor,portals,gx,gz){
  if(!portals.length)return [];
  const start=copy(actor);
  const cost=p=>Math.hypot(start.x-p.lane.x,start.z-p.lane.z)-.18*Math.hypot(p.end.x-gx,p.end.z-gz);
- const p=[...portals].sort((a,b)=>cost(a)-cost(b))[0];
+ const same=portals.filter(p=>!p.avenue||Math.sign(p.lane.x)===Math.sign(start.x||1));
+ const p=[...(same.length?same:portals)].sort((a,b)=>cost(a)-cost(b))[0];
+ if(p.avenue){const x=Math.sign(p.lane.x)*7.0;return [start,{x,y:.06,z:start.z},{x,y:.06,z:p.lane.z},copy(p.lane),copy(p.end)];}
  return [start,copy(p.lane),copy(p.end)];
 }

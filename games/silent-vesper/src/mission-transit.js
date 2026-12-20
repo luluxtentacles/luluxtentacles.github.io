@@ -1,19 +1,55 @@
 // Original mission transfer sets. The choreography follows a physical
 // journey, with a short fade at the district boundary rather than a swivel.
 import * as THREE from 'three';
-import {createUrbanVehicle} from './vehicle-art.js?v=sv100';
-import {finishEnvironment} from './scene-art.js?v=sv100';
+import {createUrbanVehicle} from './vehicle-art.js?v=sv101';
+import {finishEnvironment} from './scene-art.js?v=sv101';
 
+export function transferEndpoint(w,exit=false){
+ if(w?.airborne)return 'air';
+ if(w?.mode==='chase')return 'car';
+ if(w?.mode==='vcop'){
+   const rooms=w.arcadeLayout?.rooms||[];
+   const room=exit?rooms.at(-1):rooms[0];
+   if(!exit&&w.roofLanding)return 'roof';
+   return room?.enclosed===false?'street':'inside';
+ }
+ return 'roof';
+}
 export function transferKind(from,to){
- const a=from?.mode,b=to?.mode;
- if(a==='chase')return b==='sniper'?'arrival-roof':'arrival';
- if(b==='chase')return a==='sniper'?'roof-escape':'escape';
- if(a==='vcop'&&b==='sniper')return 'stairs-up';
- if(a==='sniper'&&b==='vcop')return 'stairs-down';
- if(a==='sniper')return 'roof-walk';
+ const a=transferEndpoint(from,true),b=transferEndpoint(to);
+ if(from?.airborne&&to?.roofLanding&&from.linkedRoof&&from.linkedRoof===to?.linkedRoof)return 'linked-roof-landing';
+ if(b==='air')return ({car:'car-heli',air:'air-reposition',street:'street-heli',inside:'tower-heli',roof:'roof-heli'})[a];
+ if(a==='air')return ({car:'heli-car',inside:'heli-inside',street:'heli-street',roof:'heli-rooftop'})[b];
+ if(b==='car')return ({car:'car-continuation',roof:'roof-escape',inside:'garage-exit',street:'street-exit-car'})[a];
+ if(a==='car')return ({roof:'arrival-roof',inside:'arrival-building',street:'arrival-street'})[b];
+ if(b==='roof')return a==='roof'?'roof-walk':'stairs-up';
+ if(a==='roof')return b==='inside'?'stairs-down':'roof-to-street';
+ if(a==='inside'&&b==='street')return 'exit-side-street';
+ if(a==='street'&&b==='inside')return 'building-entry';
+ if(a==='street'&&b==='street')return 'alley-turn';
  return 'doorway';
 }
 const labels={
+ 'linked-roof-landing':['ROOFTOP LANDING','Touch down at the cleared helipad'],
+ 'car-heli':['AIR EXTRACTION','Leave the pursuit car and transfer to the helicopter'],
+ 'air-reposition':['CHANGE OF ORBIT','Reposition to the next building'],
+ 'street-heli':['AIRLIFT','Reach the extraction pad'],
+ 'tower-heli':['ROOF ACCESS','Take the service stairs to the extraction pad'],
+ 'roof-heli':['AIR EXTRACTION','Board the waiting helicopter'],
+ 'heli-car':['GROUND EXTRACTION','Land and transfer to the getaway car'],
+ 'heli-inside':['AIR INSERTION','Land near the building entrance'],
+ 'heli-street':['STREET INSERTION','Land near the service avenue'],
+ 'heli-rooftop':['OVERWATCH INSERTION','Land and take position overlooking the district'],
+ 'car-continuation':['PURSUIT CONTINUES','Stay in the rear seat'],
+ 'garage-exit':['PARKING ACCESS','Reach the waiting car'],
+ 'street-exit-car':['STREET EXTRACTION','Board the getaway car'],
+ 'arrival-building':['CURBSIDE ARRIVAL','Enter the building through its service entrance'],
+ 'arrival-street':['SIDE STREET','Leave the car and advance on foot'],
+ 'roof-to-street':['STREET ACCESS','Descend to the pavement below'],
+ 'exit-side-street':['SIDE EXIT','Leave the building through its service entrance'],
+ 'building-entry':['BUILDING ENTRY','Approach the open entrance from the pavement'],
+ 'alley-turn':['SIDE STREET','Advance around the building corner'],
+
  arrival:['ARRIVING AT THE BUILDING','Pull in, leave the car and enter through the service door'],
  'arrival-roof':['ARRIVING AT THE ROOF ACCESS','Leave the car at the stairwell entrance'],
  escape:['EXTRACTION','Leave through the service exit and board the waiting car'],
@@ -26,6 +62,18 @@ const labels={
 export const transferLabel=kind=>labels[kind]||labels.doorway;
 const lerp=(a,b,t)=>a+(b-a)*t;
 const smooth=t=>t*t*(3-2*t);
+export function roundTransferPath(points,radius=.45){
+ const out=[points[0]];
+ for(let i=1;i<points.length-1;i++){
+  const a=V3(points[i-1]),b=V3(points[i]),c=V3(points[i+1]);
+  const d1=a.distanceTo(b),d2=b.distanceTo(c),r=Math.min(radius,d1*.24,d2*.24);
+  if(r<.01){out.push(points[i]);continue;}
+  const start=b.clone().lerp(a,r/d1),end=b.clone().lerp(c,r/d2);
+  for(let j=0;j<=4;j++){const t=j/4;out.push(start.clone().multiplyScalar((1-t)**2).addScaledVector(b,2*t*(1-t)).addScaledVector(end,t*t).toArray());}
+ }
+ out.push(points.at(-1));return out;
+}
+const V3=p=>new THREE.Vector3(...p);
 export function sampleTransfer(points,t) {
  t=Math.max(0,Math.min(1,t));
  const dist=[0];

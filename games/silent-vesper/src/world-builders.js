@@ -1,14 +1,14 @@
-import {paintSign} from './signage.js?v=sv100';
-import {addUrbanGround} from './urban-ground.js?v=sv100';
-import { AVENUE_STAIR } from './sniper-nav.js?v=sv100';
-import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv100';
-import {buildExpansionDistrict} from './expansion-world.js?v=sv100';
-import {dressDistrict} from './district-detail.js?v=sv100';
-import {finishEnvironment,separateCoplanarWalls} from './scene-art.js?v=sv100';
+import {paintSign} from './signage.js?v=sv101';
+import {addUrbanGround} from './urban-ground.js?v=sv101';
+import { AVENUE_STAIR } from './sniper-nav.js?v=sv101';
+import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv101';
+import {buildExpansionDistrict} from './expansion-world.js?v=sv101';
+import {dressDistrict} from './district-detail.js?v=sv101';
+import {finishEnvironment,separateCoplanarWalls} from './scene-art.js?v=sv101';
 // ---------- textures ----------
 import * as THREE from 'three';
-import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv100';
-import { makeCityKit } from './city-kit.js?v=sv100';
+import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv101';
+import { makeCityKit } from './city-kit.js?v=sv101';
 
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');
@@ -201,10 +201,10 @@ export function buildAvenue(scene) {
     scene.add(dash);
   }
   const zebraMat = matBasic(0xb9a6ff, { transparent: true, opacity: 0.5 });
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 10; i++) {
     const stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 3.0), zebraMat);
     stripe.rotation.x = -Math.PI / 2;
-    stripe.position.set(-4.9 + i * 1.4, 0.016, -12);
+    stripe.position.set(-5.85 + i * 1.3, 0.016, -12);
     scene.add(stripe);
   }
 
