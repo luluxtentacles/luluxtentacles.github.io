@@ -1,9 +1,9 @@
 // Fast no-render checks for test seeds, zigzag VCOP routes and escape paths.
 import { register } from 'node:module';
 register('./three-loader.mjs', import.meta.url);
-const { makeTestContract, testScenarioForSeed } = await import('../src/contracts.js?v=sv97');
-const { planVcopPath, vcopFloorAt, vcopLocalToWorld } = await import('../src/vcop-nav.js?v=sv97');
-const { generateVcopLayout } = await import('../src/vcop-gen.js?v=sv97');
+const { makeTestContract, testScenarioForSeed } = await import('../src/contracts.js?v=sv98');
+const { planVcopPath, vcopFloorAt, vcopLocalToWorld } = await import('../src/vcop-nav.js?v=sv98');
+const { generateVcopLayout } = await import('../src/vcop-gen.js?v=sv98');
 
 let fails = 0;
 const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails++; };

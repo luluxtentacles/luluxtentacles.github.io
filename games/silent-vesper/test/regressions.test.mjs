@@ -57,6 +57,6 @@ assert.match(src,/const dmg = hit\.damage \?\? \(hit\.head \? \(ch\.bossHeadshot
 assert.match(src,/if\(ch\.rpgBoss\)\{ch\.hp=Math\.max\(0,\(ch\.hp\?\?10\)-\(hit\.damage/,'rocket commander uses hit.damage');
 assert.match(src,/ch\.hp = hp - \(hit\.damage\?\?1\)/,'VCOP and chase gunners use hit.damage');
 assert.match(src,/damageChaseHealth\(ch,hit\)/,'chase vehicles use hit.damage');
-assert.match(src,/const dmg=hit\.damage\?\?\(headDrop\?\(ch\.hp\?\?1\):1\)/,'shared armed-target branch uses hit.damage');
+assert.match(src,/ch\.hp=\(ch\.hp\?\?1\)-\(hit\.damage\?\?1\)/,'shared armed-target branch uses hit.damage');
 assert.match(src,/seed>>>0\)%5!==0/);
 console.log('Headshot, contract exits, convoy phases, window collisions and transit regressions passed.');

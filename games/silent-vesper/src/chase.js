@@ -1,11 +1,11 @@
 // Pursuit vehicles: original modular mesh, exact wheel and driver volumes.
 import * as THREE from 'three';
-import {chasePeekFuse,releaseAimSlot} from './aim-budget.js?v=sv97';
-import {clamp} from './config.js?v=sv97';
-import {createUrbanVehicle,mountConvoyGun} from './vehicle-art.js?v=sv97';
-import {createPersonRig,setAnim} from './characters.js?v=sv97';
-import {initChaseDurability,chaseDurability,convoyRetreatOffset,CONVOY_PHASES} from './chase-damage.js?v=sv97';
-import {chaseRoadPose} from './chase-stage.js?v=sv97';
+import {chasePeekFuse,releaseAimSlot} from './aim-budget.js?v=sv98';
+import {clamp} from './config.js?v=sv98';
+import {createUrbanVehicle,mountConvoyGun} from './vehicle-art.js?v=sv98';
+import {createPersonRig,setAnim} from './characters.js?v=sv98';
+import {initChaseDurability,chaseDurability,convoyRetreatOffset,CONVOY_PHASES} from './chase-damage.js?v=sv98';
+import {chaseRoadPose} from './chase-stage.js?v=sv98';
 export function loadChaseModel(){return Promise.resolve();}
 export function buildChaseCar(ch,parent){
  const colors=[0x285d70,0x6e3339,0x74674b,0x46555b,0x35374d,0x56665c,0x626975,0x392f41];

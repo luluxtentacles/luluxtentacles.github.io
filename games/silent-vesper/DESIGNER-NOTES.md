@@ -63,6 +63,14 @@ never fired there.
   the roof is cleared. Air-wave roof reinforcements now pick cover-backed
   roof spots instead of open standing areas.
 
+## sv98 — from Nana
+
+- **Sniper enemies back to 1 HP:** removed the two-hit sniper health rule and
+  its damage branch; every sniper-section gunman drops in one hit again.
+- **Rocket commander lock-on beeps:** when the rocket launcher boss is locking
+  onto the player on the roof entrance, short radar beeps play and speed up
+  (with rising pitch) as the launch approaches.
+
 ## Rules to keep
 
 - Bump the `?v=svNN` cache-buster on every JS change.
