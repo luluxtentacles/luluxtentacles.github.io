@@ -1,9 +1,9 @@
 // Fast no-render checks for test seeds, zigzag VCOP routes and escape paths.
 import { register } from 'node:module';
 register('./three-loader.mjs', import.meta.url);
-const { makeTestContract, testScenarioForSeed } = await import('../src/contracts.js?v=sv87');
-const { planVcopPath, vcopFloorAt, vcopLocalToWorld } = await import('../src/vcop-nav.js?v=sv87');
-const { generateVcopLayout } = await import('../src/vcop-gen.js?v=sv87');
+const { makeTestContract, testScenarioForSeed } = await import('../src/contracts.js?v=sv88');
+const { planVcopPath, vcopFloorAt, vcopLocalToWorld } = await import('../src/vcop-nav.js?v=sv88');
+const { generateVcopLayout } = await import('../src/vcop-gen.js?v=sv88');
 
 let fails = 0;
 const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails++; };
@@ -77,7 +77,7 @@ for (const style of ['rooms', 'street']) {
     const lay = generateVcopLayout({ seed, stageIndex: seed % 5, waveIndex: seed % 4, style });
     const dirs = lay.dirs || [], trs = lay.transitions || [];
     let dirsOk = lay.chain === true && dirs.length === 3 && dirs.every((d) => ['forward', 'left', 'right'].includes(d))
-      && Array.isArray(lay.shapes) && lay.shapes.length === 2 && new Set(dirs).size >= 2;
+      && Array.isArray(lay.shapes) && lay.shapes.length === 2; // straight-only routes are now valid too
     if (dirsOk) {
       for (let i = 0; i < 2; i++) {
         if (lay.shapes[i] === 'straight') dirsOk = dirsOk && dirs[i] === dirs[i + 1];

@@ -1,4 +1,4 @@
-import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv87';
+import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv88';
 // Procedural Virtua Cop section generator. Pure and seeded: produces the same
 // layout shape as the legacy VCOP_LAYOUT plus env metadata for vcop-stage.
 // Two families: outdoor neon streets and indoor room-to-room runs. Every layout
@@ -6,7 +6,7 @@ import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv87';
 // stairs/escalators/corridors), 6 cover props per section (each with a gunman
 // spot behind it), civilians off the firing lanes, and scene-0 pairs for
 // hostage / charge / medkit placement.
-import { VCOP_FOV, mulberry32 } from './config.js?v=sv87';
+import { VCOP_FOV, mulberry32 } from './config.js?v=sv88';
 
 export const VCOP_LABELS = {
   'vc-car': 'behind a car', 'vc-crates': 'behind crates', 'vc-barrier': 'behind a barrier',
@@ -162,8 +162,8 @@ export function generateVcopLayout(opts = {}) {
   if(expansion){areaThemes[0]=expansion.theme;areaNames[0]=indoor?({canal:"flood control station",foundry:"turbine hall",datahub:"server exchange",terminal:"ticket concourse"}[locId]):expansion.label;}
   const theme = areaThemes[0];
   const floorPats = indoor
-    ? [[0, 2.2, 4.4], [0, 2.2, 0], [0, 0, 2.2], [0, 2.2, 2.2], [0, 1.8, 3.6]]
-    : [[0, 1.8, 1.8], [0, 1.8, 0], [0, 0, 1.8], [0, 1.7, 0], [0, 0, 1.7]];
+    ? [[0, 2.2, 4.4], [0, 2.2, 0], [0, 0, 2.2], [0, 2.2, 2.2], [0, 1.8, 3.6], [0, 0, 0], [2.2, 0, 0]]
+    : [[0, 1.8, 1.8], [0, 1.8, 0], [0, 0, 1.8], [0, 1.7, 0], [0, 0, 1.7], [0, 0, 0], [1.8, 0, 0]];
   const floorYs = floorPats[Math.floor(rand() * floorPats.length)].slice();
   if (underground) floorYs.splice(0,3,4.4,2.2,0);
   const boundaries = indoor ? [14, -7] : [11.6, -6.2];
@@ -542,6 +542,10 @@ export function generateVcopLayout(opts = {}) {
     { dirs: ['left', 'forward', 'right'], shapes: ['corner', 'corner'] },
     { dirs: ['forward', 'right', 'forward'], shapes: ['corner', 'corner'] },
     { dirs: ['right', 'forward', 'left'], shapes: ['corner', 'corner'] },
+    { dirs: ['forward', 'forward', 'forward'], shapes: ['straight', 'straight'] },
+    { dirs: ['left', 'left', 'left'], shapes: ['straight', 'straight'] },
+    { dirs: ['right', 'right', 'forward'], shapes: ['straight', 'corner'] },
+    { dirs: ['forward', 'forward', 'right'], shapes: ['straight', 'corner'] },
   ];
   const plan = chainPlans[Math.abs(rs + (indoor ? 0 : 3)) % chainPlans.length];
   const dirNames = plan.dirs.slice();
@@ -578,7 +582,7 @@ export function generateVcopLayout(opts = {}) {
     const cur = chunks[i];
     const exitPt = { x: cur.center.x + out.x * cur.halfD, z: cur.center.z + out.z * cur.halfD };
     if (shapes[i] === 'straight') {
-      let gap = Math.max(indoor ? (i%2===0?1.8:3.0) : 4.0, Math.abs(floorYs[i+1]-floorYs[i])*2.4);
+      let gap = Math.max(indoor ? (i%2===0?1.45:2.6) : 3.5, Math.abs(floorYs[i+1]-floorYs[i])*2.4);
       let entryPt = null, centerNext = null, nextChunk = null;
       for (let tries = 0; tries < 14; tries++, gap += 1.4) {
         entryPt = { x: exitPt.x + out.x * gap, z: exitPt.z + out.z * gap };
@@ -653,7 +657,7 @@ export function generateVcopLayout(opts = {}) {
     if (enclosed) {
       if (dy > 0.3) kind = (straight && rand() < 0.55) || rand() < 0.28 ? 'escalator-up' : 'stairs-up';
       else if (dy < -0.3) kind = (straight && rand() < 0.55) || rand() < 0.28 ? 'escalator-down' : 'stairs-down';
-      else kind = straight ? (rand() < 0.6 ? 'corridor' : 'archway') : (rand() < 0.65 ? 'archway' : 'corridor');
+      else kind = straight ? (co.armA+co.armB<4.4?'archway':(rand()<.6?'corridor':'archway')) : (rand()<.65?'archway':'corridor');
     } else if (dy > 0.3) kind = 'pedestrian-bridge';
     else if (dy < -0.3) kind = 'stairs-down';
     else kind = straight ? (rand() < 0.5 ? 'alley' : 'side-street') : (rand() < 0.55 ? 'alley' : 'side-street');

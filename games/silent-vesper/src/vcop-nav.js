@@ -1,3 +1,4 @@
+import {streetSightScreens} from './vcop-connectors.js?v=sv88';
 // Boss navigation for Virtua Cop stages (pure layout math, no THREE):
 // walkable floor bands and transition corridors, cover-prop obstacle boxes,
 // and A* path planning so the retreating boss walks around scenery instead of
@@ -34,7 +35,7 @@ function halfBox(kind) {
 }
 
 export function vcopObstacleBoxes(layout, extra) {
-  const out = [];
+  const out = streetSightScreens(layout).map(({x,z,rot,hw,hd})=>({x,z,rot,hw,hd}));
   for (const c of (layout && layout.covers) || []) {
     if (!Number.isFinite(c.x) || !Number.isFinite(c.z)) continue;
     const hb = halfBox(c.kind);
@@ -427,4 +428,22 @@ export function planVcopPath(layout, start, goal, extraObstacles) {
   }
   if (!smoothInner.length) return [dedup[0], dedup[dedup.length - 1]];
   return [dedup[0], ...smoothInner, dedup[dedup.length - 1]];
+}
+
+
+// Camera navigation follows the actual current connector even when another
+// block happens to be within the A* search bounds. The floor and obstacle
+// checks still apply to the combat areas on either side.
+export function planVcopRailPath(layout,start,goal,tr,extras=[]){
+  if(!tr?.exit||!tr?.corner||!tr?.entry)return planVcopPath(layout,start,goal,extras);
+  const y0=tr.y0||0,y1=tr.y1||0;
+  const yC=y0+(y1-y0)*(tr.armA||0)/Math.max(.001,(tr.armA||0)+(tr.armB||0));
+  const anchors=[start,{...tr.exit,y:y0},...(!tr.straight?[{...tr.corner,y:yC}]:[]),{...tr.entry,y:y1},goal];
+  const path=[];
+  for(let i=1;i<anchors.length;i++){
+    const leg=planVcopPath(layout,anchors[i-1],anchors[i],extras);
+    if(!leg||leg.length<2)return planVcopPath(layout,start,goal,extras);
+    path.push(...(i===1?leg:leg.slice(1)));
+  }
+  return path;
 }

@@ -1,13 +1,14 @@
-import {facadeTexture} from './art-images.js?v=sv87';
-import {createUrbanVehicle} from './vehicle-art.js?v=sv87';
-import {finishEnvironment,cargoCrate,ventilationUnit} from './scene-art.js?v=sv87';
+import {streetSightScreens} from './vcop-connectors.js?v=sv88';
+import {facadeTexture} from './art-images.js?v=sv88';
+import {createUrbanVehicle} from './vehicle-art.js?v=sv88';
+import {finishEnvironment,cargoCrate,ventilationUnit} from './scene-art.js?v=sv88';
 // Virtua Cop stage builder. Builds either the outdoor arcade street or an
 // indoor room-to-room run from the layout handed in by the procedural generator
 // (vcop-gen.js). All cover props are placed from layout.covers; all camera
 // scene data comes from layout.scenes. One scene per generated layout.
 import * as THREE from 'three';
-import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv87';
-import { makeCityKit } from './city-kit.js?v=sv87';
+import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv88';
+import { makeCityKit } from './city-kit.js?v=sv88';
 
 function hashStr(s) {
   let h = 2166136261 >>> 0;
@@ -469,6 +470,15 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
       yOff = 0;
     });
 
+    // Taller textured street-end façades and bend screens hide the next
+    // combat block until the player traverses its real gateway/corner.
+    yOff=0;
+    for(const b of streetSightScreens(layout)){
+      const width=b.hw*2,depth=b.hd*2;
+      const mat=kit.facade(kit.pickFacade(.22),Math.max(width,depth),b.h);
+      addBox(scene,width,b.h,depth,b.x,b.y+b.h/2,b.z,mat,b.rot);
+      addBox(scene,width+.10,.18,depth+.10,b.x,b.y+b.h-.18,b.z,darkMetal,b.rot);
+    }
     const trFloorMat = (i) => indoors ? roomFloorMats[i % roomFloorMats.length] : asphalt;
     const armFloor = (a, b, ya, yb, hw, mat) => {
       const axisX = Math.abs(b.x - a.x) >= Math.abs(b.z - a.z);

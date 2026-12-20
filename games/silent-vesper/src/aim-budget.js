@@ -1,6 +1,15 @@
 // One budget for all hostile aiming and firing, including specialist enemies.
-import {difficultyRules} from './difficulty.js?v=sv87';
+import {difficultyRules} from './difficulty.js?v=sv88';
 export const MAX_AIMERS = 3; // default (Normal)
+// A completed damaging/blocked shot creates a global hand-off interval.
+// Existing aims can finish, but no empty slot is filled until the wait ends.
+export function aimHandoffDelay(mode, random = Math.random) {
+  return mode==='chase' ? 2+2*random() : mode==='vcop' ? 1+random() : 0;
+}
+export function stepAimHandoff(wait,dt) { return Math.max(0,(wait||0)-dt); }
+export function recordAimHandoff(wait,mode,random=Math.random) {
+  return Math.max(wait||0,aimHandoffDelay(mode,random));
+}
 export const CHASE_AIM_MULTIPLIER = 2;
 export const chaseAimSeconds = seconds => seconds * CHASE_AIM_MULTIPLIER;
 export function chasePeekFuse(actor, random = Math.random) {
@@ -50,7 +59,10 @@ export function selectAimSlots(chars, context, dt, onGrant = () => {}) {
   // receive the next vacant slot, rather than favouring list order forever.
   ready.sort((a,b) => aimPriority(b)-aimPriority(a) ||
     Number(!!b.aimSlot)-Number(!!a.aimSlot) || b.aimQueueTime-a.aimQueueTime);
-  const chosen = ready.slice(0, difficultyRules(context.difficulty).maxAim), selected = new Set(chosen);
+  // During the hand-off no new actor (even a returning boss) may start
+  // aiming. Once it expires, boss priority immediately applies again.
+  const pool = context.handoffWait > 0 ? ready.filter(c=>c.aimSlot) : ready;
+  const chosen = pool.slice(0, difficultyRules(context.difficulty).maxAim), selected = new Set(chosen);
   const newHolders = chosen.filter(c => !c.aimSlot);
   for (const c of chars) {
     c.aimSlot = selected.has(c);
