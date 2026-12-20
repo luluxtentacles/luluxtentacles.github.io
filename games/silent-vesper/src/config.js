@@ -1,5 +1,5 @@
-import {NEW_LOCATIONS,NEW_GROUP_LABELS,NEW_STAGES} from './expansion-layouts.js?v=sv95';
-import { describeAppearance } from './appearance.js?v=sv95';
+import {NEW_LOCATIONS,NEW_GROUP_LABELS,NEW_STAGES} from './expansion-layouts.js?v=sv96';
+import { describeAppearance } from './appearance.js?v=sv96';
 /* silent vesper - a 3D vaporwave arcade sniper in three.js (r170, MIT).
    Structured after Konami's Silent Scope: five story stages across five city
    districts (avenue, hotel rooftop, tower atrium, dry docks, bridge); each stage
@@ -72,7 +72,7 @@ export const AIM_TIME_MULT = 1.5; // every enemy aiming timer and DANGER warning
 export const AIM_FIRST = { enemy: 15, subboss: 18, boss: 21, sniper: 18 }; // base seconds before a target's first shot (scaled by AIM_TIME_MULT)
 export const AIM_AGAIN = 8.25 * AIM_TIME_MULT;   // re-aim after a target fires (+50%)
 export const DANGER_LEAD = 4.0 * AIM_TIME_MULT;  // seconds of the full aim fuse before a shot (+50%)
-export const DANGER_MARKER_LEAD = 1.5;           // red danger cue shows only this long before the shot
+export const DANGER_MARKER_LEAD = 1.0;           // red danger cue shows only this long before the shot
 export const TIME_SCALE = 4;    // wave clocks run 4x the original budget
 export const FOV_WIDE = 30;
 // Sniper vantages aim a little lower so targets sit above the bottom of the

@@ -39,6 +39,16 @@ chase gunners, chase vehicles, stage bosses, the rocket commander and the
 shared armed-target branch. Sniper areas remain rifle-only, so the SMG is
 never fired there.
 
+## sv96 — from Nana
+
+- **SMG audio:** the player's SMG now plays the enemy rifle report
+  (`sfxEnemyShot('assault')`) instead of the pistol report.
+- **Red danger cue = 1.0s:** `DANGER_MARKER_LEAD` is 1.0s for every mode and
+  the sniper laser follows the same window.
+- **Outdoor VCOP rappels restored:** chained street layouts started returning
+  their alley portal before the outdoor rappel check in `vcopBackupEntry()`;
+  every second reserve now rappels from the helicopter again.
+
 ## Rules to keep
 
 - Bump the `?v=svNN` cache-buster on every JS change.

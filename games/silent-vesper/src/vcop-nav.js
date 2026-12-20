@@ -1,4 +1,4 @@
-import {streetSightScreens} from './vcop-connectors.js?v=sv95';
+import {streetSightScreens} from './vcop-connectors.js?v=sv96';
 // Boss navigation for Virtua Cop stages (pure layout math, no THREE):
 // walkable floor bands and transition corridors, cover-prop obstacle boxes,
 // and A* path planning so the retreating boss walks around scenery instead of

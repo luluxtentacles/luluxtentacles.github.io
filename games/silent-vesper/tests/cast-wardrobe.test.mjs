@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { register } from 'node:module';
 register('./three-loader.mjs',import.meta.url);
-const { ROLES, lookFor, fittedLook } = await import('../src/cast-looks.js?v=sv95');
+const { ROLES, lookFor, fittedLook } = await import('../src/cast-looks.js?v=sv96');
 const manifest = JSON.parse(readFileSync(process.argv[2] || new URL('../assets/v5/manifest.json', import.meta.url), 'utf8'));
 const seen = new Set();
 const resolved = [];
