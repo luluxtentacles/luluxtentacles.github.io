@@ -3,7 +3,7 @@ import {paintSign} from './signage.js?v=sv107';
 import {addUrbanGround} from './urban-ground.js?v=sv107';
 import { AVENUE_STAIR } from './sniper-nav.js?v=sv107';
 import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv107';
-import {buildExpansionDistrict} from './expansion-world.js?v=sv107';
+import {buildExpansionDistrict} from './expansion-world.js?v=sv108';
 import {dressDistrict} from './district-detail.js?v=sv107';
 import {finishEnvironment,separateCoplanarWalls} from './scene-art.js?v=sv107';
 // ---------- textures ----------

@@ -39,6 +39,12 @@ export function createUrbanVehicle({color=0x45657a,variant=0,player=false,kind,f
  const profile=player?VEHICLE_PROFILES[0]:(VEHICLE_PROFILES.find(p=>p.kind===kind)||VEHICLE_PROFILES[((variant%5)+5)%5]);
  const loaded=profile.kind==='sedan'&&vehicleMesh('city-taxi',color,true);
  if(loaded){
+  // The taxi is rotated 180 degrees during import. The wheel is at
+  // (+.37,.92,-.147) and the front backrest starts at z=.55.
+  loaded.userData.driverHip=new THREE.Vector3(.37,.805,.405);
+  loaded.userData.driverSeat.set(.37,1.27,.35);
+  const wheel=loaded.getObjectByName('steering_wheel');
+  if(wheel){wheel.position.z-=.17;wheel.position.y+=.06;}
   loaded.userData.kind=profile.kind;loaded.userData.profile={...profile,height:1.5};loaded.userData.bounds={hw:.86,hd:2.35,lo:.22,hi:.99,cabin:{hw:.76,z0:-.85,z1:1.45,lo:.92,hi:1.54}};
   if(frontOpen||player)for(const name of ['glass_front_L','glass_front_R']){const o=loaded.getObjectByName(name);if(o)o.visible=false;}
   return loaded;
@@ -176,6 +182,8 @@ export function createUrbanVehicle({color=0x45657a,variant=0,player=false,kind,f
   }
   root.userData.wheels.push({pivot,spin,tyre,side:sx,front:z<0,damaged:false,radius});
  }
+ const raise=!player&&belt>.95?belt-.88:0;
+ root.userData.driverHip=new THREE.Vector3(-.4,.88+raise,-.365);
  root.userData.driverSeat=new THREE.Vector3(-.39,cabHeight-.15,-.48);
  root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
  return root;

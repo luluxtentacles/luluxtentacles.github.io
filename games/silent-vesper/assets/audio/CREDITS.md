@@ -23,4 +23,4 @@ New sounds added for the Silent Vesper FPS-feel pass:
 
 - `explosion.wav` — original layered explosion sound designed for Silent Vesper; pressure, debris and reverberant decay rendered to PCM.
 
-- `smg-report.wav` — adapted from pgi's CC0 “Machine Gun 002 - single shot.ogg” (Freesound, 4.6/5 at time of selection): https://freesound.org/people/pgi/sounds/212607/. Cropped to 290 ms, EQ, limited and faded to suit rapid arcade firing.
+- `smg-report.wav` — adapted from pgi's CC0 “Machine Gun 002 - single shot.ogg” (Freesound, 4.6/5 at time of selection): https://freesound.org/people/pgi/sounds/212607/. Cropped to 190 ms, reduced the 3.8 kHz ring, limited and faded to suit rapid arcade firing.

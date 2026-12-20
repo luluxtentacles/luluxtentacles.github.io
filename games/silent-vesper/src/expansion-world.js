@@ -1,4 +1,4 @@
-import {createPersonRig,updateLocomotion} from './characters.js?v=sv107';
+import {createPersonRig,updateLocomotion} from './characters.js?v=sv108';
 import {CAST} from './config.js?v=sv107';
 import {frontage} from './city-blocks.js?v=sv107';
 import * as THREE from 'three';
@@ -7,7 +7,7 @@ import {makeCityKit} from './city-kit.js?v=sv107';
 import {tileMaterial,cargoCrate} from './scene-art.js?v=sv107';
 import {facadeTexture} from './art-images.js?v=sv107';
 import {addUrbanGround} from './urban-ground.js?v=sv107';
-import {createUrbanVehicle} from './vehicle-art.js?v=sv107';
+import {createUrbanVehicle} from './vehicle-art.js?v=sv108';
 export function buildExpansionDistrict(scene,id){
  const spec=EXPANSION_SPECS[id],span=spec.span||1,kit=makeCityKit(19213+id.length*327,id==='canal'?'docks':'tower');
  const material=(color,roughness=.76,metalness=.15)=>new THREE.MeshStandardMaterial({color,roughness,metalness});

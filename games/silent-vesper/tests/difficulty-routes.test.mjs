@@ -47,7 +47,7 @@ const count=w=>w.chars.filter(c=>c.isTarget).length;
 for(let seed=1;seed<=12;seed++)for(let stage=0;stage<10;stage++){
   const [easy,normal,hard,insane]=Object.keys(DIFFICULTIES).map(d=>makeStageContract(seed,stage,'a',d));
   for(let i=0;i<4;i++){
-    if(normal.waves[i].mechanicalEncounter)continue;
+    if(normal.waves[i].mechanicalEncounter||normal.waves[i].roadGunship)continue;
     assert.equal(count(easy.waves[i]),count(normal.waves[i]));
     assert.ok(count(hard.waves[i])>count(normal.waves[i]),'hard adds enemies');
     assert.ok(count(insane.waves[i])>count(hard.waves[i]),'insane adds enemies');

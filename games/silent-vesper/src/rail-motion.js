@@ -47,8 +47,8 @@ export function railProgress(t,r=.16){
  return (t-r/2)/(1-r);
 }
 export function railTravelDuration(length,kind='',climb=false){
- const speed=kind.includes('escalator')?3.15:climb?4.15:7.15;
- return Math.max(.75,length/(speed*.84));
+ const speed=kind.includes('escalator')?4.6:climb?6.1:10.2;
+ return Math.max(.57,length/(speed*.84));
 }
 export function carStopProgress(t){
  const q=Math.max(0,Math.min(1,t/.48));

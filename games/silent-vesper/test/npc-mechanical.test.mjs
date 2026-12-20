@@ -30,7 +30,7 @@ for(let seed=1;seed<=12;seed++)for(let i=0;i<10;i++)for(const w of makeStageCont
  const rockets=w.chars.filter(c=>c.rocketTrooper);
  for(const c of rockets)assert.equal(c.hp,rocketTrooperHp(w.mode));
  if(w.mode==='vcop'){const groups=new Map();for(const c of rockets){const g=c.arcadeScene??0;groups.set(g,(groups.get(g)||0)+1);}assert([...groups.values()].every(n=>n<=1));}
- if(w.mode==='chase'&&!w.forwardChase)assert.equal(rockets.length,0);
+ if(w.mode==='chase'&&(w.roadGunship||w.chars.some(c=>c.rocketChaseBoss)))assert.equal(rockets.length,0);
 }
 const obstacle={x:0,y:0,z:0,hw:1.5,hd:.5,h:2.8,rot:0};
 const start={x:2.5,y:0,z:1},eye={x:0,y:2,z:10};

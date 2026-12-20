@@ -1,4 +1,5 @@
-import {makeMachineWave} from './mechanical-encounters.js?v=sv107';
+import {rivals} from './battle.js?v=sv108';
+import {makeMachineWave} from './mechanical-encounters.js?v=sv108';
 // ---------- contracts: stages of waves (pure, seeded) ----------
 import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SUBBOSS_CAST_FEMALE, SNIPER_CAST, SNIPER_CAST_FEMALE, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES, BOSS_HP,
@@ -8,7 +9,7 @@ import {
 import {assignEnemyArmour,rocketTrooperHp} from './enemy-armour.js?v=sv107';
 import {hostagePairPose} from './npc-behaviour.js?v=sv107';
 import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv107';
-import { rooftopFlight, aerialPose } from './aerial-flight.js?v=sv107';
+import { rooftopFlight, aerialPose } from './aerial-flight.js?v=sv108';
 import {metroLine} from './metro-line.js?v=sv107';
 import { generateVcopLayout } from './vcop-gen.js?v=sv107';
 import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv107';
@@ -231,7 +232,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
     return vRoutes[Math.floor(r() * vRoutes.length)];
   }
   if (isChase) {
-    const forward=!!vp.forwardChase, lanes = [-3.5,3.5,0,-5.5,5.5];
+    const rockets=vp.rocketCommander??!vp.forwardChase, forward=!!vp.forwardChase, lanes = [-3.5,3.5,0,-5.5,5.5];
     const padY=vp.floorY||0, camZ=vp.cam?.z??24;
     const carCount=(vp.baseCarCount??(forward?6:8))+rules.extraCars;
     for(let i=0;i<carCount;i++){
@@ -243,12 +244,12 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
       chars.push({id:'chase'+i,cast:driverCast,height:1.25,x,y:padY,z,baseY:padY,
         homeX:x,homeZ:z,faceY:forward?0:Math.PI,walk:null,off:0,place:'on the highway',
         role:'car',isTarget:true,pose:'stand',armor:0,spotGroup:'chase',
-        name:bossVehicle?(forward?'convoy commander vehicle':'rocket commander vehicle'):'pursuit car',car:true,bossVehicle,rocketBossVehicle:bossVehicle&&!forward,
+        name:bossVehicle?(!rockets?'convoy commander vehicle':'rocket commander vehicle'):'pursuit car',car:true,bossVehicle,rocketBossVehicle:bossVehicle&&rockets,
         carMaxHp:chaseDurability(bossVehicle).body,driverMaxHp:chaseDurability(bossVehicle).driver,driverHp:chaseDurability(bossVehicle).driver,vehicleKind:bossVehicle?'pickup':undefined,
         chaseReserve:reserve,chasePhaseGroup:group,chaseDelay:4+(i%3)*3,
         chaseLane:x,chaseZ:z,chasePhase:i*1.73,chaseWob:.55+i*.11});
       for(let j=0;j<crewCount;j++){
-        const mountedGunner=forward&&bossVehicle&&j===0,rocketChaseBoss=!forward&&bossVehicle&&j===0;
+        const mountedGunner=!rockets&&bossVehicle&&j===0,rocketChaseBoss=rockets&&bossVehicle&&j===0;
         const gcast=(mountedGunner||rocketChaseBoss)?BOSS_CASTS[castSeed%BOSS_CASTS.length]:roster[(i*3+j)%roster.length];
         chars.push({id:'gunner'+i+'-'+j,cast:gcast,height:1.78,x:x+(j?-.8:.8),y:padY+.22,z:z+.12,
           baseY:padY+.22,aimAgain:mountedGunner?4.2:8.5,homeX:x,homeZ:z,faceY:0,walk:null,off:0,
@@ -451,6 +452,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
   // boss / sub-boss: sometimes hold a posted spot, sometimes roam the lanes
   // (always posted behind a cover spot in a Virtua Cop area)
   let bossCast = null;
+  const rival=rivals[(vp.rivalIndex??castSeed)%rivals.length];
   if (wcfg.boss) {
     const bossRng=mulberry32(castSeed^0x61f891d3);
     const female=bossRng()<.5;const pool=BOSS_CASTS.filter(c=>/female/i.test(c.model)===female);bossCast=pool[Math.floor(bossRng()*pool.length)];
@@ -493,7 +495,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
       if (sp0) {
         spotChar(bossCast, { x: sp0.x, y: sp0.y, z: sp0.z, scene: sp0.scene, faceY: Math.atan2(vp.cam.x - sp0.x, vp.cam.z - sp0.z), place: labels[sp0.group] || 'in cover', group: sp0.group }, {
           role: 'boss', isTarget: true, armor: 0, boss: true, bossBattle: true, bossMode,
-          bossCovers, bossCoverIdx: 0, hp: bossHp, maxHp: bossHp,
+          rival:rival.style,weapon:rival.weapon,armourClass:rival.style==='guard'?'heavy':undefined,bossCovers, bossCoverIdx: 0, hp: bossHp, maxHp: bossHp,
         });
       } else {
         let sp = null;
@@ -653,7 +655,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
   // One seeded trooper per ground encounter; helicopter airstrike waves keep
   // the rocket commander as their only launcher.
   const rocketPool=chars.filter(c=>c.role==='enemy'&&c.isTarget&&!c.captor&&!c.shotgunner&&!c.mountedGunner);
-  if(rocketPool.length&&wcfg.scenario!=='airstrike'&&(!isChase||vp.forwardChase)){
+  if(rocketPool.length&&wcfg.scenario!=='airstrike'&&(!isChase||!chars.some(c=>c.rocketChaseBoss))){
     const snipers=areaMode==='sniper'?rocketPool.filter(c=>c.weapon==='rifle_tactical'):[];
     const reserves=rocketPool.filter(c=>!c.chaseReserve);
     const base=snipers.length?snipers:reserves.length?reserves:rocketPool;
@@ -701,21 +703,21 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
   else if (scenario === 'duel') objectiveShort = `Take down the enemy sniper${sniperCount === 1 ? '' : 's'} - watch the DANGER ring`;
   else if (scenario === 'airstrike') objectiveShort = `Clear the rooftop from the helicopter - ${wcfg.gunmen + gunmanExtra} armed targets`;
   else if (scenario === 'boss' && bossCast) objectiveShort = bossBattle
-    ? `BOSS BATTLE - take down ${bossCast.name || 'the boss'} (${BOSS_HP[areaMode === 'vcop' ? 'vcop' : 'sniper']} HP, headshots x2)`
+    ? `BOSS BATTLE - take down ${rival.name} (${BOSS_HP[areaMode === 'vcop' ? 'vcop' : 'sniper']} HP, headshots x2)`
     : `Take down ${bossCast.name || 'the boss'}${bomb ? ' and defuse the charge' : ''} - protect the crowd`;
   else if (scenario === 'contract' && contractName) objectiveShort = `Contract kill - drop ${contractName} and wipe every armed enemy`;
   const modeLabel = areaMode === 'vcop' ? 'VIRTUA COP' : areaMode === 'chase' ? 'CAR CHASE' : 'SNIPER';
   if (areaMode === 'vcop') objectiveShort = `VIRTUA COP - hold the crosshair: ${objectiveShort}`;
-  else if (areaMode === 'chase') objectiveShort = vp.forwardChase?'CONVOY PURSUIT - defeat all three commander phases and incoming backup':'REAR PURSUIT - defeat the rocket commander across three waves';
+  else if (areaMode === 'chase') objectiveShort = (vp.forwardChase?'INTERCEPT':'ESCAPE')+' · '+(chars.some(c=>c.rocketChaseBoss)?'Shoot down rocket barrages':'Evade the mounted gun')+' across three phases';
   const objectives = [];
   if (areaMode === 'vcop') objectives.push({ kind: 'mode', text: 'Virtua Cop street - raiders pop from cover and sprint between spots; ducking resets their aim; close calls pay x1.5' });
-  if (areaMode === 'chase') objectives.push({ kind: 'mode', text: (vp.forwardChase?'Pursue the convoy, disable its mounted gun and stop arriving backup. ':'Stop the rocket commander and fresh pursuit vehicles across three phases. ')+'Vehicles: 10 HP; drivers: 5 HP. Shoot wheels to disable vehicles. Hold Space to lean out.' });
+  if (areaMode === 'chase') objectives.push({ kind: 'mode', text: objectiveShort+'. '+'Boss 15 HP / truck 30 HP. Only escort drivers and tyres are vulnerable. Hold Space to lean out.' });
   if (sniperWipe) objectives.push({ kind: 'mode', text: 'Wipe-out rule - every armed target in the area must be down to clear it; civilians stay out of your sights' });
   if (wantHostage) objectives.push({ kind: 'rescue', text: `Hostage rescue - drop ${captorCount} captors` });
   if (bomb) objectives.push({ kind: 'bomb', text: `Disarm the charge - ${bomb.timer}s` });
   if (sniperCount) objectives.push({ kind: 'sniper', text: `Enemy sniper${sniperCount === 1 ? '' : 's'} - take down first` });
   if (wcfg.contract) objectives.push({ kind: 'contract', text: `Contract kill - ${contractName} (every armed enemy must also drop)` });
-  if (wcfg.boss && bossCast) objectives.push({ kind: 'boss', text: bossBattle ? `Boss battle - ${bossCast.name || 'target'} (${BOSS_HP[areaMode === 'vcop' ? 'vcop' : 'sniper']} HP) - every hit cancels aim and forces a cover change; headshots deal 2` : `Boss - ${bossCast.name || 'target'}` });
+  if (wcfg.boss && bossCast) objectives.push({ kind: 'boss', text: bossBattle ? `Boss battle - ${rival.name} (${BOSS_HP[areaMode === 'vcop' ? 'vcop' : 'sniper']} HP) - ${rival.tell}. Headshots deal double damage.` : `Boss - ${bossCast.name || 'target'}` });
   if (wcfg.subboss) objectives.push({ kind: 'subboss', text: 'Armoured sub-boss - headshot' });
 
   const note = def.note
@@ -729,13 +731,13 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
     + (areaMode === 'vcop'
       ? ' Virtua Cop street: the camera rides three neon sections; gunmen pop up from behind pillars, cars, crates, skips and barriers, duck under fire and sprint to new cover when allies drop. Raiders take turns aiming according to your difficulty; taking cover resets the fuse, and dropping one while it is aiming pays a close-call bonus. Civilians bolt for the pavement edge or a doorway as soon as shooting starts.'
       : areaMode === 'chase'
-        ? (vp.forwardChase?' Convoy pursuit: your car chases the commander and their arriving backup. The commander sprays fire from a mounted gun.':' Rear pursuit: the rocket commander falls back twice and returns with reinforcements.')+' Cars have 10 HP and drivers have 5 HP; up to two shooters ride in each vehicle.'
+        ? ' '+objectiveShort+'.'+' Escort cars have 10 HP and drivers have 5 HP; up to two shooters ride in each vehicle.'
         : ' Every gunman uses cover: they stand behind low cover pieces, and when a soldier drops they duck or run back to cover. Only the active aiming enemies can fire; other gunmen wait their turn. Civilians near gunfire run for cover or off the edge.');
   return {
     chars, walkGroups, targets, targetsInfo, time: wcfg.time + (isChase ? rules.extraCars*12 : rules.extraGuards*3), note, difficulty:normalizeDifficulty(difficulty),
     bossCoverSets: vcopBossCoverSets,
     mode: areaMode, modeLabel, modeShort: areaMode, forwardChase: !!vp.forwardChase,
-    bossBattle, bossName: bossCast ? (bossCast.name || 'boss') : null,
+    bossBattle, bossName: bossCast ? (bossBattle?rival.name:bossCast.name||'boss') : null,
     scenario, scenarioLabel: sinfo.label, scenarioMult, objective: sinfo.short, objectiveShort,
     objectives, hostageCount: hostages.length, hostageGroup: hostagePair ? hostagePair.group : null,
     hostageTime: wantHostage ? (wcfg.hostageTime || 32) : 0,
@@ -757,11 +759,13 @@ export function makeRoofOperation(seed,stageIndex,difficulty='normal'){
   const def={...STAGES[0],title:roofTheme==='harbour'?'Harbour relay insertion':'Glassline tower insertion',location:locId};
   // Keep a clear lane from the stairs to the landing pad. Pair both sets
   // of actors with the same physical cover and keep every anchor outdoors.
-  const bays=[[-5.25,-6],[5.25,-6],[-2.2,-2.3],[2.2,-2.3],[-5.4,-2.3],[5.4,-2.3],[-5.4,1.4],[5.4,1.4]];
+  // Keep every firing position ahead of the stairwell's front plane,
+  // including the lateral limits of the helicopter orbit.
+  const bays=[[-5.35,-2.5],[5.35,-2.5],[-2.15,-1.7],[2.15,-1.7],[-5.25,1.1],[5.25,1.1],[-5.25,4.6],[5.25,4.6]];
   const props=layout.covers.filter(s=>s.scene===0);
   layout.enemySpots.filter(s=>s.scene===0).forEach((spot,i)=>{
     const [x,z]=bays[i],cv=props[i];
-    Object.assign(cv,{x,z,rot:0});
+    Object.assign(cv,{x,z,rot:0,kind:'crates'});
     Object.assign(spot,{x,z:z-1.22,peekX:x,peekZ:z-1.22,peekSide:-Math.sign(x),group:cv.group});
   });
   layout.spots=layout.enemySpots.concat(layout.civSpots);
@@ -769,7 +773,7 @@ export function makeRoofOperation(seed,stageIndex,difficulty='normal'){
   // Additional marked standing areas, away from the helipad and existing
   // cover footprints, for high difficulty. Same XZ coordinates as the roof.
   const c=Math.cos(room.yaw),ss=Math.sin(room.yaw),fy=room.floorY;
-  for(const x of [-3.9,3.9])roofSpots.push({x,z:1.6,y:fy,id:'pad-'+x,group:'pad',place:'helipad',scene:0,faceY:0});
+  for(const x of [-2.6,2.6])roofSpots.push({x,z:1.35,y:fy,id:'pad-'+x,group:'pad',place:'helipad',scene:0,faceY:0});
   const airLoc={...LOCATIONS.skyline,spots:roofSpots,pairs:[],routes:[],title:def.title};
   const airVp={name:'the circling helicopter',...initial,spots:roofSpots.map(s=>s.id),armedSpots:roofSpots.map(s=>s.id),pairs:[],routes:[],labels:{},floorY:fy};
   const air=makeWave(def,airLoc,locId,stageIndex,7,{gunmen:3,sniper:1,boss:false,hostage:false,contract:false,bomb:false,civilians:0,scenario:'airstrike',time:170},rng,airVp,'sniper',difficulty);
@@ -899,7 +903,7 @@ export function makeStageContract(seed, index, route, difficulty = 'normal') {
     if (waveMode === 'chase') {
       const forward=route==='intercept'||(route!=='escape'&&!!(si%2));
       vp = {
-        name: forward?'the convoy pursuit':'the pursuit road', forwardChase:forward, baseCarCount:si%2?6:8, cam: { ...CHASE_CAM }, look: { ...CHASE_LOOK },
+        name: forward?'the convoy pursuit':'the pursuit road', forwardChase:forward, rocketCommander:((seed^si)&1)!==0, baseCarCount:si%2?6:8, cam: { ...CHASE_CAM }, look: { ...CHASE_LOOK },
         spots: [], armedSpots: [], civSpots: [], pairs: [], routes: [], labels: {},
         roadStops: null, roadLooks: null, roadCtrl: null,
         road: false, arcade: false, arcadeLayout: null, floorY: 0,
@@ -996,8 +1000,13 @@ export function makeStageContract(seed, index, route, difficulty = 'normal') {
   }
   // Introduce three original mechanical encounters across a full campaign;
   // keep the original human finale and the chosen entry route intact.
+  if(si===5||si===8){
+    const extra=makeTestContract(si===5?'TAIRROAD':'TCARSKY','a',difficulty).waves[0];
+    waves.splice(waves.length-1,0,extra);waves[0].time+=extra.time;
+    waves.forEach((w,i)=>w.stageAreaLabel='area '+(i+1));
+  }
   const machineKind=({3:'ifv',7:'heliv',9:'pursuit'})[si];
-  if(machineKind){const extra=makeMachineWave(machineKind,normalizeDifficulty(difficulty));waves.splice(waves.length-1,0,extra);waves[0].time+=extra.time;waves.forEach((w,i)=>w.stageAreaLabel='area '+(i+1));}
+  if(machineKind){const extra=makeMachineWave(machineKind,normalizeDifficulty(difficulty),!!(seed&1));waves.splice(waves.length-1,0,extra);waves[0].time+=extra.time;waves.forEach((w,i)=>w.stageAreaLabel='area '+(i+1));}
   let rmin = Infinity, rmax = 0;
   for (const w of waves) {
     rmin = Math.min(rmin, w.rangeMin);
@@ -1028,6 +1037,7 @@ export function makeAllContracts(seed) {
 const TEST_SCENARIOS = {
   TIFV:{label:'Test: Bastion tracked carrier',machine:'ifv',mode:'vcop',locId:'skyline'},
   THELIV:{label:'Test: helicopter VCOP duel',machine:'heliv',mode:'vcop',locId:'skyline'},
+  TAIRTAIL:{label:'Test: aerial escape',machine:'pursuit',reverse:true,mode:'vcop',locId:'skyline'},
   THELICHASE:{label:'Test: helicopter gunship pursuit',machine:'pursuit',mode:'vcop',locId:'skyline'},
   THOSTGI:{label:'Test: indoor hostage shield',mode:'vcop',style:'rooms',locId:'tower',rescue:true},
   TSKYPORTI:{label:'Test: Cinder Skyport indoors',mode:'vcop',style:'rooms',locId:'skyport'},
@@ -1067,6 +1077,13 @@ const TEST_SCENARIOS = {
   TMEET:{label:'Test: contract meeting',mode:'sniper',locId:'avenue',contract:true,contractStyle:'meeting'},
   TDUAL:{label:'Test: two contracts',mode:'sniper',locId:'avenue',contract:true,contractStyle:'dual'},
   TROOF:{label:'Test: helicopter insertion and tower descent',mode:'sniper',locId:'skyline',roof:true},
+  TAIRROAD:{label:'Test: sniper over convoy',mode:'chase',locId:'avenue',forward:true,rockets:true,duel:'air'},
+  TCARSKY:{label:'Test: gunship on our tail',mode:'chase',locId:'avenue',forward:false,duel:'road'},
+  TPAIR:{label:'Test: Double Six',mode:'vcop',style:'rooms',locId:'tower',boss:true,rival:1},
+  TGUARD:{label:'Test: Ironwall',mode:'vcop',style:'street',locId:'avenue',boss:true,rival:2},
+  TFLANK:{label:'Test: Switchback',mode:'vcop',style:'rooms',locId:'tower',boss:true,rival:0},
+  TFRPG:{label:'Test: hunt rocket truck',mode:'chase',locId:'avenue',forward:true,rockets:true},
+  TRGUN:{label:'Test: escape gun truck',mode:'chase',locId:'avenue',forward:false,rockets:false},
   TCHASEF:{label:'Test: convoy pursuit',mode:'chase',locId:'avenue',forward:true},
   TCHASER:{label:'Test: rear pursuit',mode:'chase',locId:'avenue',forward:false},
   TCANAL:{label:'Test: Aster Canal sniper',mode:'sniper',locId:'canal',contract:true},
@@ -1099,7 +1116,7 @@ export function makeTestContract(seedStr, route, difficulty = 'normal') {
   const seed = ((hashSeed(seedStr) ^ 0x7e57c0de) >>> 0) || 1;
   const r = mulberry32(seed);
   if(sc.machine){
-    const w=makeMachineWave(sc.machine,normalizeDifficulty(difficulty));w.stageAreaLabel='test level';
+    const w=makeMachineWave(sc.machine,normalizeDifficulty(difficulty),!!sc.reverse);w.stageAreaLabel='test level';
     return {stage:0,id:'test-'+code.toLowerCase(),title:sc.label,tag:'TEST',location:w.location,place:w.locationTitle,storyIn:'Mechanical threat ahead.',storyOut:'Encounter cleared.',def:STAGES[0],routeLocations:[w.location],routeTitles:[w.locationTitle],routeVantages:[w.vantage.name],routeVantageOrder:[0],modeOrder:[w.mode],modes:[w.mode],wind:0,waves:[w],route,difficulty:normalizeDifficulty(difficulty),rangeMin:w.rangeMin,rangeMax:w.rangeMax,testMode:true,testCode:code};
   }
   if(sc.sequence){
@@ -1119,7 +1136,7 @@ export function makeTestContract(seedStr, route, difficulty = 'normal') {
   let vp;
   let wcfg;
   if(mode==='chase'){
-    vp={name:sc.forward?'the convoy pursuit':'the pursuit road',forwardChase:!!sc.forward,cam:{...CHASE_CAM},look:{...CHASE_LOOK},spots:[],armedSpots:[],civSpots:[],pairs:[],routes:[],labels:{},floorY:0};
+    vp={name:sc.forward?'the convoy pursuit':'the pursuit road',forwardChase:!!sc.forward,rocketCommander:sc.rockets,cam:{...CHASE_CAM},look:{...CHASE_LOOK},spots:[],armedSpots:[],civSpots:[],pairs:[],routes:[],labels:{},floorY:0};
     wcfg={gunmen:0,boss:false,civilians:0,scenario:'chase',time:120,weather:'clear'};
   }else if (mode === 'vcop') {
     const arc = sc.train?metroLine(seed):generateVcopLayout({
@@ -1163,6 +1180,7 @@ export function makeTestContract(seedStr, route, difficulty = 'normal') {
     ? Object.assign({}, waveLoc, { spots: vp.arcadeLayout.spots, pairs: vp.arcadeLayout.pairs, routes: [] })
     : waveLoc;
   if(sc.rescue&&mode==='vcop'){wcfg.hostage=true;wcfg.captors=2;wcfg.scenario='rescue';wcfg.hostageTime=45;}
+  vp.rivalIndex=sc.rival;
   const w = makeWave(def, wLoc, locId, 0, 0, wcfg, r, vp, mode, difficulty);
   w.arcade = !!(vp && vp.arcade);
   w.arcadeLayout = (vp && vp.arcadeLayout) || null;
@@ -1170,6 +1188,7 @@ export function makeTestContract(seedStr, route, difficulty = 'normal') {
   w.locationTitle = waveLoc.title;
   w.vantageOrderIndex = 0;
   w.stageAreaLabel = 'test area';
+  if(sc.duel)highwayDuel(w,sc.duel,difficulty);
   w.weather = 'clear';
   w.weatherLabel = WEATHER_INFO.clear.label;
   w.weatherRain = false;
@@ -1216,4 +1235,25 @@ export function stepAims(chars, dt) {
     }
   }
   return fired;
+}
+
+function highwayDuel(w,type,difficulty){
+ if(type==='air'){
+  w.airSniper=true;
+  w.airborne={kind:'convoy',center:{x:0,y:1,z:-6}};
+  w.vantage.cam={x:5,y:13,z:29};w.vantage.look={...w.airborne.center};
+  w.modeLabel='AIR INTERCEPT';w.time=200;
+  w.objectiveShort='Snipe the rocket convoy · intercept every green salvo';
+  w.chars.forEach(c=>{if(c.car)c.chaseZ-=6;});
+ }else{
+  const flight=makeMachineWave('heliv',difficulty),boss=flight.chars[0];
+  boss.machineEncounter='road';boss.hp=boss.maxHp=54;
+  w.roadGunship=true;w.time=110;
+  w.chars=[boss];w.targets=[0];w.targetsInfo=[flight.targetsInfo[0]];
+  w.bossBattle=true;w.bossName=boss.name;
+  w.modeLabel='HIGHWAY AMBUSH';
+  w.objectiveShort='Rear window · disable the gunship pursuing your car';
+  w.vantage.look={x:0,y:6,z:-9};
+ }
+ w.objective=w.note=w.objectiveShort;w.objectives=[{kind:'mode',text:w.objectiveShort}];
 }

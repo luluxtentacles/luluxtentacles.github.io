@@ -1,28 +1,40 @@
-import {pullAway} from './rail-motion.js?v=sv107';
+import {solveArm} from './weapons.js?v=sv108';
+import {pullAway} from './rail-motion.js?v=sv108';
 import {rocketCanEnter} from './npc-behaviour.js?v=sv107';
 import {ROCKET_TROOPER_HP} from './enemy-armour.js?v=sv107';
 // Pursuit vehicles: original modular mesh, exact wheel and driver volumes.
 import * as THREE from 'three';
 import {chasePeekFuse,releaseAimSlot} from './aim-budget.js?v=sv107';
 import {clamp} from './config.js?v=sv107';
-import {createUrbanVehicle,mountConvoyGun} from './vehicle-art.js?v=sv107';
-import {createPersonRig,setAnim} from './characters.js?v=sv107';
+import {createUrbanVehicle,mountConvoyGun} from './vehicle-art.js?v=sv108';
+import {createPersonRig,setAnim} from './characters.js?v=sv108';
 import {initChaseDurability,chaseDurability,convoyRetreatOffset,CONVOY_PHASES} from './chase-damage.js?v=sv107';
 import {chaseRoadPose} from './chase-stage.js?v=sv107';
 export function loadChaseModel(){return Promise.resolve();}
 export function seatDriver(vehicle,driver){
  const {root,bones,mixer}=driver;
- setAnim(driver,'SitDown',{freeze:true});mixer.update(.02);
+ mixer.stopAllAction();driver.animName=null;
+ setAnim(driver,'SitDown',{freeze:true});mixer.update(0);
  root.rotation.y=Math.PI;root.position.set(0,0,0);root.updateMatrixWorld(true);
  const seat=vehicle.userData.driverSeat,hip=bones.pelvis||bones.hips;
  if(hip){
    const pelvis=hip.getWorldPosition(new THREE.Vector3());
    const head=bones.head?.getWorldPosition(new THREE.Vector3());
-   const cushion=vehicle.userData.profile?.height===1.5?.60:.81;
-   const scale=head?Math.min(1,(seat.y-cushion-.05)/Math.max(.1,head.y-pelvis.y)):1;
-   root.scale.multiplyScalar(Math.max(.72,scale));
-   root.position.set(seat.x,cushion+.075,seat.z+.10).sub(pelvis.multiplyScalar(Math.max(.72,scale)));
+   const anchor=vehicle.userData.driverHip;
+   const scale=head?clamp((seat.y-anchor.y)/Math.max(.1,head.y-pelvis.y),.60,1):1;
+   root.scale.multiplyScalar(scale);
+   root.position.copy(anchor).sub(pelvis.multiplyScalar(scale));
  }else if(bones.head)root.position.copy(seat).sub(bones.head.getWorldPosition(new THREE.Vector3()));
+ // Pose the wrists before parenting so every target is vehicle-local.
+ root.updateMatrixWorld(true);
+ const wheel=vehicle.getObjectByName('steering_wheel');
+ const center=wheel?vehicle.worldToLocal(wheel.getWorldPosition(new THREE.Vector3())):
+   new THREE.Vector3(-.40,1.02+vehicle.userData.driverHip.y-.88,-.67);
+ for(const side of ['l','r']){
+   const sign=side==='l'?-1:1;
+   const grip=center.clone().add(new THREE.Vector3(sign*.125,.07,.045));
+   solveArm(bones['upperarm_'+side],bones['lowerarm_'+side],bones['hand_'+side],grip,new THREE.Vector3(sign*.5,-1,0));
+ }
  vehicle.add(root);vehicle.userData.driver=driver;
 }
 export function buildChaseCar(ch,parent){
@@ -75,7 +87,7 @@ function arriveConvoyPhase(S,car){
    g.chaseRetreating=false;g.aimWait=2.9;g.aimT=chasePeekFuse(g);g.chaseAimSpan=g.aimT;
  }
  S.convoyRetreat=null;
- S.banner={text:'CONVOY PHASE '+(S.chasePhase+1)+' / '+CONVOY_PHASES,sub:S.wave.forwardChase?'Commander and fresh escorts ahead':'Rocket commander and new pursuers behind us',t:0,life:2.2,kind:'bad'};
+ S.banner={text:'CONVOY PHASE '+(S.chasePhase+1)+' / '+CONVOY_PHASES,sub:(car.rocketBossVehicle?'Rocket':'Gunner')+' commander regrouping '+(S.wave.forwardChase?'ahead':'behind us'),t:0,life:2.2,kind:'bad'};
 }
 export function stepChase(S, dt) {
   if (!S || !S.wave || S.wave.mode !== 'chase' || !S.chars) return;

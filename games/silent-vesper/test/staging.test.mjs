@@ -143,7 +143,7 @@ assert.equal(addressAt(plan,plan.base-3.3),'B1');
 assert.equal(addressAt(plan,plan.base+3.4),'L2');
 assert.equal(addressAt(plan,plan.base+10),'ROOF');
 const board=buildDestinationArrival(new THREE.Scene(),office,rear,new V(),new V(0,0,-1));
-assert(board.boarding&&board.dur>=6);
+assert(board.boarding&&board.dur>=4&&board.dur<5);
 assert.equal(pullAway(.29).speed,0);
 assert.equal(pullAway(.32).gap,168);
 assert.equal(pullAway(1).speed,1);

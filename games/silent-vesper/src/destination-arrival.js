@@ -4,10 +4,10 @@ import {frontage,STOREY,addressAt} from './city-blocks.js?v=sv107';
 import {makeCityKit} from './city-kit.js?v=sv107';
 import * as THREE from 'three';
 import {vehicleMesh} from './asset-models.js?v=sv107';
-import {createUrbanVehicle} from './vehicle-art.js?v=sv107';
+import {createUrbanVehicle} from './vehicle-art.js?v=sv108';
 import {finishEnvironment} from './scene-art.js?v=sv107';
-import {sampleTransfer,transferKind,transferLabel,transferEndpoint,roundTransferPath} from './mission-transit.js?v=sv107';
-import {railProgress,railTravelDuration,carStopProgress,pullAway} from './rail-motion.js?v=sv107';
+import {sampleTransfer,transferKind,transferLabel,transferEndpoint,roundTransferPath} from './mission-transit.js?v=sv108';
+import {railProgress,railTravelDuration,carStopProgress,pullAway} from './rail-motion.js?v=sv108';
 import {planVcopPath} from './vcop-nav.js?v=sv107';
 const arr=p=>[p.x,p.y,p.z];
 const V=p=>new THREE.Vector3(...p);
@@ -192,7 +192,7 @@ export function buildDestinationArrival(scene,from,to,oldCam,oldLook){
    }else points=[local(0,1.62,4.2),local(0,1.62,2.2),target];
  }
  finishEnvironment(root);
- return {root,boarding:to.mode==="chase"&&kind!=="car-continuation",points:roundTransferPath(points,.18),target,look,shared,heli,heliStart,heliEnd,flightCabin,kind,title,sub,dur:shared?8:to.airborne?5:lift?6.4:heli?7:kind==='car-continuation'?1.1:to.mode==='chase'?6.5:root.userData.flightSteps?railTravelDuration(pathLength(points),kind,true):railTravelDuration(pathLength(points),kind,kind.includes('stairs')),oldLook:oldLook?arr(oldLook):look,car,lift,liftFloor};
+ return {root,boarding:!to.airborne&&to.mode==="chase"&&kind!=="car-continuation",points:roundTransferPath(points,.18),target,look,shared,heli,heliStart,heliEnd,flightCabin,kind,title,sub,dur:shared?5.6:to.airborne?3.6:lift?4.4:heli?4.8:kind==='car-continuation'?1.1:to.mode==="chase"?4.8:root.userData.flightSteps?railTravelDuration(pathLength(points),kind,true):railTravelDuration(pathLength(points),kind,kind.includes('stairs')),oldLook:oldLook?arr(oldLook):look,car,lift,liftFloor};
 }
 export function arrivalPose(set,t){
  const stop=set.carStop,brake=stop?carStopProgress(t):null;
@@ -246,7 +246,7 @@ export function buildDeparture(scene,from,to,oldCam,oldLook,obstacles=[]){
  const floor=new THREE.MeshStandardMaterial({color:0x555e63,roughness:.9});
  const lamp=new THREE.MeshBasicMaterial({color:0xf0ce95});
  const box=(w,h,d,x,y,z,m)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);root.add(o);return o;};
- let points,heli=null,heliStart=null,heliEnd=null,flightCabin=null,parkedHeli=null,carStop=null,dur=3.2;
+ let points,heli=null,heliStart=null,heliEnd=null,flightCabin=null,parkedHeli=null,carStop=null,dur=2.4;
  if(from.mode==='vcop'&&from.arcadeLayout?.rooms?.length){
    const r=from.arcadeLayout.rooms.at(-1),sidePortal=r.portal&&!r.enclosed;
    const exit=sidePortal?r.portal.inside:r.exitInside,door=sidePortal?r.portal.threshold:r.exitDoor,d=r.dirVec;
@@ -311,8 +311,8 @@ export function buildDeparture(scene,from,to,oldCam,oldLook,obstacles=[]){
      }
      root.userData.flightSteps=count;
    }
-   dur=railTravelDuration(pathLength(points),kind,false)+(root.userData.flightSteps||0)*.048;
- }else if(from.mode==='chase'){
+   dur=railTravelDuration(pathLength(points),kind,false)+(root.userData.flightSteps||0)*.03;
+ }else if(from.mode==='chase'&&!from.airborne){
    if(kind==='car-continuation'){points=[a,a];dur=1.1;}
    else{
      const park=[7.15,a[1],a[2]-1.1],x=park[0],z=park[2];
@@ -396,7 +396,7 @@ export function buildDeparture(scene,from,to,oldCam,oldLook,obstacles=[]){
    parkedHeli=buildInsertionHelicopter();root.add(parkedHeli);parkedHeli.position.copy(center);parkedHeli.position.x+=2.1;
    const board=root.localToWorld(new THREE.Vector3(center.x+.95,1.62,center.z)).toArray();
    points=points.slice(0,-1).concat([root.localToWorld(new THREE.Vector3(-1.2,1.62,4.8)).toArray(),root.localToWorld(new THREE.Vector3(-1.2,1.62,center.z)).toArray(),board]);
-   dur=5;
+   dur=3.6;
  }
  root.updateMatrixWorld(true);finishEnvironment(root);
  return {root,points:roundTransferPath(points,.18),target:points.at(-1),look:V(points.at(-1)).add(f).toArray(),oldLook:arr(oldLook),departure:true,kind,title,sub,dur,flightCabin,parkedHeli,carStop};

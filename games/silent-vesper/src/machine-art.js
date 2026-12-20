@@ -4,7 +4,7 @@ import {makeCityKit} from './city-kit.js?v=sv107';
 import {addUrbanGround} from './urban-ground.js?v=sv107';
 import {photoTexture} from './art-images.js?v=sv107';
 import {vehicleMesh} from './asset-models.js?v=sv107';
-import {machinePose} from './mechanical-encounters.js?v=sv107';
+import {machinePose} from './mechanical-encounters.js?v=sv108';
 const standard=(color,r=.67,m=.34)=>new THREE.MeshStandardMaterial({color,roughness:r,metalness:m});
 const dark=standard(0x242d34,.82,.15),steel=tileMaterial(standard(0x78858a,.51,.55),'steel',2);
 const rubber=tileMaterial(standard(0x1d2428,.91,.07),'fabric',2);
@@ -64,6 +64,7 @@ function launcher(root,parent,id,x,y,z,paint){
 }
 export function buildMachine(kind){
  const root=new THREE.Group();root.name='mechanical-'+kind;root.userData.volumes=[];root.userData.launchers=[];const paint=machinePaint(kind);
+ root.scale.setScalar(kind==='ifv'?1.16:1.48);
  const hit=(m,weak=false)=>volume(root,m,weak);
  if(kind==='ifv'){
   hit(faceted(root,[[-3.0,1.43,.48,1.79],[-2.45,1.62,.51,1.83],[.95,1.59,.58,1.84],[2.22,1.45,.62,1.29],[3.22,1.27,.82,1.03]],paint));
@@ -77,7 +78,16 @@ export function buildMachine(kind){
   }
   for(const x of [-.72,.72]){box(root,1.13,1.04,.16,x,1.12,-3.02,paint);box(root,.18,.12,.11,x+.36,1.24,-3.13,steel);}
   for(let i=0;i<4;i++)box(root,.56,.035,.72,.69,1.86,-1.93+i*.68,dark);
-  const turret=group(root,0,1.80,.30);hit(faceted(turret,[[-.93,.59,0,.53],[-.36,1.01,0,.75],[.38,.90,0,.66],[.81,.43,.10,.49]],paint));hit(sensor(turret,0,.53,.81,.64,.33,.10),true);
+  const turret=group(root,0,1.80,.30);hit(faceted(turret,[[-.93,.59,0,.53],[-.36,1.01,0,.75],[.38,.90,0,.66],[.81,.43,.10,.49]],paint));hit(sensor(turret,0,.78,.91,.76,.31,.10),true);
+  for(const side of [-1,1]){
+    box(turret,.65,.19,.58,side*.99,.24,.1,steel);
+    launcher(root,turret,'turret'+side,side*1.31,.52,.16,paint);
+  }
+  for(const side of [-1,1]){
+    const port=group(root,side*.87,1.13,3.18);
+    const module=hit(sensor(port,0,0,0,.56,.31,.11),true);
+    module.userData.stage=side<0?1:2;
+  }
   const cannon=barrel(turret,0,.43,.79,2.55);root.userData.muzzle=cannon;root.userData.turret=turret;
   for(const x of [-.64,.64])box(turret,.40,.07,.54,x,.83,-.39,steel);
   box(turret,.035,.92,.035,.89,1.12,-.60,steel);
@@ -121,11 +131,14 @@ export function buildMachine(kind){
 export function updateMachine(c,wave,t,dt,player){
  const root=c.machineMesh;if(!root)return;
  if(c.down){c.wreckT=(c.wreckT||0)+dt;root.rotation.z=Math.min(1.10,c.wreckT*.52);if(c.machineKind==='heli'){root.position.y=Math.max(-3,root.position.y-dt*(4+c.wreckT*3));root.rotation.x=-Math.min(.8,c.wreckT*.48);}if(c.wreckT>3.3)root.visible=false;return;}
+ c.phaseBlend=(c.phaseBlend||0)+((c.battleStage||0)-(c.phaseBlend||0))*(1-Math.exp(-dt*1.7));
  const p=machinePose(c,t,wave);c.x=p.x;c.y=p.y;c.z=p.z;c.faceY=p.yaw;
  root.position.set(p.x,p.y,p.z);root.rotation.set(0,p.yaw,p.roll,'YXZ');
  if(root.userData.rotor){root.userData.rotor.rotation.y+=dt*39;if(root.userData.tailRotor)root.userData.tailRotor.rotation.x+=dt*54;}
+ for(const {mesh} of root.userData.volumes)if(mesh.userData.stage)mesh.parent.visible=mesh.userData.stage<=(c.battleStage||0);
  root.updateMatrixWorld(true);
- c.machineParts=root.userData.volumes.filter(({partId})=>!partId||root.userData.launchers.some(p=>p.id===partId&&p.hp>0)).map(({mesh,weak,partId})=>{if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();const b=mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld);return {min:b.min.toArray(),max:b.max.toArray(),localMin:mesh.geometry.boundingBox.min.toArray(),localMax:mesh.geometry.boundingBox.max.toArray(),inverse:mesh.matrixWorld.clone().invert().toArray(),weak,partId};});
+
+ c.machineParts=root.userData.volumes.filter(({partId,mesh})=>mesh.parent.visible&&(!partId||root.userData.launchers.some(p=>p.id===partId&&p.hp>0))).map(({mesh,weak,partId})=>{if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();const b=mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld);return {min:b.min.toArray(),max:b.max.toArray(),localMin:mesh.geometry.boundingBox.min.toArray(),localMax:mesh.geometry.boundingBox.max.toArray(),inverse:mesh.matrixWorld.clone().invert().toArray(),weak,partId};});
  c.mountedMuzzle=root.userData.muzzle?.localToWorld(new THREE.Vector3(0,0,c.machineKind==='ifv'?2.1:1.1))||root.position.clone();
 }
 export function buildMachineArena(scene,kind){
@@ -155,8 +168,8 @@ export function buildMachineArena(scene,kind){
   // Foreground props communicate where this encounter takes place rather
   // than leaving every boss standing on an identical empty asphalt plane.
   for(const side of [-1,1]){
-   for(let j=0;j<4;j++){
-    const x=side*(9.5+j%2*4.0),z=-13-j*6.4;
+   for(let j=0;j<(kind==='ifv'?4:0);j++){
+    const x=side*(10+j%2*2.9),z=-5-j*6.4;
     if(kind==='ifv'){
       const crate=cargoCrate(j%2?0x57656b:0x78694c,2.8,2.2,3.7);crate.position.set(x,base,z);scene.add(crate);
       box(scene,.18,3.8,.18,x+side*2,base+1.9,z,steel);
@@ -166,7 +179,7 @@ export function buildMachineArena(scene,kind){
    for(let z=-36;z<40;z+=8)box(scene,.13,.018,3,side*3.3,base+.018,z,steel);
    if(kind==='ifv'){box(scene,2.4,2.6,3.5,side*10,base+1.3,6,paintCache.get('ifv')||machinePaint('ifv'));box(scene,2.1,.85,.035,side*10,base+1.75,7.78,glass);}
   }
-  for(let z=-40;z<40;z+=6.4)box(scene,.15,.015,2.4,0,base+.012,z,amber);
+  if(kind!=='ifv')for(let z=-40;z<40;z+=6.4)box(scene,.15,.015,2.4,0,base+.012,z,amber);
  }else{
   // Continuous skyline around the aircraft's circular flight corridor. No
   // recycled sky cards and no floating towers. Keep the center flight clear.
@@ -177,6 +190,7 @@ export function buildMachineArena(scene,kind){
    box(scene,w+.18,.20,w+4.18,x,h+.10,z,steel);
   }
  }
+ district(scene,kind);
  finishEnvironment(scene);return {decor:[],updaters:[],rain:null};
 }
 export function buildDoorGun(){
@@ -184,4 +198,119 @@ export function buildDoorGun(){
  const m=barrel(mount,0,.11,.06,1.28);box(m,.44,.34,.38,-.25,.02,.14,paintCache.get('heli')||machinePaint('heli'));
  for(const x of [-.18,.18])box(m,.095,.16,.31,x,.10,-.24,dark);
  g.userData.pivot=mount;return g;
+}
+// Batch the repeated structural members by finish. Keep the central firing
+// corridor clear through the entire dolly, including the low helicopter pass.
+function district(scene,kind){
+ const batches=new Map(),rust=standard(0x9f502e),stone=standard(0xa5a39a),teal=standard(0x25525d);
+ const strip=new THREE.MeshBasicMaterial({color:0xbdfaff}),o=new THREE.Object3D();
+ function beam(m,x,y,z,w,h,d,angle=0){
+   o.position.set(x,y,z);o.rotation.z=angle;o.scale.set(w,h,d);o.updateMatrix();
+   if(!batches.has(m))batches.set(m,[]);
+   batches.get(m).push(o.matrix.clone());
+ }
+ function bridge(z,y,width,mat){
+   beam(dark,0,y,z,width,.62,4);
+   for(const s of [-1,1]){
+     beam(mat,0,y+2,z+s*2,width,.24,.24);
+     beam(mat,0,y,z+s*2,width,.36,.28);
+     for(let j=0;j<width/2;j++)beam(mat,1-width/2+j*2,y+1,z+s*2,.15,2.89,.15,(j%2?1:-1)*Math.PI/4);
+     beam(stone,s*(width/2-2),y/2,z,1.1,y,3.8);
+   }
+ }
+ if(kind==='ifv'){
+   // Twin loading tracks lead into a sunken train shed under a gantry crane.
+   bridge(-13,7.6,32,rust);
+   beam(rust,-5,6.8,-12,3.8,1.2,2.8);
+   for(const x of [-6,-4])beam(dark,x,5,-12,.06,3,.06);
+   beam(amber,-5,3.5,-12,2.6,.32,.4);
+   for(const side of [-1,1]){
+     const x=side*5.8;
+     beam(teal,x,2,-24,3.5,3,12);
+     beam(steel,x,3.6,-24,3.7,.24,12.3);
+     beam(glass,x,2.7,-17.91,3.2,1.04,.19);
+     beam(rust,x,1.73,-17.91,3.45,.32,.19);
+     for(const d of [-1,1]){
+       beam(strip,x+d,1.14,-17.85,.42,.26,.32);
+       beam(dark,x+d,.57,-24,.32,1.12,11);
+     }
+     for(let k=0;k<5;k++)beam(glass,x-side*1.76,2.7,-19-k*2,.11,.95,1.45);
+   }
+   for(const side of [-1,1]){
+     const x=side*5.8;
+     for(const off of [-.8,.8])beam(steel,x+off,.035,-14,.13,.07,62);
+     for(let j=0;j<56;j++)beam(dark,x,.013,16-j*1.07,2.4,.026,.27);
+     for(let i=0;i<7;i++){
+       const z=9-i*7;
+       beam(steel,side*16,4,z,.55,8,.55);
+       beam(rust,side*18,7,z,4,.29,.22,side*.46);
+       beam(steel,side*20,8,z,9,.4,7);
+       beam(strip,side*16,7.73,z,.13,.1,4);
+       beam(teal,side*22,3.9,z,1,7.8,7);
+     }
+   }
+   for(let i=-1;i<=1;i++){
+     const x=i*12;
+     beam(dark,x,5,-37,11.9,10,1);
+     for(const side of [-1,1]){
+       beam(stone,x+side*5.6,5,-33,.8,10,9);
+       beam(steel,x+side*3,10,-33,6.6,.32,10,-side*.32);
+     }
+     beam(strip,x,7.8,-29,6,.12,.28);
+     for(let j=0;j<6;j++)beam(steel,x,8.8-.21*j,-29,10.5,.18,.32);
+   }
+ }else if(kind==='heliv'){
+   // Concave stepped transit hall with recessed galleries and return stairs.
+   bridge(-30,6,36,teal);
+   for(const side of [-1,1]){
+     for(let i=0;i<6;i++){
+       const x=side*(2.4+2.2*i);
+       beam(stone,x,2.5,-25,.28,5,.48);
+       beam(glass,x+side,2,-25,1.86,4,.12);
+       beam(amber,x+side,4.3,-24.9,1.85,.2,.2);
+     }
+     for(let i=0;i<8;i++)beam(steel,side*10,.025,10-i*4,3,.04,.22);
+   }
+   for(let i=-4;i<=4;i++){
+     const x=i*5,z=-45+.58*i*i;
+     beam(glass,x,12,z,5,24,5);
+     for(let floor=0;floor<6;floor++)for(let bay=0;bay<3;bay++){
+       const u=x+(bay-1)*1.56,v=floor*4+1.95;
+       beam((floor*7+i*3+bay+15)%5===0?amber:teal,u,v,z+2.55,1.38,2.65,.08);
+       beam(steel,u,v+.32,z+2.61,1.52,.09,.08);
+     }
+     for(let j=0;j<6;j++){
+       beam(stone,x,4*j+.22,z+1,5,.44,9);
+       beam(strip,x,4*j+.19,z+5.55,4.7,.08,.08);
+       beam(steel,x,4*j+1.35,z+5,5,.08,.08);
+       for(const d of [-2,0,2])beam(teal,x+d,4*j+2,z+4.9,.16,4,.16);
+     }
+   }
+   for(const side of [-1,1]){
+     for(let j=0;j<18;j++)beam(stone,side*14,j*.105,-j*.48,5,.22+j*.21,.48);
+     for(let i=0;i<7;i++){
+       const z=9-i*7;
+       beam(steel,side*19,5,z,.55,11,.55,side*.28);
+       beam(teal,side*21,10.2,z,10,.32,7);
+       beam(strip,side*16,10,z,.12,.22,6.75);
+       beam(glass,side*24,5,z,1,10,6.9);
+     }
+   }
+ }else{
+   // Elevated radial rail lines and paired catenary supports below the orbit.
+   for(let x=-150;x<=150;x+=15){
+     beam(stone,x,7,-16,1.8,14,4);
+     beam(steel,x,14,-16,15,1.1,6);
+     for(const z of [-18,-14]){
+       beam(amber,x,14.6,z,15,.15,.18);
+       beam(steel,x,16.3,z,.16,3.4,.16);
+       beam(dark,x,18,z,15,.06,.06);
+     }
+   }
+ }
+ for(const [mat,rows] of batches){
+   const mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(),mat,rows.length);
+   rows.forEach((m,i)=>mesh.setMatrixAt(i,m));
+   mesh.name='district-'+kind;mesh.computeBoundingSphere();scene.add(mesh);
+ }
 }

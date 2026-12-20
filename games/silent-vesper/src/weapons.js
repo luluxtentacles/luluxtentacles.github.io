@@ -74,7 +74,7 @@ function aimBone(bone, child, target) {
 
 // Analytic two-link arm IK. Positions the hand bone (wrist) at target when in
 // reach; the hand orientation is set separately by the grip solver.
-function solveArm(upper, lower, hand, target, pole) {
+export function solveArm(upper, lower, hand, target, pole) {
   if (!upper || !lower || !hand) return;
   const s = upper.getWorldPosition(new THREE.Vector3());
   const e = lower.getWorldPosition(new THREE.Vector3());

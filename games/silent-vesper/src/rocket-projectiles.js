@@ -37,6 +37,6 @@ export function launcherDamage(launcher,amount){
 }
 export function machineAttackPlan(c){
  const available=(c.machineMesh?.userData.launchers||[]).filter(p=>p.hp>0);
- const cycle=c.machineCycle||0,rocket=available.length>0&&(c.machineSlot===0?(c.machineEncounter==='pursuit'?cycle%4!==3:cycle%3!==2):cycle%2===0);
- return {kind:rocket?'rocket':'gun',launcher:rocket?available[cycle%available.length]:null,span:rocket?(c.machineEncounter==='pursuit'?2.15:3.1):c.bossShootTime};
+ const stage=c.battleStage||0,cycle=c.machineCycle||0,rocket=available.length>0&&(c.machineSlot===0?(c.machineEncounter==='pursuit'?cycle%4!==3:cycle%(3+stage)!==2):c.machineEncounter!=='pursuit'&&cycle%2===0);
+ return {kind:rocket?'rocket':'gun',launcher:rocket?available[cycle%available.length]:null,span:rocket?(c.machineEncounter==='pursuit'?2.15:3.1):c.bossShootTime-stage*.45};
 }

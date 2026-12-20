@@ -182,7 +182,7 @@ for(let seed=1;seed<=20;seed++)for(let si=0;si<10;si++)for(const w of makeStageC
 // never in the helicopter airstrike wave (that one keeps the rocket commander).
 for(let seed=1;seed<=20;seed++)for(let si=0;si<10;si++)for(const w of makeStageContract(seed,si,'a').waves){
  const rt=w.chars.filter(c=>c.rocketTrooper);
- if(w.mechanicalEncounter||w.airborne||w.scenario==='airstrike'||(w.mode==='chase'&&!w.forwardChase)){assert.equal(rt.length,0,'helicopter wave has no regular rocket troopers');continue;}
+ if(w.mechanicalEncounter||w.airborne||w.scenario==='airstrike'||(w.mode==='chase'&&(w.roadGunship||w.chars.some(c=>c.rocketChaseBoss)))){assert.equal(rt.length,0,'helicopter wave has no regular rocket troopers');continue;}
  assert.ok(rt.length>=1,'ground area has a rocket trooper: '+seed+'/'+si+'/'+w.mode);
  for(const c of rt){
   assert.equal(c.hp,w.mode==='sniper'?1:3,'rocket trooper HP matches mode');

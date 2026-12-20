@@ -8,7 +8,7 @@ import { CHAR_SCALE, clamp } from './config.js?v=sv107';
 import {applyCivilianTextile} from './clothing-textures.js?v=sv107';
 import { WardrobeLibrary } from './wardrobe.js?v=sv107';
 import { createPumpWeapon, createRocketWeapon } from './weapon-art.js?v=sv107';
-import { WeaponLibrary, WeaponRig } from './weapons.js?v=sv107';
+import { WeaponLibrary, WeaponRig } from './weapons.js?v=sv108';
 
 const templates = new Map();
 const weaponTemplates = new Map();
