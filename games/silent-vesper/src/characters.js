@@ -1,14 +1,14 @@
 // V5 modular cast service: preloads the fitted character/weapon templates in
 // loadModels(), then spawns clones synchronously from createPersonRig().
 import * as THREE from 'three';
-import { buildGaitClips } from './gait.js?v=sv103';
-import { ROLES, ARMED_ROLES, lookFor, fittedLook } from './cast-looks.js?v=sv103';
+import { buildGaitClips } from './gait.js?v=sv104';
+import { ROLES, ARMED_ROLES, lookFor, fittedLook } from './cast-looks.js?v=sv104';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
-import { CHAR_SCALE, clamp } from './config.js?v=sv103';
-import {applyCivilianTextile} from './clothing-textures.js?v=sv103';
-import { WardrobeLibrary } from './wardrobe.js?v=sv103';
-import { createPumpWeapon, createRocketWeapon } from './weapon-art.js?v=sv103';
-import { WeaponLibrary, WeaponRig } from './weapons.js?v=sv103';
+import { CHAR_SCALE, clamp } from './config.js?v=sv104';
+import {applyCivilianTextile} from './clothing-textures.js?v=sv104';
+import { WardrobeLibrary } from './wardrobe.js?v=sv104';
+import { createPumpWeapon, createRocketWeapon } from './weapon-art.js?v=sv104';
+import { WeaponLibrary, WeaponRig } from './weapons.js?v=sv104';
 
 const templates = new Map();
 const weaponTemplates = new Map();
@@ -83,8 +83,8 @@ export function loadModels(onProgress = () => {}) {
     const tasks = [
       ...armourBodies.map(body=>async()=>{
         try{
-          const fitted=wardrobe.manifest.bodies.find(b=>b.id===body)?.outfits.find(o=>o.id==='assassin');
-          if(fitted){const gltf=await wardrobe.load('assets/'+body+'/outfits/assassin.glb');gltf.scene.updateMatrixWorld(true);armourTemplates.set(body,gltf.scene);}
+          const fitted=wardrobe.manifest.bodies.find(b=>b.id===body)?.outfits.find(o=>o.id==='heavy');
+          if(fitted){const gltf=await wardrobe.load('assets/'+body+'/outfits/heavy.glb');gltf.scene.updateMatrixWorld(true);armourTemplates.set(body,gltf.scene);}
         }catch(e){console.warn('Optional armour unavailable for '+body,e);}
       }),
       ...Array.from(weaponIds, (id) => async () => {
@@ -144,43 +144,27 @@ export function loadModels(onProgress = () => {}) {
   return loadPromise;
 }
 
-// Fit the original vest on the same skeleton; only heavy soldiers get the
-// articulated plates, placed on limb bones so kneeling and running still work.
-let plateGeometry,plateMaterial;
+// Use the complete fitted outfit (including its skin mask), not layered
+// armor on top of unrelated clothes or artificial spherical limb plates.
 function applySoldierArmour(model,bones,body,tier){
- const tint=tier==='heavy'?0x58636a:tier==='medium'?0x747d64:0x9a9d84;
- let vested=false;
- model.traverse(o=>{
-  if(!o.isMesh)return;
-  if(o.name.startsWith('Armor_'))vested=true;
-  if(!/^(Outfit_|Armor_)/.test(o.name))return;
-  const copy=m=>{const n=m.clone();n.color.multiply(new THREE.Color(tint));return n;};
-  o.material=Array.isArray(o.material)?o.material.map(copy):copy(o.material);
- });
  if(tier==='light')return;
- const src=armourTemplates.get(body);
- if(src&&!vested){
-  const group=new THREE.Group();group.name='FittedBallisticVest';
-  src.traverse(o=>{
-   if(!o.isSkinnedMesh||!o.name.startsWith('Armor_'))return;
-   const joints=o.skeleton.bones.map(b=>bones[b.name]);if(joints.some(b=>!b))return;
-   const mesh=o.clone(false),copy=m=>{const n=m.clone();n.color.multiply(new THREE.Color(tint));return n;};
-   mesh.material=Array.isArray(o.material)?o.material.map(copy):copy(o.material);
-   o.matrixWorld.decompose(mesh.position,mesh.quaternion,mesh.scale);
-   mesh.bind(new THREE.Skeleton(joints,o.skeleton.boneInverses.map(m=>m.clone())),o.bindMatrix.clone());
-   mesh.frustumCulled=false;mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);
-  });model.add(group);
- }
- if(tier!=='heavy')return;
- plateGeometry??=new THREE.SphereGeometry(1,10,8);
- plateMaterial??=new THREE.MeshStandardMaterial({color:0x37434b,roughness:.78,metalness:.24});
- for(const side of ['l','r'])for(const [joint,sz,f] of [['upperarm',[.105,.14,.106],.19],['calf',[.09,.115,.09],.09],['lowerarm',[.075,.12,.075],.30]]){
-  const bone=bones[joint+'_'+side],child=bone?.children.find(c=>c.isBone);
-  if(!bone||!child||child.position.lengthSq()<.00001)continue;
-  const p=new THREE.Mesh(plateGeometry,plateMaterial);p.name='ArmourPlate_'+joint+'_'+side;
-  p.scale.set(...sz);p.position.copy(child.position).multiplyScalar(f);
-  p.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),child.position.clone().normalize());p.castShadow=true;bone.add(p);
- }
+ const src=armourTemplates.get(body),old=model.getObjectByName('Wardrobe_outfit');
+ if(!src||!old)return;
+ const fitted=new THREE.Group();fitted.name='Wardrobe_outfit';
+ let valid=true,skin=null;
+ old.traverse(o=>{if(o.name.startsWith('SkinBody')&&o.isMesh)skin=o.material;});
+ src.traverse(o=>{
+  if(!o.isSkinnedMesh)return;
+  const joints=o.skeleton.bones.map(b=>bones[b.name]);if(joints.some(b=>!b)){valid=false;return;}
+  const mesh=o.clone(false);
+  const material=m=>{const n=m.clone();if(o.name.startsWith('Armor_'))n.color.multiply(new THREE.Color(tier==='heavy'?0x667582:0x9da68a));return n;};
+  mesh.material=o.name.startsWith('SkinBody')&&skin?(Array.isArray(skin)?skin.map(m=>m.clone()):skin.clone()):Array.isArray(o.material)?o.material.map(material):material(o.material);
+  o.matrixWorld.decompose(mesh.position,mesh.quaternion,mesh.scale);
+  mesh.bind(new THREE.Skeleton(joints,o.skeleton.boneInverses.map(m=>m.clone())),o.bindMatrix.clone());
+  mesh.frustumCulled=false;mesh.castShadow=true;mesh.receiveShadow=true;fitted.add(mesh);
+ });
+ if(!valid||!fitted.children.some(o=>o.name.startsWith('Armor_')))return;
+ old.removeFromParent();model.add(fitted);
 }
 export function createPersonRig(cast, height, opts = {}) {
   if (!loaded || !cast) return null;

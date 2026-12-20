@@ -42,7 +42,7 @@ export function railProgress(t,r=.16){
  return (t-r/2)/(1-r);
 }
 export function railTravelDuration(length,kind='',climb=false){
- const speed=kind.includes('escalator')?2.3:climb?3.05:4.7;
+ const speed=kind.includes('escalator')?3.15:climb?4.15:7.15;
  return Math.max(.75,length/(speed*.84));
 }
 export function carStopProgress(t){

@@ -1,18 +1,18 @@
-import {rocketCanEnter} from './npc-behaviour.js?v=sv103';
-import {ROCKET_TROOPER_HP} from './enemy-armour.js?v=sv103';
+import {rocketCanEnter} from './npc-behaviour.js?v=sv104';
+import {ROCKET_TROOPER_HP} from './enemy-armour.js?v=sv104';
 // Pursuit vehicles: original modular mesh, exact wheel and driver volumes.
 import * as THREE from 'three';
-import {chasePeekFuse,releaseAimSlot} from './aim-budget.js?v=sv103';
-import {clamp} from './config.js?v=sv103';
-import {createUrbanVehicle,mountConvoyGun} from './vehicle-art.js?v=sv103';
-import {createPersonRig,setAnim} from './characters.js?v=sv103';
-import {initChaseDurability,chaseDurability,convoyRetreatOffset,CONVOY_PHASES} from './chase-damage.js?v=sv103';
-import {chaseRoadPose} from './chase-stage.js?v=sv103';
+import {chasePeekFuse,releaseAimSlot} from './aim-budget.js?v=sv104';
+import {clamp} from './config.js?v=sv104';
+import {createUrbanVehicle,mountConvoyGun} from './vehicle-art.js?v=sv104';
+import {createPersonRig,setAnim} from './characters.js?v=sv104';
+import {initChaseDurability,chaseDurability,convoyRetreatOffset,CONVOY_PHASES} from './chase-damage.js?v=sv104';
+import {chaseRoadPose} from './chase-stage.js?v=sv104';
 export function loadChaseModel(){return Promise.resolve();}
 export function buildChaseCar(ch,parent){
  const colors=[0x285d70,0x6e3339,0x74674b,0x46555b,0x35374d,0x56665c,0x626975,0x392f41];
  const i=Number.parseInt(String(ch.id||'0').replace(/[^0-9]/g,''))||0;
- const g=createUrbanVehicle({color:colors[i%colors.length],variant:i,kind:ch.vehicleKind});
+ const g=createUrbanVehicle({color:colors[i%colors.length],variant:i,kind:ch.vehicleKind,frontOpen:!!ch.rocketBossVehicle});
  if(ch.bossVehicle&&!ch.rocketBossVehicle)g.userData.mountedGun=mountConvoyGun(g);
  const driver=createPersonRig(ch.cast,1.72,{armed:false});
  if(driver){
@@ -101,7 +101,7 @@ export function stepChase(S, dt) {
     ch.x=pose.x;
     ch.z=pose.z;ch.y=Number.isFinite(ch.baseY)?ch.baseY:0;ch.faceY=(S.wave.forwardChase?0:Math.PI)+yaw+Math.cos(t*.65)*.045;
     syncChaseCar(ch);
-    if(ch.carMesh)for(const w of ch.carMesh.userData.wheels){w.spin.rotation.x-=(S.wave.forwardChase?1:-1)*dt*26/w.radius;w.pivot.rotation.y=w.front?yaw*.4:0;}
+    if(ch.carMesh)for(const w of ch.carMesh.userData.wheels){w.spin.rotation.x-=(S.wave.forwardChase?1:-1)*dt*26/w.radius;if(w.front)w.pivot.rotation.y=yaw*.4;}
   }
   // Each pursuit car carries a gunner who leans out of its window, aims on a
   // fresh clock and fires with the normal enemy rules, then ducks back in.
@@ -109,7 +109,7 @@ export function stepChase(S, dt) {
   for (const c of S.chars) if (c.car) cars.set(c.id, c);
   for (const g of S.chars) {
     if (!g.carGunner || g.escaped || g.pendingChase || g.chaseRetreating) continue;
-    const side = g.gunnerSide >= 0 ? 1 : -1;
+    const side = g.rocketChaseBoss?1:g.gunnerSide >= 0 ? 1 : -1;
     if (g.down) {
       // Dead crew leave the car behind: drop onto the road once, then stay put.
       if (!g.detached) {
@@ -173,8 +173,8 @@ export function stepChase(S, dt) {
     const profile=car.carMesh.userData.profile;
     const seatWidth=Math.min(.53,(profile?.width||.9)*.58);
     const seatHeight=(profile?.belt||.88)-.09;
-    g.seatAnchor=car.carMesh.localToWorld(new THREE.Vector3(side*seatWidth,seatHeight,.56));
-    g.seatYaw=car.faceY+Math.PI;g.seatTilt=side*(.08+.66*g.gunLean);
+    g.seatAnchor=car.carMesh.localToWorld(new THREE.Vector3(side*seatWidth,seatHeight,g.rocketChaseBoss?-.48:.56));
+    g.seatYaw=car.faceY+Math.PI;g.seatTilt=side*(.08+(g.rocketChaseBoss?.42:.66)*g.gunLean);
     g.x=g.seatAnchor.x;g.y=Math.max(0,g.seatAnchor.y-.56);g.z=g.seatAnchor.z;
     g.faceY = Math.atan2(S.baseCam.x-g.x,S.baseCam.z-g.z);
     if (g.rig) {

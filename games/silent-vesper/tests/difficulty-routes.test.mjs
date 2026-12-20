@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {register} from 'node:module';
 register('./three-loader.mjs',import.meta.url);
-const {DIFFICULTIES,ENTRY_ROUTES,difficultyRules}=await import('../src/difficulty.js?v=sv103');
-const {selectAimSlots,releaseAimSlot,chaseAimSeconds,chasePeekFuse}=await import('../src/aim-budget.js?v=sv103');
-const {makeStageContract,makeTestContract,stepAims}=await import('../src/contracts.js?v=sv103');
+const {DIFFICULTIES,ENTRY_ROUTES,difficultyRules}=await import('../src/difficulty.js?v=sv104');
+const {selectAimSlots,releaseAimSlot,chaseAimSeconds,chasePeekFuse}=await import('../src/aim-budget.js?v=sv104');
+const {makeStageContract,makeTestContract,stepAims}=await import('../src/contracts.js?v=sv104');
 const actor=(id,extra={})=>({id,role:'enemy',isTarget:true,sceneReady:true,roadGroup:0,aimT:2,aimAgain:2,...extra});
 for(const [difficulty,rule] of Object.entries(DIFFICULTIES)){
   for(const mode of ['vcop','sniper','chase']){

@@ -1,16 +1,18 @@
 // Arrival geometry is part of the destination, not a disposable transition set.
 import * as THREE from 'three';
-import {createUrbanVehicle} from './vehicle-art.js?v=sv103';
-import {finishEnvironment} from './scene-art.js?v=sv103';
-import {sampleTransfer,transferKind,transferLabel,transferEndpoint,roundTransferPath} from './mission-transit.js?v=sv103';
-import {railProgress,railTravelDuration,carStopProgress} from './rail-motion.js?v=sv103';
-import {planVcopPath} from './vcop-nav.js?v=sv103';
+import {vehicleMesh} from './asset-models.js?v=sv104';
+import {createUrbanVehicle} from './vehicle-art.js?v=sv104';
+import {finishEnvironment} from './scene-art.js?v=sv104';
+import {sampleTransfer,transferKind,transferLabel,transferEndpoint,roundTransferPath} from './mission-transit.js?v=sv104';
+import {railProgress,railTravelDuration,carStopProgress} from './rail-motion.js?v=sv104';
+import {planVcopPath} from './vcop-nav.js?v=sv104';
 const arr=p=>[p.x,p.y,p.z];
 const V=p=>new THREE.Vector3(...p);
 const pathLength=points=>points.reduce((sum,p,i)=>sum+(i?V(p).distanceTo(V(points[i-1])):0),0);
 const limit=x=>Math.max(0,Math.min(1,x));
 const smooth=x=>{x=limit(x);return x*x*(3-2*x);};
 export function buildInsertionHelicopter(){
+ const imported=vehicleMesh('light-helicopter',0x53636e,true);if(imported)return imported;
  const g=new THREE.Group(),body=new THREE.MeshStandardMaterial({color:0x53616a,metalness:.65,roughness:.38}),dark=new THREE.MeshStandardMaterial({color:0x17262e,metalness:.55,roughness:.3}),glass=new THREE.MeshStandardMaterial({color:0x274a5f,metalness:.45,roughness:.18}),light=new THREE.MeshBasicMaterial({color:0xff9054});
  const box=(w,h,d,x,y,z,m=body,p=g)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);p.add(o);return o;};
  const egg=(x,y,z,sx,sy,sz,m)=>{const o=new THREE.Mesh(new THREE.SphereGeometry(1,20,12),m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);g.add(o);return o;};
@@ -58,7 +60,7 @@ export function buildDestinationArrival(scene,from,to,oldCam,oldLook){
      box(4,.18,6,0,-.04,3.03,trim);
      for(const x of [-3.4,3.4]){box(.42,3.25,.42,x,1.625,2,metal);box(4,.25,2.4,x,3.2,1.3,wall);}
      car=createUrbanVehicle({color:0x465765,kind:'sedan',player:true});car.position.set(3.6,0,7.7);car.rotation.y=Math.PI/2;root.add(car);
-     points=[local(3.25,1.62,5.3),local(0,1.62,3.5),local(0,1.62,-.9),target];
+     points=[local(1.5,1.62,5.3),local(0,1.62,3.5),local(0,1.62,-.9),target];
    }else if(stairs&&(to.arrivalKind==='elevator'||['office','clinic','foodhall','theatre'].includes(r.theme||to.arcadeLayout.theme))){
      title='SERVICE ELEVATOR';sub='Descend to the next floor and exit the lift';
      lift=new THREE.Group();lift.position.set(0,3.6,4.5);root.add(lift);liftFloor=r.floorY;
@@ -85,12 +87,14 @@ export function buildDestinationArrival(scene,from,to,oldCam,oldLook){
      box(.18,2.7,.18,2.5,1.35,3.4,metal);box(.18,2.7,.18,-2.5,1.35,3.4,metal);
      box(5.3,.19,2.7,0,2.75,2.1,metal);
      if(from?.airborne){heli=buildInsertionHelicopter();root.add(heli);heliStart=local(5,5,7.5);heliEnd=local(5,0,7.5);points=[local(4.3,6.5,7.5),local(4.3,1.62,7.5),local(0,1.62,5.5),local(0,1.62,1.6),local(0,1.62,-.9),target];}
-     else points=[local(6,1.62,5.5),local(1.1,1.62,5.5),local(0,1.62,2.8),local(0,1.62,-.9),target];
+     else points=[local(0,1.62,5.5),local(0,1.62,2.8),local(0,1.62,-.9),target];
    }else{
      box(4.7,.22,7.8,0,-.12,3.9,floor);
      if(r.enclosed){for(const x of [-2.38,2.38])box(.2,3.2,7.8,x,1.6,3.9,wall);box(4.9,.2,7.8,0,3.25,3.9,wall);box(.22,.07,1.2,0,3.1,3.5,glow);}
      points=[local(0,1.62,6.2),local(0,1.62,1.6),local(0,1.62,-.9),target];
    }
+   // Open, framed doorway aligned with the generated room entrance.
+   if(r.enclosed){for(const side of [-1,1])box(.15,2.55,.26,side*1.22,1.275,.14,trim);box(2.59,.18,.26,0,2.56,.14,trim);}
  }else if(to.mechanicalEncounter&&to.mode==='vcop'){
    // Ground arena: approach on its actual pavement behind the combat camera.
    const dx=look[0]-target[0],dz=look[2]-target[2],m=Math.hypot(dx,dz)||1;
@@ -121,7 +125,7 @@ export function buildDestinationArrival(scene,from,to,oldCam,oldLook){
    }else points=[local(0,1.62,4.2),local(0,1.62,2.2),target];
  }
  finishEnvironment(root);
- return {root,points:roundTransferPath(points),target,look,shared,heli,heliStart,heliEnd,flightCabin,kind,title,sub,dur:shared?8:to.airborne?5:lift?6.4:heli?7:kind==='car-continuation'?1.1:railTravelDuration(pathLength(points),kind,kind.includes('stairs')),oldLook:oldLook?arr(oldLook):look,car,lift,liftFloor};
+ return {root,points:roundTransferPath(points,.18),target,look,shared,heli,heliStart,heliEnd,flightCabin,kind,title,sub,dur:shared?8:to.airborne?5:lift?6.4:heli?7:kind==='car-continuation'?1.1:railTravelDuration(pathLength(points),kind,kind.includes('stairs')),oldLook:oldLook?arr(oldLook):look,car,lift,liftFloor};
 }
 export function arrivalPose(set,t){
  const stop=set.carStop,brake=stop?carStopProgress(t):null;
@@ -161,8 +165,9 @@ export function buildDeparture(scene,from,to,oldCam,oldLook,obstacles=[]){
    const start={x:oldCam.x,y:r.floorY,z:oldCam.z};
    const path=planVcopPath(from.arcadeLayout,start,{...exit,y:r.floorY},obstacles);
    const eye=oldCam.y-r.floorY;
-   points=[a,...(path||[start,exit]).slice(1).map(p=>[p.x,(p.y??r.floorY)+eye,p.z]),
-     [door.x,r.floorY+eye,door.z],sidePortal?[r.portal.end.x,r.floorY+eye,r.portal.end.z]:[door.x+d.x*1.9,r.floorY+eye,door.z+d.z*1.9]];
+   points=[a,...(path||[start]).slice(1).map(p=>[p.x,(p.y??r.floorY)+eye,p.z]),
+     [door.x,r.floorY+eye,door.z],sidePortal?[door.x+(r.portal.end.x-door.x)*.65,r.floorY+eye,door.z+(r.portal.end.z-door.z)*.65]:[door.x+d.x*1.9,r.floorY+eye,door.z+d.z*1.9]];
+   if(!path)points=[a,a]; // Do not walk through a solid wall when navigation cannot connect.
    // End wall has an attached landing; its opaque far wall masks the district cut.
    dur=railTravelDuration(pathLength(points),kind,kind.includes('stairs'));
  }else if(from.mode==='chase'){
@@ -196,7 +201,7 @@ export function buildDeparture(scene,from,to,oldCam,oldLook,obstacles=[]){
    const local=(x,y,z)=>root.localToWorld(new THREE.Vector3(x,y,z)).toArray();
    box(3.6,.20,5.2,0,-.1,3.0,floor);
    for(const x of [-1.78,1.78]){box(.08,1.0,.08,x,.5,1,metal);box(.08,.08,5.2,x,1,3,metal);}
-   if(kind!=='roof-heli'){box(3.7,2.9,.22,0,1.45,5.6,metal);box(.8,.08,.18,0,2.48,5.45,lamp);}
+   if(kind!=='roof-heli'){for(const x of [-1.40,1.40])box(.9,2.9,.22,x,1.45,5.6,metal);box(2.0,.48,.22,0,2.66,5.6,metal);box(.8,.08,.18,0,2.48,5.45,lamp);}
    points=[a,local(0,1.62,2.5),local(0,1.62,4.8)];
  }
  if(kind==='roof-heli'){
@@ -210,5 +215,5 @@ export function buildDeparture(scene,from,to,oldCam,oldLook,obstacles=[]){
    dur=5;
  }
  root.updateMatrixWorld(true);finishEnvironment(root);
- return {root,points:roundTransferPath(points),target:points.at(-1),look:V(points.at(-1)).add(f).toArray(),oldLook:arr(oldLook),departure:true,kind,title,sub,dur,flightCabin,parkedHeli,carStop};
+ return {root,points:roundTransferPath(points,.18),target:points.at(-1),look:V(points.at(-1)).add(f).toArray(),oldLook:arr(oldLook),departure:true,kind,title,sub,dur,flightCabin,parkedHeli,carStop};
 }

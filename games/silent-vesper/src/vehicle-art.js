@@ -1,7 +1,8 @@
 // Original modular urban vehicles, sized in metres. -Z is the front.
 import * as THREE from 'three';
-import {tileMaterial} from './scene-art.js?v=sv103';
-import {facadeTexture} from './art-images.js?v=sv103';
+import {tileMaterial} from './scene-art.js?v=sv104';
+import {vehicleMesh} from './asset-models.js?v=sv104';
+import {facadeTexture} from './art-images.js?v=sv104';
 const mat=(c,r=.55,m=.2)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
 const rawRubber=mat(0x141518,.95,.02), rawDark=mat(0x20252b,.82,.1), rawChrome=mat(0x939aa5,.29,.76), rawBlack=mat(0x090b0f,.75,.15), rawLeather=mat(0x3f4147,.93,.02);
 const rawGlass=new THREE.MeshStandardMaterial({color:0x92b1c6,transparent:true,opacity:.17,depthWrite:false,roughness:.15,metalness:.22,side:THREE.DoubleSide});
@@ -34,8 +35,14 @@ function imagePanel(kind,baseColor=0xffffff){
  const map=facadeTexture(kind),m=new THREE.MeshStandardMaterial({map:map||null,color:map?0xffffff:baseColor,roughness:.71,metalness:.13,side:THREE.DoubleSide});
  detailedMats.set(kind,m);return m;
 }
-export function createUrbanVehicle({color=0x45657a,variant=0,player=false,kind}={}){
+export function createUrbanVehicle({color=0x45657a,variant=0,player=false,kind,frontOpen=false}={}){
  const profile=player?VEHICLE_PROFILES[0]:(VEHICLE_PROFILES.find(p=>p.kind===kind)||VEHICLE_PROFILES[((variant%5)+5)%5]);
+ const loaded=profile.kind==='sedan'&&vehicleMesh('city-taxi',color,true);
+ if(loaded){
+  loaded.userData.kind=profile.kind;loaded.userData.profile={...profile,height:1.5};loaded.userData.bounds={hw:.86,hd:2.35,lo:.22,hi:.99,cabin:{hw:.76,z0:-.85,z1:1.45,lo:.92,hi:1.54}};
+  if(frontOpen||player)for(const name of ['glass_front_L','glass_front_R']){const o=loaded.getObjectByName(name);if(o)o.visible=false;}
+  return loaded;
+ }
  const {length,width,height:cabHeight,radius,track,wheelbase:wb,belt,clearance}=profile;
  const military=profile.kind==='military-jeep',pickup=profile.kind==='pickup',suv=military||profile.kind==='suv'||profile.kind==='hatchback';
  const root=new THREE.Group(),paint=tileMaterial(mat(military?0x475344:color,military?.77:.38,military?.20:.48),military?'painted':'carpaint',1);
@@ -46,7 +53,10 @@ export function createUrbanVehicle({color=0x45657a,variant=0,player=false,kind}=
  root.userData.wheels=[];
  root.userData.bounds={hw:width,hd:length*.5,lo:clearance,hi:belt};
  // A narrower chassis between the wheels, hood/trunk and rounded shoulder.
- hull(root,[[nose+.06,width*(military?.91:.78),clearance+.08,belt-(military?.08:.16)],[nose+.25,width*.94,clearance+.06,belt-.05],[-axle,width,.70,belt-.025],[-.72,width,.70,belt],[.76,width,.70,belt],[axle,width,.70,belt-.04],[tail-.24,width*.93,.28,belt-.05],[tail-.06,width*.80,.30,belt-.13]],paint);
+ hull(root,[[nose+.06,width*(military?.91:.78),clearance+.08,belt-(military?.08:.16)],[nose+.25,width*.94,clearance+.06,belt-.05],[-axle,width,.70,belt-.025],[-.90,width,.57,belt]],paint);
+ hull(root,[[1.29,width,.57,belt],[axle+.01,width,.70,belt-.04],[tail-.24,width*.93,.28,belt-.05],[tail-.06,width*.80,.30,belt-.13]],paint);
+ // Keep the passenger compartment hollow, with separate outer door panels.
+ box(root,width*1.68,.12,2.2,0,.51,.2,dark);
  box(root,1.13,.22,length-.55,0,.38,0,dark);
  // Side panels with real curved openings instead of tyres intersecting a slab.
  for(const side of [-1,1]){
@@ -86,7 +96,7 @@ export function createUrbanVehicle({color=0x45657a,variant=0,player=false,kind}=
   beam(root,[side*x,y,back],[side*roofX,h-.04,rb],.13,.16,paint);
   beam(root,[side*x,y,.10],[side*roofX,h-.04,.10],.085,.075,dark);
   box(root,.075,.044,back-front,side*x,y+.018,(back+front)/2,trim);
-  if(!player)panel(root,[[side*x,y+.04,front],[side*roofX,h-.09,rf],[side*roofX,h-.09,.04],[side*x,y+.04,.04]],glass);
+  if(!player&&!(frontOpen&&side===1))panel(root,[[side*x,y+.04,front],[side*roofX,h-.09,rf],[side*roofX,h-.09,.04],[side*x,y+.04,.04]],glass);
   // Rear passenger windows are open for the pursuit crew.
 
  }

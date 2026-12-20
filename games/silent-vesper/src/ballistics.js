@@ -1,6 +1,6 @@
 // ---------- ballistics (pure) ----------
 import * as THREE from 'three';
-import { SHOT_SPEED, GRAVITY, WIND_F } from './config.js?v=sv103';
+import { SHOT_SPEED, GRAVITY, WIND_F } from './config.js?v=sv104';
 
 export function bulletAt(cam, dir, right, s, wind) {
   // Dead-straight arcade round: no gravity, no wind drift.
@@ -220,9 +220,9 @@ export function machineRayHit(p,cam,dir){
    if(Math.abs(v)<1e-8){if(o<minimum[i]||o>maximum[i]){lo=Infinity;break;}continue;}
    const a=(minimum[i]-o)/v,b=(maximum[i]-o)/v;lo=Math.max(lo,Math.min(a,b));hi=Math.min(hi,Math.max(a,b));
   }
-  if(lo<=hi)hits.push({zone:part.weak?'sensor':'machine',s:lo,weak:part.weak});
+  if(lo<=hi)hits.push({zone:part.partId?'launcher':part.weak?'sensor':'machine',s:lo,weak:part.weak,partId:part.partId});
  }
- hits.sort((a,b)=>a.s-b.s);const first=hits[0],weak=first&&hits.find(h=>h.weak&&h.s-first.s<.36),h=weak||first;
+ hits.sort((a,b)=>a.s-b.s);const first=hits[0],weak=first&&!first.partId&&hits.find(h=>h.weak&&h.s-first.s<.36),h=weak||first;
  return h?{...h,point:bulletAt(cam,dir,null,h.s,0),head:h.weak}:null;
 }
 export function findAllHits(cam, dir, right, wind, people, poseOf) {

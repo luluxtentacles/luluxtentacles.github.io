@@ -14,7 +14,7 @@ export function loadEnvironmentArt(){
    img.onload=()=>end(true);img.onerror=()=>end(false);
    img.src=new URL('../assets/environment/'+file,import.meta.url).href;
  });
- loading=Promise.all([load('surface','surface-atlas.jpg'),load('facade','facade-atlas.jpg')]);return loading;
+ loading=Promise.all([load('surface','surface-atlas.jpg'),load('facade','facade-atlas.jpg'),load('sky','city-sky.jpg'),load('metal','painted-metal.jpg'),load('normal','painted-metal-normal.jpg')]);return loading;
 }
 function crop(sheet,index){
  const img=atlases[sheet];if(!img||index===undefined)return null;
@@ -53,4 +53,20 @@ export function artSurface(kind){
  }
  bg.putImageData(a,0,0);hg.putImageData(h,0,0);
  const out={map:texture(base),bump:texture(bump,false)};maps.set(key,out);return out;
+}
+
+export function photoTexture(kind){
+ const key='photo:'+kind;
+ if(maps.has(key))return maps.get(key);
+ if(!atlases[kind])return null;
+ const t=new THREE.Texture(atlases[kind]);t.colorSpace=kind==='normal'?THREE.NoColorSpace:THREE.SRGBColorSpace;
+ t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=4;t.needsUpdate=true;
+ if(kind==='sky'){t.mapping=THREE.EquirectangularReflectionMapping;t.wrapT=THREE.ClampToEdgeWrapping;}
+ maps.set(key,t);return t;
+}
+export function applyPhotoSky(scene){
+ const sky=photoTexture('sky');if(!sky)return false;
+ scene.background=sky;scene.backgroundIntensity=.65;
+ scene.traverse(o=>{if(o.name==='360-degree-background'||(o.geometry?.type==='PlaneGeometry'&&o.geometry.parameters.width>100&&o.geometry.parameters.height>50&&o.material?.fog===false&&o.material?.depthWrite===false))o.visible=false;});
+ return true;
 }

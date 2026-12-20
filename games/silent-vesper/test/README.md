@@ -24,7 +24,7 @@ Version sv102: `test/world-armour.test.mjs` constructs all twelve new indoor/out
 
 New playable test seeds (also selectable in the test menu): TSKYPORTI/O/S, TGARDENI/O/S, TARCHIVEI/O/S, TESTATEI/O/S (I=indoor, O=outdoor, S=sniper).
 
-## sv103: behavior, machinery and movement
+## sv104: behavior, machinery and movement
 
 Terminology for the game designer: **chapter** = campaign mission (legacy `contract` / `STAGES`); **level** = one biome or whole encounter (legacy `wave`); **stage** = an individual combat stop within that level (legacy `roadGroup` / `road.idx`). Reinforcements are waves within a stage, not additional levels.
 
@@ -39,3 +39,14 @@ Terminology for the game designer: **chapter** = campaign mission (legacy `contr
 | THELICHASE | Aerial pursuit with mounted door gun, moving city and escort helicopters |
 
 `test/npc-mechanical.test.mjs` builds the five encounters with real Three.js and validates animated local-space hitboxes, visible sensors, rocket exclusivity, shelter routes, hostage links, continuous rail timing and the vehicle stop. Manual checks: verify visuals on desktop/mobile, audible SMG cadence and sound mix, difficulty/AI pacing, and coverage of individual authored transitions. The procedural meshes and textures are original, not imported proprietary game assets.
+
+### sv104 regression and playtest focus
+
+Run `node test/run-tests.mjs` from `games/silent-vesper`. The new
+`test/rocket-rail-art.test.mjs` suite covers high-zoom cursor range, independent
+two-HP in-flight rockets, detachable boss launchers, actual wall obstruction
+checks, faster movement and smooth braking, and the roof reserve entrance.
+
+Manual playtest seeds: `TMECH`, `TIFV`, `THELIS`, `THELIV`,
+`THELICHASE`, `TCHASER`, `TCHASEF`, `TROOF`, `TVCOP`, `TVBOSSO`.
+Use `?seed=TMECH&play=1` (replace the seed to exercise another encounter).

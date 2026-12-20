@@ -1,16 +1,16 @@
-import {paintSign} from './signage.js?v=sv103';
-import {addUrbanGround} from './urban-ground.js?v=sv103';
-import {streetSightScreens} from './vcop-connectors.js?v=sv103';
-import {facadeTexture} from './art-images.js?v=sv103';
-import {createUrbanVehicle} from './vehicle-art.js?v=sv103';
-import {finishEnvironment,separateCoplanarWalls,cargoCrate,ventilationUnit} from './scene-art.js?v=sv103';
+import {paintSign} from './signage.js?v=sv104';
+import {addUrbanGround} from './urban-ground.js?v=sv104';
+import {streetSightScreens} from './vcop-connectors.js?v=sv104';
+import {facadeTexture} from './art-images.js?v=sv104';
+import {createUrbanVehicle} from './vehicle-art.js?v=sv104';
+import {finishEnvironment,separateCoplanarWalls,cargoCrate,ventilationUnit} from './scene-art.js?v=sv104';
 // Virtua Cop stage builder. Builds either the outdoor arcade street or an
 // indoor room-to-room run from the layout handed in by the procedural generator
 // (vcop-gen.js). All cover props are placed from layout.covers; all camera
 // scene data comes from layout.scenes. One scene per generated layout.
 import * as THREE from 'three';
-import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv103';
-import { makeCityKit } from './city-kit.js?v=sv103';
+import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv104';
+import { makeCityKit } from './city-kit.js?v=sv104';
 
 function hashStr(s) {
   let h = 2166136261 >>> 0;
@@ -340,6 +340,12 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
           addBox(g,rw-2.25,.86,.25,sx*(rw+2.25)/2,fy+.43,-hd,concreteMat);
         }
         addBox(g,rw*2,.75,.25,0,fy+.375,hd,concreteMat);
+        // Roof-access vestibule has an opaque roof and side walls. Reinforcements
+        // begin under its roof then walk out through the front doorway.
+        for(const sx of [-1,1]){addBox(g,.22,2.9,3.6,sx*2.37,fy+1.45,-hd+1.8,concreteMat);addBox(g,1.34,2.9,.24,sx*1.72,fy+1.45,-hd+3.6,concreteMat);}
+        addBox(g,4.96,.22,3.86,0,fy+3,-hd+1.8,concreteMat);
+        addBox(g,2.2,.49,.24,0,fy+2.68,-hd+3.6,trimMat);
+        for(const sx of [-1,1])addBox(g,.12,2.40,.30,sx*1.06,fy+1.20,-hd+3.6,trimMat);
         // The real open stair entrance is framed but never walled off.
         for(const sx of [-1,1])addBox(g,.20,2.7,.45,sx*2.27,fy+1.35,-hd,trimMat);
         addBox(g,4.75,.23,.45,0,fy+2.72,-hd,trimMat);

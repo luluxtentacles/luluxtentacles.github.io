@@ -1,22 +1,22 @@
-import {makeMachineWave} from './mechanical-encounters.js?v=sv103';
+import {makeMachineWave} from './mechanical-encounters.js?v=sv104';
 // ---------- contracts: stages of waves (pure, seeded) ----------
 import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SUBBOSS_CAST_FEMALE, SNIPER_CAST, SNIPER_CAST_FEMALE, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES, BOSS_HP,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, WAVES_PER_STAGE, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SNIPER_LOOK_DROP, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel, hashSeed,
-} from './config.js?v=sv103';
-import {assignEnemyArmour,rocketTrooperHp} from './enemy-armour.js?v=sv103';
-import {hostagePairPose} from './npc-behaviour.js?v=sv103';
-import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv103';
-import { rooftopFlight, aerialPose } from './aerial-flight.js?v=sv103';
-import { generateVcopLayout } from './vcop-gen.js?v=sv103';
-import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv103';
-import { SHOTGUN_RUSHER_HP, SNIPER_HABITS, splitSniperPatrols } from './engagement.js?v=sv103';
-import {avenuePedestrianSpot} from './sniper-nav.js?v=sv103';
-import { vcopFloorAt } from './vcop-nav.js?v=sv103';
+} from './config.js?v=sv104';
+import {assignEnemyArmour,rocketTrooperHp} from './enemy-armour.js?v=sv104';
+import {hostagePairPose} from './npc-behaviour.js?v=sv104';
+import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv104';
+import { rooftopFlight, aerialPose } from './aerial-flight.js?v=sv104';
+import { generateVcopLayout } from './vcop-gen.js?v=sv104';
+import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv104';
+import { SHOTGUN_RUSHER_HP, SNIPER_HABITS, splitSniperPatrols } from './engagement.js?v=sv104';
+import {avenuePedestrianSpot} from './sniper-nav.js?v=sv104';
+import { vcopFloorAt } from './vcop-nav.js?v=sv104';
 
-import {chaseDurability,convoyGroup} from './chase-damage.js?v=sv103';
-import {difficultyRules, normalizeDifficulty, ENTRY_ROUTES, reorderForEntry} from './difficulty.js?v=sv103';
+import {chaseDurability,convoyGroup} from './chase-damage.js?v=sv104';
+import {difficultyRules, normalizeDifficulty, ENTRY_ROUTES, reorderForEntry} from './difficulty.js?v=sv104';
 
 // Balance each encounter rather than exhausting an all-male prefix of the
 // cast list. The first gender and the actors are seeded independently of
@@ -761,11 +761,15 @@ export function makeRoofOperation(seed,stageIndex,difficulty='normal'){
   const airLoc={...LOCATIONS.skyline,spots:roofSpots,pairs:[],routes:[],title:def.title};
   const airVp={name:'the circling helicopter',...initial,spots:roofSpots.map(s=>s.id),armedSpots:roofSpots.map(s=>s.id),pairs:[],routes:[],labels:{},floorY:fy};
   const air=makeWave(def,airLoc,locId,stageIndex,7,{gunmen:5,sniper:1,boss:false,hostage:false,contract:false,bomb:false,civilians:0,scenario:'airstrike',time:170},rng,airVp,'sniper',difficulty);
-  const reserve=shuffle((roofSpots.slice(0,layout.enemySpots.filter(s=>s.scene===0).length).length?roofSpots.slice(0,layout.enemySpots.filter(s=>s.scene===0).length):roofSpots).slice(),rng).slice(0,5);
+  const candidates=roofSpots.slice(0,layout.enemySpots.filter(s=>s.scene===0).length);
+  const safe=p=>Math.abs((p.x-room.center.x)*c-(p.z-room.center.z)*ss)>2.7||(p.x-room.center.x)*ss+(p.z-room.center.z)*c>-room.halfD+4.2;
+  // Prefer covers outside the stairwell; preserve all five backup actors.
+  const reserve=[...shuffle(candidates.filter(safe),rng),...shuffle(candidates.filter(p=>!safe(p)),rng)].slice(0,5);
   const entry={x:room.center.x+(-room.halfD+1.1)*ss,z:room.center.z+(-room.halfD+1.1)*c,y:fy};
+  const roofDoor={x:room.center.x+(-room.halfD+3.85)*ss,z:room.center.z+(-room.halfD+3.85)*c,y:fy};
   reserve.forEach((spot,i)=>{
     const boss=i===reserve.length-1,cast=boss?BOSS_CASTS[(seed>>>0)%BOSS_CASTS.length]:soldierOrder(seed)[i];
-    const ch={...spot,id:'roof-reserve-'+i,cast,height:cast.height||1.78,homeX:spot.x,homeZ:spot.z,phase:rng()*10,role:boss?'boss':'enemy',isTarget:true,roofReserve:true,roofReserveOrder:i,roofEntry:entry,weapon:boss?'rocket_arcade':i%2?'rifle_field':'pistol_service',rpgBoss:boss,hp:boss?10:undefined,maxHp:boss?10:undefined,aimAgain:boss?6:undefined,name:boss?'rocket commander':'rooftop reinforcement',tag:air.targetsInfo.length+1,spotGroup:spot.group,pose:'stand',armor:0};
+    const ch={...spot,id:'roof-reserve-'+i,cast,height:cast.height||1.78,homeX:spot.x,homeZ:spot.z,phase:rng()*10,role:boss?'boss':'enemy',isTarget:true,roofReserve:true,roofReserveOrder:i,roofEntry:entry,roofDoor,weapon:boss?'rocket_arcade':i%2?'rifle_field':'pistol_service',rpgBoss:boss,hp:boss?10:undefined,maxHp:boss?10:undefined,aimAgain:boss?4.25:undefined,name:boss?'rocket commander':'rooftop reinforcement',tag:air.targetsInfo.length+1,spotGroup:spot.group,pose:'stand',armor:0};
     if(boss){
       const anchors=layout.enemySpots.filter(s=>s.scene===0).map(s=>({...s}));
       anchors.sort((a,b)=>Math.hypot(a.x-spot.x,a.z-spot.z)-Math.hypot(b.x-spot.x,b.z-spot.z));

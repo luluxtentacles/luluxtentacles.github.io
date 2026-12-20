@@ -1,10 +1,10 @@
-import {facadeArt,facadeTexture} from './art-images.js?v=sv103';
+import {facadeArt,facadeTexture} from './art-images.js?v=sv104';
 // ---------- procedural neon-city kit (clean-room, inspired by neon-zenith) ----------
 // Reusable detail systems lifted from the worldtest study into the playable
 // districts: seeded facade atlases, sign/board catalogues, building grammar,
 // rooftop clutter, wet-street reflections, rain and sky-life.
 import * as THREE from 'three';
-import { mulberry32, clamp } from './config.js?v=sv103';
+import { mulberry32, clamp } from './config.js?v=sv104';
 
 export const NEON = [0xff4fd8, 0x4fe6ff, 0xffd166, 0xb388ff, 0xff6a5a, 0x6bf0d0];
 

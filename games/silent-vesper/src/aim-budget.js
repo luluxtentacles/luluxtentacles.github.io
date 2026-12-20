@@ -1,6 +1,6 @@
 // One budget for all hostile aiming and firing, including specialist enemies.
-import {difficultyRules} from './difficulty.js?v=sv103';
-import {DANGER_MARKER_LEAD,DANGER_LEAD,VCOP_SHOOT_TIME} from './config.js?v=sv103';
+import {difficultyRules} from './difficulty.js?v=sv104';
+import {DANGER_MARKER_LEAD,DANGER_LEAD,VCOP_SHOOT_TIME} from './config.js?v=sv104';
 export const MAX_AIMERS = 3; // default (Normal)
 // A completed damaging/blocked shot creates a global hand-off interval.
 // Existing aims can finish, but no empty slot is filled until the wait ends.
@@ -17,7 +17,7 @@ export const isRocketActor=c=>!!(c?.rpgBoss||c?.rocketTrooper||c?.rocketChaseBos
 // The added second is on the actual lock, not just the warning animation.
 export function rocketLockSeconds(actor, mode, base){
   if(!isRocketActor(actor))return base;
-  if(actor.rpgBoss)return 6;
+  if(actor.rpgBoss)return 4.25;
   if(actor.rocketChaseBoss)return chaseAimSeconds(2.7)+1;
   return (base??(mode==='vcop'?VCOP_SHOOT_TIME:mode==='chase'?chaseAimSeconds(2.7):DANGER_LEAD))+1;
 }

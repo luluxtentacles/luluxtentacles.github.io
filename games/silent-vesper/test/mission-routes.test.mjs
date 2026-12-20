@@ -8,7 +8,7 @@ const {buildDestinationArrival,buildDeparture,arrivalPose}=await import('../src/
 const {avenueWalkable,sniperExitPortals,sniperExitPath}=await import('../src/sniper-nav.js');
 const {rocketLockSeconds,chasePeekFuse,aimPriority}=await import('../src/aim-budget.js');
 const v=p=>new THREE.Vector3(p.x,p.y,p.z);
-assert.equal(rocketLockSeconds({rpgBoss:true},'sniper'),6);
+assert.equal(rocketLockSeconds({rpgBoss:true},'sniper'),4.25);
 assert.equal(rocketLockSeconds({rocketTrooper:true},'vcop',4),5);
 assert.equal(rocketLockSeconds({rocketTrooper:true},'sniper',6),7);
 assert.equal(chasePeekFuse({rocketTrooper:true,role:'enemy'},()=>0),4.2);
