@@ -888,21 +888,20 @@ function specialWeapon(kind=S.weapon){return !!PLAYER_WEAPONS[kind]?.special;}
 function canFlank(){
   return ['ifv','heliv'].includes(S.wave?.mechanicalEncounter)&&S.phase==='playing'&&!S.rail&&!peekHeld();
 }
-function chooseAngle(side){
-  if(!canFlank())return;
+function switchAtEdge(x,width){
+  if(!canFlank()||width<=0)return false;
+  const margin=Math.min(width*.14,Math.max(44,width*.08));
+  const side=x<=margin?-1:x>=width-margin?1:0;
+  if(!side)return false;
   S.flank=S.flank===side?0:side;
-  syncWeaponMenu();
+  return true;
 }
 function syncWeaponMenu(){
   const menu=document.getElementById('weapon-select');
   if(!menu)return;
   menu.hidden=!!S.wave?.airSniper||!!S.wave?.mountedGun||!(S.wave?.mode!=='sniper'&&S.phase==='playing'&&!peekHeld()&&!S.rail&&!(S.road&&S.road.moving)&&(!S.shot||S.shot.resolved));
-  const signature=[S.flank,S.wave?.mechanicalEncounter,S.weapon,S.wave?.mode,S.reserves.smg,S.reserves.shotgun].join(':');
+  const signature=[S.weapon,S.wave?.mode,S.reserves.smg,S.reserves.shotgun].join(':');
   if(menu.dataset.signature===signature)return;menu.dataset.signature=signature;
-  for(const b of menu.querySelectorAll('[data-flank]')){
-    b.hidden=!['ifv','heliv'].includes(S.wave?.mechanicalEncounter);
-    b.setAttribute('aria-pressed',String(S.flank===Number(b.dataset.flank)));
-  }
   for(const b of menu.querySelectorAll('[data-weapon]')){
     const k=b.dataset.weapon, special=specialWeapon(k);
     b.hidden=k==='rifle';
@@ -5604,6 +5603,10 @@ function bindEvents() {
   };
   function pressTouch(id, pos) {
     if (S.phase !== 'playing') return;
+    if(canFlank()){
+      const rect=stageEl.getBoundingClientRect();
+      if(switchAtEdge(pos.clientX-rect.left,rect.width))return;
+    }
     const action = touchPress(S.touchStick,id);
     if (action === 'aim') {
       point(pos,true);
@@ -5637,7 +5640,10 @@ function bindEvents() {
       try { stageEl.setPointerCapture(e.pointerId); } catch (_) {}
       return;
     }
-    if(document.pointerLockElement!==stageEl){point(e);requestStagePointerLock();}
+    const locked=document.pointerLockElement===stageEl;
+    if(!locked)point(e);
+    if(e.button===0&&switchAtEdge(S.pointer.x,S.cssW)){e.preventDefault();return;}
+    if(!locked)requestStagePointerLock();
     if(e.button===0) beginTrigger('mouse');
   });
   const onPointerLockChange = () => {
@@ -5696,10 +5702,6 @@ function bindEvents() {
       if (/^[1-2]$/.test(k)) { chooseRoute(S.routeOptions?.[Number(k)-1]); e.preventDefault(); }
       else if (k === 'Enter' && !e.target?.closest?.('[data-entry-route],button')) { chooseRoute(S.routeOptions?.[0]); e.preventDefault(); }
       return;
-    }
-    if(canFlank()&&!isTypingTarget(e)&&['q','e'].includes(k.toLowerCase())){
-      if(!e.repeat)chooseAngle(k.toLowerCase()==='q'?-1:1);
-      e.preventDefault();return;
     }
     if (k === 't' || k === 'T') { toggleBrief(); e.preventDefault(); return; }
     if (space) {
@@ -5785,7 +5787,6 @@ function bindEvents() {
   document.addEventListener('fullscreenchange', syncFullscreenLabels);
   document.addEventListener('webkitfullscreenchange', syncFullscreenLabels);
 
-  document.querySelectorAll('[data-flank]').forEach(b=>b.addEventListener('click',()=>{chooseAngle(Number(b.dataset.flank));b.blur();}));
   document.querySelectorAll('[data-weapon]').forEach(b=>b.addEventListener('click',()=>{selectWeapon(b.dataset.weapon);b.blur();}));
   const pickedStage = () => {
     const v = ui.stageSelect ? parseInt(ui.stageSelect.value, 10) : 0;
@@ -6050,7 +6051,7 @@ function updateTimeBar() {
     }
     if (S.wave.mode && S.wave.mode !== 'sniper') {
       const rival=S.chars.find(c=>c.rival&&!c.down);
-      const hint = S.wave.airSniper||S.wave.roadGunship?S.wave.objectiveShort:rival?S.wave.bossName+' · '+rivals.find(r=>r.style===rival.rival).tell:S.wave.mountedGun?(S.wave.airborne.reverse?'AIR ESCAPE':'AIR PURSUIT')+' · HOLD FIRE · RELOAD IN COVER':S.wave.mechanicalEncounter?'Q / E MOVE · CYAN ×2 · BREAK RED PODS':`VIRTUA COP \u00b7 section ${(S.road ? S.road.idx : 0) + 1}/${S.road ? S.road.stops.length : 3} \u00b7 crosshair \u00b7 close calls x1.5`;
+      const hint = S.wave.airSniper||S.wave.roadGunship?S.wave.objectiveShort:rival?S.wave.bossName+' · '+rivals.find(r=>r.style===rival.rival).tell:S.wave.mountedGun?(S.wave.airborne.reverse?'AIR ESCAPE':'AIR PURSUIT')+' · HOLD FIRE · RELOAD IN COVER':S.wave.mechanicalEncounter?'TAP EDGES TO MOVE · CYAN ×2 · BREAK RED PODS':`VIRTUA COP \u00b7 section ${(S.road ? S.road.idx : 0) + 1}/${S.road ? S.road.stops.length : 3} \u00b7 crosshair \u00b7 close calls x1.5`;
       obj = obj ? hint + ' \u00b7 ' + obj : hint;
     }
     ui.objectiveLine.textContent = obj;
@@ -7167,6 +7168,18 @@ function drawFx() {
   const g = fx;
   g.setTransform(S.dpr, 0, 0, S.dpr, 0, 0);
   g.clearRect(0, 0, w, h);
+  if(canFlank()){
+    g.save();
+    g.lineWidth=3;g.lineJoin='round';
+    for(const side of [-1,1]){
+      const x=side<0?22:w-22,active=side===S.flank;
+      const dir=active?-side:side;
+      g.strokeStyle=active?'#ffd166':'#bdfaff';
+      g.shadowColor='#09101b';g.shadowBlur=5;
+      g.beginPath();g.moveTo(x-dir*5,h/2-11);g.lineTo(x+dir*5,h/2);g.lineTo(x-dir*5,h/2+11);g.stroke();
+    }
+    g.restore();
+  }
   if(S.rail){
     const r=S.rail,fade=clamp(r.fade||0,0,1);
     if(r.previousFrame&&fade>0){g.save();g.globalAlpha=fade;g.drawImage(r.previousFrame,0,0,w,h);g.restore();}
