@@ -1,7 +1,7 @@
 // Original modular urban vehicles, sized in metres. -Z is the front.
 import * as THREE from 'three';
-import {tileMaterial} from './scene-art.js?v=sv92';
-import {facadeTexture} from './art-images.js?v=sv92';
+import {tileMaterial} from './scene-art.js?v=sv93';
+import {facadeTexture} from './art-images.js?v=sv93';
 const mat=(c,r=.55,m=.2)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
 const rawRubber=mat(0x141518,.95,.02), rawDark=mat(0x20252b,.82,.1), rawChrome=mat(0x939aa5,.29,.76), rawBlack=mat(0x090b0f,.75,.15), rawLeather=mat(0x3f4147,.93,.02);
 const rawGlass=new THREE.MeshStandardMaterial({color:0x92b1c6,transparent:true,opacity:.17,depthWrite:false,roughness:.15,metalness:.22,side:THREE.DoubleSide});

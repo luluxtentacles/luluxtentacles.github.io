@@ -1,5 +1,5 @@
-import { CIVILIAN_LOOKS } from './appearance.js?v=sv92';
-import { CAST, ENEMY_CASTS, SUBBOSS_CAST, SUBBOSS_CAST_FEMALE, SNIPER_CAST, SNIPER_CAST_FEMALE, BOSS_CASTS, HOSTAGE_CASTS, clamp } from './config.js?v=sv92';
+import { CIVILIAN_LOOKS } from './appearance.js?v=sv93';
+import { CAST, ENEMY_CASTS, SUBBOSS_CAST, SUBBOSS_CAST_FEMALE, SNIPER_CAST, SNIPER_CAST_FEMALE, BOSS_CASTS, HOSTAGE_CASTS, clamp } from './config.js?v=sv93';
 
 // Explicit per-cast looks (manifest IDs only). A cast may override any field
 // with cast.wardrobe = { body, outfit, hair, weapon, tone, hairTint, clothingTint }.

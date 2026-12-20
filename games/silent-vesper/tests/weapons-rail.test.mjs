@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {PLAYER_WEAPONS,ammoDrop,pelletPattern,weaponForArea,canSwitchWeapon,ammoRewardKey} from '../src/player-weapons.js';
 import {railHeading,sampleHeading} from '../src/rail-motion.js';
 assert.equal(60/PLAYER_WEAPONS.smg.interval,360);
-assert.equal(PLAYER_WEAPONS.smg.damage,1);
+assert.equal(PLAYER_WEAPONS.smg.damage,2);
 assert.equal(PLAYER_WEAPONS.shotgun.interval,.5);
 assert.equal(PLAYER_WEAPONS.shotgun.pellets*PLAYER_WEAPONS.shotgun.damage,5);
 const pattern=pelletPattern(.53);

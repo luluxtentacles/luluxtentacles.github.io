@@ -9,7 +9,7 @@ const {vehicleRayHit,hitTestPerson}=await import('../src/ballistics.js');
 const {convoyGroup,CONVOY_PHASES,canRetreatConvoy,convoyRetreatOffset,initChaseDurability,damageChaseHealth}=await import('../src/chase-damage.js');
 const {makeTestContract}=await import('../src/contracts.js');
 const {planVcopPath,vcopFloorAt}=await import('../src/vcop-nav.js');
-for(const [key,spec] of Object.entries(PLAYER_WEAPONS))assert.equal(projectileDamage(spec.damage,true),key==='shotgun'?1:2);
+for(const [key,spec] of Object.entries(PLAYER_WEAPONS))assert.equal(projectileDamage(spec.damage,true),key==='smg'?4:key==='shotgun'?1:2);
 assert.equal(projectileDamage(.5,false)*7+projectileDamage(.5,true)*3,6.5);
 assert.equal(CONTRACT_LEAVE_TIME,30);
 const car={car:true,x:0,y:0,z:10,faceY:0,carBounds:{hw:.95,hd:2.15,lo:.32,hi:.96,cabin:{hw:.8,z0:-1,z1:1.4,lo:.88,hi:1.5}}};

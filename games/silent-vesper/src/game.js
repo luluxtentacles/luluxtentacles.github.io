@@ -5,35 +5,35 @@ import {
   BOSS_HP, BOSS_SHOOT_TIME, BOSS_POST_PEEK_AIM, BOSS_VCOP_POST_PEEK_AIM, BOSS_HEADSHOT_DAMAGE, BOSS_RUN_SPEED, VCOP_INITIAL_CREW,
   SNIPER_REACTION_BASE, SNIPER_REACTION_STEP, SNIPER_REACTION_CAP, VCOP_HIT_COVER_CHANCE,
   ZOOM_MIN, ZOOM_MAX, ZOOM_DEFAULT, SHOT_SPEED,
-  DANGER_LEAD, FOV_WIDE, VCOP_FOV, TAU, CAM_V, LOOK_V, UP_V,
+  DANGER_LEAD, DANGER_MARKER_LEAD, FOV_WIDE, VCOP_FOV, TAU, CAM_V, LOOK_V, UP_V,
   STAGES, STAGE_COUNT, LOCATIONS, CAST, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, CONTRACT_LEAVE_TIME, enemyWeaponKind, enemyFireMode, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv92';
-import { difficultyRules, normalizeDifficulty, routeChoices } from './difficulty.js?v=sv92';
-import { aimPriority, eligibleAim, selectAimSlots, releaseAimSlot, chaseAimSeconds, aimHandoffDelay, stepAimHandoff, recordAimHandoff, arcadeThreatVisual } from './aim-budget.js?v=sv92';
-import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv92';
-import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=sv92';
-import { rushViews, rushInFrame, rushDestinations, rushArrived, addHitStagger, markProximity, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv92';
-import { buildDestinationArrival, arrivalPose } from './destination-arrival.js?v=sv92';
-import { aerialPose } from './aerial-flight.js?v=sv92';
-import { avenueStairPath, bridgeEscape, onAvenueBridge, sniperNavPath, sniperExitPortals, sniperExitPath } from './sniper-nav.js?v=sv92';
-import {railHeading,sampleHeading} from './rail-motion.js?v=sv92';
-import { PLAYER_WEAPONS, ammoDrop, pelletPattern, weaponForArea, canSwitchWeapon, ammoRewardKey, projectileDamage } from './player-weapons.js?v=sv92';
-import { reportSamples, reportWav } from './player-report.js?v=sv92';
-import { touchAimPoint, touchPress, touchRelease, touchOffset, TOUCH_OFFSET_DEFAULT } from './touch-controls.js?v=sv92';
-import { poseRappelGrip } from './weapons.js?v=sv92';
-import { describeAppearance } from './appearance.js?v=sv92';
-import { loadModels, createPersonRig, setAnim, poseArmedArms, updateLocomotion } from './characters.js?v=sv92';
-import {loadEnvironmentArt} from './art-images.js?v=sv92';
-import { buildLocation } from './world-builders.js?v=sv92';
-import { buildVcopStage } from './vcop-stage.js?v=sv92';
-import { buildChaseStage, chaseRoadPose } from './chase-stage.js?v=sv92';
-import { createUrbanVehicle } from './vehicle-art.js?v=sv92';
-import { chaseDurability, initChaseDurability, damageChaseHealth, canRetreatConvoy, CONVOY_PHASES } from './chase-damage.js?v=sv92';
-import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart, beginConvoyRetreat } from './chase.js?v=sv92';
-import {streetSightScreens} from './vcop-connectors.js?v=sv92';
-import { planVcopPath, planVcopRailPath, vcopFloorAt, vcopLocalToWorld, vcopObstacleBoxes, vcopPointBlocked } from './vcop-nav.js?v=sv92';
+} from './config.js?v=sv93';
+import { difficultyRules, normalizeDifficulty, routeChoices } from './difficulty.js?v=sv93';
+import { aimPriority, eligibleAim, selectAimSlots, releaseAimSlot, chaseAimSeconds, aimHandoffDelay, stepAimHandoff, recordAimHandoff, arcadeThreatVisual } from './aim-budget.js?v=sv93';
+import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv93';
+import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=sv93';
+import { rushViews, rushInFrame, rushDestinations, rushArrived, addHitStagger, markProximity, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv93';
+import { buildDestinationArrival, arrivalPose } from './destination-arrival.js?v=sv93';
+import { aerialPose } from './aerial-flight.js?v=sv93';
+import { avenueStairPath, bridgeEscape, onAvenueBridge, sniperNavPath, sniperExitPortals, sniperExitPath } from './sniper-nav.js?v=sv93';
+import {railHeading,sampleHeading} from './rail-motion.js?v=sv93';
+import { PLAYER_WEAPONS, ammoDrop, pelletPattern, weaponForArea, canSwitchWeapon, ammoRewardKey, projectileDamage } from './player-weapons.js?v=sv93';
+import { reportSamples, reportWav } from './player-report.js?v=sv93';
+import { touchAimPoint, touchPress, touchRelease, touchOffset, TOUCH_OFFSET_DEFAULT } from './touch-controls.js?v=sv93';
+import { poseRappelGrip } from './weapons.js?v=sv93';
+import { describeAppearance } from './appearance.js?v=sv93';
+import { loadModels, createPersonRig, setAnim, poseArmedArms, updateLocomotion } from './characters.js?v=sv93';
+import {loadEnvironmentArt} from './art-images.js?v=sv93';
+import { buildLocation } from './world-builders.js?v=sv93';
+import { buildVcopStage } from './vcop-stage.js?v=sv93';
+import { buildChaseStage, chaseRoadPose } from './chase-stage.js?v=sv93';
+import { createUrbanVehicle } from './vehicle-art.js?v=sv93';
+import { chaseDurability, initChaseDurability, damageChaseHealth, canRetreatConvoy, CONVOY_PHASES } from './chase-damage.js?v=sv93';
+import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart, beginConvoyRetreat } from './chase.js?v=sv93';
+import {streetSightScreens} from './vcop-connectors.js?v=sv93';
+import { planVcopPath, planVcopRailPath, vcopFloorAt, vcopLocalToWorld, vcopObstacleBoxes, vcopPointBlocked } from './vcop-nav.js?v=sv93';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -1757,11 +1757,12 @@ function loadWave(wave, opts) {
   S.comboId = null;
   S.comboT = 0;
   if (areaMode === 'vcop') {
-    // Virtua Cop raiders roll 1-3 HP each (bosses and sub-bosses always 3).
-    // Repeated hits before the combo cools build a multiplier.
+    // Virtua Cop raiders roll 3-5 HP each; shotgun rushers, bosses and
+    // sub-bosses always carry 5 HP. Repeated hits before the combo cools
+    // build a multiplier.
     for (const ch of S.chars) {
       if (!ch.isTarget || ch.role === 'contract' || (ch.role === 'boss' && ch.bossBattle)) continue;
-      const hp = ch.shotgunner ? SHOTGUN_RUSHER_HP : ch.role === 'boss' || ch.role === 'subboss' ? 5 : 1 + Math.floor(Math.random() * 5);
+      const hp = ch.shotgunner ? SHOTGUN_RUSHER_HP : ch.role === 'boss' || ch.role === 'subboss' ? 5 : 3 + Math.floor(Math.random() * 3);
       ch.maxHp = hp;
       ch.hp = hp;
     }
@@ -1856,6 +1857,14 @@ function loadWave(wave, opts) {
       activateRoadGroup(0);
     }
   } else if (areaMode === 'sniper') {
+    // Sniper sections: every regular gunman takes two body shots; a headshot
+    // drops them instantly. Armoured sub-bosses and the rocket commander keep
+    // their own rules.
+    for (const ch of S.chars) {
+      if (!ch.isTarget || ch.role === 'contract' || ch.car) continue;
+      if (ch.role === 'boss' || ch.role === 'subboss' || ch.rpgBoss || ch.armor > 0) continue;
+      ch.maxHp = 2; ch.hp = 2;
+    }
     // Sniper: every armed non-captor soldier has a cover anchor + prop and
     // starts exposed beside it; the first ally lost makes them use it.
     const coverVariants = ['barrier', 'car', 'adstand', 'crates', 'planter'];
@@ -2123,6 +2132,8 @@ function spawnBlastFx(point) {
 function blastKillTarget(ch, b) {
   if (!ch || !ch.isTarget || ch.down || ch.escaped) return false;
   if (ch.role === 'contract' || ch.role === 'hostage' || ch.role === 'boss' || ch.car) return false;
+  // Staged backup is not on the board yet: a blast must not silently delete an arrival.
+  if ((ch.vcopReserve && !ch.vcopReleased) || ch.pendingChase || ch.pendingRoof) return false;
   if ((ch.roadGroup??ch.arcadeScene??0)!==b.roadGroup || Math.abs((ch.y||0)-(b.y||0))>2 || Math.hypot(ch.x - b.x, ch.z - b.z) > b.radius) return false;
   ch.hp = 0; ch.down = true; ch.dying = false; ch.hidden = false; ch.popUp = true; ch.kick = 1;
   if (ch.rig) {
@@ -3687,6 +3698,9 @@ function setPhase(p) {
   S.phase = p;
   if (p === 'playing') S.mouseAim = null;
   if (p !== 'playing') releasePeekInputs();
+  // Keep mouse capture through the short area-clear banner, but hand the
+  // cursor back whenever a menu, pause card or route choice needs clicking.
+  if (p !== 'playing' && p !== 'resolved') releaseStagePointerLock();
   if (stageEl) stageEl.dataset.phase = p;
   if (p !== 'paused') S.pausedFrom = null;
   updateOverlay();
@@ -3789,6 +3803,7 @@ function chooseRoute(route) {
   S.route = route;
   S.routeMult = 1;
   startStage(S.pendingStage);
+  requestStagePointerLock();
 }
 
 function resetWave(title, sub) {
@@ -3954,6 +3969,7 @@ function togglePause(force) {
   } else if (S.phase === 'paused' && force !== true) {
     setPhase(S.pausedFrom || 'playing');
     startMusic();
+    requestStagePointerLock();
     if (canvasEl && canvasEl.focus) canvasEl.focus({ preventScroll: true });
   }
 }
@@ -4038,7 +4054,7 @@ function stepSniperLasers(dt){
   if(!scene||!wideCam)return;
   const active=new Set();
   for(const ch of S.chars){
-    if(S.phase!=='playing'||S.rail||S.road?.moving||ch.role!=='sniper'||!ch.isTarget||ch.down||ch.escaped||ch.pendingChase||!isAimingAtPlayer(ch))continue;
+    if(S.phase!=='playing'||S.rail||S.road?.moving||ch.role!=='sniper'||!ch.isTarget||ch.down||ch.escaped||ch.pendingChase||!isAimingAtPlayer(ch)||(ch.aimT??0)>DANGER_MARKER_LEAD)continue;
     active.add(ch);
     let l=sniperLasers.get(ch);
     if(!l){
@@ -4413,7 +4429,13 @@ function shotStillPlaying(first,reaction){return S.phase==='playing'&&(first||re
 function finishWaveIfClear() {
   if (!S.wave || S.phase !== 'playing') return false;
   if (S.rail) return false;
-  // Every area clears the same way: wipe every armed target in the scene.
+  // A staged VCOP backup is released once its section's starters have fallen,
+  // even if a kill path missed the usual trigger.
+  if (S.wave.mode === 'vcop' && S.road) tryReleaseVcopReserves(S.road.idx);
+  // Every area clears the same way: wipe every armed target in the scene. Check
+  // the live board, not just the counter, so backup still due to arrive
+  // (VCOP reserves, chase reserves, roof reinforcements) can never be skipped.
+  if (S.chars.some((c) => c.isTarget && !c.down && !c.escaped)) return false;
   if (S.targetsDown < S.targetsTotal) return false;
   if (S.wave.bomb && !S.bombDone) return false;
   S.roundCallout = null;
@@ -4993,7 +5015,10 @@ function resolveShot(){
       continue;
     }
     if(!bossCh&&!ch.rpgBoss&&!ch.car&&!vcopHit&&(hit.damage!=null||ch.hp!=null)){
-      ch.hp=(ch.hp??1)-(hit.damage??1);
+      // Sniper sections: a headshot drops the target outright; body shots deal one point each.
+      const headDrop=!!(S.wave&&S.wave.mode==='sniper'&&hit.head);
+      const dmg=hit.damage??(headDrop?(ch.hp??1):1);
+      ch.hp=(ch.hp??1)-dmg;
       if(ch.hp>0){S.hits++;S.streak++;hitAnyTarget=true;penetrateCount++;ch.kick=1;ch.flinch=1;S.mark=1;S.markKind='good';spawnImpactFx(hit.point,'good');addPopup(sc.x,sc.y-14,ch.hp+' HP LEFT','good',1);continue;}
     }
     ch.down = true; ch.coverMotion = null; ch.runPath = null;
@@ -5185,6 +5210,22 @@ function bindAimSettings(){
   sync();
   document.getElementById('pause-hud-btn')?.addEventListener('click',()=>togglePause());
 }
+// Mouse capture: lock the pointer to the stage while playing so the crosshair
+// cannot drift out of the window or land on the desktop mid-firefight.
+function requestStagePointerLock() {
+  if (!stageEl || S.touchMode || S.touchStick?.active) return;
+  if (typeof stageEl.requestPointerLock !== 'function') return;
+  if (document.pointerLockElement === stageEl) return;
+  try {
+    const req = stageEl.requestPointerLock();
+    if (req && typeof req.catch === 'function') req.catch(() => {});
+  } catch (e) { /* pointer lock unavailable */ }
+}
+function releaseStagePointerLock() {
+  if (document.pointerLockElement && typeof document.exitPointerLock === 'function') {
+    try { document.exitPointerLock(); } catch (e) { /* ignore */ }
+  }
+}
 function bindEvents() {
   const isTouchPointer = (e) => e.pointerType === 'touch' || e.pointerType === 'pen';
   const interactiveTarget = (e) => {
@@ -5199,6 +5240,16 @@ function bindEvents() {
   const point = (e, forceTouch) => {
     const r = stageEl.getBoundingClientRect();
     const touch = forceTouch === true || isTouchPointer(e);
+    if (!touch && document.pointerLockElement === stageEl) {
+      // Captured mouse: relative movement keeps aim continuous even when the
+      // cursor would have crossed the window edge.
+      const dx = Number.isFinite(e.movementX) ? e.movementX : 0;
+      const dy = Number.isFinite(e.movementY) ? e.movementY : 0;
+      const sens = S.arcadeView ? 1 : clamp(ZOOM_DEFAULT / Math.max(0.1, S.zoom || ZOOM_DEFAULT), 0.22, 1.5);
+      S.pointer.x = clamp(S.pointer.x + dx * sens, 2, r.width - 2);
+      S.pointer.y = clamp(S.pointer.y + dy * sens, 2, r.height - 2);
+      return;
+    }
     const rawX = e.clientX - r.left, rawY = e.clientY - r.top;
     // Sniper scope: relative mouse aiming scaled by zoom. The tighter the zoom,
     // the smaller each mouse step becomes, so high zoom stays controllable.
@@ -5245,7 +5296,7 @@ function bindEvents() {
       if (e.pointerId !== S.touchStick.primaryId) return;
       point(e,true);
       if(e.cancelable)e.preventDefault();
-    } else if (!S.touchStick.active && !interactiveTarget(e)) point(e);
+    } else if (!S.touchStick.active && (document.pointerLockElement === stageEl || !interactiveTarget(e))) point(e);
   });
   stageEl.addEventListener('pointerdown', (e) => {
     if (interactiveTarget(e) || S.phase !== 'playing') return;
@@ -5257,9 +5308,18 @@ function bindEvents() {
       try { stageEl.setPointerCapture(e.pointerId); } catch (_) {}
       return;
     }
+    requestStagePointerLock();
     point(e);
     if(e.button===0) beginTrigger('mouse');
   });
+  const onPointerLockChange = () => {
+    const locked = document.pointerLockElement === stageEl;
+    S.pointerLocked = locked;
+    if (stageEl) stageEl.classList.toggle('pointer-locked', locked);
+    if (!locked) S.mouseAim = null;
+  };
+  document.addEventListener('pointerlockchange', onPointerLockChange);
+  document.addEventListener('pointerlockerror', onPointerLockChange);
   window.addEventListener('pointerup',e=>{if(e.button===0)endTrigger('mouse');});
   const endTouch = (e) => {
     // Releasing the shooting finger must not release the peek finger.
@@ -5401,6 +5461,7 @@ function bindEvents() {
     if (!S.ready || S.phase === 'loading') return;
     ensureAudio();
     startSelectedStage(pickedStage());
+    requestStagePointerLock();
   });
   for (const btn of document.querySelectorAll('[data-test-seed]')) {
     btn.addEventListener('click', () => {
@@ -5413,6 +5474,7 @@ function bindEvents() {
       try { history.replaceState(null, '', `?seed=${code}`); } catch (e) { /* ignore */ }
       syncStageSelect(code, 0);
       beginRun(code, 0);
+      requestStagePointerLock();
     });
   }
   ui.againBtn.addEventListener('click', () => {
@@ -5426,6 +5488,7 @@ function bindEvents() {
     S.seed = hashSeed(ns);
     syncStageSelect(ns, keep);
     beginRun(ns, keep);
+    requestStagePointerLock();
   });
   ui.resumeBtn.addEventListener('click', () => togglePause());
   if (ui.menuBtn) ui.menuBtn.addEventListener('click', () => returnToMenu());

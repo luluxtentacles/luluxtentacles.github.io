@@ -1,16 +1,16 @@
-import {paintSign} from './signage.js?v=sv92';
-import {addUrbanGround} from './urban-ground.js?v=sv92';
-import {streetSightScreens} from './vcop-connectors.js?v=sv92';
-import {facadeTexture} from './art-images.js?v=sv92';
-import {createUrbanVehicle} from './vehicle-art.js?v=sv92';
-import {finishEnvironment,separateCoplanarWalls,cargoCrate,ventilationUnit} from './scene-art.js?v=sv92';
+import {paintSign} from './signage.js?v=sv93';
+import {addUrbanGround} from './urban-ground.js?v=sv93';
+import {streetSightScreens} from './vcop-connectors.js?v=sv93';
+import {facadeTexture} from './art-images.js?v=sv93';
+import {createUrbanVehicle} from './vehicle-art.js?v=sv93';
+import {finishEnvironment,separateCoplanarWalls,cargoCrate,ventilationUnit} from './scene-art.js?v=sv93';
 // Virtua Cop stage builder. Builds either the outdoor arcade street or an
 // indoor room-to-room run from the layout handed in by the procedural generator
 // (vcop-gen.js). All cover props are placed from layout.covers; all camera
 // scene data comes from layout.scenes. One scene per generated layout.
 import * as THREE from 'three';
-import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv92';
-import { makeCityKit } from './city-kit.js?v=sv92';
+import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv93';
+import { makeCityKit } from './city-kit.js?v=sv93';
 
 function hashStr(s) {
   let h = 2166136261 >>> 0;
@@ -74,8 +74,16 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
   const P = kit.P || {};
   const fallbackNeon = [0xff4fd8, 0x4fe6ff, 0xffd166, 0xb388ff, 0xff6a5a, 0x6bf0d0];
   const roomPal = ROOM_PALETTES[theme] || ROOM_PALETTES.arcade;
+  // Enemy health bars are amber (#ffd166), so indoor prop accent bars avoid
+  // yellow/amber hues entirely to keep them from reading as HP bars.
+  const amberish = (c) => {
+    const r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+    if (g < 105) return false;
+    return r > b + 55 && g > b + 30 && r >= g - 25;
+  };
+  const indoorNeon = [roomPal.accent, roomPal.side, roomPal.light, 0xff4fd8, 0x4fe6ff, 0xffd166].filter((c) => !amberish(c));
   const neon = indoors
-    ? [roomPal.accent, roomPal.side, roomPal.light, 0xff4fd8, 0x4fe6ff, 0xffd166]
+    ? (indoorNeon.length ? indoorNeon : [0xff4fd8, 0x4fe6ff, 0xb388ff, 0x6bf0d0])
     : (P.neon && P.neon.length ? P.neon : fallbackNeon);
   const streetNeon = STREET_PALETTES[Math.abs(seed) % STREET_PALETTES.length].concat(neon.slice(0, 2));
   const pick = () => (indoors ? neon : streetNeon)[Math.floor(rand() * (indoors ? neon : streetNeon).length)];
@@ -1130,7 +1138,9 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
     const g = new THREE.Group();
     addBox(g, 2.2, 0.82, 0.42, 0, 0.41, 0, concreteMat);
     addBox(g, 2.26, 0.1, 0.46, 0, 0.87, 0, concreteTop);
-    addBox(g, 2.2, 0.15, 0.43, 0, 0.62, 0, new THREE.MeshStandardMaterial({ color: 0xff8a3c, roughness: 0.55, metalness: 0.12, emissive: 0xff6a20, emissiveIntensity: 0.32 }));
+    addBox(g, 2.2, 0.15, 0.43, 0, 0.62, 0, indoors
+      ? new THREE.MeshBasicMaterial({ color: pick(), toneMapped: false })
+      : new THREE.MeshStandardMaterial({ color: 0xff8a3c, roughness: 0.55, metalness: 0.12, emissive: 0xff6a20, emissiveIntensity: 0.32 }));
     g.position.set(c.x, c.y || 0, c.z); g.rotation.y = c.rot || 0; scene.add(g);
   }
   function addDumpster(c) {
@@ -1139,7 +1149,7 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
     addBox(g, 1.85, 0.86, 1.0, 0, 0.47, 0, green);
     addBox(g, 1.95, 0.1, 1.08, 0, 0.95, 0, darkMetal);
     addBox(g, 1.5, 0.1, 0.06, 0, 0.55, 0.53, chromeMat);
-    addBox(g, 1.2, 0.16, 0.04, 0, 0.72, 0.52, new THREE.MeshBasicMaterial({ color: 0xffd166, toneMapped: false }));
+    addBox(g, 1.2, 0.16, 0.04, 0, 0.72, 0.52, new THREE.MeshBasicMaterial({ color: indoors ? pick() : 0xffd166, toneMapped: false }));
     g.position.set(c.x, c.y || 0, c.z); g.rotation.y = c.rot || 0; scene.add(g);
   }
   function addPillar(c) {
@@ -1186,7 +1196,9 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
     addBox(g, 1.14, 0.16, 1.02, 0, 0.34, 0, steel);
     for (const sx of [-0.48, 0.48]) addBox(g, 0.08, 2.0, 0.86, sx, 1.3, 0, steel);
     addBox(g, 0.98, 0.09, 0.86, 0, 1.65, 0, new THREE.MeshBasicMaterial({ color: pick(), toneMapped: false }));
-    addBox(g, 0.98, 0.12, 0.86, 0, 0.55, 0, new THREE.MeshStandardMaterial({ color: 0xd9a441, roughness: 0.6, metalness: 0.2, emissive: 0x8a5a12, emissiveIntensity: 0.3 }));
+    addBox(g, 0.98, 0.12, 0.86, 0, 0.55, 0, indoors
+      ? new THREE.MeshBasicMaterial({ color: pick(), toneMapped: false })
+      : new THREE.MeshStandardMaterial({ color: 0xd9a441, roughness: 0.6, metalness: 0.2, emissive: 0x8a5a12, emissiveIntensity: 0.3 }));
     g.position.set(c.x, c.y || 0, c.z); g.rotation.y = c.rot || 0; scene.add(g);
   }
   function addDesk(c, variant) {

@@ -1,7 +1,7 @@
 // Arcade weapon balance; values are game rules, not real-world ballistics.
 export const PLAYER_WEAPONS = {
   pistol: {label:'Pistol', interval:0, damage:1},
-  smg: {label:'SMG', interval:1/6, damage:1, recoil:.25, special:true},
+  smg: {label:'SMG', interval:1/6, damage:2, recoil:.25, special:true},
   shotgun: {label:'Shotgun', interval:.5, damage:.5, pellets:10, special:true},
   rifle: {label:'Rifle', interval:0, damage:1}
 };
