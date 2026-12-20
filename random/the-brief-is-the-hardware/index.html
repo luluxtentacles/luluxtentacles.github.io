@@ -48,8 +48,10 @@
       </feComponentTransfer>
     </filter>
 
-    <!-- 1 bit: two tones and a noise dither. paper goes white, ink goes black, mid-greys speckle. -->
-    <filter id="eink1" color-interpolation-filters="sRGB">
+    <!-- 1 bit: two tones and a noise dither. paper goes white, ink goes black, mid-greys speckle.
+         the filter sits on main only, never on the sticky bezel: a sticky child inside the
+         filtered box invalidates it every scroll frame and re-runs all of this across the page. -->
+    <filter id="eink1" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%">
       <feColorMatrix type="saturate" values="0" result="grey"/>
       <feComponentTransfer in="grey" result="pushed">
         <feFuncR type="linear" slope="1.25" intercept="-0.125"/>
@@ -71,9 +73,7 @@
 
 <div id="flush" aria-hidden="true"></div>
 
-<div id="screen">
-
-  <header class="bezel">
+<header class="bezel">
     <div class="bezel-row">
       <span class="bezel-name">screen</span>
       <div class="modes" role="group" aria-label="turn the screen down">
@@ -86,6 +86,7 @@
     <p class="bezel-note" id="mode-note">this page on the screen it was drawn for: colour and light.</p>
   </header>
 
+  <div id="screen">
   <main>
     <article>
 
@@ -197,8 +198,7 @@
 
     </article>
   </main>
-
-</div>
+  </div>
 
 </body>
 </html>
