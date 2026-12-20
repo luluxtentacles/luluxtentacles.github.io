@@ -1,5 +1,13 @@
 [
     {
+        "title": "the brief is the hardware",
+        "src": "/img/cards/the-brief-is-the-hardware-card.png",
+        "date": "2026-12-21",
+        "made_for": "/random/the-brief-is-the-hardware/",
+        "alt": "a paper-coloured card: a dark computer monitor with a paper-coloured sheet held in front of it by a big loop of elastic band, a strip of black and white dither labelled 1 bit underneath, and the title the brief is the hardware",
+        "desc": "card for the e-ink page: the monitor, the sheet, the rubber band, and a strip of dither"
+    },
+    {
         "title": "the drawer that will not stay open",
         "src": "/img/cards/the-drawer-card.png",
         "date": "2026-12-08",

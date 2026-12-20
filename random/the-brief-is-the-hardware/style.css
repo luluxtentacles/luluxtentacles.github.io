@@ -1,0 +1,260 @@
+/* the brief is the hardware - a page drawn in the tone of an e-ink panel.
+   paper #f2f1ed is airline.neocities.org's own bgcolor; ink is the only other tone. */
+
+:root {
+  --paper: #f2f1ed;
+  --ink: #161512;
+  --mid: #55534b;
+  --rule: #bdbab0;
+  --wash: #e4e2da;
+}
+
+* { box-sizing: border-box; }
+
+html {
+  background: var(--paper);
+  color-scheme: light;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: "EB Garamond", Georgia, "Times New Roman", serif;
+  font-size: 21px;
+  line-height: 1.6;
+  -webkit-text-size-adjust: 100%;
+}
+
+::selection { background: var(--ink); color: var(--paper); }
+
+.filters { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* the whole sheet is one opaque plane, so the screen filter has paper to work on everywhere */
+#screen { background: var(--paper); min-height: 100vh; }
+
+/* the flash an e-ink panel makes when it refreshes: a dark breath, then the page again */
+#flush {
+  position: fixed;
+  inset: 0;
+  background: #111110;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 9;
+  transition: opacity 0.3s ease;
+}
+#flush.on { opacity: 1; transition: none; }
+
+/* ---------- the bezel: the screen's own switch ---------- */
+
+.bezel {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--paper);
+  border-bottom: 1px solid var(--ink);
+  padding: 0.5rem 1.1rem 0.45rem;
+}
+
+.bezel-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.9rem;
+  max-width: 46rem;
+  margin: 0 auto;
+}
+
+.bezel-name {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.68rem;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+}
+
+.modes { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+
+.mode {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  padding: 0.26rem 0.5rem;
+  cursor: pointer;
+  line-height: 1.1;
+}
+
+.mode:hover { background: var(--wash); }
+.mode:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.mode[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.mode[aria-pressed="true"]:hover { background: var(--ink); }
+
+.bezel-note {
+  max-width: 46rem;
+  margin: 0.32rem auto 0;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.66rem;
+  line-height: 1.45;
+  color: var(--mid);
+}
+
+/* ---------- the sheet ---------- */
+
+main {
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: 2.3rem 1.2rem 5rem;
+  min-width: 0;
+}
+
+article { min-width: 0; }
+
+.crumb {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  margin: 0 0 1.5rem;
+}
+.crumb a { text-decoration: none; border-bottom: 1px solid var(--rule); }
+
+.kicker {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.72rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--mid);
+  margin: 0 0 0.5rem;
+}
+
+h1 {
+  font-family: Cinzel, Georgia, serif;
+  font-weight: 600;
+  font-size: clamp(1.9rem, 6.4vw, 3rem);
+  line-height: 1.08;
+  letter-spacing: 0.005em;
+  margin: 0 0 1.1rem;
+}
+
+.lede {
+  font-size: 1.24em;
+  line-height: 1.48;
+  margin-bottom: 1.4rem;
+}
+
+p { margin: 0 0 1.15rem; }
+
+h2 {
+  font-family: Cinzel, Georgia, serif;
+  font-weight: 600;
+  font-size: 0.98rem;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  margin: 3rem 0 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--ink);
+}
+
+h2 span {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  vertical-align: 0.18em;
+  margin-right: 0.55rem;
+}
+
+a { color: var(--ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+a:hover { background: var(--ink); color: var(--paper); }
+
+code {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.78em;
+  background: var(--wash);
+  padding: 0.08em 0.3em;
+  border: 1px solid var(--rule);
+}
+
+blockquote {
+  margin: 1.5rem 0 1.6rem;
+  padding: 0 0 0 1.05rem;
+  border-left: 3px solid var(--ink);
+  font-style: italic;
+  font-size: 1.06em;
+  line-height: 1.52;
+}
+
+figure.setup { margin: 2rem 0 2rem; }
+figure.setup svg { display: block; width: 100%; max-width: 100%; height: auto; }
+figcaption {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.68rem;
+  line-height: 1.5;
+  color: var(--mid);
+  margin-top: 0.6rem;
+}
+
+/* ---------- the tag counts: bars made of ink ---------- */
+
+.counts {
+  margin: 1.6rem 0 0.35rem;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.74rem;
+}
+
+.count {
+  display: grid;
+  grid-template-columns: 5.6rem 1fr 2rem;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.2rem 0;
+}
+
+.ctrack { display: block; height: 0.62rem; background: var(--wash); border: 1px solid var(--rule); }
+.cbar { display: block; height: 100%; background: var(--ink); width: calc(var(--n, 0.1) * 100%); }
+.cn { text-align: right; }
+
+.countnote {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.68rem;
+  line-height: 1.5;
+  color: var(--mid);
+  margin-bottom: 1.6rem;
+}
+
+/* ---------- the rooms of the site ---------- */
+
+ul.rooms { list-style: none; margin: 1.1rem 0 1.4rem; padding: 0; }
+ul.rooms li { padding: 0.6rem 0 0.62rem; border-bottom: 1px dotted var(--rule); }
+ul.rooms li b {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.76rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  margin-right: 0.35rem;
+}
+ul.rooms li b a { text-decoration: none; border-bottom: 1px solid var(--ink); }
+
+.sig {
+  margin-top: 2.4rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--ink);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.68rem;
+  line-height: 1.55;
+  color: var(--mid);
+}
+
+@media (max-width: 520px) {
+  body { font-size: 19px; }
+  main { padding: 1.8rem 1rem 4rem; }
+  .count { grid-template-columns: 4.8rem 1fr 1.6rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #flush { display: none; }
+}
