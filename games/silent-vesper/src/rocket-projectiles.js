@@ -1,6 +1,10 @@
 // Independent arcade projectiles. A launched missile never depends on its
 // source actor's state. All values are fictional game-play units.
-export const ROCKET_HP=2;
+export const ROCKET_HP=1;
+export function barragePattern(phase){
+ const count=2+Math.max(0,Math.min(2,phase|0));
+ return Array.from({length:count},(_,i)=>({delay:i*.54,lane:(i-(count-1)/2)*1.55}));
+}
 export function makeRocket(from,to,serial=0,duration=2.8){
  return {id:'incoming-'+serial,hp:ROCKET_HP,maxHp:ROCKET_HP,role:'rocketProjectile',isTarget:true,height:.48,from:{...from},target:{...to},x:from.x,y:from.y,z:from.z,time:0,duration,down:false};
 }
@@ -9,13 +13,13 @@ export function stepRocket(r,dt,target=r.target){
  r.time=Math.min(r.duration,r.time+dt);
  const k=r.time/r.duration,e=.35*k+.65*k*k;
  // Arc keeps it separately visible from the launching actor.
- r.x=r.from.x+(target.x-r.from.x)*e;
+ r.x=r.from.x+(target.x-r.from.x)*e+(r.lane||0)*Math.sin(Math.PI*k);
  r.y=r.from.y+(target.y-r.from.y)*e+Math.sin(k*Math.PI)*Math.min(2.2,Math.hypot(target.x-r.from.x,target.z-r.from.z)*.05);
  r.z=r.from.z+(target.z-r.from.z)*e;
  return r.time>=r.duration;
 }
 export function rocketHit(r,cam,dir){
- if(r.down)return null;
+ if(r.down||r.delay>0)return null;
  const x=r.x-cam.x,y=r.y-cam.y,z=r.z-cam.z,depth=x*dir.x+y*dir.y+z*dir.z;
  if(depth<.5)return null;
  // A generous arcade hit volume corresponding to the glowing projectile.

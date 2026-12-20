@@ -53,7 +53,7 @@ export function railTravelDuration(length,kind='',climb=false){
 export function carStopProgress(t){
  const q=Math.max(0,Math.min(1,t/.48));
  // Smooth braking, with zero acceleration at both endpoints.
- return {speed:1-smooth(q),merge:smooth(q),walk:Math.max(0,Math.min(1,(t-.48)/.52))};
+ return {distanceFraction:2*q-2*q**3+q**4,speed:1-smooth(q),merge:smooth(q),walk:Math.max(0,Math.min(1,(t-.48)/.52))};
 }
 // Board first, then pull out from the shoulder. All motion uses the same
 // timeline so the cabin and eye remain aligned while the road accelerates.

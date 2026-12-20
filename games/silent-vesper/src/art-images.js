@@ -12,7 +12,7 @@ export function loadEnvironmentArt(){
    const img=new Image();let finished=false;const end=ok=>{if(finished)return;finished=true;clearTimeout(timer);if(ok)atlases[kind]=img;resolve(ok);};
    const timer=setTimeout(()=>end(false),4500);
    img.onload=()=>end(true);img.onerror=()=>end(false);
-   img.src=new URL('../assets/environment/'+file+'?v=sv105',import.meta.url).href;
+   img.src=new URL('../assets/environment/'+file+'?v=sv107',import.meta.url).href;
  });
  loading=Promise.all([load('surface','surface-atlas.jpg'),load('facade','facade-atlas.jpg'),load('sky','city-sky.jpg'),load('metal','painted-metal.jpg'),load('normal','painted-metal-normal.jpg')]);return loading;
 }

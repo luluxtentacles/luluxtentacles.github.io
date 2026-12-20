@@ -16,10 +16,10 @@ for(const zoom of [1,3,6,12]){
  assert.deepEqual(desktopAim(start,{clientX:1009,clientY:619},rect,false,zoom,3,false),{x:998,y:598});
  assert(desktopAim(start,{movementX:20,movementY:20},rect,true,zoom,3,false).x>=514);
 }
-const r=makeRocket({x:0,y:1,z:25},{x:0,y:1,z:1},1);assert.equal(r.hp,2);
+const r=makeRocket({x:0,y:1,z:25},{x:0,y:1,z:1},1);assert.equal(r.hp,1);
 assert(rocketHit(r,{x:0,y:1,z:0},{x:0,y:0,z:1})>24);
 const source={down:true};assert(source.down);assert(!stepRocket(r,1));assert(r.z<25);
-assert(!damageRocket(r,1));assert.equal(r.hp,1);assert(damageRocket(r,1));assert(!stepRocket(r,3));assert.equal(rocketHit(r,{x:0,y:1,z:0},{x:0,y:0,z:1}),null);
+assert(damageRocket(r,1));assert(!stepRocket(r,3));assert.equal(rocketHit(r,{x:0,y:1,z:0},{x:0,y:0,z:1}),null);
 const impact=makeRocket({x:0,y:1,z:25},{x:0,y:1,z:1},2);assert(stepRocket(impact,3));
 for(const kind of ['heliv','pursuit']){
  const w=makeMachineWave(kind),c=w.chars[0];c.machineMesh=buildMachine(c.machineKind);updateMachine(c,w,0,0);
@@ -35,4 +35,4 @@ for(let seed=1;seed<25;seed++){
  const [w]=makeRoofOperation(seed,3,'normal');
  const backup=w.chars.filter(c=>c.roofReserve);assert.equal(backup.length,5);for(const c of backup)assert(Math.hypot(c.roofEntry.x-c.roofDoor.x,c.roofEntry.z-c.roofDoor.z)>2.5);
 }
-console.log('Sniper desktop range, independent two-HP rockets, detachable launchers, physical rail clearance, roof entrance and continuous braking passed.');
+console.log('Sniper desktop range, independent one-HP rockets, detachable launchers, physical rail clearance, roof entrance and continuous braking passed.');

@@ -1,5 +1,5 @@
-import {NEW_LOCATIONS,NEW_GROUP_LABELS,NEW_STAGES} from './expansion-layouts.js?v=sv105';
-import { describeAppearance } from './appearance.js?v=sv105';
+import {NEW_LOCATIONS,NEW_GROUP_LABELS,NEW_STAGES} from './expansion-layouts.js?v=sv107';
+import { describeAppearance } from './appearance.js?v=sv107';
 /* silent vesper - a 3D vaporwave arcade sniper in three.js (r170, MIT).
    Structured after Konami's Silent Scope: five story stages across five city
    districts (avenue, hotel rooftop, tower atrium, dry docks, bridge); each stage
@@ -59,7 +59,7 @@ export const SNIPER_REACTION_CAP = 0.9;
 // Virtua Cop raiders break for cover after a hit or nearby drop this often.
 export const VCOP_HIT_COVER_CHANCE = 0.25;
 // Opening VCOP crew per section; the rest are held off-stage as backup.
-export const VCOP_INITIAL_CREW = 3;
+export const VCOP_INITIAL_CREW = 2;
 export const RELOAD_TIME = 0.95;
 export const ZOOM_MIN = 1.8, ZOOM_MAX = 7.0, ZOOM_DEFAULT = 3.0;
 export const WORLD_SCALE = 1;      // authored in real metres; vantages sit 80-160m out
@@ -72,7 +72,7 @@ export const AIM_TIME_MULT = 1.5; // every enemy aiming timer and DANGER warning
 export const AIM_FIRST = { enemy: 15, subboss: 18, boss: 21, sniper: 18 }; // base seconds before a target's first shot (scaled by AIM_TIME_MULT)
 export const AIM_AGAIN = 8.25 * AIM_TIME_MULT;   // re-aim after a target fires (+50%)
 export const DANGER_LEAD = 4.0 * AIM_TIME_MULT;  // seconds of the full aim fuse before a shot (+50%)
-export const DANGER_MARKER_LEAD = 1.0;           // red danger cue shows only this long before the shot
+export const DANGER_MARKER_LEAD = 0.5;           // red danger cue shows only this long before the shot
 export const TIME_SCALE = 4;    // wave clocks run 4x the original budget
 export const FOV_WIDE = 30;
 // Sniper vantages aim a little lower so targets sit above the bottom of the
@@ -959,8 +959,13 @@ export const STAGE_POOL = STAGES;
 export const STAGE_COUNT = RUN_STAGES;
 export function runStageOrder(seed) {
   const r = mulberry32(((seed >>> 0) ^ 0x51a6e5c3) >>> 0);
-  const idx = STAGES.map((_, i) => i);
-  shuffle(idx, r);
+  // Draw districts without replacement before picking a mission variant.
+  const byDistrict=new Map();
+  STAGES.forEach((stage,i)=>{
+    if(!byDistrict.has(stage.location))byDistrict.set(stage.location,[]);
+    byDistrict.get(stage.location).push(i);
+  });
+  const idx=shuffle([...byDistrict.values()],r).map(group=>group[Math.floor(r()*group.length)]);
   return idx.slice(0, RUN_STAGES);
 }
 // Each mission is a four-area route across the city: the stage's home district

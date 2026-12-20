@@ -1,13 +1,14 @@
+import {chaseRoadPose,CHASE_SPEED} from './chase-stage.js?v=sv107';
 // Arrival geometry is part of the destination, not a disposable transition set.
-import {frontage,STOREY,addressAt} from './city-blocks.js?v=sv106';
-import {makeCityKit} from './city-kit.js?v=sv105';
+import {frontage,STOREY,addressAt} from './city-blocks.js?v=sv107';
+import {makeCityKit} from './city-kit.js?v=sv107';
 import * as THREE from 'three';
-import {vehicleMesh} from './asset-models.js?v=sv105';
-import {createUrbanVehicle} from './vehicle-art.js?v=sv105';
-import {finishEnvironment} from './scene-art.js?v=sv105';
-import {sampleTransfer,transferKind,transferLabel,transferEndpoint,roundTransferPath} from './mission-transit.js?v=sv105';
-import {railProgress,railTravelDuration,carStopProgress,pullAway} from './rail-motion.js?v=sv106';
-import {planVcopPath} from './vcop-nav.js?v=sv105';
+import {vehicleMesh} from './asset-models.js?v=sv107';
+import {createUrbanVehicle} from './vehicle-art.js?v=sv107';
+import {finishEnvironment} from './scene-art.js?v=sv107';
+import {sampleTransfer,transferKind,transferLabel,transferEndpoint,roundTransferPath} from './mission-transit.js?v=sv107';
+import {railProgress,railTravelDuration,carStopProgress,pullAway} from './rail-motion.js?v=sv107';
+import {planVcopPath} from './vcop-nav.js?v=sv107';
 const arr=p=>[p.x,p.y,p.z];
 const V=p=>new THREE.Vector3(...p);
 const pathLength=points=>points.reduce((sum,p,i)=>sum+(i?V(p).distanceTo(V(points[i-1])):0),0);
@@ -195,6 +196,18 @@ export function buildDestinationArrival(scene,from,to,oldCam,oldLook){
 }
 export function arrivalPose(set,t){
  const stop=set.carStop,brake=stop?carStopProgress(t):null;
+ if(stop){
+   // The curb and the road use exactly the same signed travel distance.
+   // Integrating the brake curve also removes frame-rate-dependent drift.
+   const travel=set.dur*.24,elapsed=travel*brake.distanceFraction;
+   stop.clock=stop.startClock+elapsed;
+   const remaining=CHASE_SPEED*(travel-elapsed);
+   const z=stop.park[2],p=chaseRoadPose(z+(stop.forward?-remaining:remaining),stop.clock,0,stop.forward);
+   const end=stop.finalPose??=chaseRoadPose(z,stop.startClock+travel,0,stop.forward);
+   const yaw=p.yaw-end.yaw;
+   set.root.rotation.y=yaw;
+   set.root.position.set(p.x-end.x*Math.cos(yaw)-end.z*Math.sin(yaw),0,p.z+end.x*Math.sin(yaw)-end.z*Math.cos(yaw));
+ }
  const p=set.boarding?pullAway(t).board:railProgress(brake?brake.walk:t);
  const cam=brake&&t<=.48?V(stop.start).lerp(V(stop.park),brake.merge):V(sampleTransfer(set.points,p)),finalDir=V(set.look).sub(V(set.target)).normalize();
  let direction=V(sampleTransfer(set.points,Math.min(1,p+(stop?.22:.11)))).sub(V(sampleTransfer(set.points,Math.max(0,p-.05)))).normalize();
@@ -302,8 +315,8 @@ export function buildDeparture(scene,from,to,oldCam,oldLook,obstacles=[]){
  }else if(from.mode==='chase'){
    if(kind==='car-continuation'){points=[a,a];dur=1.1;}
    else{
-     const park=[4.2,a[1],a[2]-1.1],x=park[0],z=park[2];
-     carStop={start:a,park};
+     const park=[7.15,a[1],a[2]-1.1],x=park[0],z=park[2];
+     carStop={start:a,park,startClock:scene.userData.chaseClock||0,forward:!!from.forwardChase};
      points=[park,[x+.65,a[1]+.08,z],[x+1.75,1.65,z],[x+2.85,1.65,z-.85],[x+2.85,1.65,z-3.9]];
      // Stay inside the kerb. Turn along the shoulder into a lit service bay.
      if(kind==='arrival-building'){
@@ -343,7 +356,7 @@ export function buildDeparture(scene,from,to,oldCam,oldLook,obstacles=[]){
        points.push([cx,4.71,z-9.76],[cx,4.71,z-11.6]);
        root.userData.flightSteps=18;
      }else if(kind==='car-heli'){
-       const hx=4,hz=z-10;
+       const hx=x,hz=z-10;
        box(8,.18,8,hx,.04,hz,floor);
        for(const i of [-1,1])box(.18,.02,3.2,hx+i*2,.145,hz,lamp);
        parkedHeli=buildInsertionHelicopter();root.add(parkedHeli);parkedHeli.position.set(hx,.13,hz);

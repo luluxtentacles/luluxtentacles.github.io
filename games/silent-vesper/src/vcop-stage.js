@@ -1,17 +1,17 @@
-import {fillDistrict,frontage} from './city-blocks.js?v=sv106';
-import {paintSign} from './signage.js?v=sv105';
-import {addUrbanGround} from './urban-ground.js?v=sv106';
-import {streetSightScreens} from './vcop-connectors.js?v=sv105';
-import {facadeTexture} from './art-images.js?v=sv105';
-import {createUrbanVehicle} from './vehicle-art.js?v=sv105';
-import {finishEnvironment,separateCoplanarWalls,cargoCrate,ventilationUnit} from './scene-art.js?v=sv105';
+import {fillDistrict,frontage} from './city-blocks.js?v=sv107';
+import {paintSign} from './signage.js?v=sv107';
+import {addUrbanGround} from './urban-ground.js?v=sv107';
+import {streetSightScreens} from './vcop-connectors.js?v=sv107';
+import {facadeTexture} from './art-images.js?v=sv107';
+import {createUrbanVehicle} from './vehicle-art.js?v=sv107';
+import {finishEnvironment,separateCoplanarWalls,cargoCrate,ventilationUnit} from './scene-art.js?v=sv107';
 // Virtua Cop stage builder. Builds either the outdoor arcade street or an
 // indoor room-to-room run from the layout handed in by the procedural generator
 // (vcop-gen.js). All cover props are placed from layout.covers; all camera
 // scene data comes from layout.scenes. One scene per generated layout.
 import * as THREE from 'three';
-import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv105';
-import { makeCityKit } from './city-kit.js?v=sv105';
+import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv107';
+import { makeCityKit } from './city-kit.js?v=sv107';
 
 function hashStr(s) {
   let h = 2166136261 >>> 0;

@@ -28,9 +28,9 @@ for(const side of [-1,1]){
 console.log('Two-route rotation and shared real stair navigation tests passed.');
 const {arcadeThreatVisual}=await import('../src/aim-budget.js?v=sv105');
 for(const span of [.8,2,4,6]){
- assert.equal(arcadeThreatVisual(span,span).urgent,span<=1);
- assert.equal(arcadeThreatVisual(1,span).urgent,true);
- assert.equal(arcadeThreatVisual(1.1,span).urgent,false);
+ assert.equal(arcadeThreatVisual(span,span).urgent,span<=.5);
+ assert.equal(arcadeThreatVisual(.5,span).urgent,true);
+ assert.equal(arcadeThreatVisual(.501,span).urgent,false);
  assert.equal(arcadeThreatVisual(.2,span).urgent,true);
  assert.equal(arcadeThreatVisual(0,span).intensity,1);
 }

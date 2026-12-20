@@ -26,7 +26,7 @@ for(let phase=0;phase<CONVOY_PHASES;phase++)assert.equal(canRetreatConvoy(phase,
 assert.equal(convoyRetreatOffset(0),0);assert.equal(convoyRetreatOffset(3.4),52);
 for(let n=6;n<=8;n++)assert.deepEqual([...new Set(Array.from({length:n-1},(_,i)=>convoyGroup(i+1,n)))],[0,1,2]);
 const boss=initChaseDurability({bossVehicle:true});
-assert.equal(boss.carHp,10);assert.equal(boss.driverHp,5);assert.equal(damageChaseHealth(boss,{zone:'wheel',wheelIndex:0,damage:99}).immune,true);
+assert.equal(boss.carHp,30);assert.equal(boss.driverHp,5);assert.equal(damageChaseHealth(boss,{zone:'wheel',wheelIndex:0,damage:99}).immune,true);
 for(const [id,loc] of Object.entries(LOCATIONS)){
  if(!loc.routes?.length)continue;
  const portals=sniperExitPortals(id,loc.routes);assert(portals.length,id);

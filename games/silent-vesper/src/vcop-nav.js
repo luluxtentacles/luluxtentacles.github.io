@@ -1,4 +1,5 @@
-import {streetSightScreens} from './vcop-connectors.js?v=sv105';
+import {roofShell} from './continuity.js?v=sv107';
+import {streetSightScreens} from './vcop-connectors.js?v=sv107';
 // Boss navigation for Virtua Cop stages (pure layout math, no THREE):
 // walkable floor bands and transition corridors, cover-prop obstacle boxes,
 // and A* path planning so the retreating boss walks around scenery instead of
@@ -41,6 +42,7 @@ export function wingBox(c){
 }
 export function vcopObstacleBoxes(layout, extra) {
   const out = streetSightScreens(layout).map(({x,z,rot,hw,hd})=>({x,z,rot,hw,hd}));
+  out.push(...roofShell(layout).slice(0,4));
   for (const c of (layout && layout.covers) || []) {
     if (!Number.isFinite(c.x) || !Number.isFinite(c.z)) continue;
     const wing=wingBox(c);if(wing)out.push(wing);
@@ -246,7 +248,7 @@ function segmentClear(layout, boxes, a, b, r) {
 
 // Endpoint connector: checks floor/height continuity with reduced wall
 // clearance, since the boss starts and ends tucked right behind a cover.
-function floorLineClear(layout, a, b, r) {
+function floorLineClear(layout, a, b, r, boxes) {
   const dx = b.x - a.x, dz = b.z - a.z, dy = b.y - a.y;
   const dist = Math.hypot(dx, dz);
   const steps = Math.max(1, Math.ceil(dist / 0.075));
@@ -256,6 +258,9 @@ function floorLineClear(layout, a, b, r) {
     const x = a.x + dx * t, z = a.z + dz * t;
     const f = vcopFloorAt(layout, x, z, cr);
     if (!f) return false;
+    // The nearest free cell may be on the other side of a thin wall.
+    // Allow a start exactly against cover to move away from it, never through it.
+    if(boxes.some(box=>inBox(box,x,z,.08)&&!inBox(box,a.x,a.z,.08)))return false;
     if (Math.abs((a.y + dy * t) - f.y) > 0.4) return false;
   }
   return true;
@@ -325,12 +330,12 @@ function findPathWith(layout, boxes, start, goal, r, step) {
       if(d<=9)candidates.push({idx,x,z,fy,d});
     }
     candidates.sort((a,b)=>a.d-b.d);
-    for(const c of candidates)if(floorLineClear(layout,{x:p.x,y:nearY,z:p.z},{x:c.x,y:c.fy,z:c.z},r))return c.idx;
+    for(const c of candidates)if(floorLineClear(layout,{x:p.x,y:nearY,z:p.z},{x:c.x,y:c.fy,z:c.z},r,boxes))return c.idx;
     return -1;
   };
   const sIdx = nearestFree(start, start.y || 0), gIdx = nearestFree(goal, goal.y || 0);
   if (sIdx < 0 || gIdx < 0) return null;
-  if (sIdx === gIdx) return [{ x: start.x, z: start.z }, { x: goal.x, z: goal.z }];
+  if (sIdx === gIdx) return [{ x: xMin+Math.floor(sIdx/nz)*step, z: zMin+(sIdx%nz)*step }];
 
   const gScore = new Float32Array(total).fill(Infinity);
   const came = new Int32Array(total).fill(-1);
