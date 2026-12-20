@@ -1,4 +1,4 @@
-import {streetSightScreens} from './vcop-connectors.js?v=sv91';
+import {streetSightScreens} from './vcop-connectors.js?v=sv92';
 // Boss navigation for Virtua Cop stages (pure layout math, no THREE):
 // walkable floor bands and transition corridors, cover-prop obstacle boxes,
 // and A* path planning so the retreating boss walks around scenery instead of
@@ -86,6 +86,10 @@ export function vcopFloorAt(layout, x, z, r = 0) {
       const lx = dx * c - dz * sn, lz = dx * sn + dz * c;
       const rh = Number.isFinite(rm.walkHalfW) ? rm.walkHalfW : (layout.roomHalf || 7.4);
       const fy = Number.isFinite(floors[s]) ? floors[s] : (rm.floorY || 0);
+      if(rm.portal){
+        const px=(rm.enclosed??indoor)?rh:(layout.sidewalkEdge||10.2),side=rm.portal.side;
+        if(lx*side>=px-.8&&lx*side<=px+rm.portal.depth-.10-r&&Math.abs(lz)<=rm.portal.width*.5-r)return {y:fy,zone:s,transition:false,portal:true};
+      }
       if (rm.enclosed ?? indoor) {
         if (Math.abs(lx) <= rh - 0.14 - r && Math.abs(lz) <= rm.halfD - 0.06 - r) {
           return { y: fy, zone: s, transition: false };
@@ -222,7 +226,7 @@ export function vcopPointBlocked(layout, x, z, boxes, r) {
 function segmentClear(layout, boxes, a, b, r) {
   const dx = b.x - a.x, dz = b.z - a.z, dy = b.y - a.y;
   const dist = Math.hypot(dx, dz);
-  const steps = Math.max(1, Math.ceil(dist / 0.04));
+  const steps = Math.max(1, Math.ceil(dist / 0.075));
   for (let k = 0; k <= steps; k++) {
     const t = k / steps;
     const x = a.x + dx * t, z = a.z + dz * t;
@@ -239,7 +243,7 @@ function segmentClear(layout, boxes, a, b, r) {
 function floorLineClear(layout, a, b, r) {
   const dx = b.x - a.x, dz = b.z - a.z, dy = b.y - a.y;
   const dist = Math.hypot(dx, dz);
-  const steps = Math.max(1, Math.ceil(dist / 0.04));
+  const steps = Math.max(1, Math.ceil(dist / 0.075));
   const cr = Math.min(0.18, r * 0.5);
   for (let k = 0; k <= steps; k++) {
     const t = k / steps;
@@ -263,6 +267,7 @@ function reconstruct(came, idx, nz, xMin, zMin, step) {
   return path;
 }
 
+const navGrids=new WeakMap();
 function findPathWith(layout, boxes, start, goal, r, step) {
   let xMin, xMax, zMin, zMax;
   if (layout && layout.bounds) {
@@ -281,7 +286,14 @@ function findPathWith(layout, boxes, start, goal, r, step) {
   const nx = Math.max(2, Math.floor((xMax - xMin) / step) + 1);
   const nz = Math.max(2, Math.floor((zMax - zMin) / step) + 1);
   const total = nx * nz;
-  const cellY = new Float32Array(total).fill(NaN);
+  // Static floor + cover grid is identical across repeated boss shifts.
+  // Include obstacle contents rather than array identity to avoid stale grids.
+  let cache=navGrids.get(layout);
+  if(!cache){cache=new Map();navGrids.set(layout,cache);}
+  const key=[r,step,xMin,zMin,nx,nz,...boxes.flatMap(b=>[b.x,b.z,b.rot,b.hw,b.hd])].join(':');
+  let cellY=cache.get(key);
+  if(!cellY){
+  cellY = new Float32Array(total).fill(NaN);
   for (let ix = 0; ix < nx; ix++) {
     const x = xMin + ix * step;
     for (let iz = 0; iz < nz; iz++) {
@@ -293,23 +305,22 @@ function findPathWith(layout, boxes, start, goal, r, step) {
       if (!blocked) cellY[ix * nz + iz] = f.y;
     }
   }
+    if(cache.size>=10)cache.delete(cache.keys().next().value);
+    cache.set(key,cellY);
+  }
   const nearestFree = (p, nearY) => {
     let best = -1, bestD = Infinity;
-    for (let ix = 0; ix < nx; ix++) {
-      const x = xMin + ix * step;
-      for (let iz = 0; iz < nz; iz++) {
-        const idx = ix * nz + iz;
-        const fy = cellY[idx];
-        if (Number.isNaN(fy)) continue;
-        if (Math.abs(fy - nearY) > 0.9) continue;
-        const z = zMin + iz * step;
-        const d = (x - p.x) * (x - p.x) + (z - p.z) * (z - p.z);
-        if (d >= bestD) continue;
-        if (!floorLineClear(layout, { x: p.x, y: nearY, z: p.z }, { x, y: fy, z }, r)) continue;
-        bestD = d; best = idx;
-      }
+    const minX=Math.max(0,Math.floor((p.x-3-xMin)/step)), maxX=Math.min(nx-1,Math.ceil((p.x+3-xMin)/step));
+    const minZ=Math.max(0,Math.floor((p.z-3-zMin)/step)), maxZ=Math.min(nz-1,Math.ceil((p.z+3-zMin)/step));
+    const candidates=[];
+    for(let ix=minX;ix<=maxX;ix++)for(let iz=minZ;iz<=maxZ;iz++){
+      const idx=ix*nz+iz,fy=cellY[idx];if(Number.isNaN(fy)||Math.abs(fy-nearY)>.9)continue;
+      const x=xMin+ix*step,z=zMin+iz*step,d=(x-p.x)**2+(z-p.z)**2;
+      if(d<=9)candidates.push({idx,x,z,fy,d});
     }
-    return best >= 0 && bestD <= 9.0 ? best : -1;
+    candidates.sort((a,b)=>a.d-b.d);
+    for(const c of candidates)if(floorLineClear(layout,{x:p.x,y:nearY,z:p.z},{x:c.x,y:c.fy,z:c.z},r))return c.idx;
+    return -1;
   };
   const sIdx = nearestFree(start, start.y || 0), gIdx = nearestFree(goal, goal.y || 0);
   if (sIdx < 0 || gIdx < 0) return null;

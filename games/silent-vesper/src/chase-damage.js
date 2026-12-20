@@ -3,7 +3,7 @@
 export const WHEEL_HP=4;
 export const CHASE_DURABILITY=Object.freeze({
  regular:Object.freeze({body:10,driver:5,commander:1}),
- boss:Object.freeze({body:30,driver:12,commander:20}),
+ boss:Object.freeze({body:10,driver:5,commander:10}),
 });
 export const chaseDurability=boss=>CHASE_DURABILITY[boss?'boss':'regular'];
 export function initChaseDurability(car) {
@@ -34,3 +34,13 @@ export function damageChaseHealth(car,hit){
  car.carHp=Math.max(0,car.carHp-damage);
  return {wrecked:car.carHp<=0,partBroken:car.carHp===0,remaining:car.carHp,max:car.carMaxHp||hp.body};
 }
+
+export const CONVOY_PHASES=3;
+export function convoyGroup(index,count){
+ if(index===0)return -1;
+ return Math.min(CONVOY_PHASES-1,Math.floor((index-1)*CONVOY_PHASES/Math.max(1,count-1)));
+}
+export function canRetreatConvoy(phase,actor){
+ return !!actor&&!actor.down&&!actor.chaseRetreating&&phase<CONVOY_PHASES-1;
+}
+export function convoyRetreatOffset(t){return 52*Math.min(1,Math.max(0,t/3.4))**1.35;}

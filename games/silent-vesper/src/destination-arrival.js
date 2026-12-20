@@ -1,8 +1,8 @@
 // Arrival geometry is part of the destination, not a disposable transition set.
 import * as THREE from 'three';
-import {createUrbanVehicle} from './vehicle-art.js?v=sv91';
-import {finishEnvironment} from './scene-art.js?v=sv91';
-import {sampleTransfer,transferKind,transferLabel} from './mission-transit.js?v=sv91';
+import {createUrbanVehicle} from './vehicle-art.js?v=sv92';
+import {finishEnvironment} from './scene-art.js?v=sv92';
+import {sampleTransfer,transferKind,transferLabel} from './mission-transit.js?v=sv92';
 const arr=p=>[p.x,p.y,p.z];
 const V=p=>new THREE.Vector3(...p);
 const limit=x=>Math.max(0,Math.min(1,x));
@@ -23,12 +23,12 @@ export function buildInsertionHelicopter(){
 export function buildDestinationArrival(scene,from,to,oldCam,oldLook){
  const root=new THREE.Group();root.name='destination-arrival';scene.add(root);
  const target=arr(to.vantage.cam),look=arr(to.vantage.look),kind=transferKind(from,to),shared=!!(from?.airborne&&from.linkedRoof===to.linkedRoof);
- const [title,sub]=shared?['ROOFTOP LANDING','Touch down at the cleared helipad and enter the tower']:to.airborne?['AIRBORNE INSERTION','Approach the tower and establish a firing orbit']:transferLabel(kind);
+ let [title,sub]=shared?['ROOFTOP LANDING','Touch down at the cleared helipad and enter the tower']:to.airborne?['AIRBORNE INSERTION','Approach the tower and establish a firing orbit']:transferLabel(kind);
  const mat=(color)=>new THREE.MeshStandardMaterial({color,roughness:.78,metalness:.16});
  const floor=mat(0x4e555b),wall=mat(0x3a4a57),metal=mat(0x23333e),trim=mat(0x828d90);
  const glow=new THREE.MeshBasicMaterial({color:0xaedfe9});
  const box=(w,h,d,x,y,z,m)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);root.add(o);return o;};
- let points,heli=null,heliStart=null,heliEnd=null,car=null;
+ let points,heli=null,heliStart=null,heliEnd=null,car=null,lift=null,liftFloor=0;
  if(shared){
    const r=to.missionLayout.rooms[0],yaw=r.yaw,cs=Math.cos(yaw),sn=Math.sin(yaw);
    root.position.set(r.center.x,r.floorY,r.center.z);root.rotation.y=yaw;
@@ -50,8 +50,19 @@ export function buildDestinationArrival(scene,from,to,oldCam,oldLook){
      box(15,.20,15,0,-.12,7.5,floor);
      box(4,.18,6,0,-.04,3.03,trim);
      for(const x of [-3.4,3.4]){box(.42,3.25,.42,x,1.625,2,metal);box(4,.25,2.4,x,3.2,1.3,wall);}
-     car=createUrbanVehicle({color:0x465765,kind:'sedan'});car.position.set(3.6,0,7.7);car.rotation.y=Math.PI/2;root.add(car);
-     points=[local(3.6,1.45,8.85),local(3.25,1.62,5.3),local(0,1.62,3.5),local(0,1.62,-.9),target];
+     car=createUrbanVehicle({color:0x465765,kind:'sedan',player:true});car.position.set(3.6,0,7.7);car.rotation.y=Math.PI/2;root.add(car);
+     points=[local(4.16,1.28,7.35),local(4.16,1.47,6.47),local(3.25,1.62,5.3),local(0,1.62,3.5),local(0,1.62,-.9),target];
+   }else if(stairs&&(to.arrivalKind==='elevator'||['office','clinic','foodhall','theatre'].includes(r.theme||to.arcadeLayout.theme))){
+     title='SERVICE ELEVATOR';sub='Descend to the next floor and exit the lift';
+     lift=new THREE.Group();lift.position.set(0,3.6,4.5);root.add(lift);liftFloor=r.floorY;
+     const panel=(w,h,d,x,y,z,m)=>{const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);mesh.position.set(x,y,z);lift.add(mesh);};
+     panel(3.35,.18,2.75,0,-.09,0,floor);panel(3.35,.18,2.75,0,2.8,0,metal);
+     for(const x of [-1.62,1.62])panel(.16,2.8,2.75,x,1.4,0,wall);
+     panel(3.35,2.8,.18,0,1.4,1.37,wall);panel(2.8,.06,.16,0,2.69,0,glow);
+     panel(.22,.8,.06,1.28,1.3,1.23,trim);
+     for(const x of [-2,2])box(.25,7,3.3,x,3.3,4.5,metal);
+     box(4,.2,3.4,0,-.12,1.7,floor);
+     points=[local(0,5.22,4.5),local(0,1.62,4.5),local(0,1.62,2.1),local(0,1.62,-.9),target];
    }else if(stairs){
      const n=20,run=6.8,rise=3.4;
      box(4.5,.2,2,0,-.12,.99,floor);
@@ -67,7 +78,7 @@ export function buildDestinationArrival(scene,from,to,oldCam,oldLook){
    }
  }else if(to.mode==='chase'){
    // The camera boards the actual back seat on the active road.
-   points=[[target[0]+3.4,target[1]+.42,target[2]+2.6],[target[0]+1.85,target[1]+.18,target[2]+.28],target];
+   points=[[target[0]+2.9,target[1]+.35,target[2]+.5],[target[0]+1.35,target[1]+.16,target[2]+.08],target];
  }else{
    const dx=look[0]-target[0],dz=look[2]-target[2],mag=Math.hypot(dx,dz)||1;
    const fx=dx/mag,fz=dz/mag;
@@ -80,7 +91,7 @@ export function buildDestinationArrival(scene,from,to,oldCam,oldLook){
    points=[local(0,1.62,4.2),local(0,1.62,2.2),target];
  }
  finishEnvironment(root);
- return {root,points,target,look,shared,heli,heliStart,heliEnd,title,sub,dur:shared?8:to.airborne?4:kind.includes('stairs')?4.6:from?.mode==='chase'?5:3.3,oldLook:oldLook?arr(oldLook):look,car};
+ return {root,points,target,look,shared,heli,heliStart,heliEnd,title,sub,dur:shared?8:to.airborne?4:lift?6.4:kind.includes('stairs')?4.6:from?.mode==='chase'?5:3.3,oldLook:oldLook?arr(oldLook):look,car,lift,liftFloor};
 }
 export function arrivalPose(set,t){
  const p=smooth(t),cam=V(sampleTransfer(set.points,p)),finalDir=V(set.look).sub(V(set.target)).normalize();
@@ -88,6 +99,7 @@ export function arrivalPose(set,t){
  if(direction.lengthSq()<.1)direction.copy(finalDir);
  if(set.shared&&t<.2){const first=V(set.oldLook).sub(V(set.points[0])).normalize();direction.lerp(first,1-smooth(t/.2)).normalize();}
  direction.lerp(finalDir,smooth((p-.48)/.52)).normalize();
+ if(set.lift)set.lift.position.y=Math.max(0,Math.min(3.6,cam.y-set.liftFloor-1.62));
  if(set.heli){
    const f=smooth(t/.66),a=set.heliStart,b=set.heliEnd;
    set.heli.position.copy(set.root.worldToLocal(V(a.map((v,i)=>v+(b[i]-v)*f))));

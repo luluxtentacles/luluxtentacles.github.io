@@ -1,5 +1,5 @@
-import {NEW_LOCATIONS,NEW_GROUP_LABELS,NEW_STAGES} from './expansion-layouts.js?v=sv91';
-import { describeAppearance } from './appearance.js?v=sv91';
+import {NEW_LOCATIONS,NEW_GROUP_LABELS,NEW_STAGES} from './expansion-layouts.js?v=sv92';
+import { describeAppearance } from './appearance.js?v=sv92';
 /* silent vesper - a 3D vaporwave arcade sniper in three.js (r170, MIT).
    Structured after Konami's Silent Scope: five story stages across five city
    districts (avenue, hotel rooftop, tower atrium, dry docks, bridge); each stage
@@ -86,7 +86,7 @@ export const VCOP_AIM_MULT = 1.5;
 export const VCOP_SHOOT_TIME = 4.0;
 // Sniper sections: the contract target leaves 20 seconds after the
 // "CONTRACT KILL" round callout appears.
-export const CONTRACT_LEAVE_TIME = 0;
+export const CONTRACT_LEAVE_TIME = 30;
 // ---------- scope recoil ----------
 // Every shot kicks the scope off the pointer. Quick follow-up shots land before
 // the spring settles, so the offset accumulates and the shooter has to steer

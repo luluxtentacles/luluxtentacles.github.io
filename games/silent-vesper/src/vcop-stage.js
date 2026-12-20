@@ -1,16 +1,16 @@
-import {paintSign} from './signage.js?v=sv91';
-import {addUrbanGround} from './urban-ground.js?v=sv91';
-import {streetSightScreens} from './vcop-connectors.js?v=sv91';
-import {facadeTexture} from './art-images.js?v=sv91';
-import {createUrbanVehicle} from './vehicle-art.js?v=sv91';
-import {finishEnvironment,separateCoplanarWalls,cargoCrate,ventilationUnit} from './scene-art.js?v=sv91';
+import {paintSign} from './signage.js?v=sv92';
+import {addUrbanGround} from './urban-ground.js?v=sv92';
+import {streetSightScreens} from './vcop-connectors.js?v=sv92';
+import {facadeTexture} from './art-images.js?v=sv92';
+import {createUrbanVehicle} from './vehicle-art.js?v=sv92';
+import {finishEnvironment,separateCoplanarWalls,cargoCrate,ventilationUnit} from './scene-art.js?v=sv92';
 // Virtua Cop stage builder. Builds either the outdoor arcade street or an
 // indoor room-to-room run from the layout handed in by the procedural generator
 // (vcop-gen.js). All cover props are placed from layout.covers; all camera
 // scene data comes from layout.scenes. One scene per generated layout.
 import * as THREE from 'three';
-import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv91';
-import { makeCityKit } from './city-kit.js?v=sv91';
+import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv92';
+import { makeCityKit } from './city-kit.js?v=sv92';
 
 function hashStr(s) {
   let h = 2166136261 >>> 0;
@@ -30,6 +30,9 @@ const ROOM_PALETTES = {
  datahub:{bg:0x101722,fog:0x202c3e,wall:0x607482,floor:0x333e4b,trim:0x374a66,accent:0x8aafff,light:0xe7f4ff,side:0x687ca7},
  terminal:{bg:0x161d24,fog:0x26343e,wall:0x7d8588,floor:0x454e50,trim:0x405560,accent:0x68e6f5,light:0xf0f5e8,side:0x7a9ca7},
 
+  clinic: {bg:0x1b262c,fog:0x2c3b40,wall:0x899b9a,floor:0x536969,trim:0x385d61,accent:0x72f7cb,light:0xd8f9f2,side:0x429e9b},
+  foodhall: {bg:0x222122,fog:0x393134,wall:0x80675a,floor:0x403d3b,trim:0x5e3833,accent:0xffa75b,light:0xffe5c1,side:0x9c5343},
+  theatre: {bg:0x131625,fog:0x222639,wall:0x453f57,floor:0x252530,trim:0x534a65,accent:0xe38dff,light:0xd8cfff,side:0x8b659a},
   suite: { bg: 0x0a0612, fog: 0x120a1c, wall: 0x2a1c38, floor: 0x180f22, trim: 0x52336a, accent: 0xff4fd8, light: 0xffd7b0, side: 0x7a4fb0 },
   office: { bg: 0x050b12, fog: 0x0a1520, wall: 0x162838, floor: 0x0e1a24, trim: 0x2f526c, accent: 0x4fe6ff, light: 0xd8f2ff, side: 0x2f7fa8 },
   mall: { bg: 0x0c0714, fog: 0x160d22, wall: 0x30253f, floor: 0x1e172c, trim: 0x63457f, accent: 0xffd166, light: 0xffe2b0, side: 0xb069d8 },
@@ -337,8 +340,9 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
         addBox(g, rh * 2 + 0.4, 0.22, hd * 2, 0, fy + H + 0.11, 0, ceilMat);
         for (const side of [-1,1]) {
           const special = localTheme === 'parking' || localTheme === 'subway';
-          const recess=localTheme==='subway'&&side===1?2.75:localTheme==='parking'?2.15:0;
-          const opening = !special && side === (idx%2 ? 1 : -1), gap = 1.5, wallX = side*(rh-0.12+recess);
+          const opening=rm.portal?.side===side;
+          const recess=opening?0:localTheme==='subway'&&side===1?2.75:localTheme==='parking'?2.15:0;
+          const gap = 1.5, wallX = side*(rh-0.12+recess);
           if(recess){
             const bx=side*(rh+recess/2-.05), track=localTheme==='subway';
             addBox(g,recess+.15,.20,hd*2,bx,fy-(track?.67:.10),0,fm);
@@ -357,8 +361,9 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
             addBox(g,0.12,doorH,0.14,wallX,fy+doorH/2,-gap,doorGlow);
             addBox(g,0.12,doorH,0.14,wallX,fy+doorH/2,gap,doorGlow);
             addBox(g,0.9,0.07,1.8,bx,fy+H-0.1,0,doorSide);
-            signAt('SERVICE',wallX-side*.18,fy+doorH+.32,0,2.5,.48,palette.accent,side>0?-Math.PI/2:Math.PI/2,g);
-            addBox(g,.12,2.17,1.15,side*(rh+depth-.14),fy+1.11,0,darkMetal);
+            signAt('EXIT  •  SERVICE',wallX-side*.18,fy+doorH+.32,0,2.5,.48,palette.accent,side>0?-Math.PI/2:Math.PI/2,g);
+            addBox(g,.16,2.32,1.65,side*(rh+depth-.16),fy+1.16,0,darkMetal);
+            addBox(g,.18,.10,1.85,side*(rh+depth-.26),fy+2.36,0,doorGlow);
             addBox(g,.13,.32,.62,side*(rh+depth-.22),fy+1.72,0,glassMat);
             addBox(g,.12,.12,.22,side*(rh+depth-.24),fy+1.04,.38,chromeMat);
             addBox(g,.65,1.10,.66,bx,fy+.55,1.8,trimMat);
@@ -387,6 +392,8 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
             const artKind={canal:'service',foundry:'vent',datahub:'server',terminal:'ticket',parking:'shutter',subway:'ticket'}[localTheme]||'officewindow';
             const art=facadeTexture(artKind);
             const panelMat=new THREE.MeshStandardMaterial({color:art?0xffffff:0x3c4852,map:art||null,roughness:.7,metalness:.15,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
+            if(rm.portal?.side===side&&Math.abs(pz)<3.0)continue;
+            addBox(g,.15,2.12,3.13,side*(rh-.23),fy+2.0,pz,trimMat);
             const detail=new THREE.Mesh(new THREE.PlaneGeometry(2.9,1.9),panelMat);
             detail.rotation.y=side>0?-Math.PI/2:Math.PI/2;
             detail.position.set(side*(rh-.31),fy+2.25,pz);g.add(detail);
@@ -413,6 +420,16 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
         }
         const pl1 = new THREE.PointLight(roomPal.light, 12, 23, 2); pl1.position.set(-rh * 0.35, fy + H - 0.55, hd * 0.28); g.add(pl1);
         const pl2 = new THREE.PointLight(roomPal.accent, 10, 21, 2); pl2.position.set(rh * 0.35, fy + H - 0.55, -hd * 0.28); g.add(pl2);
+        if(['clinic','foodhall','theatre'].includes(localTheme)){
+          const clinic=localTheme==='clinic',food=localTheme==='foodhall',themeMat=new THREE.MeshStandardMaterial({color:clinic?0x8ba7a4:food?0x705244:0x432e47,roughness:.7,metalness:.2});
+          const tiles=[-hd*.62,hd*.62];
+          for(const side of [-1,1])for(const z of tiles){
+            addBox(g,.50,2.65,2.6,side*(rh-.32),fy+1.33,z,themeMat);
+            for(const k of [-.8,0,.8])addBox(g,.58,.09,.68,side*(rh-.32),fy+1.10,z+k,chromeMat);
+            addBox(g,.56,.11,2.55,side*(rh-.34),fy+2.47,z,doorSide);
+            signAt(clinic?'ASTER  •  CARE':food?'NIGHT MARKET':'MIRAGE  •  SCREEN',side*(rh-.61),fy+2.1,z,2.4,.48,clinic?0x96f2e0:food?0xffc382:0xd8a0ff,side>0?-Math.PI/2:Math.PI/2,g);
+          }
+        }
         if(localTheme==='mall'||localTheme==='office'){
           const isMall=localTheme==='mall',shops=['RAMEN','NEON','NIGHT','ARCADE','24H','PAWN'];
           const pale=new THREE.MeshStandardMaterial({color:isMall?0x8a8780:0x596a72,roughness:.68,metalness:.12});
@@ -507,6 +524,7 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
         for (const side of [-1, 1]) {
           for (let z = -hd + 4.0; z < hd - 2.6; z += 6.9 + rand() * 1.1) {
             const bh = 8.2 + rand() * 11.5, bw = 4.5, bd = 6.1 + rand() * 0.7;
+            if(rm.portal?.side===side&&Math.abs(z)<bd/2+1.7)continue;
             const bg = kit.facade(kit.pickFacade(.42),bd,bh);
             addBox(g, bw, bh, bd, side * (edge + 2.45), bh / 2, z, bg);
             const ac = streetNeon[bIdx % streetNeon.length];
@@ -540,6 +558,14 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
             bIdx++;
           }
         }
+      }
+      if(!enclosed&&rm.portal&&!(layout.rooftop&&idx===0)){
+        const side=rm.portal.side,px=edge+1.12;
+        addBox(g,2.32,.18,3.1,side*px,-.08,0,sidewalkMat);
+        for(const z of [-1.57,1.57])addBox(g,2.8,3.25,.18,side*px,1.62,z,concreteMat);
+        addBox(g,.28,3.25,3.32,side*(edge+2.3),1.62,0,darkMetal);
+        addBox(g,2.7,.17,3.34,side*px,3.29,0,trimMat);
+        signAt('EXIT  •  SERVICE',side*(edge-.04),2.79,0,2.55,.40,0x7fe4b1,side>0?-Math.PI/2:Math.PI/2,g);
       }
       yOff = 0;
     });
@@ -584,6 +610,15 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
       const lo = Math.min(ya, yb), hi = Math.max(ya, yb), dy = Math.abs(yb - ya);
       const midY = (ya + yb) * 0.5;
       const kind = tr.kind || (indoors ? 'corridor' : 'side-street');
+      if(kind.startsWith('escalator')&&dy>.25){
+        for(const side of [-1,1]){
+          const across=hw-.30,railLen=Math.hypot(len,dy);
+          const rail=axisX?addBox(scene,railLen,.09,.11,cx,midY+1.03,a.z+side*across,darkMetal):addBox(scene,.11,.09,railLen,a.x+side*across,midY+1.03,cz,darkMetal);
+          if(axisX)rail.rotation.z=Math.atan2(yb-ya,b.x-a.x);else rail.rotation.x=-Math.atan2(yb-ya,b.z-a.z);
+          const bal=axisX?addBox(scene,railLen,.72,.075,cx,midY+.56,a.z+side*across,glassMat):addBox(scene,.075,.72,railLen,a.x+side*across,midY+.56,cz,glassMat);
+          if(axisX)bal.rotation.z=rail.rotation.z;else bal.rotation.x=rail.rotation.x;
+        }
+      }
       if (tr.enclosed ?? indoors) {
         const wallH = H + dy + 0.4, wallMid = lo + wallH / 2 - 0.1;
         const wm = roomWallMats[idx % roomWallMats.length];

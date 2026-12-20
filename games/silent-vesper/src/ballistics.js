@@ -1,6 +1,6 @@
 // ---------- ballistics (pure) ----------
 import * as THREE from 'three';
-import { SHOT_SPEED, GRAVITY, WIND_F } from './config.js?v=sv91';
+import { SHOT_SPEED, GRAVITY, WIND_F } from './config.js?v=sv92';
 
 export function bulletAt(cam, dir, right, s, wind) {
   // Dead-straight arcade round: no gravity, no wind drift.
@@ -49,7 +49,8 @@ export function hitTestPerson(person, point, occluderTop) {
     const d=person.driverHit;
     if(d&&Math.hypot(point.x-d.x,point.y-d.y,point.z-d.z)<=(d.r||.25))return 'driver';
     const a=person.faceY||0,c=Math.cos(a),sn=Math.sin(a),lx=dx*c-dz*sn,lz=dx*sn+dz*c;
-    const b=person.carBounds||{hw:.95,hd:2.15,lo:.32,hi:.96};return Math.abs(lx)<=b.hw&&Math.abs(lz)<=b.hd&&point.y>=baseY+b.lo&&point.y<=baseY+b.hi?'car':null;
+    const b=person.carBounds||{hw:.95,hd:2.15,lo:.32,hi:.96};const cabin=b.cabin||{hw:b.hw*.83,z0:-.9,z1:1.35,lo:b.hi,hi:b.hi+.57};
+    const yy=point.y-baseY;return (Math.abs(lx)<=b.hw&&Math.abs(lz)<=b.hd&&yy>=b.lo&&yy<=b.hi)||(Math.abs(lx)<=cabin.hw&&lz>=cabin.z0&&lz<=cabin.z1&&yy>=cabin.lo&&yy<=cabin.hi)?'car':null;
   }
   const h = person.height || 1.8;
   const tucked = !!(person.hidden && person.coverHittable);
@@ -188,7 +189,7 @@ export function posedPersonHit(volumes,cam,dir){
   return best;
 }
 export function vehicleRayHit(car,cam,dir){
- if(car.hidden||car.pendingChase)return null;
+ if(car.hidden||car.pendingChase||car.chaseRetreating)return null;
  const parts=[];
  for(const [i,w] of (car.wheels||[]).entries()){
    if(w.damaged)continue;const s=raySphere(cam,dir,w,w.r||.37);if(s!=null)parts.push({zone:'wheel',s,wheelIndex:w.index??i});
@@ -196,17 +197,21 @@ export function vehicleRayHit(car,cam,dir){
  if(car.driverHit){const s=raySphere(cam,dir,car.driverHit,car.driverHit.r||.25);if(s!=null)parts.push({zone:'driver',s});}
  const b=car.carBounds||{hw:.95,hd:2.13,lo:.32,hi:.98};const body=rayCastBoxes([{x:car.x,y:(car.y||0)+b.lo,z:car.z,hw:b.hw,hd:b.hd,h:b.hi-b.lo,rot:car.faceY||0}],cam,dir);
  if(body)parts.push({zone:'car',s:body.t});
+ const cabin=b.cabin||{hw:b.hw*.83,z0:-.9,z1:1.35,lo:b.hi,hi:b.hi+.57};
+ const a=car.faceY||0,mid=(cabin.z0+cabin.z1)*.5;
+ const glass=rayCastBoxes([{x:car.x+Math.sin(a)*mid,y:(car.y||0)+cabin.lo,z:car.z+Math.cos(a)*mid,hw:cabin.hw,hd:(cabin.z1-cabin.z0)*.5,h:cabin.hi-cabin.lo,rot:a}],cam,dir);
+ if(glass)parts.push({zone:'car',s:glass.t,glass:true});
  // A wheel protrudes into a fender, and the driver is visible through glass.
  // Prefer a visible wheel/driver to an overlapping hull approximation.
  parts.sort((a,b)=>a.s-b.s);
- const first=parts[0],part=first&&first.zone==='car'?parts.find(p=>p.zone!=='car'&&p.s-first.s<.45)||first:first;
+ const first=parts[0],part=first&&first.zone==='car'?parts.find(p=>p.zone!=='car'&&p.s-first.s<(first.glass?1.65:.45))||first:first;
  return part?{...part,point:bulletAt(cam,dir,null,part.s,0)}:null;
 }
 export function findAllHits(cam, dir, right, wind, people, poseOf) {
   const hits = [];
   for (const p of people) {
     const pose = poseOf ? poseOf(p) : p;
-    if (!pose || pose.pendingChase) continue;
+    if (!pose || pose.pendingChase || pose.chaseRetreating) continue;
     if ((pose.down && !pose.dying) || pose.escaped) continue;
     if(pose.car||pose.role==='car'){const hit=vehicleRayHit(pose,cam,dir);if(hit)hits.push({p,...hit,head:false});continue;}
     // A real rig supplies a complete posed silhouette (even when tucked).

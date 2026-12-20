@@ -43,3 +43,26 @@ export function bridgeEscape(location,p) {
   }
   return [copy(p),...steps.slice(0,index+1).reverse(),{x:end.x,y:end.y,z:end.z+2.7}];
 }
+
+// Select real pedestrian-lane access points. Roof/office exits reuse their
+// authored elevator; urban routes end in a short service alcove.
+export function sniperExitPortals(location,routes){
+ if(location==='rooftop')return [{lane:{x:7,y:0,z:7.4},end:{x:11.4,y:0,z:7.2},existing:true,dx:1,dz:0}];
+ if(location==='tower')return [{lane:{x:-8,y:0,z:.8},end:{x:-13.55,y:0,z:.2},existing:true,dx:-1,dz:0}];
+ const xs=routes.filter(r=>r.axis==='x');
+ const selected=xs.length>1?[xs[0],xs.at(-1)]:xs.length?xs:routes.slice(0,2);
+ return selected.map((r,i)=>{
+  const sign=i%2?1:-1,pos=sign<0?r.min:r.max;
+  const lane=r.axis==='x'?{x:pos,y:0,z:r.z}:{x:r.x,y:0,z:pos};
+  const dx=r.axis==='x'?sign:0,dz=r.axis==='z'?sign:0;
+  const length=location==='avenue'?2.1:1.1;
+  return {lane,end:{x:lane.x+dx*length,y:0,z:lane.z+dz*length},dx,dz};
+ });
+}
+export function sniperExitPath(actor,portals,gx,gz){
+ if(!portals.length)return [];
+ const start=copy(actor);
+ const cost=p=>Math.hypot(start.x-p.lane.x,start.z-p.lane.z)-.18*Math.hypot(p.end.x-gx,p.end.z-gz);
+ const p=[...portals].sort((a,b)=>cost(a)-cost(b))[0];
+ return [start,copy(p.lane),copy(p.end)];
+}

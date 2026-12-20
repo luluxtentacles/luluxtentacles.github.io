@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import {register} from 'node:module';
 register('./three-loader.mjs',import.meta.url);
-const {makeRoofOperation,makeStageContract}=await import('../src/contracts.js?v=sv91');
-const {aerialPose}=await import('../src/aerial-flight.js?v=sv91');
-const {damageChaseHealth,initChaseDurability}=await import('../src/chase-damage.js?v=sv91');
-const {arcadeThreatVisual}=await import('../src/aim-budget.js?v=sv91');
-const {vehicleRayHit}=await import('../src/ballistics.js?v=sv91');
+const {makeRoofOperation,makeStageContract}=await import('../src/contracts.js?v=sv92');
+const {aerialPose}=await import('../src/aerial-flight.js?v=sv92');
+const {damageChaseHealth,initChaseDurability}=await import('../src/chase-damage.js?v=sv92');
+const {arcadeThreatVisual}=await import('../src/aim-budget.js?v=sv92');
+const {vehicleRayHit}=await import('../src/ballistics.js?v=sv92');
 for(const bossVehicle of [false,true]){
  const c=initChaseDurability({bossVehicle});
- assert.equal(c.carHp,bossVehicle?30:10);assert.equal(c.driverHp,bossVehicle?12:5);
+ assert.equal(c.carHp,10);assert.equal(c.driverHp,5);
  for(let n=0;n<3;n++)assert.equal(damageChaseHealth(c,{zone:'wheel',wheelIndex:2,damage:1}).wrecked,false);
  assert.equal(c.wheelHp[0],4);assert.equal(c.wheelHp[2],bossVehicle?4:1);
  assert.equal(damageChaseHealth(c,{zone:'wheel',wheelIndex:2,damage:1}).wrecked,!bossVehicle);

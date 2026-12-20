@@ -1,7 +1,7 @@
 // Original modular urban vehicles, sized in metres. -Z is the front.
 import * as THREE from 'three';
-import {tileMaterial} from './scene-art.js?v=sv91';
-import {facadeTexture} from './art-images.js?v=sv91';
+import {tileMaterial} from './scene-art.js?v=sv92';
+import {facadeTexture} from './art-images.js?v=sv92';
 const mat=(c,r=.55,m=.2)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
 const rawRubber=mat(0x141518,.95,.02), rawDark=mat(0x20252b,.82,.1), rawChrome=mat(0x939aa5,.29,.76), rawBlack=mat(0x090b0f,.75,.15), rawLeather=mat(0x3f4147,.93,.02);
 const rawGlass=new THREE.MeshStandardMaterial({color:0x92b1c6,transparent:true,opacity:.17,depthWrite:false,roughness:.15,metalness:.22,side:THREE.DoubleSide});
@@ -79,6 +79,7 @@ export function createUrbanVehicle({color=0x45657a,variant=0,player=false,kind}=
  // Sloped glazing, substantial pillars and four doors; rear side windows
  // remain open for the player's back-seat viewpoint.
  const x=width*(military?.89:.83),roofX=width*(military?.85:.74),y=belt,h=cabHeight,front=military?-.86:-.91,back=pickup?.85:suv?tail-.32:1.39,rf=military?-.69:-.44,rb=pickup?.62:military?back-.18:suv?back-.28:.80;
+ root.userData.bounds.cabin={hw:x,z0:front,z1:back,lo:belt-.03,hi:cabHeight};
  hull(root,[[rf-.05,roofX,h-.085,h-.025],[rf+.19,roofX,h-.07,h],[rb-.18,roofX,h-.07,h],[rb+.05,roofX,h-.085,h-.025]],paint);
  for(const side of [-1,1]){
   beam(root,[side*x,y,front],[side*roofX,h-.04,rf],.075,.09,paint);

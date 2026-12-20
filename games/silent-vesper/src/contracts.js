@@ -3,15 +3,15 @@ import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SUBBOSS_CAST_FEMALE, SNIPER_CAST, SNIPER_CAST_FEMALE, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES, BOSS_HP,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, WAVES_PER_STAGE, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SNIPER_LOOK_DROP, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel, hashSeed,
-} from './config.js?v=sv91';
-import { rooftopFlight, aerialPose } from './aerial-flight.js?v=sv91';
-import { generateVcopLayout } from './vcop-gen.js?v=sv91';
-import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv91';
-import { SHOTGUN_RUSHER_HP, SNIPER_HABITS, splitSniperPatrols } from './engagement.js?v=sv91';
-import { vcopFloorAt } from './vcop-nav.js?v=sv91';
+} from './config.js?v=sv92';
+import { rooftopFlight, aerialPose } from './aerial-flight.js?v=sv92';
+import { generateVcopLayout } from './vcop-gen.js?v=sv92';
+import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv92';
+import { SHOTGUN_RUSHER_HP, SNIPER_HABITS, splitSniperPatrols } from './engagement.js?v=sv92';
+import { vcopFloorAt } from './vcop-nav.js?v=sv92';
 
-import {chaseDurability} from './chase-damage.js?v=sv91';
-import {difficultyRules, normalizeDifficulty, ENTRY_ROUTES, reorderForEntry} from './difficulty.js?v=sv91';
+import {chaseDurability,convoyGroup} from './chase-damage.js?v=sv92';
+import {difficultyRules, normalizeDifficulty, ENTRY_ROUTES, reorderForEntry} from './difficulty.js?v=sv92';
 
 // Balance each encounter rather than exhausting an all-male prefix of the
 // cast list. The first gender and the actors are seeded independently of
@@ -229,7 +229,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
     const padY=vp.floorY||0, camZ=vp.cam?.z??24;
     const carCount=(vp.baseCarCount??(forward?6:8))+rules.extraCars;
     for(let i=0;i<carCount;i++){
-      const bossVehicle=forward&&i===0, reserve=forward?i>=2:i>=3;
+      const bossVehicle=forward&&i===0, group=forward?convoyGroup(i,carCount):0, reserve=forward?(group>0||i>=2):i>=3;
       const x=bossVehicle?0:lanes[forward?(i-1)%lanes.length:i%lanes.length];
       const z=camZ-(bossVehicle?23:12+(i%3)*6);
       const crewCount=i===0?2:1+((castSeed+i)%3===0?1:0);
@@ -239,7 +239,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
         role:'car',isTarget:true,pose:'stand',armor:0,spotGroup:'chase',
         name:bossVehicle?'convoy commander vehicle':'pursuit car',car:true,bossVehicle,
         carMaxHp:chaseDurability(bossVehicle).body,driverMaxHp:chaseDurability(bossVehicle).driver,driverHp:chaseDurability(bossVehicle).driver,vehicleKind:bossVehicle?'pickup':undefined,
-        chaseReserve:reserve,chaseDelay:forward?5+(i-2)*5:Math.max(0,i-2)*7,
+        chaseReserve:reserve,chasePhaseGroup:group,chaseDelay:forward?4+(i%3)*3:Math.max(0,i-2)*7,
         chaseLane:x,chaseZ:z,chasePhase:i*1.73,chaseWob:.55+i*.11});
       for(let j=0;j<crewCount;j++){
         const mountedGunner=bossVehicle&&j===0;
@@ -249,7 +249,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
           place:mountedGunner?'on the convoy utility truck':'at a car window',role:'enemy',isTarget:true,tag:'chaseGunner',
           name:mountedGunner?'convoy commander':'window gunner',pose:'stand',armor:0,spotGroup:'chase',
           weapon:mountedGunner?'rifle_tactical':undefined,carGunner:true,mountedGunner,
-          chaseReserve:reserve,carOwner:'chase'+i,gunnerSide:j?1:-1,chasePhase:2.1+i*1.73+j*2.24,hidden:false});
+          chaseReserve:reserve,chasePhaseGroup:group,carOwner:'chase'+i,gunnerSide:j?1:-1,chasePhase:2.1+i*1.73+j*2.24,hidden:false});
       }
     }
   }
@@ -685,7 +685,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
   else if (scenario === 'contract' && contractName) objectiveShort = `Contract kill - drop ${contractName} and wipe every armed enemy`;
   const modeLabel = areaMode === 'vcop' ? 'VIRTUA COP' : areaMode === 'chase' ? 'CAR CHASE' : 'SNIPER';
   if (areaMode === 'vcop') objectiveShort = `VIRTUA COP - hold the crosshair: ${objectiveShort}`;
-  else if (areaMode === 'chase') objectiveShort = vp.forwardChase?'CONVOY PURSUIT - take down the commander and incoming backup':'CAR CHASE - stop the pursuit cars and their crews';
+  else if (areaMode === 'chase') objectiveShort = vp.forwardChase?'CONVOY PURSUIT - defeat all three commander phases and incoming backup':'CAR CHASE - stop the pursuit cars and their crews';
   const objectives = [];
   if (areaMode === 'vcop') objectives.push({ kind: 'mode', text: 'Virtua Cop street - raiders pop from cover and sprint between spots; ducking resets their aim; close calls pay x1.5' });
   if (areaMode === 'chase') objectives.push({ kind: 'mode', text: (vp.forwardChase?'Pursue the convoy, disable its mounted gun and stop arriving backup. ':'Stop the cars chasing you. ')+'Vehicles: 10 HP; drivers: 5 HP. Shoot wheels to disable vehicles. Hold Space to lean out.' });
@@ -699,7 +699,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
 
   const note = def.note
     + (sniperWipe ? ' Wipe every armed enemy in the area to clear it - the area ends only when every target is down.' : '')
-    + (wcfg.contract ? ` Contract kill: find and drop ${contractName}; identify the assigned targets by description; no automatic escape timer.` : '')
+    + (wcfg.contract ? ` Contract kill: find and drop ${contractName}; identify the assigned targets; they seek cover after your first shot and attempt to escape 30 seconds later.` : '')
     + (wantHostage ? ` the kneeling hostage must not be hit; captors are counting down to executing them, so drop every captor before the timer runs out.` : '')
     + (bomb ? ' a planted charge is ticking down - put a round through the pulsing device before the timer ends.' : '')
     + (medkit ? ' a green medkit floats in the scene - shoot it to recover a strike.' : '')
@@ -864,7 +864,7 @@ export function makeStageContract(seed, index, route, difficulty = 'normal') {
     } else if (waveMode === 'vcop') {
       const style = vcopStyles[vcopSlot++ % vcopStyles.length];
       const arc = generateVcopLayout({
-        seed, stageIndex: si, waveIndex: wi, route: 'a', style, locId: waveLocId, roomTheme:style==='rooms'&&!isBossWave?(si%4===0?'mall':si%4===1?'office':undefined):undefined, minCovers:rules.coverMinimum,
+        seed, stageIndex: si, waveIndex: wi, route: 'a', style, locId: waveLocId, roomTheme:style==='rooms'&&!isBossWave?(['mall','office','clinic','foodhall','theatre',undefined][si%6]):undefined, minCovers:rules.coverMinimum,
       });
       vp = {
         name: arc.name, cam: arc.scenes[0].cam, look: arc.scenes[0].look,
@@ -952,6 +952,13 @@ export function makeAllContracts(seed) {
 // be tested from the start button without a stage picker. Seed codes are also
 // exposed as quick-test buttons on the start screen.
 const TEST_SCENARIOS = {
+  TESCALATOR:{label:'Test: escalator mall',mode:'vcop',style:'rooms',roomTheme:'mall',connectorStyle:'escalator',locId:'tower'},
+  TCLINIC:{label:'Test: clinic service wing',mode:'vcop',style:'rooms',roomTheme:'clinic',locId:'tower'},
+  TFOOD:{label:'Test: food hall',mode:'vcop',style:'rooms',roomTheme:'foodhall',locId:'tower'},
+  TTHEATRE:{label:'Test: cinema concourse',mode:'vcop',style:'rooms',roomTheme:'theatre',locId:'tower'},
+  TELEVATOR:{label:'Test: elevator insertion',sequence:['TCONTR','TOFFICE'],locId:'tower'},
+  TBOARD:{label:'Test: board pursuit car',sequence:['TOFFICE','TCHASEF'],locId:'tower'},
+  TDISEMBARK:{label:'Test: leave pursuit car',sequence:['TCHASER','TOFFICE'],locId:'tower'},
   TMALL:{label:'Test: shopping mall',mode:'vcop',style:'rooms',roomTheme:'mall',locId:'tower'},
   TOFFICE:{label:'Test: office complex',mode:'vcop',style:'rooms',roomTheme:'office',locId:'tower'},
   TMEET:{label:'Test: contract meeting',mode:'sniper',locId:'avenue',contract:true,contractStyle:'meeting'},
@@ -986,6 +993,12 @@ export function makeTestContract(seedStr, route, difficulty = 'normal') {
   if (!sc) return makeStageContract(hashSeed(String(seedStr || '')), 0, route, difficulty);
   const seed = ((hashSeed(seedStr) ^ 0x7e57c0de) >>> 0) || 1;
   const r = mulberry32(seed);
+  if(sc.sequence){
+    const a=makeTestContract(sc.sequence[0],route,difficulty),b=makeTestContract(sc.sequence[1],route,difficulty);
+    const waves=[a.waves[0],b.waves[0]];waves[0].time=180;if(code==='TELEVATOR')waves[1].arrivalKind='elevator';
+    waves.forEach((w,i)=>w.stageAreaLabel='area '+(i+1));
+    return {...a,id:'test-'+code.toLowerCase(),title:sc.label,waves,routeLocations:waves.map(w=>w.location),routeTitles:waves.map(w=>w.locationTitle),routeVantages:waves.map(w=>w.vantage.name),modeOrder:waves.map(w=>w.mode),modes:waves.map(w=>w.mode),testCode:code};
+  }
   if(sc.roof){
     const waves=makeRoofOperation(seed,code==='TROOF'?2:3,difficulty);
     waves.forEach((w,i)=>w.stageAreaLabel='area '+(i+1));waves[0].time=190;
@@ -1002,7 +1015,7 @@ export function makeTestContract(seedStr, route, difficulty = 'normal') {
   }else if (mode === 'vcop') {
     const arc = generateVcopLayout({
       seed, stageIndex: 0, waveIndex: 0, route: route === 'b' ? 'b' : 'a',
-      style: sc.style || 'rooms', roomTheme:sc.roomTheme, locId, minCovers:difficultyRules(difficulty).coverMinimum,
+      style: sc.style || 'rooms', roomTheme:sc.roomTheme, connectorStyle:sc.connectorStyle, locId, minCovers:difficultyRules(difficulty).coverMinimum,
     });
     vp = {
       name: arc.name, cam: arc.scenes[0].cam, look: arc.scenes[0].look,

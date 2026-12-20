@@ -23,3 +23,6 @@ export function pelletPattern(rotation=0){
     return [Math.cos(a)*r,Math.sin(a)*r];
   });
 }
+
+// Headshot damage is multiplied per projectile, before pellet aggregation.
+export const projectileDamage=(damage,head)=>damage*(head?2:1);

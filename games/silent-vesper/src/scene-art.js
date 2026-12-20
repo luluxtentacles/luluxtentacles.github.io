@@ -2,7 +2,7 @@
 // roadway aggregate, ceramic panels, wood grain and upholstery. DataTexture
 // assets are generated once without network/decode overhead or extra draws.
 import * as THREE from 'three';
-import {artSurface} from './art-images.js?v=sv91';
+import {artSurface} from './art-images.js?v=sv92';
 const tiles=new Map(),materials=new WeakMap();
 function hash(x,y){let n=Math.imul(x+19,73856093)^Math.imul(y+41,19349663);n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967295;}
 function surface(kind){

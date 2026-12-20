@@ -1,5 +1,5 @@
 // One budget for all hostile aiming and firing, including specialist enemies.
-import {difficultyRules} from './difficulty.js?v=sv91';
+import {difficultyRules} from './difficulty.js?v=sv92';
 export const MAX_AIMERS = 3; // default (Normal)
 // A completed damaging/blocked shot creates a global hand-off interval.
 // Existing aims can finish, but no empty slot is filled until the wait ends.
@@ -20,7 +20,7 @@ export function aimPriority(c) {
   return c.role === 'boss' || c.mountedGunner ? 2 : c.role === 'subboss' ? 1 : 0;
 }
 export function eligibleAim(c, {mode, section = 0, transition = false, awake = true, canSee = () => true} = {}) {
-  if (transition || !c || !c.isTarget || c.down || c.escaped || c.pendingChase || c.pendingRoof || c.roofEntering || c.hidden ||
+  if (transition || !c || !c.isTarget || c.down || c.escaped || c.pendingChase || c.chaseRetreating || c.pendingRoof || c.roofEntering || c.hidden ||
       c.car || c.role === 'car' || c.role === 'contract' || c.aimWait > 0 ||
       c.coverMotion || c.runT > 0 || c.bossMove || c.bossRetreatMove ||
       c.bossWaitingClear || c.bossRetreating || c.vcopEntering ||
