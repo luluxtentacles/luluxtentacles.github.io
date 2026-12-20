@@ -9,31 +9,31 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, CAST, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, CONTRACT_LEAVE_TIME, enemyWeaponKind, enemyFireMode, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv99';
-import { difficultyRules, normalizeDifficulty, routeChoices } from './difficulty.js?v=sv99';
-import { aimPriority, eligibleAim, selectAimSlots, releaseAimSlot, chaseAimSeconds, aimHandoffDelay, stepAimHandoff, recordAimHandoff, arcadeThreatVisual } from './aim-budget.js?v=sv99';
-import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv99';
-import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=sv99';
-import { rushViews, rushInFrame, rushDestinations, rushArrived, addHitStagger, markProximity, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv99';
-import { buildDestinationArrival, arrivalPose } from './destination-arrival.js?v=sv99';
-import { aerialPose } from './aerial-flight.js?v=sv99';
-import { avenueStairPath, bridgeEscape, onAvenueBridge, sniperNavPath, sniperExitPortals, sniperExitPath } from './sniper-nav.js?v=sv99';
-import {railHeading,sampleHeading} from './rail-motion.js?v=sv99';
-import { PLAYER_WEAPONS, ammoDrop, pelletPattern, weaponForArea, canSwitchWeapon, ammoRewardKey, projectileDamage } from './player-weapons.js?v=sv99';
-import { reportSamples, reportWav } from './player-report.js?v=sv99';
-import { touchAimPoint, touchPress, touchRelease, touchOffset, TOUCH_OFFSET_DEFAULT } from './touch-controls.js?v=sv99';
-import { poseRappelGrip } from './weapons.js?v=sv99';
-import { describeAppearance } from './appearance.js?v=sv99';
-import { loadModels, createPersonRig, setAnim, poseArmedArms, updateLocomotion } from './characters.js?v=sv99';
-import {loadEnvironmentArt} from './art-images.js?v=sv99';
-import { buildLocation } from './world-builders.js?v=sv99';
-import { buildVcopStage } from './vcop-stage.js?v=sv99';
-import { buildChaseStage, chaseRoadPose } from './chase-stage.js?v=sv99';
-import { createUrbanVehicle } from './vehicle-art.js?v=sv99';
-import { chaseDurability, initChaseDurability, damageChaseHealth, canRetreatConvoy, CONVOY_PHASES } from './chase-damage.js?v=sv99';
-import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart, beginConvoyRetreat } from './chase.js?v=sv99';
-import {streetSightScreens} from './vcop-connectors.js?v=sv99';
-import { planVcopPath, planVcopRailPath, vcopFloorAt, vcopLocalToWorld, vcopObstacleBoxes, vcopPointBlocked } from './vcop-nav.js?v=sv99';
+} from './config.js?v=sv100';
+import { difficultyRules, normalizeDifficulty, routeChoices } from './difficulty.js?v=sv100';
+import { aimPriority, eligibleAim, selectAimSlots, releaseAimSlot, chaseAimSeconds, aimHandoffDelay, stepAimHandoff, recordAimHandoff, arcadeThreatVisual } from './aim-budget.js?v=sv100';
+import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv100';
+import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=sv100';
+import { rushViews, rushInFrame, rushDestinations, rushArrived, addHitStagger, markProximity, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv100';
+import { buildDestinationArrival, arrivalPose } from './destination-arrival.js?v=sv100';
+import { aerialPose } from './aerial-flight.js?v=sv100';
+import { avenueStairPath, bridgeEscape, onAvenueBridge, sniperNavPath, sniperExitPortals, sniperExitPath } from './sniper-nav.js?v=sv100';
+import {railHeading,sampleHeading} from './rail-motion.js?v=sv100';
+import { PLAYER_WEAPONS, ammoDrop, pelletPattern, weaponForArea, canSwitchWeapon, ammoRewardKey, projectileDamage } from './player-weapons.js?v=sv100';
+import { reportSamples, reportWav } from './player-report.js?v=sv100';
+import { touchAimPoint, touchPress, touchRelease, touchOffset, TOUCH_OFFSET_DEFAULT } from './touch-controls.js?v=sv100';
+import { poseRappelGrip } from './weapons.js?v=sv100';
+import { describeAppearance } from './appearance.js?v=sv100';
+import { loadModels, createPersonRig, setAnim, poseArmedArms, updateLocomotion } from './characters.js?v=sv100';
+import {loadEnvironmentArt} from './art-images.js?v=sv100';
+import { buildLocation } from './world-builders.js?v=sv100';
+import { buildVcopStage } from './vcop-stage.js?v=sv100';
+import { buildChaseStage, chaseRoadPose } from './chase-stage.js?v=sv100';
+import { createUrbanVehicle } from './vehicle-art.js?v=sv100';
+import { chaseDurability, initChaseDurability, damageChaseHealth, canRetreatConvoy, CONVOY_PHASES } from './chase-damage.js?v=sv100';
+import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart, beginConvoyRetreat } from './chase.js?v=sv100';
+import {streetSightScreens} from './vcop-connectors.js?v=sv100';
+import { planVcopPath, planVcopRailPath, vcopFloorAt, vcopLocalToWorld, vcopObstacleBoxes, vcopPointBlocked } from './vcop-nav.js?v=sv100';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -830,8 +830,8 @@ function sfxDanger() {
 // the launch approaches. Loud and piercing from the first yellow-mark frame.
 function sfxRocketLockBeep(frac) {
   const p = clamp(frac || 0, 0, 1);
-  tone(620 + p * 520, 0.07, 'square', 0.13 + p * 0.09);
-  if (p > 0.82) tone(1040 + p * 260, 0.05, 'square', 0.11, null, 0.09);
+  tone(620 + p * 520, 0.08, 'square', 1.9 + p * 0.7);
+  if (p > 0.82) tone(1040 + p * 260, 0.055, 'square', 1.45, null, 0.09);
 }
 function stepRocketLockBeeps(dt) {
   for (const ch of S.chars) {

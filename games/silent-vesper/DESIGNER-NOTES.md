@@ -84,6 +84,12 @@ never fired there.
 - **Player SMG report:** now plays an MP5 recording from Freesound
   (smill.and.welson, CC-BY 4.0), credited in `assets/audio/CREDITS.md`.
 
+## sv100 — from Nana
+
+- **Rocket lock beep much louder:** the radar beep now runs at full alarm
+  gain through the master bus, so it cuts through gunfire from the first
+  yellow-mark frame through the final double-beep.
+
 ## Rules to keep
 
 - Bump the `?v=svNN` cache-buster on every JS change.
