@@ -1,9 +1,12 @@
+import {createPersonRig,updateLocomotion} from './characters.js?v=sv105';
+import {CAST} from './config.js?v=sv105';
+import {frontage} from './city-blocks.js?v=sv106';
 import * as THREE from 'three';
 import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv105';
 import {makeCityKit} from './city-kit.js?v=sv105';
 import {tileMaterial,cargoCrate} from './scene-art.js?v=sv105';
 import {facadeTexture} from './art-images.js?v=sv105';
-import {addUrbanGround} from './urban-ground.js?v=sv105';
+import {addUrbanGround} from './urban-ground.js?v=sv106';
 import {createUrbanVehicle} from './vehicle-art.js?v=sv105';
 export function buildExpansionDistrict(scene,id){
  const spec=EXPANSION_SPECS[id],span=spec.span||1,kit=makeCityKit(19213+id.length*327,id==='canal'?'docks':'tower');
@@ -89,7 +92,84 @@ export function buildExpansionDistrict(scene,id){
    kit.addSkyline(scene,{zNear:-42,zFar:-190,xNear:8,xFar:95,perSide:15,minH:15,maxH:97,center:true,centerCount:6});
    return {decor:[],updaters:[],rain:null};
  }
- box(26*span,.5,116,0,-.25,35,floor);
+ const updaters=[];
+ if(id==='canal')box(26*span,.5,116,0,-.25,35,floor);
+ else{
+   const light=new THREE.DirectionalLight(0xffe0b9,1.6);light.position.set(4,15,22);scene.add(light);
+   // Replace the blank apron below the scope with a cross avenue.
+   box(26*span,.5,51,0,-.25,2.5,floor);
+   box(26*span,.5,43,0,-.25,71.5,floor);
+   const road=tileMaterial(material(0x474f58),'asphalt',8),paint=new THREE.MeshBasicMaterial({color:0xc4bda6});
+   box(184,.24,22,0,-.26,39,road);
+   // A pedestrian apron keeps the shop row connected to the mission.
+   for(const side of [-1,1]){
+     for(let i=0;i<4;i++){
+       const x=side*(4+i*2.15);
+       box(.08,.018,11,x,.016,22.35,metal);
+       box(.80,.018,2.6,x,.018,25.8,paint);
+     }
+     box(1.55,.46,7,side*7,.23,21,stone);
+     box(1.37,.21,6.78,side*7,.55,21,material(0x476454));
+     box(1.3,.05,.07,side*7,.36,24.53,glow);
+     for(const z of [17.8,24.2]){
+       box(.21,.83,.21,side*5.6,.41,z,metal);
+       box(.23,.12,.23,side*5.6,.75,z,glow);
+     }
+     const pool=new THREE.PointLight(0xffcd97,34,17,1.7);
+     pool.position.set(side*8,4.2,21);scene.add(pool);
+   }
+   for(let x=-90;x<=90;x+=6)for(const z of [34,44])box(3,.012,.12,x,-.126,z,paint);
+   for(const side of [-1,1]){
+     for(const x of [-12,12]){
+       const z=39+side*9.9;
+       box(.13,5.4,.13,x,2.7,z,metal);
+       box(.18,.18,1.5,x,5.36,z-side*.7,metal);
+       box(.38,.08,.84,x,5.25,z-side*1.1,glow);
+       box(.38,.92,.32,x,2.8,z-side*.18,dark);
+       box(.18,.18,.05,x,3.02,z+.04,new THREE.MeshBasicMaterial({color:0x5de5ac}));
+     }
+     box(184,.018,.13,0,-.124,39+side*.17,glow);
+     box(184,.22,1.9,0,-.115,39+side*10,stone);
+     for(let i=-8;i<=8;i++)box(3,.018,.52,side*9,-.122,39+i,paint);
+     for(let j=0;j<3;j++){
+       const car=createUrbanVehicle({variant:[1,0,3][j],color:[0x596875,0xb2aa9b,0x683f39][j]});
+       car.rotation.y=-side*Math.PI/2;scene.add(car);
+       const move=(_,t)=>{
+         const distance=t*10+j*56+(side>0?13:31);
+         car.position.set(side*((distance%168+168)%168-84),-.13,39+side*(j%2?2.6:7));
+         for(const wheel of car.userData.wheels||[])if(wheel.spin)wheel.spin.rotation.x=-distance/(wheel.radius||.34);
+       };
+       move(0,0);updaters.push(move);
+     }
+     // Parallel footways run past the shops, outside the combat plaza.
+     for(let k=0;k<3;k++){
+       const cast=CAST[(k+(side>0?4:0))%CAST.length],rig=createPersonRig(cast,cast.height||1.74);
+       if(!rig)continue;
+       const direction=k===1?-side:side,speed=1.12+k*.17;
+       rig.root.rotation.y=direction*Math.PI/2;scene.add(rig.root);
+       const walk=(dt,t)=>{
+         rig.root.position.set(direction*((t*speed+k*36+76)%120-60),0,39+side*(9.55+(k%2)*.8));
+         updateLocomotion(rig,speed,dt,true);
+       };
+       walk(0,0);updaters.push(walk);
+     }
+     for(let i=0;i<3;i++){
+       const x=side*(19+i*11);
+       box(10,8,13,x,3.9,19,frontage((i+(side>0?2:1))%4,10,8));
+       const warm=new THREE.MeshBasicMaterial({color:side>0?0xe1a26b:0x78cec9});
+       for(const k of [-4.36,-2,0,2,4.36])box(.11,3,.16,x+k,1.5,25.66,metal);
+       box(10,.3,13.4,x,8.03,19,dark);
+       for(let j=0;j<=i;j++)box(1.2,.74,1.4,x-3+j*1.5,8.49,23,stone);
+       const brand=(side>0?['ORBIT','LUMEN','ATLAS']:['KITE','MISO','SAITO'])[i];
+       box(6.6,1.1,.22,x,4.24,25.66,dark);
+       box(5.7,.92,.05,x,4.24,25.81,kit.marqueeMat(brand,side>0?0xffbd84:0x75d6e9,false));
+       for(const s of [-1,1])box(.12,.78,.08,x+s*3.07,4.24,25.81,warm);
+       image((side===1?['retail','cafe','closedshop']:['cafe','retail','ticket'])[i],8,3,x,1.6,25.55);
+       box(10,.27,2,x,3.33,26,metal);box(9,.08,.12,x,3.21,27,warm);
+       box(4,1.1,3,x,8.4,19,metal);
+     }
+   }
+ }
  // Every vantage stands on a real observation building, not midair.
  box(25*span,14,13,0,6.75,82,kit.facade(2,25*span,14));
  box(25*span,.22,13.2,0,13.77,82,stone);
@@ -220,7 +300,17 @@ export function buildExpansionDistrict(scene,id){
    sign('LANTERN  /  RESIDENCES',0,8.8,-15.9,12);
  }
  // Real urban silhouettes and lit storefronts behind the playable gallery.
- for(let x=-55;x<=55;x+=11){const h=20+((x+60)*17%31);box(10,h,12,x,h*.5,-37,kit.facade(Math.abs(x)%10,10,h));}
+ for(let x=-44;x<=44;x+=11){const h=12+((x+60)*17%31);box(10,h,12,x,h*.5,-37,kit.facade(Math.abs(x)%10,10,h));}
+ if(id==='foundry'){
+   for(const s of [-1,1]){
+     box(14,11,28,s*28,5.45,-2,kit.facade(1,14,11));
+     for(let i=0;i<4;i++){
+       box(.55,7,.55,s*21,3.45,11-i*6,metal);
+       box(1.7,.15,4,s*20.6,6.8,11-i*6,glow);
+     }
+     for(const h of [3,4])box(14,.32,.4,s*22,h,-9,metal);
+   }
+ }
  const v=createUrbanVehicle({variant:Object.keys(EXPANSION_SPECS).indexOf(id),color:0x65737b});v.position.set(-12.3*span,0,18);v.rotation.y=.14;scene.add(v);
- return {decor:[],updaters:[],rain:null};
+ return {decor:[],updaters,rain:null};
 }

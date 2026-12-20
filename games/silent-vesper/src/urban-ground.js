@@ -10,21 +10,7 @@ export function addUrbanGround(parent,{y=-3,extent=600,depth=extent,detailExtent
  // it has a correct world-space bounding box even on WebGL/mobile renderers.
  const base=new THREE.Mesh(new THREE.BoxGeometry(Math.max(3000,extent),.6,Math.max(3000,depth)),asphalt);
  base.userData.surfaceKind="asphalt";base.name='continuous-city-foundation';base.position.y=-.3;base.frustumCulled=false;base.receiveShadow=true;root.add(base);
- // A second scale of parcels carries the eye beyond the playable blocks.
- // Keep coastal water clear on maps with a deliberately short shoreline.
- if(depth===extent){
-   const roof=mat(0x39424a),facades=[mat(0x485862),mat(0x5b6266),mat(0x4b5059)];
-   for(let i=-18;i<=18;i++)for(let j=-18;j<=18;j++){
-     const x=(i+.5)*spacing,z=(j+.5)*spacing,r=Math.hypot(x,z);
-     if(Math.max(Math.abs(x),Math.abs(z))<detailExtent*.5||r>510)continue;
-     const key=Math.abs(Math.imul(i,7919)^Math.imul(j,104729)),w=10+key%8,d=11+(key>>5)%7;
-     const h=5+(key>>3)%23+((key%13===0)?24:0);
-     box(spacing-8,.15,spacing-8,x,.075,z,paving);
-     if(key%7===0)continue;
-     box(w,h,d,x,h/2,z,facades[key%3]);box(w+.24,.36,d+.24,x,h+.15,z,roof);
-     box(w*.45,1.5+key%4,d*.42,x+1,h+.9+(key%4)/2,z-1,facades[(key+1)%3]);
-   }
- }
+ root.userData.spacing=spacing;root.userData.coast=depth!==extent;
  const n=Math.max(0,Math.floor(detailExtent/(spacing*2))-1);
  for(let i=-n;i<=n;i++)for(let j=-n;j<=n;j++){
    const x=i*spacing,z=j*spacing,w=spacing-9.6;

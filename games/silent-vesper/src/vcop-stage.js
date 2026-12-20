@@ -1,5 +1,6 @@
+import {fillDistrict,frontage} from './city-blocks.js?v=sv106';
 import {paintSign} from './signage.js?v=sv105';
-import {addUrbanGround} from './urban-ground.js?v=sv105';
+import {addUrbanGround} from './urban-ground.js?v=sv106';
 import {streetSightScreens} from './vcop-connectors.js?v=sv105';
 import {facadeTexture} from './art-images.js?v=sv105';
 import {createUrbanVehicle} from './vehicle-art.js?v=sv105';
@@ -750,8 +751,26 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
     yOff=0;
     for(const b of streetSightScreens(layout)){
       const width=b.hw*2,depth=b.hd*2;
-      const mat=kit.facade(kit.pickFacade(.22),Math.max(width,depth),b.h);
-      addBox(scene,width,b.h,depth,b.x,b.y+b.h/2,b.z,mat,b.rot);
+      const edgeLight=new THREE.MeshBasicMaterial({color:0xf6c68e});
+      // Articulated street frontage built around the original navigation opening.
+      const facade=new THREE.Group();facade.position.set(b.x,b.y,b.z);facade.rotation.y=b.rot;scene.add(facade);
+      const index=Math.abs(Math.round(b.x*3+b.z));
+      const skin=frontage(index%4,width,b.h);
+      addBox(facade,width,b.h,depth,0,b.h/2,0,skin);
+      if(width>3)for(const side of [-1,1]){
+        const face=side*(depth/2+.04);
+        addBox(facade,width-.15,2.96,.08,0,1.5,face,darkMetal);
+        const panels=Math.max(1,Math.floor(width/3.2));
+        for(let j=0;j<panels;j++){
+          const step=(width-.44)/panels;
+          addBox(facade,step-.13,2.35,.08,step*(j+.5-panels/2),1.4,face+side*.09,kit.shopMats[(j+index)%kit.shopMats.length]);
+        }
+        const brand=['NIGHT','RAMEN','24H','NEON','CLUB','ARCADE'][index%6];
+        signAt(brand,0,3.72,face+side*.17,Math.min(4.2,width-.35),.84,index%2?0xffc288:0x72d5d9,side>0?0:Math.PI,facade);
+        addBox(facade,width,.21,.82,0,3.04,face,darkMetal);
+        addBox(facade,width-.3,.05,.11,0,2.91,face+side*.34,edgeLight);
+        for(const y of [3.25,6.5])addBox(facade,width,.14,.25,0,y,face,chromeMat);
+      }
       addBox(scene,width+.10,.18,depth+.10,b.x,b.y+b.h+.09,b.z,darkMetal,b.rot);
     }
     const trFloorMat = (i) => indoors ? roomFloorMats[i % roomFloorMats.length] : asphalt;
@@ -1448,6 +1467,27 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
   if (worldScene) {
     if (scene.background != null) worldScene.background = scene.background;
     if (scene.fog) worldScene.fog = scene.fog;
+  }
+  const ground=stageRoot.getObjectByName('urban-ground');
+  if(ground&&!layout.rooftop){
+    stageRoot.add(new THREE.HemisphereLight(0xc2dcf6,0x908885,1.22));
+    fillDistrict(ground,null,layout.rooms||[],String(layout.id||'street'));
+    // The perimeter lanes are on the district grid beyond the room bounds.
+    // Keep the combat roadway and evacuation routes clear.
+    const {spacing}=ground.userData;
+    for(const side of [-1,1]){
+      const limit=side>0?layout.bounds.xMax:-layout.bounds.xMin;
+      const lane=side*(Math.ceil((limit+17)/spacing)*spacing+2);
+      const vehicle=createUrbanVehicle({kind:'sedan',color:side>0?0x56727a:0x945c4e});
+      vehicle.rotation.y=side>0?Math.PI:0;ground.add(vehicle);
+      const traffic=(_,clock)=>{
+        const d=clock*12+side*50;
+        vehicle.position.set(lane,.02,side*((d+360)%360-180));
+        for(const w of vehicle.userData.wheels||[])w.spin.rotation.x=-d/w.radius;
+      };
+      traffic(0,0);out.updaters.push(traffic);
+    }
+    if(worldScene.fog?.isFog)worldScene.fog.far=Math.max(340,worldScene.fog.far);
   }
   finishEnvironment(stageRoot);
   separateCoplanarWalls(stageRoot);

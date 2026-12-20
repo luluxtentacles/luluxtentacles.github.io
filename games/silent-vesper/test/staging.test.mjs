@@ -130,3 +130,45 @@ for(const code of ['TLINE','TLINEOUT']){
    assert.equal(firstRailObstruction(world,path.map(p=>[p.x,1.59,p.z])),null);
  }
 }
+
+{
+const {pullAway}=await import('../src/rail-motion.js');
+const {addressAt}=await import('../src/city-blocks.js');
+const [street,station,train,office,rear]=makeTestContract('TCITY','a').waves;
+assert(train.arcadeLayout.train);
+const fromStreet=buildDestinationArrival(new THREE.Scene(),street,station,new V(),new V(0,0,-1));
+const plan=fromStreet.root.userData.floorPlan;
+assert.equal(fromStreet.root.userData.flightSteps,20);
+assert.equal(addressAt(plan,plan.base-3.3),'B1');
+assert.equal(addressAt(plan,plan.base+3.4),'L2');
+assert.equal(addressAt(plan,plan.base+10),'ROOF');
+const board=buildDestinationArrival(new THREE.Scene(),office,rear,new V(),new V(0,0,-1));
+assert(board.boarding&&board.dur>=6);
+assert.equal(pullAway(.29).speed,0);
+assert.equal(pullAway(.32).gap,168);
+assert.equal(pullAway(1).speed,1);
+assert.equal(pullAway(1.2).gap,0);
+assert(arrivalPose(board,1).cam.distanceTo(new V().copy(rear.vantage.cam))<.001);
+for(let i=0;i<120;i++){
+ const a=pullAway(i/100),b=pullAway((i+1)/100);
+ assert(a.speed<=b.speed&&a.gap>=b.gap&&a.offset>=b.offset);
+}
+for(const key of ['TCHASEF','TCHASER']){
+ const scene=new THREE.Scene(),stage=buildChaseStage(scene,{forward:key==='TCHASEF'});
+ const rows=scene.children.filter(o=>o.name==='City cross street');
+ assert.equal(rows.length,15);
+ const ids=rows.map(r=>r.userData.address);
+ for(const t of [2,12,30,121,3600]){
+   stage.updaters[0](.02,t);
+   assert.equal(new Set(rows.map(r=>r.userData.address)).size,15);
+   for(const row of rows)for(const mesh of row.children)assert(mesh.count<=mesh.instanceMatrix.count);
+ }
+ assert(rows.every((r,i)=>r.userData.address!==ids[i]));
+}
+for(const key of ['TVCOPO','TCONTR','TDECK']){
+ const city=maps.find(m=>m.key===key).scene.getObjectByName('Vesper district');
+ assert(city.userData.parcels.length>300);
+ assert(city.userData.parcels.every(p=>p.floors>0&&p.entrance));
+}
+console.log('Street parcels, Central station floors, pull-away timing and bidirectional highway buffers passed.');
+}

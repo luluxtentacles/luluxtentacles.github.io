@@ -1,4 +1,4 @@
-import {makeCityKit} from './city-kit.js?v=sv105';
+import {highwayDistrict} from './city-blocks.js?v=sv106';
 import {finishEnvironment,tileMaterial} from './scene-art.js?v=sv105';
 // Dedicated car-chase stage. The player is in the back seat of their own car
 // looking back down an endless streaming neon highway at pursuing cars.
@@ -60,7 +60,7 @@ const NEON = [0xff4fd8, 0x4fe6ff, 0xffc857, 0x9d7bff, 0xff6a5a, 0x6bf0d0];
 
 export function buildChaseStage(scene,{forward=false}={}) {
   const rand = rng(0x5a17c0de);
-  const kit=makeCityKit(0x5a17c0de,'avenue');
+  const city=highwayDistrict(scene,chaseRoadPose,forward);
   scene.background = new THREE.Color(0x04060e);
   scene.fog = new THREE.Fog(0x070c19, 26, 176);
   scene.add(new THREE.HemisphereLight(0x8cc8ff, 0x120c18, 1.08));
@@ -123,14 +123,6 @@ export function buildChaseStage(scene,{forward=false}={}) {
     for(const {m,z,lane} of posts){const p=chaseRoadPose(streamRoadZ(z,clock,forward,390,-260),clock,lane,forward);m.position.set(p.x,.38,p.z);m.rotation.y=p.yaw;}
   }
   updateRoad(0);
-  // Far skyline silhouettes, static behind the fog.
-  for (let i = 0; i < 14; i++) {
-    const sx = i % 2 ? 1 : -1;
-    const w = 12 + rand() * 16, h = 24 + rand() * 38;
-    box(scene, w, h, 9, sx * (24 + rand() * 26), h * 0.5 - 1, -195 - rand() * 55,
-      new THREE.MeshBasicMaterial({ color: 0x0a1222 }));
-  }
-
   const streamers = [];
   const MIN_Z = -248;
   function addStreamer(obj, speed, span, z, onWrap) {
@@ -185,61 +177,7 @@ export function buildChaseStage(scene,{forward=false}={}) {
     }
   }
 
-  // Buildings: a reusable unit-box body + neon ribs whose dimensions/colours are
-  // re-rolled every time that building exits the fog behind the camera.
-  const bodyGeo = new THREE.BoxGeometry(1, 1, 1);
-  const buildingBodyMat = new THREE.MeshStandardMaterial({ color: 0x0b111e, roughness: 0.78, metalness: 0.22 });
-  const stripMats = NEON.map((c) => new THREE.MeshBasicMaterial({ color: c, toneMapped: false }));
-  function makeBuilding(side, z) {
-    const g = new THREE.Group();
-    const body = new THREE.Mesh(bodyGeo, kit.facade(kit.pickFacade(.5),12,28));
-    g.add(body);
-    const ribs = [];
-    for (let i = 0; i < 3; i++) {
-      const rib = new THREE.Mesh(bodyGeo,railMat.clone());
-      g.add(rib);
-      ribs.push(rib);
-    }
-    const windows = [];
-    for (let i = 0; i < 5; i++) {
-      const win = new THREE.Mesh(bodyGeo,kerbMat.clone());
-      g.add(win);
-      windows.push(win);
-    }
-    g.userData = { side, body, ribs, windows };
-    respawnBuilding(g);
-    return g;
-  }
-  function respawnBuilding(g) {
-    const u = g.userData, side = u.side;
-    const w = 6.2 + rand() * 4.2;
-    const h = 11 + rand() * 21;
-    const d = 12 + rand() * 9;
-    const x = 15.4 + rand() * 3.6;
-    g.position.x = side * x;
-    u.body.scale.set(w, h, d);
-    u.body.position.set(0, h * 0.5, 0);
-    // Keep the shared facade atlas rather than recolouring every window.
-    const faceX = -side * (w * 0.5 + 0.04);
-    u.ribs.forEach((rib, i) => {
-      rib.scale.set(.26,h*.99,.33);
-      rib.position.set(faceX,h*.50,(i-1)*d*.43);
-      rib.material.color.setHex(i===1?0x62696c:0x41494e);
-    });
-    u.windows.forEach((win, i) => {
-      win.scale.set(.35,.21,d*.93);
-      win.position.set(faceX - side * 0.02, 3.0 + (i / 4) * (h - 6.2) + rand() * 0.5, (i % 2 ? 1 : -1) * 1.2);
-      win.material.color.setHex(i%2?0x696e70:0x4b5053);
-    });
-  }
-  for (let i = 0; i < 26; i++) {
-    const side = i % 2 ? 1 : -1;
-    const g = makeBuilding(side, 0);
-    // Evenly staggered widths of street, each with its own jitter and lane speed.
-    const z = -246 + ((i >> 1) + rand() * 0.75) * 30;
-    addStreamer(g, 18.4 + (i % 5) * 0.55, 456, z, (o) => respawnBuilding(o));
-  }
-
+  const stripMats=lampMats;
   // Overhead gantries, also individually wrapped and recoloured on the far side.
   function makeGantry(z) {
     const g = new THREE.Group();
@@ -264,6 +202,7 @@ export function buildChaseStage(scene,{forward=false}={}) {
   const updater = (dt,t=0) => {
     // The same signed bend is used for geometry and vehicle coordinates.
     const clock=scene.userData.chaseClock??t;
+    city(clock);
     updateRoad(clock);
     for (const rec of streamers) {
       const raw=rec.startZ+(forward?1:-1)*clock*CHASE_SPEED,cycle=Math.floor((raw-MIN_Z)/rec.span);

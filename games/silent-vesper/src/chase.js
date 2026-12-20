@@ -1,3 +1,4 @@
+import {pullAway} from './rail-motion.js?v=sv106';
 import {rocketCanEnter} from './npc-behaviour.js?v=sv105';
 import {ROCKET_TROOPER_HP} from './enemy-armour.js?v=sv105';
 // Pursuit vehicles: original modular mesh, exact wheel and driver volumes.
@@ -7,7 +8,7 @@ import {clamp} from './config.js?v=sv105';
 import {createUrbanVehicle,mountConvoyGun} from './vehicle-art.js?v=sv105';
 import {createPersonRig,setAnim} from './characters.js?v=sv105';
 import {initChaseDurability,chaseDurability,convoyRetreatOffset,CONVOY_PHASES} from './chase-damage.js?v=sv105';
-import {chaseRoadPose} from './chase-stage.js?v=sv105';
+import {chaseRoadPose} from './chase-stage.js?v=sv106';
 export function loadChaseModel(){return Promise.resolve();}
 export function buildChaseCar(ch,parent){
  const colors=[0x285d70,0x6e3339,0x74674b,0x46555b,0x35374d,0x56665c,0x626975,0x392f41];
@@ -76,7 +77,7 @@ export function stepChase(S, dt) {
   const phase=S.chasePhase||0,forward=!!S.wave.forwardChase;
   const active=S.chars.filter(c=>c.car&&!c.down&&!c.pendingChase&&!c.chaseRetreating).length;
   const reserve=S.chars.find(c=>c.car&&!c.down&&c.pendingChase&&c.chasePhaseGroup===phase&&S.chars.filter(g=>g.carOwner===c.id).every(g=>rocketCanEnter(S.chars,g)));
-  if(reserve&&(active<2||S.chasePhaseT>=reserve.chaseDelay)&&(!S.lastChaseArrival||elapsed-S.lastChaseArrival>2.0)){
+  if(S.boardingTime==null&&reserve&&(active<2||S.chasePhaseT>=reserve.chaseDelay)&&(!S.lastChaseArrival||elapsed-S.lastChaseArrival>2.0)){
     S.lastChaseArrival=elapsed;reserve.pendingChase=false;reserve.hidden=false;reserve.carMesh.visible=true;
     reserve.arrivalT=0;reserve.chaseT=0;
     for(const g of S.chars)if(g.carOwner===reserve.id){g.pendingChase=false;g.hidden=true;g.gunCycleT=0;}
@@ -94,6 +95,7 @@ export function stepChase(S, dt) {
     const t=ch.chaseT;
     const sway=Math.sin(t*(ch.chaseWob||.55)+(ch.chasePhase||0))*.7;
     let z=(ch.chaseZ||-10)+Math.sin(t*.42+(ch.chasePhase||0)*.7)*1.6;
+    if(S.boardingTime!=null)z-=pullAway(S.boardingTime).gap;
     if(ch.chaseRetreating)z-=convoyRetreatOffset(S.convoyRetreat?.t||0);
     if(ch.arrivalT!=null&&!ch.chaseRetreating){ch.arrivalT+=dt;z-=Math.max(0,1-ch.arrivalT/3.0)**2*31;}
     ch.roadParamZ=z;ch.roadLane=clamp((ch.chaseLane||0)+sway,-7.2,7.2);

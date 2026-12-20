@@ -20,14 +20,14 @@ import {
 } from './config.js?v=sv105';
 import { difficultyRules, normalizeDifficulty, routeChoices } from './difficulty.js?v=sv105';
 import { aimPriority, eligibleAim, selectAimSlots, releaseAimSlot, chaseAimSeconds, aimHandoffDelay, stepAimHandoff, recordAimHandoff, arcadeThreatVisual } from './aim-budget.js?v=sv105';
-import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv105';
+import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv106';
 import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=sv105';
 import { rushViews, rushInFrame, rushDestinations, rushArrived, addHitStagger, markProximity, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv105';
 import { rocketCommander, isRocketActor, rocketLockSeconds, chasePeekFuse } from './aim-budget.js?v=sv105';
-import { buildDestinationArrival, buildDeparture, arrivalPose, buildInsertionHelicopter } from './destination-arrival.js?v=sv105';
+import { buildDestinationArrival, buildDeparture, arrivalPose, buildInsertionHelicopter } from './destination-arrival.js?v=sv106';
 import { aerialPose } from './aerial-flight.js?v=sv105';
 import { avenueWalkable, avenueStairPath, bridgeEscape, onAvenueBridge, sniperNavPath, sniperExitPortals, sniperExitPath } from './sniper-nav.js?v=sv105';
-import {railHeading,sampleHeading,railProgress,railTravelDuration,carStopProgress} from './rail-motion.js?v=sv105';
+import {railHeading,sampleHeading,railProgress,railTravelDuration,carStopProgress,pullAway} from './rail-motion.js?v=sv106';
 import { PLAYER_WEAPONS, ammoDrop, pelletPattern, weaponForArea, canSwitchWeapon, ammoRewardKey, projectileDamage } from './player-weapons.js?v=sv105';
 import { reportSamples, reportWav } from './player-report.js?v=sv105';
 import { touchAimPoint, touchPress, touchRelease, touchOffset, TOUCH_OFFSET_DEFAULT } from './touch-controls.js?v=sv105';
@@ -35,12 +35,12 @@ import { poseRappelGrip, poseHostageGrip } from './weapons.js?v=sv105';
 import { describeAppearance } from './appearance.js?v=sv105';
 import { loadModels, createPersonRig, setAnim, poseArmedArms, updateLocomotion } from './characters.js?v=sv105';
 import {loadEnvironmentArt,applyPhotoSky} from './art-images.js?v=sv105';
-import { buildLocation } from './world-builders.js?v=sv105';
-import { buildVcopStage } from './vcop-stage.js?v=sv105';
-import { buildChaseStage, chaseRoadPose } from './chase-stage.js?v=sv105';
+import { buildLocation } from './world-builders.js?v=sv106';
+import { buildVcopStage } from './vcop-stage.js?v=sv106';
+import { buildChaseStage, chaseRoadPose } from './chase-stage.js?v=sv106';
 import { createUrbanVehicle } from './vehicle-art.js?v=sv105';
 import { chaseDurability, initChaseDurability, damageChaseHealth, canRetreatConvoy, CONVOY_PHASES } from './chase-damage.js?v=sv105';
-import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart, beginConvoyRetreat } from './chase.js?v=sv105';
+import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart, beginConvoyRetreat } from './chase.js?v=sv106';
 import {streetSightScreens} from './vcop-connectors.js?v=sv105';
 import { wingBox, planVcopPath, planVcopRailPath, vcopFloorAt, vcopLocalToWorld, vcopObstacleBoxes, vcopPointBlocked } from './vcop-nav.js?v=sv105';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -1564,7 +1564,7 @@ function positionPlayerCoverProp() {
     g.visible=!!S.wave&&['playing','resolved','paused'].includes(S.phase);
     const stop=S.rail?.mode==='departure'&&S.rail.set?.carStop;
     const merge=stop?carStopProgress(S.rail.t/S.rail.dur).merge:0;
-    g.position.set(S.baseCam.x+(stop?(stop.park[0]-stop.start[0])*merge:0),0,S.baseCam.z+(stop?(stop.park[2]-stop.start[2])*merge:0));
+    g.position.set(S.baseCam.x+(S.rail?.set?.boarding?pullAway(S.rail.t/S.rail.dur).offset:0)+(stop?(stop.park[0]-stop.start[0])*merge:0),0,S.baseCam.z+(stop?(stop.park[2]-stop.start[2])*merge:0));
     g.rotation.y=Math.PI+(stop?Math.sin(merge*Math.PI)*.15:0);
     for(const w of g.children[0].userData.wheels)w.spin.rotation.x=-(S.chaseElapsed||0)*26/.34;
     return;
@@ -1683,7 +1683,7 @@ function loadWave(wave, opts) {
   S.road = null;
   S.waveT = 0;
   S.aimHandoff = 0;
-  S.lastChaseArrival=0;S.chasePhase=0;S.chasePhaseT=0;S.convoyRetreat=null;S.chaseElapsed=0;S.fleePlanAfter=0;S.navAfter=0;S.reserveCheckAfter=0;
+  S.lastChaseArrival=0;S.chasePhase=0;S.chasePhaseT=0;S.convoyRetreat=null;S.chaseElapsed=0;S.boardingTime=null;S.fleePlanAfter=0;S.navAfter=0;S.reserveCheckAfter=0;
   S.waveShot = false;
   S.sniperAwake = false;S.roofReleaseT=0;
   S.roofLandingT = 0.9;
@@ -4039,7 +4039,10 @@ function startRail(nextIdx, opts) {
       const block=firstRailObstruction(scene,set.points,[S.crowdGroup,S.playerCover]);
       if(block){const safe=set.points.slice(0,Math.max(1,block.segment));set.points=safe.length>1?safe:[safe[0],safe[0]];set.dur=Math.max(set.carStop?3.6:.8,railTravelDuration(safe.reduce((n,p,i)=>i?n+new THREE.Vector3(...p).distanceTo(new THREE.Vector3(...safe[i-1])):n,0),set.kind));}
     }
-    S.arrivalRoot=set.root;releasePeekInputs();clearEnemyTracers();
+    if(set.boarding){
+    S.boardingTime=0;stepChase(S,0);
+  }
+  S.arrivalRoot=set.root;releasePeekInputs();clearEnemyTracers();
     setArcadeView(true);
     S.rail={mode:'departure',set,t:0,dur:set.dur,nextIdx,toCam,toLook,opts,fromWave,oldCam,oldLook,fade:0,title:set.title,sub:set.sub};
     S.transition=0;S.banner=null;S.roundCallout=null;
@@ -6254,7 +6257,11 @@ function update(dt) {
   }
   if(S.wave?.mode==='chase'&&['playing','resolved'].includes(S.phase)){
       const rail=S.rail,k=rail?clamp(rail.t/rail.dur,0,1):1;
-      const motion=rail?.mode==='departure'?(rail.set?.carStop?carStopProgress(k).speed:1):rail?.mode==='arrival'&&rail.set?.kind!=='car-continuation'?clamp((k-.25)/.75,0,1)**2:1;
+      const motion=rail?.mode==='departure'?(rail.set?.carStop?carStopProgress(k).speed:1):rail?.set?.boarding?pullAway(k).speed:1;
+      if(S.boardingTime!=null){
+        S.boardingTime=rail?.set?.boarding?k:S.boardingTime+dt/6.5;
+        if(S.boardingTime>=1.2)S.boardingTime=null;
+      }
       S.chaseElapsed=(S.chaseElapsed||0)+dt*motion;if(scene)scene.userData.chaseClock=S.chaseElapsed;if(S.phase==='playing')stepChase(S,dt*motion);for(const u of worldRef?.updaters||[])u(dt*motion,S.chaseElapsed);
   }
   for (const p of S.chars) {

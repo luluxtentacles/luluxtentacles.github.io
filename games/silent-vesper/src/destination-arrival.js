@@ -1,10 +1,12 @@
 // Arrival geometry is part of the destination, not a disposable transition set.
+import {frontage,STOREY,addressAt} from './city-blocks.js?v=sv106';
+import {makeCityKit} from './city-kit.js?v=sv105';
 import * as THREE from 'three';
 import {vehicleMesh} from './asset-models.js?v=sv105';
 import {createUrbanVehicle} from './vehicle-art.js?v=sv105';
 import {finishEnvironment} from './scene-art.js?v=sv105';
 import {sampleTransfer,transferKind,transferLabel,transferEndpoint,roundTransferPath} from './mission-transit.js?v=sv105';
-import {railProgress,railTravelDuration,carStopProgress} from './rail-motion.js?v=sv105';
+import {railProgress,railTravelDuration,carStopProgress,pullAway} from './rail-motion.js?v=sv106';
 import {planVcopPath} from './vcop-nav.js?v=sv105';
 const arr=p=>[p.x,p.y,p.z];
 const V=p=>new THREE.Vector3(...p);
@@ -57,7 +59,37 @@ export function buildDestinationArrival(scene,from,to,oldCam,oldLook){
    if(to.arcadeLayout.train){title='NIGHT LINE';sub='Board the westbound train';}
    if(from?.arcadeLayout?.train){title='CENTRAL STATION';sub='Leave the platform via the concourse';}
    const carArrival=from?.mode==='chase',stairs=from?.mode==='sniper'&&!from?.airborne;
-   if(to.arcadeLayout.train){
+   const metro=to.location==='metro'&&r.enclosed&&!to.arcadeLayout.train;
+   if(metro&&!from?.arcadeLayout?.train){
+     title='CENTRAL STATION';sub='Descend from street level to the ticket hall';
+     const rise=STOREY,run=6.8;
+     if(carArrival){
+       car=createUrbanVehicle({color:0x465765,kind:'sedan',player:true});
+       car.position.set(4.4,rise,13.9);car.rotation.y=Math.PI/2;root.add(car);
+     }
+     root.userData.floorPlan={base:r.floorY+rise,floors:3,storey:STOREY,entrance:local(0,rise,9)};
+     root.userData.flightSteps=20;
+     const kit=makeCityKit(52,'tower');
+     box(4.2,.24,2,0,-.12,1,floor);
+     box(24,.22,7,0,rise-.11,12.3,floor);
+     for(let i=0;i<20;i++){
+       const y=(i+1)*rise/20;
+       box(4,y,.34,0,y/2,2+(i+.5)*.34,wall);
+       box(4,.022,.049,0,y+.012,2.03+i*.34,trim);
+     }
+     for(const side of [-1,1]){
+       box(.3,6.7,9,side*2.13,3.26,4.5,wall);
+       box(10,9.9,9,side*7.26,rise+4.95,4.5,frontage(side>0?1:2,10,9.9));
+       const rail=box(.09,.1,Math.hypot(run,rise),side*1.82,1+rise/2,5.4,glow);
+       rail.rotation.x=-Math.atan2(rise,run);
+       for(let j=0;j<5;j++)box(.13,.56,.11,side*1.92,2.5+j*.66,2+j*1.34,glow);
+     }
+     box(5,.26,10,0,6.73,5,metal);
+     box(4.6,.76,.22,0,6.15,9.1,metal);
+     box(4.3,.62,.07,0,6.16,9.24,kit.marqueeMat('M  CENTRAL',0x76e4db,false));
+     box(3.9,.55,.08,0,2.99,.28,kit.marqueeMat(addressAt(root.userData.floorPlan,r.floorY)+'  /  LINE 02',0xb8e0e5,false));
+     points=[local(1.2,1.62+rise,13.8),local(0,1.62+rise,9),local(0,1.62,2),local(0,1.62,-.9),target];
+   }else if(to.arcadeLayout.train){
      // Board via the lit end vestibule, across an actual platform edge.
      box(18,.22,7,0,-.11,3.5,floor);
      box(18,.21,7,0,3.56,3.5,wall);
@@ -109,9 +141,21 @@ export function buildDestinationArrival(scene,from,to,oldCam,oldLook){
      box(4.5,.23,7.8,0,6,7,wall);
      points=[local(0,rise+1.62,10),local(0,rise+1.62,8.8),local(0,1.62,2),local(0,1.62,-.9),target];
    }else if(!r.enclosed||kind==='building-entry'||kind==='heli-inside'){
+     if(r.enclosed){
+       const kit=makeCityKit(39,'tower');
+       const plan=root.userData.floorPlan={base:r.floorY,floors:5,storey:STOREY,entrance:local(0,0,0)};
+       // Split the frontage around the real doorway, including a visible lobby.
+       for(const side of [-1,1]){
+         box(9,STOREY*5,.45,side*6.25,STOREY*2.5,.35,frontage(side>0?0:2,9,STOREY*5));
+         box(.21,3.3,.67,side*1.62,1.65,.5,metal);
+         box(.09,2.65,.1,side*1.54,1.36,.88,glow);
+       }
+       box(3.52,STOREY*4,.45,0,STOREY*3,.35,frontage(0,3.52,STOREY*4));
+       box(3.46,.57,.13,0,3.01,.76,kit.marqueeMat(addressAt(plan,r.floorY)+' / MERIDIAN',0xffdaa1,false));
+     }
      box(14,.22,10,2,-.14,5,floor);
      box(8,.04,2.4,3,-.005,5.5,trim);
-     box(6.8,3.6,3.2,5.7,1.8,1.7,wall);
+     if(!r.enclosed)box(6.8,3.6,3.2,5.7,1.8,1.7,wall);
      box(.18,2.7,.18,2.5,1.35,3.4,metal);box(.18,2.7,.18,-2.5,1.35,3.4,metal);
      box(5.3,.19,2.7,0,2.75,2.1,metal);
      if(from?.airborne){heli=buildInsertionHelicopter();root.add(heli);heliStart=local(5,5,7.5);heliEnd=local(5,0,7.5);points=[local(4.3,6.5,7.5),local(4.3,1.62,7.5),local(0,1.62,5.5),local(0,1.62,1.6),local(0,1.62,-.9),target];}
@@ -147,11 +191,11 @@ export function buildDestinationArrival(scene,from,to,oldCam,oldLook){
    }else points=[local(0,1.62,4.2),local(0,1.62,2.2),target];
  }
  finishEnvironment(root);
- return {root,points:roundTransferPath(points,.18),target,look,shared,heli,heliStart,heliEnd,flightCabin,kind,title,sub,dur:shared?8:to.airborne?5:lift?6.4:heli?7:kind==='car-continuation'?1.1:railTravelDuration(pathLength(points),kind,kind.includes('stairs')),oldLook:oldLook?arr(oldLook):look,car,lift,liftFloor};
+ return {root,boarding:to.mode==="chase"&&kind!=="car-continuation",points:roundTransferPath(points,.18),target,look,shared,heli,heliStart,heliEnd,flightCabin,kind,title,sub,dur:shared?8:to.airborne?5:lift?6.4:heli?7:kind==='car-continuation'?1.1:to.mode==='chase'?6.5:root.userData.flightSteps?railTravelDuration(pathLength(points),kind,true):railTravelDuration(pathLength(points),kind,kind.includes('stairs')),oldLook:oldLook?arr(oldLook):look,car,lift,liftFloor};
 }
 export function arrivalPose(set,t){
  const stop=set.carStop,brake=stop?carStopProgress(t):null;
- const p=railProgress(brake?brake.walk:t);
+ const p=set.boarding?pullAway(t).board:railProgress(brake?brake.walk:t);
  const cam=brake&&t<=.48?V(stop.start).lerp(V(stop.park),brake.merge):V(sampleTransfer(set.points,p)),finalDir=V(set.look).sub(V(set.target)).normalize();
  let direction=V(sampleTransfer(set.points,Math.min(1,p+(stop?.22:.11)))).sub(V(sampleTransfer(set.points,Math.max(0,p-.05)))).normalize();
  if(direction.lengthSq()<.1)direction.copy(finalDir);
@@ -170,6 +214,10 @@ export function arrivalPose(set,t){
    const f=smooth(t/.66),a=set.heliStart,b=set.heliEnd;
    set.heli.position.copy(set.root.worldToLocal(V(a.map((v,i)=>v+(b[i]-v)*f))));
    set.heli.userData.rotor.rotation.y=t*75;
+ }
+ if(set.boarding){
+   cam.x+=pullAway(t).offset;
+   cam.y-=.13*Math.sin(Math.PI*p);
  }
  return {cam,look:cam.clone().add(direction)};
 }

@@ -11,7 +11,7 @@ import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv105';
 import { rooftopFlight, aerialPose } from './aerial-flight.js?v=sv105';
 import {metroLine} from './metro-line.js?v=sv105';
 import { generateVcopLayout } from './vcop-gen.js?v=sv105';
-import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv105';
+import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv106';
 import { SHOTGUN_RUSHER_HP, SNIPER_HABITS, splitSniperPatrols } from './engagement.js?v=sv105';
 import {avenuePedestrianSpot} from './sniper-nav.js?v=sv105';
 import { vcopFloorAt } from './vcop-nav.js?v=sv105';
@@ -1065,6 +1065,8 @@ const TEST_SCENARIOS = {
   TCHASEF:{label:'Test: convoy pursuit',mode:'chase',locId:'avenue',forward:true},
   TCHASER:{label:'Test: rear pursuit',mode:'chase',locId:'avenue',forward:false},
   TCANAL:{label:'Test: Aster Canal sniper',mode:'sniper',locId:'canal',contract:true},
+  TIRON:{label:'Ironwake overlook',mode:'sniper',locId:'foundry'},
+  TCITY:{label:'City to subway',sequence:['TVCOPO','TPLATFORM','TTRAIN','TOFFICE','TCHASER'],locId:'metro'},
   TFOUNDRY:{label:'Test: Ironwake Foundry rooms',mode:'vcop',style:'rooms',locId:'foundry'},
   TDATAHUB:{label:'Test: Glasswire Exchange sniper',mode:'sniper',locId:'datahub',contract:true},
   TTERMINAL:{label:'Test: Northline Terminal rooms',mode:'vcop',style:'rooms',locId:'terminal'},

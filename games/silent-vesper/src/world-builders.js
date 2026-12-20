@@ -1,8 +1,9 @@
+import {fillDistrict} from './city-blocks.js?v=sv106';
 import {paintSign} from './signage.js?v=sv105';
-import {addUrbanGround} from './urban-ground.js?v=sv105';
+import {addUrbanGround} from './urban-ground.js?v=sv106';
 import { AVENUE_STAIR } from './sniper-nav.js?v=sv105';
 import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv105';
-import {buildExpansionDistrict} from './expansion-world.js?v=sv105';
+import {buildExpansionDistrict} from './expansion-world.js?v=sv106';
 import {dressDistrict} from './district-detail.js?v=sv105';
 import {finishEnvironment,separateCoplanarWalls} from './scene-art.js?v=sv105';
 // ---------- textures ----------
@@ -1705,6 +1706,8 @@ export function buildLocation(scene, id) {
   enrichDistrict(scene,id);
   if(id!=='avenue')dressDistrict(scene,id,LOCATIONS[id]?.spots||[]);
   pruneToVantageViews(scene, id);
+  const ground=scene.getObjectByName('urban-ground');
+  if(ground)fillDistrict(ground,LOCATIONS[id],[],id);
   finishEnvironment(scene);
   separateCoplanarWalls(scene);
   if (ref && ref.rain && ref.rain.userData && typeof ref.rain.userData.tick === 'function') {

@@ -58,3 +58,9 @@ Use TDECK for the parking-deck sniper encounter and TDECKRUN for the chase,
 mall and deck sequence. A stage is a stop within a level. A level is the
 whole encounter environment. Green warnings indicate rocket fire. Only the
 rear pursuit and rooftop insertion commanders launch interceptable rockets.
+
+## sv106 city checks
+- TIRON opens Ironwake from the sniper overlook. Check both footways and traffic on the avenue.
+- TCITY connects the street, station entrance, three Night Line cars, offices and rear pursuit.
+- TBOARD starts in offices before a forward chase. TCHASEF and TCHASER start at speed.
+- Run node test/run-tests.mjs. The staging suite covers the floor labels, station descent, boarding timeline and reuse of highway rows.
