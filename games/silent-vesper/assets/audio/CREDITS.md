@@ -19,11 +19,8 @@ New sounds added for the Silent Vesper FPS-feel pass:
   - The archive's `creativecommons.txt` states Creative Commons Attribution 3.0 Unported (CC-BY 3.0): http://creativecommons.org/licenses/by/3.0/
   - `enemy-pistol.mp3` and `player-pistol.mp3` are two separate CZ-52 single shots (enemy sidearm / the player's sidearm in the VCOP sections); `enemy-heavy.mp3` is the SKS report (tactical/heavy rifle); `enemy-sniper.mp3` is the Mosin-Nagant report (sniper rifle). Each clip is cropped to one shot, faded and level-matched to `enemy-shot.mp3`.
 
-- `player-mp5.mp3` — trimmed single shot from the Freesound recording “[SEMI-RAW] MP5 Shoot (5) Single.wav” by smill.and.welson (H&K MP5 submachine gun; source video credited by the uploader: https://www.youtube.com/watch?v=K640_fZoZ30):
-  - https://freesound.org/people/smill.and.welson/sounds/698869/
-  - Licensed Creative Commons Attribution 4.0 International (CC-BY 4.0): https://creativecommons.org/licenses/by/4.0/
-  - Cropped to one shot, faded and level-matched to `enemy-shot.mp3`; used for the player SMG's MP5 report.
-
-- `shotgun-report.wav` — original procedural sound effect synthesized for Silent Vesper; no third-party recording used.
+- `shotgun-report.wav`, `shotgun-pump.wav` — original procedural sound effects synthesized for Silent Vesper; no third-party recording used.
 
 - `explosion.wav` — original layered explosion sound designed for Silent Vesper; pressure, debris and reverberant decay rendered to PCM.
+
+- `smg-report.wav` — adapted from pgi's CC0 “Machine Gun 002 - single shot.ogg” (Freesound, 4.6/5 at time of selection): https://freesound.org/people/pgi/sounds/212607/. Cropped to 290 ms, EQ, limited and faded to suit rapid arcade firing.

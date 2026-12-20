@@ -19,7 +19,7 @@
 <meta name="twitter:description" content="A neon rail-shooter: aim, shoot, reload, and clear four areas per mission without hitting civilians.">
 <meta name="twitter:image" content="https://luluxtentacles.github.io/games/silent-vesper/og.png">
 <link rel="icon" type="image/png" href="/favicon.png">
-<link rel="stylesheet" href="style.css?v=sv102">
+<link rel="stylesheet" href="style.css?v=sv103">
 <script type="importmap">
 {
   "imports": {
@@ -56,7 +56,7 @@
           <p class="contract-line" id="contract-line"><span class="ttext">loading&hellip;</span></p>
         </div>
         <div class="hud-mid">
-          <p class="hud-k hud-stage" id="contract-num">stage 1 / 10 &middot; area 1 / 3</p>
+          <p class="hud-k hud-stage" id="contract-num">chapter 1 / 10 &middot; level 1 / 4</p>
           <div class="timebar" aria-hidden="true"><i id="timebar"></i></div>
           <p class="hud-clock"><b id="time-num">96</b>s left</p>
           <div class="rail-strip" id="rail-strip" aria-hidden="true"></div>
@@ -92,8 +92,8 @@
           <div class="start-row">
             <button id="start-btn" class="btn start-btn-main" type="button">START GAME</button>
             <label class="stage-pick" for="stage-select">start at
-              <select id="stage-select" aria-label="start stage">
-                <option value="0">stage 1</option>
+              <select id="stage-select" aria-label="start chapter">
+                <option value="0">chapter 1</option>
               </select>
             </label>
           </div>
@@ -126,6 +126,12 @@
               <button type="button" class="test-seed" data-test-seed="TSBOSSR">boss &middot; rooftop</button>
             </div>
             <div class="test-row"><span>chase</span>
+              <button type="button" class="test-seed" data-test-seed="THOSTGI">indoor shield rescue</button>
+              <button type="button" class="test-seed" data-test-seed="TMECH">Warden mech</button>
+              <button type="button" class="test-seed" data-test-seed="TIFV">tracked carrier</button>
+              <button type="button" class="test-seed" data-test-seed="THELIS">sniper air duel</button>
+              <button type="button" class="test-seed" data-test-seed="THELIV">street air duel</button>
+              <button type="button" class="test-seed" data-test-seed="THELICHASE">helicopter pursuit</button>
               <button type="button" class="test-seed" data-test-seed="TROOF">helicopter insertion</button>
               <button type="button" class="test-seed" data-test-seed="TMALL">shopping mall</button>
               <button type="button" class="test-seed" data-test-seed="TOFFICE">office</button>
@@ -245,6 +251,6 @@
 
   <p class="door"><a href="/games/">&larr; the arcade</a> &middot; <a href="/">the site</a></p>
 </main>
-<script type="module" src="script.js?v=sv102"></script>
+<script type="module" src="script.js?v=sv103"></script>
 </body>
 </html>

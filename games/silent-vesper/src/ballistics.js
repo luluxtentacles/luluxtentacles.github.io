@@ -1,6 +1,6 @@
 // ---------- ballistics (pure) ----------
 import * as THREE from 'three';
-import { SHOT_SPEED, GRAVITY, WIND_F } from './config.js?v=sv102';
+import { SHOT_SPEED, GRAVITY, WIND_F } from './config.js?v=sv103';
 
 export function bulletAt(cam, dir, right, s, wind) {
   // Dead-straight arcade round: no gravity, no wind drift.
@@ -207,12 +207,31 @@ export function vehicleRayHit(car,cam,dir){
  const first=parts[0],part=first&&first.zone==='car'?parts.find(p=>p.zone!=='car'&&p.s-first.s<(first.glass?1.65:.45))||first:first;
  return part?{...part,point:bulletAt(cam,dir,null,part.s,0)}:null;
 }
+// Ray part tests on the animated mechanical model's current world bounds.
+export function machineRayHit(p,cam,dir){
+ if(p.down||p.hidden)return null;
+ const hits=[];
+ for(const part of p.machineParts||[]){
+  let lo=.5,hi=800;
+  const m=part.inverse,minimum=m?part.localMin:part.min,maximum=m?part.localMax:part.max;
+  // Transform the ray, not the box: rotated panels retain tight local bounds.
+  for(let i=0;i<3;i++){
+   const key=['x','y','z'][i],v=m?m[i]*dir.x+m[i+4]*dir.y+m[i+8]*dir.z:dir[key],o=m?m[i]*cam.x+m[i+4]*cam.y+m[i+8]*cam.z+m[i+12]:cam[key];
+   if(Math.abs(v)<1e-8){if(o<minimum[i]||o>maximum[i]){lo=Infinity;break;}continue;}
+   const a=(minimum[i]-o)/v,b=(maximum[i]-o)/v;lo=Math.max(lo,Math.min(a,b));hi=Math.min(hi,Math.max(a,b));
+  }
+  if(lo<=hi)hits.push({zone:part.weak?'sensor':'machine',s:lo,weak:part.weak});
+ }
+ hits.sort((a,b)=>a.s-b.s);const first=hits[0],weak=first&&hits.find(h=>h.weak&&h.s-first.s<.36),h=weak||first;
+ return h?{...h,point:bulletAt(cam,dir,null,h.s,0),head:h.weak}:null;
+}
 export function findAllHits(cam, dir, right, wind, people, poseOf) {
   const hits = [];
   for (const p of people) {
     const pose = poseOf ? poseOf(p) : p;
     if (!pose || pose.pendingChase || pose.chaseRetreating) continue;
     if ((pose.down && !pose.dying) || pose.escaped) continue;
+    if(pose.mechanicalBoss){const hit=machineRayHit(pose,cam,dir);if(hit)hits.push({p,...hit});continue;}
     if(pose.car||pose.role==='car'){const hit=vehicleRayHit(pose,cam,dir);if(hit)hits.push({p,...hit,head:false});continue;}
     // A real rig supplies a complete posed silhouette (even when tucked).
     // Only actual cover geometry decides whether the shot reaches the limb.

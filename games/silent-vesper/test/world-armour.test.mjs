@@ -14,7 +14,7 @@ const {makeTestContract,makeStageContract}=await import('../src/contracts.js');
 const {buildLocation}=await import('../src/world-builders.js');
 const {buildVcopStage}=await import('../src/vcop-stage.js');
 const {buildChaseStage,streamRoadZ,roadTextureV}=await import('../src/chase-stage.js');
-const {armourClassForHp,ROCKET_TROOPER_HP}=await import('../src/enemy-armour.js');
+const {armourClassForHp,rocketTrooperHp}=await import('../src/enemy-armour.js');
 const {CIVILIAN_PATTERNS}=await import('../src/appearance.js');
 const {fabricPattern}=await import('../src/clothing-textures.js');
 const {LOCATIONS}=await import('../src/config.js');
@@ -64,7 +64,7 @@ for(const forward of [false,true]){
 }
 let tiers=new Set(),rockets=0;
 for(let seed=1;seed<=12;seed++)for(let i=0;i<10;i++)for(const w of makeStageContract(seed,i,'a').waves)for(const c of w.chars){
- if(c.rocketTrooper){assert.equal(c.hp,ROCKET_TROOPER_HP);assert.equal(c.maxHp,3);rockets++;}
+ if(c.rocketTrooper){assert.equal(c.hp,rocketTrooperHp(w.mode));assert.equal(c.maxHp,c.hp);rockets++;}
  if(c.armourClass){assert.equal(c.armourClass,armourClassForHp(c.maxHp??c.hp??1));if(w.mode==='vcop')tiers.add(c.armourClass);}
 }
 assert.equal(tiers.size,3);assert(rockets>0);

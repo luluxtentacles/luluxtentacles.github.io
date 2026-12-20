@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {register} from 'node:module';
 register('./three-loader.mjs',import.meta.url);
-const {DIFFICULTIES,ENTRY_ROUTES,difficultyRules}=await import('../src/difficulty.js?v=sv102');
-const {selectAimSlots,releaseAimSlot,chaseAimSeconds,chasePeekFuse}=await import('../src/aim-budget.js?v=sv102');
-const {makeStageContract,makeTestContract,stepAims}=await import('../src/contracts.js?v=sv102');
+const {DIFFICULTIES,ENTRY_ROUTES,difficultyRules}=await import('../src/difficulty.js?v=sv103');
+const {selectAimSlots,releaseAimSlot,chaseAimSeconds,chasePeekFuse}=await import('../src/aim-budget.js?v=sv103');
+const {makeStageContract,makeTestContract,stepAims}=await import('../src/contracts.js?v=sv103');
 const actor=(id,extra={})=>({id,role:'enemy',isTarget:true,sceneReady:true,roadGroup:0,aimT:2,aimAgain:2,...extra});
 for(const [difficulty,rule] of Object.entries(DIFFICULTIES)){
   for(const mode of ['vcop','sniper','chase']){
@@ -47,6 +47,7 @@ const count=w=>w.chars.filter(c=>c.isTarget).length;
 for(let seed=1;seed<=12;seed++)for(let stage=0;stage<10;stage++){
   const [easy,normal,hard,insane]=Object.keys(DIFFICULTIES).map(d=>makeStageContract(seed,stage,'a',d));
   for(let i=0;i<4;i++){
+    if(normal.waves[i].mechanicalEncounter)continue;
     assert.equal(count(easy.waves[i]),count(normal.waves[i]));
     assert.ok(count(hard.waves[i])>count(normal.waves[i]),'hard adds enemies');
     assert.ok(count(insane.waves[i])>count(hard.waves[i]),'insane adds enemies');

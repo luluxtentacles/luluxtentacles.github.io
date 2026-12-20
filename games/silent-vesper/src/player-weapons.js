@@ -4,7 +4,8 @@ export const PLAYER_WEAPONS = {
   // SMG fires 2-damage rounds; projectileDamage doubles that to 4 on headshots.
   smg: {label:'SMG', interval:1/6, damage:2, recoil:.25, special:true},
   shotgun: {label:'Shotgun', interval:.5, damage:.5, pellets:10, special:true},
-  rifle: {label:'Rifle', interval:0, damage:1}
+  rifle: {label:'Rifle', interval:0, damage:1},
+  machinegun:{label:'Door gun',interval:.105,damage:1,recoil:.19,mounted:true}
 };
 export function ammoDrop(rng=Math.random, guaranteed=false){
   if(!guaranteed&&rng()>=.5)return null;
@@ -15,7 +16,7 @@ export function weaponForArea(mode,preferred,reserves){
   return PLAYER_WEAPONS[preferred]?.special&&reserves[preferred]>0?preferred:'pistol';
 }
 export function canSwitchWeapon(mode,kind,reserves){
-  return mode!=='sniper'&&kind!=='rifle'&&!!PLAYER_WEAPONS[kind]&&(!PLAYER_WEAPONS[kind].special||reserves[kind]>0);
+  return mode!=='sniper'&&kind!=='rifle'&&kind!=='machinegun'&&!!PLAYER_WEAPONS[kind]&&(!PLAYER_WEAPONS[kind].special||reserves[kind]>0);
 }
 export function ammoRewardKey(stage,wave,actorId){return stage+':'+wave+':'+actorId;}
 export function pelletPattern(rotation=0){

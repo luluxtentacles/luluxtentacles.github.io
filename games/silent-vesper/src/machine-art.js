@@ -1,0 +1,157 @@
+import * as THREE from 'three';
+import {tileMaterial,finishEnvironment} from './scene-art.js?v=sv103';
+import {makeCityKit} from './city-kit.js?v=sv103';
+import {addUrbanGround} from './urban-ground.js?v=sv103';
+import {machinePose} from './mechanical-encounters.js?v=sv103';
+const standard=(color,r=.67,m=.34)=>new THREE.MeshStandardMaterial({color,roughness:r,metalness:m});
+const dark=standard(0x242d34,.82,.15),steel=tileMaterial(standard(0x78858a,.51,.55),'steel',2);
+const rubber=tileMaterial(standard(0x1d2428,.91,.07),'fabric',2);
+const glass=standard(0x254454,.19,.55),amber=new THREE.MeshBasicMaterial({color:0xe5b65c}),red=new THREE.MeshBasicMaterial({color:0xf44944});
+const paintCache=new Map();
+// Hand-authored, original digital paint atlas: panels, recessed seams,
+// fasteners, edge chipping, two-tone shapes and streaked weathering.
+export function machinePaint(kind){
+ if(paintCache.has(kind))return paintCache.get(kind);
+ const n=256,data=new Uint8Array(n*n*4),tones={mech:[106,128,141],ifv:[105,115,88],heli:[83,106,123]}[kind]||[97,112,121];
+ function rand(x,y){let z=Math.imul(x+37,73856093)^Math.imul(y+31,19349663);return ((z^(z>>>13))>>>0)%997/997;}
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+   const cellX=x%64,cellY=y%64,edge=Math.min(cellX,63-cellX,cellY,63-cellY);
+   const seam=edge<2,bolt=(cellX<8||cellX>55)&&(cellY<8||cellY>55)&&Math.hypot(cellX<32?cellX-5:cellX-58,cellY<32?cellY-5:cellY-58)<2.0;
+   const stripe=kind==='mech'&&y>190&&y<202?36:0;
+   const patch=Math.sin(x*.05+y*.018)+Math.sin(y*.042-x*.013)>1?-.12:0;
+   const noise=(rand(x,y)-.5)*18+(rand(x>>2,y>>4)-.5)*14;
+   for(let k=0;k<3;k++)data[(y*n+x)*4+k]=Math.max(0,Math.min(255,tones[k]*(1+patch)+(seam?-28:edge===2?18:0)+(bolt?50:0)+stripe+noise));
+   data[(y*n+x)*4+3]=255;
+ }
+ const tex=new THREE.DataTexture(data,n,n);tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.magFilter=THREE.LinearFilter;tex.minFilter=THREE.LinearMipmapLinearFilter;tex.generateMipmaps=true;tex.needsUpdate=true;
+ const mat=new THREE.MeshStandardMaterial({map:tex,roughness:.64,metalness:.43,bumpMap:tex,bumpScale:.022});paintCache.set(kind,mat);return mat;
+}
+function box(g,w,h,d,x,y,z,mat){
+ const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.castShadow=true;g.add(m);return m;
+}
+function tube(g,r1,r2,len,a,b,mat,segments=12){
+ const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),m=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,len||A.distanceTo(B),segments),mat);
+ m.position.copy(A).lerp(B,.5);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),B.sub(A).normalize());g.add(m);return m;
+}
+function faceted(g,sections,mat){
+ const v=[],uv=[],idx=[];
+ for(const [z,w,lo,hi] of sections){const b=Math.min((hi-lo)*.26,w*.37);v.push(-w*.78,lo,z,-w,lo+b,z,-w,hi-b,z,-w*.68,hi,z,w*.68,hi,z,w,hi-b,z,w,lo+b,z,w*.78,lo,z);for(let i=0;i<8;i++)uv.push(i/7,(z-sections[0][0])/(sections.at(-1)[0]-sections[0][0]));}
+ for(let i=0;i<sections.length-1;i++)for(let j=0;j<8;j++){const a=i*8+j,b=i*8+(j+1)%8;idx.push(a,a+8,b,b,a+8,b+8);}
+ for(let i=1;i<7;i++){const a=(sections.length-1)*8;idx.push(0,i,i+1,a,a+i+1,a+i);}
+ const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(v,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setIndex(idx);geo.computeVertexNormals();const m=new THREE.Mesh(geo,mat);g.add(m);return m;
+}
+function sensor(g,x,y,z,w,h,d){
+ const ring=box(g,w+.16,h+.16,d+.08,x,y,z,steel);
+ const core=box(g,w,h,d,x,y,z+d*.35,new THREE.MeshStandardMaterial({color:0x49cfd4,emissive:0x55dfff,emissiveIntensity:1.15,roughness:.33}));core.name='machine-sensor';return core;
+}
+function volume(root,mesh,weak=false){root.userData.volumes.push({mesh,weak});return mesh;}
+function group(g,x,y,z){const o=new THREE.Group();o.position.set(x,y,z);g.add(o);return o;}
+function barrel(g,x,y,z,length=.96){
+ const m=group(g,x,y,z);tube(m,.11,.15,length,[0,0,0],[0,0,length],dark);tube(m,.17,.17,.23,[0,0,length-.12],[0,0,length+.11],steel);box(m,.31,.26,.32,0,0,.12,steel);return m;
+}
+export function buildMachine(kind){
+ const root=new THREE.Group();root.name='mechanical-'+kind;root.userData.volumes=[];const paint=machinePaint(kind);
+ const hit=(m,weak=false)=>volume(root,m,weak);
+ if(kind==='mech'){
+  const pelvis=group(root,0,2.55,0),torso=group(pelvis,0,.48,0);
+  hit(box(pelvis,1.7,.85,1.35,0,0,0,paint));hit(faceted(torso,[[-.79,.95,-.22,1.60],[.40,1.20,-.3,1.68],[.93,.88,.05,1.34]],paint));
+  hit(sensor(torso,0,.86,1.04,.75,.32,.12),true);
+  for(const side of [-1,1]){
+   box(torso,.22,.72,.10,side*.67,.79,1.00,dark);for(let i=0;i<4;i++)box(torso,.28,.065,.12,side*.62,.58+i*.15,1.01,steel);
+   const leg=group(root,side*.56,2.34,0),shin=group(leg,0,-1.12,0);
+   hit(box(leg,.82,1.18,.79,0,-.58,0,paint));tube(leg,.34,.34,.91,[-.46,-1.10,0],[.46,-1.10,0],steel);
+   hit(box(shin,.70,1.0,.76,0,-.55,0,paint));hit(box(shin,.88,.26,1.47,0,-1.05,.28,rubber));box(shin,.68,.25,.49,0,-.13,.45,steel);
+   const arm=group(torso,side*1.28,.96,0),forearm=group(arm,0,-.85,.05);
+   hit(box(arm,.68,.68,1.10,0,-.11,.02,paint));tube(arm,.27,.27,.69,[-.35,-.75,.05],[.35,-.75,.05],steel);
+   hit(box(forearm,.52,.75,.69,0,-.32,0,paint));const gun=barrel(forearm,0,-.53,.28,1.0);if(side===1)root.userData.muzzle=gun;
+   root.userData['leg'+side]=leg;root.userData['shin'+side]=shin;root.userData['arm'+side]=arm;
+  }
+  const head=group(torso,0,1.60,0);hit(box(head,.85,.61,.79,0,.30,0,paint));hit(sensor(head,0,.32,.43,.48,.17,.08),true);
+  box(head,.045,.58,.045,.30,.82,-.18,steel);
+ }else if(kind==='ifv'){
+  hit(faceted(root,[[-3.0,1.32,.54,1.78],[-2.45,1.62,.51,1.97],[1.72,1.62,.58,1.96],[3.0,1.25,.60,1.50]],paint));
+  for(const side of [-1,1]){
+   hit(box(root,.72,.92,5.66,side*1.38,.55,0,rubber));
+   for(let i=0;i<6;i++){const z=-2.25+i*.89;tube(root,.41,.41,.19,[side*1.68,.54,z],[side*1.87,.54,z],steel);}
+   for(let i=0;i<24;i++)box(root,.77,.09,.075,side*1.38,1.03,-2.7+i*.235,steel);
+   box(root,.13,.60,4.9,side*1.82,1.31,0,paint);
+   for(let i=0;i<5;i++)box(root,.06,.29,.71,side*1.9,1.27,-1.8+i*.81,steel);
+   box(root,.38,.18,.08,side*.89,1.27,2.91,amber);
+  }
+  const turret=group(root,0,1.92,-.16);hit(faceted(turret,[[-1.2,.65,0,.7],[-.6,1.06,0,.92],[.75,.90,0,.75]],paint));hit(sensor(turret,0,.53,.81,.64,.33,.10),true);
+  const cannon=barrel(turret,0,.43,.79,2.12);root.userData.muzzle=cannon;root.userData.turret=turret;
+  for(const x of [-.64,.64])box(turret,.40,.07,.54,x,.83,-.39,steel);
+  box(turret,.035,.92,.035,.89,1.12,-.60,steel);
+ }else{
+  // Compact faceted fuselage, sloped canopy, two tail stabilisers, animated
+  // rotor assemblies, separate nacelles, open-looking intakes and skids.
+  hit(faceted(root,[[-3.3,.45,.84,1.83],[-2.0,1.14,.57,2.35],[.8,1.19,.54,2.35],[2.0,.88,.60,2.12],[2.82,.40,.87,1.63]],paint));
+  hit(faceted(root,[[1.2,.94,1.50,2.35],[2.15,.79,1.26,2.04],[2.73,.40,1.03,1.62]],glass));
+  hit(sensor(root,0,1.07,2.86,.57,.31,.13),true);
+  box(root,.08,.68,.08,0,1.79,2.22,steel);
+  const tail=faceted(root,[[-6.7,.18,1.53,1.82],[-4.0,.32,1.31,1.87],[-2.10,.70,1.13,2.02]],paint);hit(tail);
+  box(root,.16,1.18,.91,0,2.14,-6.02,paint);box(root,2.58,.13,.69,0,1.69,-5.55,paint);
+  const rotor=group(root,0,2.84,-.16);tube(root,.16,.27,.56,[0,2.28,-.16],[0,2.84,-.16],steel);
+  for(let i=0;i<4;i++){const b=group(rotor,0,0,0);b.rotation.y=i*Math.PI/2;box(b,3.8,.045,.29,2.06,0,0,dark);box(b,.34,.046,.3,3.78,0,0,amber);}
+  const tailRotor=group(root,.17,2.02,-6.15);for(let i=0;i<3;i++){const q=group(tailRotor,0,0,0);q.rotation.x=i*Math.PI*2/3;box(q,.07,.70,.13,0,.36,0,dark);}
+  root.userData.rotor=rotor;root.userData.tailRotor=tailRotor;
+  for(const s of [-1,1]){
+   hit(box(root,.69,.65,1.58,s*1.14,1.93,-.64,paint));box(root,.72,.35,.07,s*1.14,1.99,.19,dark);for(let i=0;i<5;i++)box(root,.66,.035,.08,s*1.14,1.86+i*.055,.23,steel);
+   for(const z of [-1.2,1.22])tube(root,.09,.09,.69,[s*.60,.65,z],[s*1.22,.12,z],steel);
+   tube(root,.10,.10,4.2,[s*1.22,.12,-2.1],[s*1.22,.12,2.1],dark);
+   box(root,.81,.16,1.02,s*1.55,.91,.24,paint);const gun=barrel(root,s*1.53,.75,.69,1.17);if(s===1)root.userData.muzzle=gun;
+   box(root,.12,.10,.12,s*1.67,1.00,.38,s===1?red:amber);
+   hit(box(root,.09,.90,1.55,s*1.20,1.52,-.55,paint));box(root,.08,.36,1.12,s*1.258,1.68,-.55,glass);
+  }
+ }
+ return root;
+}
+// Transform the exact rendered part bounds to world space. OBBs follow the
+// articulated limbs/turret/airframe; the collision snapshot is independent of
+// later animation. AABB bounds also work for the sloped fuselage geometry.
+export function updateMachine(c,wave,t,dt,player){
+ const root=c.machineMesh;if(!root)return;
+ if(c.down){c.wreckT=(c.wreckT||0)+dt;root.rotation.z=Math.min(1.10,c.wreckT*.52);if(c.machineKind==='heli'){root.position.y=Math.max(-3,root.position.y-dt*(4+c.wreckT*3));root.rotation.x=-Math.min(.8,c.wreckT*.48);}if(c.wreckT>3.3)root.visible=false;return;}
+ const p=machinePose(c,t,wave);c.x=p.x;c.y=p.y;c.z=p.z;c.faceY=p.yaw;
+ root.position.set(p.x,p.y,p.z);root.rotation.set(0,p.yaw,p.roll,'YXZ');
+ if(c.machineKind==='mech')for(const s of [-1,1]){const leg=root.userData['leg'+s],shin=root.userData['shin'+s],arm=root.userData['arm'+s];leg.rotation.x=Math.sin(p.stride+s*Math.PI/2)*.18;shin.rotation.x=Math.max(0,Math.sin(p.stride+s*Math.PI/2)*.30);arm.rotation.x=-.38+Math.sin(p.stride*.7)*.07;}
+ if(root.userData.rotor){root.userData.rotor.rotation.y+=dt*39;root.userData.tailRotor.rotation.x+=dt*54;}
+ root.updateMatrixWorld(true);
+ c.machineParts=root.userData.volumes.map(({mesh,weak})=>{if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();const b=mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld);return {min:b.min.toArray(),max:b.max.toArray(),localMin:mesh.geometry.boundingBox.min.toArray(),localMax:mesh.geometry.boundingBox.max.toArray(),inverse:mesh.matrixWorld.clone().invert().toArray(),weak};});
+ c.mountedMuzzle=root.userData.muzzle?.localToWorld(new THREE.Vector3(0,0,c.machineKind==='ifv'?2.1:1.1))||root.position.clone();
+}
+export function buildMachineArena(scene,kind){
+ scene.background=new THREE.Color(0x25384b);scene.fog=new THREE.Fog(0x25384b,72,310);
+ scene.add(new THREE.HemisphereLight(0xdbe9f4,0x73665c,1.85));const sun=new THREE.DirectionalLight(0xffdfbe,2.0);sun.position.set(-28,80,48);scene.add(sun);
+ const kit=makeCityKit(18371,'tower'),pursuit=kind==='pursuit',base=kind==='helis'?9.95:0;
+ addUrbanGround(scene,{y:-.48,extent:1050,detailExtent:490,spacing:30});
+ const asphalt=tileMaterial(standard(0x646d72,.88,.05),'asphalt',7),floor=tileMaterial(standard(0x868e8c,.89,.04),'concrete',5);
+ if(!pursuit){
+  box(scene,48,.50,102,0,base-.25,3,asphalt);if(base>0)box(scene,48,base,102,0,base*.5-.26,3,kit.facade(1,48,base));
+  box(scene,4,.20,102,-24,base-.10,3,floor);box(scene,4,.20,102,24,base-.10,3,floor);
+  for(const side of [-1,1])for(let z=-43;z<=37;z+=13){
+   const h=14+(Math.abs(z*13)%22),x=side*34;
+   box(scene,13,h,11.5,x,h/2,z,kit.facade(kit.pickFacade(.46),13,h));
+   box(scene,1.2,.16,6,x-side*7.2,base+3.4,z,steel);
+   box(scene,.13,3,.13,side*22.5,base+1.5,z,steel);box(scene,.66,.12,.37,side*22.3,base+3,z,amber);
+  }
+  for(let z=-40;z<40;z+=6.4)box(scene,.15,.015,2.4,0,base+.012,z,amber);
+  if(kind==='helis')box(scene,22,.45,9,0,10.67,49,steel);
+ }else{
+  // Continuous skyline around the aircraft's circular flight corridor. No
+  // recycled sky cards and no floating towers. Keep the center flight clear.
+  for(let i=0;i<18;i++)for(let ring of [42,75,155,193]){
+   const a=i/18*Math.PI*2, x=Math.sin(a)*ring,z=Math.cos(a)*ring;
+   const h=11+((i*31+ring*7)%25),w=8+(i%4)*2;
+   box(scene,w,h,w+4,x,h/2,z,kit.facade(kit.pickFacade(.50),w,h));
+   box(scene,w+.18,.20,w+4.18,x,h+.10,z,steel);
+  }
+ }
+ finishEnvironment(scene);return {decor:[],updaters:[],rain:null};
+}
+export function buildDoorGun(){
+ const g=new THREE.Group(),mount=group(g,0,0,0);box(g,.16,.91,.19,0,-.39,0,steel);
+ const m=barrel(mount,0,.11,.06,1.28);box(m,.44,.34,.38,-.25,.02,.14,paintCache.get('heli')||machinePaint('heli'));
+ for(const x of [-.18,.18])box(m,.095,.16,.31,x,.10,-.24,dark);
+ g.userData.pivot=mount;return g;
+}

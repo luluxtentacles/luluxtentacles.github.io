@@ -1,20 +1,22 @@
+import {makeMachineWave} from './mechanical-encounters.js?v=sv103';
 // ---------- contracts: stages of waves (pure, seeded) ----------
 import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SUBBOSS_CAST_FEMALE, SNIPER_CAST, SNIPER_CAST_FEMALE, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES, BOSS_HP,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, WAVES_PER_STAGE, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SNIPER_LOOK_DROP, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel, hashSeed,
-} from './config.js?v=sv102';
-import {assignEnemyArmour,ROCKET_TROOPER_HP} from './enemy-armour.js?v=sv102';
-import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv102';
-import { rooftopFlight, aerialPose } from './aerial-flight.js?v=sv102';
-import { generateVcopLayout } from './vcop-gen.js?v=sv102';
-import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv102';
-import { SHOTGUN_RUSHER_HP, SNIPER_HABITS, splitSniperPatrols } from './engagement.js?v=sv102';
-import {avenuePedestrianSpot} from './sniper-nav.js?v=sv102';
-import { vcopFloorAt } from './vcop-nav.js?v=sv102';
+} from './config.js?v=sv103';
+import {assignEnemyArmour,rocketTrooperHp} from './enemy-armour.js?v=sv103';
+import {hostagePairPose} from './npc-behaviour.js?v=sv103';
+import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv103';
+import { rooftopFlight, aerialPose } from './aerial-flight.js?v=sv103';
+import { generateVcopLayout } from './vcop-gen.js?v=sv103';
+import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv103';
+import { SHOTGUN_RUSHER_HP, SNIPER_HABITS, splitSniperPatrols } from './engagement.js?v=sv103';
+import {avenuePedestrianSpot} from './sniper-nav.js?v=sv103';
+import { vcopFloorAt } from './vcop-nav.js?v=sv103';
 
-import {chaseDurability,convoyGroup} from './chase-damage.js?v=sv102';
-import {difficultyRules, normalizeDifficulty, ENTRY_ROUTES, reorderForEntry} from './difficulty.js?v=sv102';
+import {chaseDurability,convoyGroup} from './chase-damage.js?v=sv103';
+import {difficultyRules, normalizeDifficulty, ENTRY_ROUTES, reorderForEntry} from './difficulty.js?v=sv103';
 
 // Balance each encounter rather than exhausting an all-male prefix of the
 // cast list. The first gender and the actors are seeded independently of
@@ -259,7 +261,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
 
   let gunmen = isChase ? 0 : (bossBattle ? 0 : wcfg.gunmen + gunmanExtra);
   let vcopBossCoverSets = null;
-  const wantHostage = !!wcfg.hostage && !isVcop;
+  const wantHostage = !!wcfg.hostage && !isChase && (!isVcop || (!bossBattle && !!vp.arcadeLayout?.rooms?.[0]?.enclosed));
   const captorCount = wantHostage ? Math.max(1, Math.min(3, wcfg.captors || 2)) : 0;
   // Virtua Cop sections are dense: fill five cover spots per camera area
   // (with spare spots left for cover-to-cover sprints), on top of any captors.
@@ -283,8 +285,9 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
       gunmen = 4 + rules.extraGuards;
     }
   }
-  const clearPairs = vPairs.filter(pairClearOfRoutes);
-  const pairPool = clearPairs.length ? clearPairs : vPairs;
+  const objectivePairs = vPairs.length?vPairs:isVcop&&wantHostage?civPool.filter(s=>s.scene===0).map(s=>({...s,group:s.group||'hostage'})):[];
+  const clearPairs = objectivePairs.filter(pairClearOfRoutes);
+  const pairPool = clearPairs.length ? clearPairs : objectivePairs;
   const hostagePair = wantHostage ? (pairPool[Math.floor(r() * pairPool.length)] || vPairs[0]) : null;
   const freePairs = pairPool.filter((p) => p !== hostagePair && (!hostagePair || Math.hypot(p.x - hostagePair.x, p.z - hostagePair.z) > 2.4));
   const bombPool = freePairs.length ? freePairs : pairPool.filter((p) => p !== hostagePair);
@@ -330,28 +333,21 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
   const decoyCast = CAST.find((c) => c.id === lp[1]);
   let contractName = CONTRACT_NAMES[(stageIndex * 3 + waveIdx) % CONTRACT_NAMES.length];
 
-  // hostage + flanking captors first so nothing else lands on them
+  // Linked hostage shield with an optional flanking captor. Both are
+  // anchored in the actual first-stage sightline, rather than side by side.
   const hostages = [];
   if (hostagePair) {
-    const nCap = captorCount;
-    const capOffsets = nCap === 1 ? [-0.78] : nCap === 2 ? [-0.78, 0.78] : [-1.32, 0.78, 1.32];
-    for (let i = 0; i < nCap; i++) {
-      const ox = capOffsets[i];
-      const oz = i === 0 ? -0.06 : (i - 1) * 0.12;
-      addChar(nextEnemyCast(), {
-        x: hostagePair.x + ox, y: hostagePair.y || 0, z: hostagePair.z + oz,
-        homeX: hostagePair.x + ox, homeZ: hostagePair.z + oz,
-        faceY: (hostagePair.faceY || 0) + (ox < 0 ? 0.28 : -0.28),
-        role: 'enemy', isTarget: true, captor: true, name: 'captor', spotGroup: hostagePair.group,
-      });
+    const nCap=captorCount,kind=isVcop&&castSeed%2?'low-shield':'shield',pose=hostagePairPose(hostagePair,vp.cam,kind);
+    let holder;
+    for(let i=0;i<nCap;i++){
+      const p=i===0?pose.holder:{x:hostagePair.x+Math.cos(pose.holder.faceY)*(i%2?1:-1)*1.12,y:hostagePair.y||0,z:hostagePair.z-Math.sin(pose.holder.faceY)*(i%2?1:-1)*1.12,faceY:pose.holder.faceY};
+      const c=addChar(nextEnemyCast(),{...p,homeX:p.x,homeZ:p.z,role:'enemy',isTarget:true,captor:true,name:i===0?'hostage taker':'captor',spotGroup:hostagePair.group,arcadeScene:hostagePair.scene??0,weapon:'pistol_service'});
+      if(!i){holder=c;c.holdingHostage=true;c.height=Math.max(c.height,1.83);}
     }
-    gunmen = Math.max(0, gunmen - nCap);
-    const hCast = HOSTAGE_CASTS[(stageIndex + waveIdx) % HOSTAGE_CASTS.length];
-    const hostage = addChar(hCast, {
-      x: hostagePair.x, y: hostagePair.y || 0, z: hostagePair.z,
-      homeX: hostagePair.x, homeZ: hostagePair.z,
-      faceY: hostagePair.faceY || 0, role: 'hostage', pose: 'sit', hostage: true, spotGroup: hostagePair.group,
-    });
+    gunmen=Math.max(0,gunmen-nCap);
+    const hCast=HOSTAGE_CASTS[(stageIndex+waveIdx)%HOSTAGE_CASTS.length];
+    const hostage=addChar(hCast,{...pose.hostage,homeX:pose.hostage.x,homeZ:pose.hostage.z,role:'hostage',pose:'stand',hostage:true,spotGroup:hostagePair.group,arcadeScene:hostagePair.scene??0,holderId:holder.id,hostageCrouch:pose.crouch,hostageKind:kind});
+    holder.shieldId=hostage.id;
     hostages.push(hostage);
   }
 
@@ -651,15 +647,15 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
   // One seeded trooper per ground encounter; helicopter airstrike waves keep
   // the rocket commander as their only launcher.
   const rocketPool=chars.filter(c=>c.role==='enemy'&&c.isTarget&&!c.captor&&!c.shotgunner&&!c.mountedGunner);
-  if(rocketPool.length&&wcfg.scenario!=='airstrike'){
+  if(rocketPool.length&&wcfg.scenario!=='airstrike'&&(!isChase||vp.forwardChase)){
     const snipers=areaMode==='sniper'?rocketPool.filter(c=>c.weapon==='rifle_tactical'):[];
     const reserves=rocketPool.filter(c=>!c.chaseReserve);
     const base=snipers.length?snipers:reserves.length?reserves:rocketPool;
     const h=((castSeed>>>0)^Math.imul(waveIdx+1,0x45d9f3b))>>>0;
-    const trooper=base[h%base.length];
-    const hp=ROCKET_TROOPER_HP;
-    trooper.rocketTrooper=true;trooper.weapon='rocket_arcade';trooper.name='rocket trooper';
-    trooper.hp=hp;trooper.maxHp=hp;
+    const groups=isVcop?[...new Set(base.map(c=>c.arcadeScene??0))].map(g=>base.filter(c=>(c.arcadeScene??0)===g)):[base];
+    for(const pool of groups){const trooper=pool[h%pool.length],hp=rocketTrooperHp(areaMode);
+      trooper.rocketTrooper=true;trooper.weapon='rocket_arcade';trooper.name='rocket trooper';trooper.hp=hp;trooper.maxHp=hp;}
+
   }
   chars.forEach((ch,i)=>assignEnemyArmour(ch,areaMode,castSeed,i));
   const targets = [];
@@ -689,12 +685,12 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
   });
 
   let scenario = wcfg.scenario || (wantHostage ? 'rescue' : wcfg.bomb ? 'bomb' : wcfg.boss ? 'boss' : wcfg.contract ? 'contract' : 'assault');
-  if (areaMode !== 'sniper' && (scenario === 'contract' || scenario === 'duel' || scenario === 'rescue')) scenario = 'assault';
+  if (areaMode !== 'sniper' && (scenario === 'contract' || scenario === 'duel' || scenario === 'rescue'&&!wantHostage)) scenario = 'assault';
   const sinfo = SCENARIO_INFO[scenario] || SCENARIO_INFO.assault;
   const sniperWipe = areaMode === 'sniper' && !bossBattle;
   const scenarioMult = (scenario === 'assault' || scenario === 'airstrike' || scenario === 'duel') ? 1.2 : scenario === 'bomb' ? 1.1 : 1;
   let objectiveShort = sinfo.short;
-  if (scenario === 'rescue') objectiveShort = `Free the hostage - drop ${captorCount} captor${captorCount === 1 ? '' : 's'} and wipe every armed enemy`;
+  if (scenario === 'rescue') objectiveShort = `Free the hostage - aim above the shield and drop ${captorCount} captor${captorCount === 1 ? '' : 's'} and wipe every armed enemy`;
   else if (scenario === 'bomb') objectiveShort = `Defuse the charge - ${bomb ? bomb.timer : 42}s on the clock`;
   else if (scenario === 'duel') objectiveShort = `Take down the enemy sniper${sniperCount === 1 ? '' : 's'} - watch the DANGER ring`;
   else if (scenario === 'airstrike') objectiveShort = `Clear the rooftop from the helicopter - ${wcfg.gunmen + gunmanExtra} armed targets`;
@@ -719,7 +715,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
   const note = def.note
     + (sniperWipe ? ' Wipe every armed enemy in the area to clear it - the area ends only when every target is down.' : '')
     + (wcfg.contract ? ` Contract kill: find and drop ${contractName}; identify the assigned targets; they seek cover after your first shot and attempt to escape 30 seconds later.` : '')
-    + (wantHostage ? ` the kneeling hostage must not be hit; captors are counting down to executing them, so drop every captor before the timer runs out.` : '')
+    + (wantHostage ? ` the hostage is held in front of a captor; use a precise headshot in sniper levels; captors are counting down, so drop every captor before the timer runs out.` : '')
     + (bomb ? ' a planted charge is ticking down - put a round through the pulsing device before the timer ends.' : '')
     + (medkit ? ' a green medkit floats in the scene - shoot it to recover a strike.' : '')
     + (wcfg.contract ? ' a high-value target is hiding among the civilians - find them by description.' : '')
@@ -920,6 +916,7 @@ export function makeStageContract(seed, index, route, difficulty = 'normal') {
         look: { x: baseVp.look.x, y: baseVp.look.y - SNIPER_LOOK_DROP, z: baseVp.look.z },
       });
     }
+    if(waveMode==='vcop'&&!isBossWave&&vp.arcadeLayout?.rooms?.[0]?.enclosed&&((seed+si+wi)%3===0)){wcfg.hostage=true;wcfg.captors=2;wcfg.scenario='rescue';wcfg.bomb=false;wcfg.hostageTime=45;}
     const w = makeWave(def, waveLoc, waveLocId, poolIndex, wi, wcfg, r, vp, waveMode, difficulty);
     if (sniperVariant) w.sniperVariant = sniperVariant;
     w.arcade = !!(vp && vp.arcade);
@@ -966,6 +963,10 @@ export function makeStageContract(seed, index, route, difficulty = 'normal') {
     // Longer connected episode gets a time allowance regardless of chosen entry.
     waves.forEach(w=>w.time+=95);
   }
+  // Introduce five original mechanical encounters across a full campaign;
+  // keep the original human finale and the chosen entry route intact.
+  const machineKind=({1:'mech',3:'ifv',5:'helis',7:'heliv',9:'pursuit'})[si];
+  if(machineKind){const extra=makeMachineWave(machineKind,normalizeDifficulty(difficulty));waves.splice(waves.length-1,0,extra);waves[0].time+=extra.time;waves.forEach((w,i)=>w.stageAreaLabel='area '+(i+1));}
   let rmin = Infinity, rmax = 0;
   for (const w of waves) {
     rmin = Math.min(rmin, w.rangeMin);
@@ -994,6 +995,12 @@ export function makeAllContracts(seed) {
 // be tested from the start button without a stage picker. Seed codes are also
 // exposed as quick-test buttons on the start screen.
 const TEST_SCENARIOS = {
+  TMECH:{label:'Test: Warden mech',machine:'mech',mode:'vcop',locId:'skyline'},
+  TIFV:{label:'Test: Bastion tracked carrier',machine:'ifv',mode:'vcop',locId:'skyline'},
+  THELIS:{label:'Test: helicopter sniper duel',machine:'helis',mode:'sniper',locId:'skyline'},
+  THELIV:{label:'Test: helicopter VCOP duel',machine:'heliv',mode:'vcop',locId:'skyline'},
+  THELICHASE:{label:'Test: helicopter gunship pursuit',machine:'pursuit',mode:'vcop',locId:'skyline'},
+  THOSTGI:{label:'Test: indoor hostage shield',mode:'vcop',style:'rooms',locId:'tower',rescue:true},
   TSKYPORTI:{label:'Test: Cinder Skyport indoors',mode:'vcop',style:'rooms',locId:'skyport'},
   TSKYPORTO:{label:'Test: Cinder Skyport outdoors',mode:'vcop',style:'street',locId:'skyport'},
   TSKYPORTS:{label:'Test: Cinder Skyport sniper',mode:'sniper',locId:'skyport'},
@@ -1054,6 +1061,10 @@ export function makeTestContract(seedStr, route, difficulty = 'normal') {
   if (!sc) return makeStageContract(hashSeed(String(seedStr || '')), 0, route, difficulty);
   const seed = ((hashSeed(seedStr) ^ 0x7e57c0de) >>> 0) || 1;
   const r = mulberry32(seed);
+  if(sc.machine){
+    const w=makeMachineWave(sc.machine,normalizeDifficulty(difficulty));w.stageAreaLabel='test level';
+    return {stage:0,id:'test-'+code.toLowerCase(),title:sc.label,tag:'TEST',location:w.location,place:w.locationTitle,storyIn:'Mechanical threat ahead.',storyOut:'Encounter cleared.',def:STAGES[0],routeLocations:[w.location],routeTitles:[w.locationTitle],routeVantages:[w.vantage.name],routeVantageOrder:[0],modeOrder:[w.mode],modes:[w.mode],wind:0,waves:[w],route,difficulty:normalizeDifficulty(difficulty),rangeMin:w.rangeMin,rangeMax:w.rangeMax,testMode:true,testCode:code};
+  }
   if(sc.sequence){
     const a=makeTestContract(sc.sequence[0],route,difficulty),b=makeTestContract(sc.sequence[1],route,difficulty);
     const waves=[a.waves[0],b.waves[0]];waves[0].time=180;if(code==='TELEVATOR')waves[1].arrivalKind='elevator';
@@ -1114,6 +1125,7 @@ export function makeTestContract(seedStr, route, difficulty = 'normal') {
   const wLoc = mode === 'vcop'
     ? Object.assign({}, waveLoc, { spots: vp.arcadeLayout.spots, pairs: vp.arcadeLayout.pairs, routes: [] })
     : waveLoc;
+  if(sc.rescue&&mode==='vcop'){wcfg.hostage=true;wcfg.captors=2;wcfg.scenario='rescue';wcfg.hostageTime=45;}
   const w = makeWave(def, wLoc, locId, 0, 0, wcfg, r, vp, mode, difficulty);
   w.arcade = !!(vp && vp.arcade);
   w.arcadeLayout = (vp && vp.arcadeLayout) || null;

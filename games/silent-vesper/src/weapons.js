@@ -498,3 +498,21 @@ export function poseRappelGrip(rig, rope, height, progress, landing=0){
   }
   root.updateMatrixWorld(true);
 }
+
+// Hold the captive's shoulder with the free hand while the sidearm remains
+// in the right hand. The captive raises both hands to shoulder level.
+export function poseHostageGrip(holder,hostage){
+ if(!holder?.bones||!hostage?.bones)return;
+ const h=hostage.bones,b=holder.bones;
+ hostage.root.updateMatrixWorld(true);holder.root.updateMatrixWorld(true);
+ const anchor=h.neck_01?.getWorldPosition(new THREE.Vector3());if(!anchor)return;
+ const q=holder.root.getWorldQuaternion(new THREE.Quaternion()),side=new THREE.Vector3(1,0,0).applyQuaternion(q),forward=new THREE.Vector3(0,0,1).applyQuaternion(q);
+ const grip=anchor.clone().addScaledVector(side,.13).addScaledVector(forward,-.08);grip.y-=.08;
+ if(b.upperarm_l&&b.lowerarm_l&&b.hand_l)solveArm(b.upperarm_l,b.lowerarm_l,b.hand_l,grip,side.clone().multiplyScalar(-1));
+ for(const s of ['l','r']){
+  const upper=h['upperarm_'+s],lower=h['lowerarm_'+s],hand=h['hand_'+s];if(!upper||!lower||!hand)continue;
+  const sign=s==='r'?1:-1;const target=anchor.clone().addScaledVector(side,sign*.26).addScaledVector(forward,.18);target.y+=.09;
+  solveArm(upper,lower,hand,target,side.clone().multiplyScalar(sign));
+ }
+ holder.root.updateMatrixWorld(true);hostage.root.updateMatrixWorld(true);
+}

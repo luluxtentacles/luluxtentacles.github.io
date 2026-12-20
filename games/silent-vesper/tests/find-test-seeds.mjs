@@ -3,8 +3,8 @@
 import { register } from 'node:module';
 register('./three-loader.mjs', import.meta.url);
 
-const { makeStageContract } = await import('../src/contracts.js?v=sv102');
-const { hashSeed } = await import('../src/config.js?v=sv102');
+const { makeStageContract } = await import('../src/contracts.js?v=sv103');
+const { hashSeed } = await import('../src/config.js?v=sv103');
 const seeds = process.argv.slice(2).length ? process.argv.slice(2) : ['SV62', 'VESPER', 'NANA', 'TEST1', 'ABC123', 'SEED1'];
 
 for (const seed of seeds) {

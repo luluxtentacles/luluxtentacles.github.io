@@ -32,3 +32,21 @@ export function sampleHeading(rail,t){
   const pitch=rail.pitch0*(1-smooth(t/.23))+rail.pitch1*smooth((t-.70)/.30);
   return {yaw,pitch};
 }
+
+// Distance-based rail timing: accelerate, cruise, brake. Unlike quadratic
+// easing, most of the walk is at the same speed regardless of path length.
+export function railProgress(t,r=.16){
+ t=Math.max(0,Math.min(1,t));r=Math.max(.01,Math.min(.49,r));
+ if(t<r)return t*t/(2*r*(1-r));
+ if(t>1-r)return 1-(1-t)**2/(2*r*(1-r));
+ return (t-r/2)/(1-r);
+}
+export function railTravelDuration(length,kind='',climb=false){
+ const speed=kind.includes('escalator')?2.3:climb?3.05:4.7;
+ return Math.max(.75,length/(speed*.84));
+}
+export function carStopProgress(t){
+ const q=Math.max(0,Math.min(1,t/.48));
+ // Smooth braking, with zero acceleration at both endpoints.
+ return {speed:1-smooth(q),merge:smooth(q),walk:Math.max(0,Math.min(1,(t-.48)/.52))};
+}

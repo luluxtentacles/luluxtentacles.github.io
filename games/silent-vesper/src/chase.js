@@ -1,12 +1,13 @@
-import {ROCKET_TROOPER_HP} from './enemy-armour.js?v=sv102';
+import {rocketCanEnter} from './npc-behaviour.js?v=sv103';
+import {ROCKET_TROOPER_HP} from './enemy-armour.js?v=sv103';
 // Pursuit vehicles: original modular mesh, exact wheel and driver volumes.
 import * as THREE from 'three';
-import {chasePeekFuse,releaseAimSlot} from './aim-budget.js?v=sv102';
-import {clamp} from './config.js?v=sv102';
-import {createUrbanVehicle,mountConvoyGun} from './vehicle-art.js?v=sv102';
-import {createPersonRig,setAnim} from './characters.js?v=sv102';
-import {initChaseDurability,chaseDurability,convoyRetreatOffset,CONVOY_PHASES} from './chase-damage.js?v=sv102';
-import {chaseRoadPose} from './chase-stage.js?v=sv102';
+import {chasePeekFuse,releaseAimSlot} from './aim-budget.js?v=sv103';
+import {clamp} from './config.js?v=sv103';
+import {createUrbanVehicle,mountConvoyGun} from './vehicle-art.js?v=sv103';
+import {createPersonRig,setAnim} from './characters.js?v=sv103';
+import {initChaseDurability,chaseDurability,convoyRetreatOffset,CONVOY_PHASES} from './chase-damage.js?v=sv103';
+import {chaseRoadPose} from './chase-stage.js?v=sv103';
 export function loadChaseModel(){return Promise.resolve();}
 export function buildChaseCar(ch,parent){
  const colors=[0x285d70,0x6e3339,0x74674b,0x46555b,0x35374d,0x56665c,0x626975,0x392f41];
@@ -74,7 +75,7 @@ export function stepChase(S, dt) {
   S.chasePhaseT=(S.chasePhaseT||0)+dt;
   const phase=S.chasePhase||0,forward=!!S.wave.forwardChase;
   const active=S.chars.filter(c=>c.car&&!c.down&&!c.pendingChase&&!c.chaseRetreating).length;
-  const reserve=S.chars.find(c=>c.car&&!c.down&&c.pendingChase&&c.chasePhaseGroup===phase);
+  const reserve=S.chars.find(c=>c.car&&!c.down&&c.pendingChase&&c.chasePhaseGroup===phase&&S.chars.filter(g=>g.carOwner===c.id).every(g=>rocketCanEnter(S.chars,g)));
   if(reserve&&(active<2||S.chasePhaseT>=reserve.chaseDelay)&&(!S.lastChaseArrival||elapsed-S.lastChaseArrival>2.0)){
     S.lastChaseArrival=elapsed;reserve.pendingChase=false;reserve.hidden=false;reserve.carMesh.visible=true;
     reserve.arrivalT=0;reserve.chaseT=0;

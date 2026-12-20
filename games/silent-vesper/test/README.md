@@ -23,3 +23,19 @@ Version sv101: `test/mission-routes.test.mjs` uses the vendored Three.js rather 
 Version sv102: `test/world-armour.test.mjs` constructs all twelve new indoor/outdoor/sniper scenarios and eight legacy sniper backgrounds with the real vendored Three.js module. It checks the continuous city foundations (including the helicopter insertion), UV scrolling and physical road streamers in both directions, seeded HP/armour tiers, 3 HP rocket troopers, and ten fabric patterns. Canvas drawing is mocked; visual clipping and GPU performance still need an interactive browser pass.
 
 New playable test seeds (also selectable in the test menu): TSKYPORTI/O/S, TGARDENI/O/S, TARCHIVEI/O/S, TESTATEI/O/S (I=indoor, O=outdoor, S=sniper).
+
+## sv103: behavior, machinery and movement
+
+Terminology for the game designer: **chapter** = campaign mission (legacy `contract` / `STAGES`); **level** = one biome or whole encounter (legacy `wave`); **stage** = an individual combat stop within that level (legacy `roadGroup` / `road.idx`). Reinforcements are waves within a stage, not additional levels.
+
+| Seed | Verify in browser |
+| --- | --- |
+| THOSTGI | Indoor body-shield encounter; civilians flee when enemy aims; shoot around hostage |
+| THOSTG / THOSTGR | Linked head-only rescue, head exposed above captive |
+| TCONTR / TDUAL | First shot triggers genuine cover routing; after thirty seconds the target heads for an exit |
+| TDISEMBARK / TCARHELI | Vehicle slows, moves toward curb, stops, then player exits; the next level's entry remains visible |
+| TMECH / TIFV | Original articulated mech / tracked carrier; cyan sensor double damage |
+| THELIS / THELIV | Moving helicopter boss using sniper / arcade controls |
+| THELICHASE | Aerial pursuit with mounted door gun, moving city and escort helicopters |
+
+`test/npc-mechanical.test.mjs` builds the five encounters with real Three.js and validates animated local-space hitboxes, visible sensors, rocket exclusivity, shelter routes, hostage links, continuous rail timing and the vehicle stop. Manual checks: verify visuals on desktop/mobile, audible SMG cadence and sound mix, difficulty/AI pacing, and coverage of individual authored transitions. The procedural meshes and textures are original, not imported proprietary game assets.
