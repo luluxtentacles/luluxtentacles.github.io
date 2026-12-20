@@ -1,14 +1,14 @@
-import {streetSightScreens} from './vcop-connectors.js?v=sv89';
-import {facadeTexture} from './art-images.js?v=sv89';
-import {createUrbanVehicle} from './vehicle-art.js?v=sv89';
-import {finishEnvironment,cargoCrate,ventilationUnit} from './scene-art.js?v=sv89';
+import {streetSightScreens} from './vcop-connectors.js?v=sv90';
+import {facadeTexture} from './art-images.js?v=sv90';
+import {createUrbanVehicle} from './vehicle-art.js?v=sv90';
+import {finishEnvironment,cargoCrate,ventilationUnit} from './scene-art.js?v=sv90';
 // Virtua Cop stage builder. Builds either the outdoor arcade street or an
 // indoor room-to-room run from the layout handed in by the procedural generator
 // (vcop-gen.js). All cover props are placed from layout.covers; all camera
 // scene data comes from layout.scenes. One scene per generated layout.
 import * as THREE from 'three';
-import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv89';
-import { makeCityKit } from './city-kit.js?v=sv89';
+import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv90';
+import { makeCityKit } from './city-kit.js?v=sv90';
 
 function hashStr(s) {
   let h = 2166136261 >>> 0;
@@ -250,6 +250,21 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
       cool.position.set(22, 26, 8); scene.add(cool);
     }
     const chunks = Array.isArray(layout.rooms) ? layout.rooms : [];
+    if(layout.rooftop){
+      scene.background=new THREE.Color(layout.roofTheme==='harbour'?0x182b3f:0x182033);
+      scene.fog=new THREE.Fog(0x182638,75,250);
+      scene.add(new THREE.HemisphereLight(0xc3e6ff,0x424254,1.35));
+      const moon=new THREE.DirectionalLight(0xd9e7ff,1.6);moon.position.set(15,36,20);scene.add(moon);
+      const b=layout.bounds,groundMat=new THREE.MeshStandardMaterial({color:0x1e2935,roughness:.89});
+      addBox(scene,260,.3,260,(b.xMin+b.xMax)/2,-3.25,(b.zMin+b.zMax)/2,groundMat);
+      for(let i=0;i<32;i++){
+        const col=i%8,row=Math.floor(i/8),x=-85+col*24,z=-68+row*43;
+        if(x>b.xMin-9&&x<b.xMax+9&&z>b.zMin-9&&z<b.zMax+9)continue;
+        const bh=10+rand()*29,bw=9+rand()*7,bd=10+rand()*7;
+        addBox(scene,bw,bh,bd,x,bh/2-3,z,kit.facade(kit.pickFacade(.55),bw,bh));
+        addBox(scene,bw+.2,.23,bd+.2,x,bh-2.9,z,darkMetal);
+      }
+    }
     const defaultRh = layout.roomHalf || 7.4, H = layout.roomHeight || 4.4;
     const doorH = layout.doorH || 3.1, doorHalf = layout.doorHalf || 2.3;
     const trimMat = new THREE.MeshStandardMaterial({ color: roomPal.trim, roughness: 0.42, metalness: 0.45 });
@@ -277,7 +292,46 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
       const localTheme = rm.theme || theme;
       const palette = ROOM_PALETTES[localTheme] || roomPal;
       yOff = 0;
-      if (enclosed) {
+      if(layout.rooftop){
+        // Structural foundation reaches street level, with paneled exterior
+        // instead of floating platforms. The three connected wings share a
+        // skyline and are physically linked by the generated descending stairs.
+        const base=-3.0,depth=rm.halfD*2,width=(rm.walkHalfW||defaultRh)*2;
+        const shell=kit.facade(kit.pickFacade(.55),Math.max(width,depth),fy-base);
+        addBox(g,width,fy-base-.20,depth,0,(fy+base)/2-.10,0,shell);
+        for(let by=base+3;by<fy-1;by+=3.2){
+          for(const sign of [-1,1]){
+            addBox(g,width+.12,.14,.16,0,by,sign*(hd+.07),trimMat);
+            addBox(g,.16,.14,depth+.12,sign*(width/2+.07),by,0,trimMat);
+          }
+        }
+      }
+      if(layout.rooftop&&idx===0){
+        const rw=rm.walkHalfW||defaultRh;
+        const roofMat=new THREE.MeshStandardMaterial({color:0x53626c,roughness:.83,metalness:.15});
+        addBox(g,rw*2,.20,hd*2,0,fy-.10,0,roofMat);
+        // Rear landing pad, illuminated safety markings, perimeter parapets,
+        // service access portal through to the genuine downstairs connector.
+        const padZ=hd-4.3,paint=new THREE.MeshStandardMaterial({color:0xe7d3a6,roughness:.75});
+        for(const x of [-3.15,3.15])addBox(g,.16,.018,6.3,x,fy+.012,padZ,paint);
+        for(const z of [padZ-3.15,padZ+3.15])addBox(g,6.3,.018,.16,0,fy+.012,z,paint);
+        for(const x of [-.8,.8])addBox(g,.24,.021,2.25,x,fy+.016,padZ,paint);
+        addBox(g,1.65,.021,.24,0,fy+.016,padZ,paint);
+        for(const sx of [-1,1]){
+          addBox(g,.25,.86,hd*2,sx*rw,fy+.43,0,concreteMat);
+          addBox(g,.33,.07,hd*2,sx*rw,fy+.89,0,chromeMat);
+          for(const z of [-hd+1.5,0,hd-1.5])addBox(g,.20,.12,.23,sx*(rw-.17),fy+.94,z,glowPick(0xffa85d));
+          addBox(g,rw-2.25,.86,.25,sx*(rw+2.25)/2,fy+.43,-hd,concreteMat);
+        }
+        addBox(g,rw*2,.75,.25,0,fy+.375,hd,concreteMat);
+        // The real open stair entrance is framed but never walled off.
+        for(const sx of [-1,1])addBox(g,.20,2.7,.45,sx*2.27,fy+1.35,-hd,trimMat);
+        addBox(g,4.75,.23,.45,0,fy+2.72,-hd,trimMat);
+        signAt('STAIR ACCESS',0,fy+2.63,-hd+.25,3.2,.36,0xc1e9ff,0,g);
+        for(const sx of [-1,1]){
+          const hv=ventilationUnit(1.15,.55,.5);hv.position.set(sx*(rw-1.05),fy+.01,-hd+1.6);g.add(hv);
+        }
+      }else if (enclosed) {
         const wm = roomWallMats[idx % roomWallMats.length], fm = roomFloorMats[idx % roomFloorMats.length];
         addBox(g, rh * 2, 0.16, hd * 2, 0, fy - 0.08, 0, fm);
         addBox(g, rh * 2 + 0.4, 0.22, hd * 2, 0, fy + H + 0.11, 0, ceilMat);
@@ -325,7 +379,7 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
           addBox(g, doorHalf * 2 + 0.16, 0.16, 0.12, 0, fy + doorH, wz, doorSide);
         };
         endWall(-hd, -1, idx < 2);
-        endWall(hd, 1, idx > 0);
+        endWall(hd, 1, true);
         for (const side of [-1, 1]) {
           addBox(g, 0.06, 0.07, Math.max(2, hd * 1.45), side * (rh - 0.3), fy + 1.12, 0, glowPick());
           for (let k = 0; k < 2; k++) {

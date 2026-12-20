@@ -1,0 +1,35 @@
+// Component durability is independent: a tyre only fails after four points
+// of damage on THAT tyre, not four hits scattered across the car.
+export const WHEEL_HP=4;
+export const CHASE_DURABILITY=Object.freeze({
+ regular:Object.freeze({body:16,driver:5,commander:1}),
+ boss:Object.freeze({body:28,driver:12,commander:10}),
+});
+export const chaseDurability=boss=>CHASE_DURABILITY[boss?'boss':'regular'];
+export function initChaseDurability(car) {
+ const hp=chaseDurability(car.bossVehicle);
+ car.carMaxHp=car.carHp=hp.body;car.driverMaxHp=car.driverHp=hp.driver;
+ car.wheelHp=[WHEEL_HP,WHEEL_HP,WHEEL_HP,WHEEL_HP];
+ return car;
+}
+export function damageChaseHealth(car,hit){
+ const damage=Math.max(0,Number(hit.damage??1)||0), hp=chaseDurability(car.bossVehicle);
+ if(!Number.isFinite(car.carHp))car.carHp=hp.body;
+ if(!Number.isFinite(car.driverHp))car.driverHp=hp.driver;
+ if(!car.wheelHp)car.wheelHp=[WHEEL_HP,WHEEL_HP,WHEEL_HP,WHEEL_HP];
+ if(hit.zone==='wheel'){
+   const i=Number.isInteger(hit.wheelIndex)?hit.wheelIndex:-1;
+   if(i<0||i>=car.wheelHp.length)return {wrecked:false,partBroken:false,remaining:null};
+   car.wheelHp[i]=Math.max(0,car.wheelHp[i]-damage);
+   const partBroken=car.wheelHp[i]===0;
+   if(partBroken)car.carHp=0;
+   return {wrecked:car.carHp<=0,partBroken,remaining:car.wheelHp[i],max:WHEEL_HP};
+ }
+ if(hit.zone==='driver'){
+   car.driverHp=Math.max(0,car.driverHp-damage);
+   const partBroken=car.driverHp===0;if(partBroken)car.carHp=0;
+   return {wrecked:car.carHp<=0,partBroken,remaining:car.driverHp,max:car.driverMaxHp||hp.driver};
+ }
+ car.carHp=Math.max(0,car.carHp-damage);
+ return {wrecked:car.carHp<=0,partBroken:car.carHp===0,remaining:car.carHp,max:car.carMaxHp||hp.body};
+}

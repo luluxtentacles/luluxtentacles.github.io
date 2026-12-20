@@ -4,9 +4,9 @@ import { register } from 'node:module';
 
 register('./three-loader.mjs', import.meta.url);
 
-const { makeStageContract } = await import('../src/contracts.js?v=sv89');
-const { hitTestPerson, effectiveCoverTop } = await import('../src/ballistics.js?v=sv89');
-const { hashSeed, BOSS_POST_PEEK_AIM, BOSS_VCOP_POST_PEEK_AIM } = await import('../src/config.js?v=sv89');
+const { makeStageContract } = await import('../src/contracts.js?v=sv90');
+const { hitTestPerson, effectiveCoverTop } = await import('../src/ballistics.js?v=sv90');
+const { hashSeed, BOSS_POST_PEEK_AIM, BOSS_VCOP_POST_PEEK_AIM } = await import('../src/config.js?v=sv90');
 
 let failures = 0;
 const ok = (cond, msg) => {
@@ -22,7 +22,7 @@ for (const seed of SEEDS) {
   for (let si = 0; si < STAGES; si++) {
     const c = makeStageContract(seedNum, si, 'a');
     const tag = `${seed}/stage${si + 1}`;
-    ok(c.waves.length === 4, `${tag} has four areas`);
+    ok(c.waves.length === ([2,6].includes(si)?6:4), `${tag} has expected areas`);
     ok(new Set(c.modes).size >= 3 && c.modes.includes('vcop') && c.modes.includes('sniper') && c.modes.includes('chase'),
       `${tag} includes vcop, sniper and chase (${c.modes.join(',')})`);
     const bossWave = c.waves[c.waves.length - 1];

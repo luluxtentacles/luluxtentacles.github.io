@@ -1,10 +1,10 @@
 // Pursuit vehicles: original modular mesh, exact wheel and driver volumes.
 import * as THREE from 'three';
-import {chasePeekFuse,releaseAimSlot} from './aim-budget.js?v=sv89';
-import {clamp} from './config.js?v=sv89';
-import {createUrbanVehicle,mountConvoyGun} from './vehicle-art.js?v=sv89';
-import {createPersonRig,setAnim} from './characters.js?v=sv89';
-import {chaseRoadPose} from './chase-stage.js?v=sv89';
+import {chasePeekFuse,releaseAimSlot} from './aim-budget.js?v=sv90';
+import {clamp} from './config.js?v=sv90';
+import {createUrbanVehicle,mountConvoyGun} from './vehicle-art.js?v=sv90';
+import {createPersonRig,setAnim} from './characters.js?v=sv90';
+import {chaseRoadPose} from './chase-stage.js?v=sv90';
 export function loadChaseModel(){return Promise.resolve();}
 export function buildChaseCar(ch,parent){
  const colors=[0x285d70,0x6e3339,0x74674b,0x46555b,0x35374d,0x56665c,0x626975,0x392f41];
@@ -27,7 +27,7 @@ export function buildChaseCar(ch,parent){
 export function syncChaseCar(ch){
  if(!ch||!ch.carMesh)return;
  const g=ch.carMesh;g.position.set(ch.x,ch.y||0,ch.z);g.rotation.y=ch.faceY??Math.PI;g.updateMatrixWorld(true);
- ch.wheels=g.userData.wheels.map((w,i)=>{const p=w.pivot.getWorldPosition(new THREE.Vector3());return {x:p.x,y:p.y,z:p.z,index:i,damaged:w.damaged,r:w.radius+.025};});
+ ch.wheels=g.userData.wheels.map((w,i)=>{const p=w.pivot.getWorldPosition(new THREE.Vector3());return {x:p.x,y:p.y,z:p.z,index:i,hp:ch.wheelHp?.[i]??4,damaged:w.damaged,r:w.radius+.025};});
  const head=g.userData.driver?.bones.head;
  const p=head?head.getWorldPosition(new THREE.Vector3()):g.localToWorld(g.userData.driverSeat.clone());
  ch.driverHit={x:p.x,y:p.y,z:p.z,r:.25};ch.carBounds=g.userData.bounds;
@@ -37,8 +37,8 @@ export function damageChasePart(ch,hit){
  const g=ch.carMesh;
  if(hit.zone==='wheel'){
   const wheels=ch.wheels||[];
-  let best=null,dist=Infinity;
-  for(const w of wheels){const d=Math.hypot(w.x-hit.point.x,w.y-hit.point.y,w.z-hit.point.z);if(d<dist){best=w;dist=d;}}
+  let best=wheels.find(w=>w.index===hit.wheelIndex)||null,dist=best?0:Infinity;
+  if(!best)for(const w of wheels){const d=Math.hypot(w.x-hit.point.x,w.y-hit.point.y,w.z-hit.point.z);if(d<dist){best=w;dist=d;}}
   if(best){const w=g.userData.wheels[best.index];if(w){w.damaged=true;w.tyre.scale.set(.65,1,.65);w.tyre.material=w.tyre.material.clone();w.tyre.material.color.setHex(0x272526);ch.crashSide=w.side;}}
  }else if(hit.zone==='driver'){
   ch.crashSide=(ch.x>=0?1:-1);
@@ -136,8 +136,12 @@ export function stepChase(S, dt) {
       g.hidden = true;releaseAimSlot(g);
     }
     g.gunLean = clamp((g.gunLean || 0) + ((wantOut ? 1 : 0) - (g.gunLean || 0)) * Math.min(1, dt * 7), 0, 1);
-    const wp=car.carMesh.localToWorld(new THREE.Vector3(side*(.40+.58*g.gunLean),Math.max(.05,(car.carBounds?.hi||.88)-.83),.35));
-    g.x=wp.x;g.y=wp.y;g.z=wp.z;
+    const profile=car.carMesh.userData.profile;
+    const seatWidth=Math.min(.53,(profile?.width||.9)*.58);
+    const seatHeight=(profile?.belt||.88)-.09;
+    g.seatAnchor=car.carMesh.localToWorld(new THREE.Vector3(side*seatWidth,seatHeight,.56));
+    g.seatYaw=car.faceY+Math.PI;g.seatTilt=side*(.08+.66*g.gunLean);
+    g.x=g.seatAnchor.x;g.y=Math.max(0,g.seatAnchor.y-.56);g.z=g.seatAnchor.z;
     g.faceY = Math.atan2(S.baseCam.x-g.x,S.baseCam.z-g.z);
     if (g.rig) {
       g.rig.root.position.set(g.x, g.y, g.z);

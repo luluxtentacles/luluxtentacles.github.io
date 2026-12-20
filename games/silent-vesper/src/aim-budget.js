@@ -1,5 +1,5 @@
 // One budget for all hostile aiming and firing, including specialist enemies.
-import {difficultyRules} from './difficulty.js?v=sv89';
+import {difficultyRules} from './difficulty.js?v=sv90';
 export const MAX_AIMERS = 3; // default (Normal)
 // A completed damaging/blocked shot creates a global hand-off interval.
 // Existing aims can finish, but no empty slot is filled until the wait ends.
@@ -78,6 +78,10 @@ export function selectAimSlots(chars, context, dt, onGrant = () => {}) {
 // exactly the same; this function only controls presentation.
 export function arcadeThreatVisual(aimT, span) {
   const seconds=Math.max(0,Number(aimT)||0);
-  const lead=Math.max(.45,Math.min(1.05,(Number(span)||2)*.45));
-  return {urgent:seconds<=lead,intensity:seconds<=lead?1-Math.min(1,seconds/lead):0};
+  const lead=Math.max(.45,Math.min(1.65,(Number(span)||2)*.62));
+  const urgent=seconds<=lead,elapsed=Math.max(0,lead-seconds),intensity=urgent?elapsed/lead:0;
+  // Integral of rising frequency: phase remains continuous as pulses speed up.
+  const hz=1.35+2.65*intensity;
+  const phase=2*Math.PI*(1.35*elapsed+2.65*elapsed*elapsed/(2*lead));
+  return {urgent,intensity,hz,pulse:.5+.5*Math.cos(phase)};
 }

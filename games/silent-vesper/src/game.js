@@ -9,29 +9,31 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, CAST, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, CONTRACT_LEAVE_TIME, enemyWeaponKind, enemyFireMode, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv89';
-import { difficultyRules, normalizeDifficulty, routeChoices } from './difficulty.js?v=sv89';
-import { aimPriority, eligibleAim, selectAimSlots, releaseAimSlot, chaseAimSeconds, aimHandoffDelay, stepAimHandoff, recordAimHandoff, arcadeThreatVisual } from './aim-budget.js?v=sv89';
-import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv89';
-import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=sv89';
-import { rushViews, rushInFrame, rushDestinations, rushArrived, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv89';
-import { buildMissionTransit, transferKind, transferLabel, transferPose } from './mission-transit.js?v=sv89';
-import { avenueStairPath, bridgeEscape, onAvenueBridge, sniperNavPath } from './sniper-nav.js?v=sv89';
-import {railHeading,sampleHeading} from './rail-motion.js?v=sv89';
-import { PLAYER_WEAPONS, ammoDrop, pelletPattern, weaponForArea, canSwitchWeapon, ammoRewardKey } from './player-weapons.js?v=sv89';
-import { reportSamples, reportWav } from './player-report.js?v=sv89';
-import { touchAimPoint, touchPress, touchRelease, touchOffset, TOUCH_OFFSET_DEFAULT } from './touch-controls.js?v=sv89';
-import { poseRappelGrip } from './weapons.js?v=sv89';
-import { describeAppearance } from './appearance.js?v=sv89';
-import { loadModels, createPersonRig, setAnim, poseArmedArms, updateLocomotion } from './characters.js?v=sv89';
-import {loadEnvironmentArt} from './art-images.js?v=sv89';
-import { buildLocation } from './world-builders.js?v=sv89';
-import { buildVcopStage } from './vcop-stage.js?v=sv89';
-import { buildChaseStage } from './chase-stage.js?v=sv89';
-import { createUrbanVehicle } from './vehicle-art.js?v=sv89';
-import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart } from './chase.js?v=sv89';
-import {streetSightScreens} from './vcop-connectors.js?v=sv89';
-import { planVcopPath, planVcopRailPath, vcopFloorAt, vcopLocalToWorld, vcopObstacleBoxes, vcopPointBlocked } from './vcop-nav.js?v=sv89';
+} from './config.js?v=sv90';
+import { difficultyRules, normalizeDifficulty, routeChoices } from './difficulty.js?v=sv90';
+import { aimPriority, eligibleAim, selectAimSlots, releaseAimSlot, chaseAimSeconds, aimHandoffDelay, stepAimHandoff, recordAimHandoff, arcadeThreatVisual } from './aim-budget.js?v=sv90';
+import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv90';
+import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=sv90';
+import { rushViews, rushInFrame, rushDestinations, rushArrived, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv90';
+import { buildDestinationArrival, arrivalPose } from './destination-arrival.js?v=sv90';
+import { aerialPose } from './aerial-flight.js?v=sv90';
+import { avenueStairPath, bridgeEscape, onAvenueBridge, sniperNavPath } from './sniper-nav.js?v=sv90';
+import {railHeading,sampleHeading} from './rail-motion.js?v=sv90';
+import { PLAYER_WEAPONS, ammoDrop, pelletPattern, weaponForArea, canSwitchWeapon, ammoRewardKey } from './player-weapons.js?v=sv90';
+import { reportSamples, reportWav } from './player-report.js?v=sv90';
+import { touchAimPoint, touchPress, touchRelease, touchOffset, TOUCH_OFFSET_DEFAULT } from './touch-controls.js?v=sv90';
+import { poseRappelGrip } from './weapons.js?v=sv90';
+import { describeAppearance } from './appearance.js?v=sv90';
+import { loadModels, createPersonRig, setAnim, poseArmedArms, updateLocomotion } from './characters.js?v=sv90';
+import {loadEnvironmentArt} from './art-images.js?v=sv90';
+import { buildLocation } from './world-builders.js?v=sv90';
+import { buildVcopStage } from './vcop-stage.js?v=sv90';
+import { buildChaseStage } from './chase-stage.js?v=sv90';
+import { createUrbanVehicle } from './vehicle-art.js?v=sv90';
+import { chaseDurability, initChaseDurability, damageChaseHealth } from './chase-damage.js?v=sv90';
+import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart } from './chase.js?v=sv90';
+import {streetSightScreens} from './vcop-connectors.js?v=sv90';
+import { planVcopPath, planVcopRailPath, vcopFloorAt, vcopLocalToWorld, vcopObstacleBoxes, vcopPointBlocked } from './vcop-nav.js?v=sv90';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -519,7 +521,7 @@ function beginBossCoverShift(ch) {
   const next = covers[nextIdx];
   if (!next) return false;
   const ny = Number.isFinite(next.y) ? next.y : (ch.y || 0);
-  const runSpeed = ch.bossRunSpeed || BOSS_RUN_SPEED;
+  const runSpeed = Math.min(ch.bossRunSpeed || BOSS_RUN_SPEED,3.8);
   const route = bossRoutePoints(ch.x, ch.y || 0, ch.z, next.x, ny, next.z);
   if (!route) { duckIntoCover(ch,0.25); return true; }
   ch.bossCoverIdx = nextIdx;
@@ -527,7 +529,8 @@ function beginBossCoverShift(ch) {
   for (let i = 1; i < route.length; i++) {
     runDist += Math.hypot(route[i].x - route[i - 1].x, (route[i].y || 0) - (route[i - 1].y || 0), route[i].z - route[i - 1].z);
   }
-  ch.bossMove = pathMove(route, Math.max(0.45, runDist / runSpeed));
+  ch.bossMove = pathMove(route, Math.max(0.75, runDist / runSpeed));
+  ch.bossMove.delay=.24;
   ch.coverX = next.x; ch.coverY = ny; ch.coverZ = next.z;
   ch.coverGroup = next.group || ch.coverGroup;
   ch.peekX = Number.isFinite(next.peekX) ? next.peekX : next.x;
@@ -786,7 +789,7 @@ function sfxTick() { tone(720, 0.045, 'square', 0.03); }
 // MLG hitmarker (MyInstants); overlapping voices let fast multi-hit/VCOP
 // exchanges clack without cutting.
 function sfxGood(head) {
-  if (S.muted || !hitVoices.length) return;
+  if (S.muted || S.shot?.weapon==='shotgun' || !hitVoices.length) return;
   const a = hitVoices[hitVoiceIdx++ % hitVoices.length];
   try {
     a.pause();
@@ -1135,7 +1138,7 @@ function applyLocation(locId, wave) {
   const chaseMode = !!(wave && wave.mode === 'chase');
   setArcadeView(!!(wave && (chaseMode || wave.mode === 'vcop' || wave.arcade || (wave.vantage && wave.vantage.arcade))));
   if (chaseMode) ensureChaseScene(!!wave.forwardChase);
-  else if (S.arcadeView) ensureVcopScene(locId, (wave && wave.arcadeLayout) || VCOP_LAYOUT, wave);
+  else if (S.arcadeView || wave?.missionLayout) ensureVcopScene(locId, wave?.missionLayout || wave?.arcadeLayout || VCOP_LAYOUT, wave);
   CAM_V.set(cam.x, cam.y, cam.z);
   LOOK_V.set(look.x, look.y, look.z);
   wideCam.position.copy(CAM_V);
@@ -1144,7 +1147,7 @@ function applyLocation(locId, wave) {
   scopeCam.position.copy(CAM_V);
   scopeCam.lookAt(LOOK_V);
   scopeCam.updateMatrixWorld(true);
-  const entry = chaseMode ? CHASE_SCENE : (S.arcadeView ? VCOP_SCENES[locId] : ensureWorldScene(locId));
+  const entry = chaseMode ? CHASE_SCENE : ((S.arcadeView || wave?.missionLayout) ? VCOP_SCENES[locId] : ensureWorldScene(locId));
   scene = entry.scene;
   worldRef = { decor: entry.decor, updaters: entry.updaters || [] };
   if (renderPassW) renderPassW.scene = scene;
@@ -1163,7 +1166,7 @@ function applyLocation(locId, wave) {
   S.vantageName = wave && wave.vantage ? wave.vantage.name : (L.vantages && L.vantages[0] ? L.vantages[0].name : '');
   S.baseCam = { x: cam.x, y: cam.y, z: cam.z };
   S.baseLook = { x: look.x, y: look.y, z: look.z };
-  S.hover = chaseMode ? null : L.hover || null;
+  S.hover = chaseMode || wave?.airborne ? null : L.hover || null;
   S.rainMesh = entry.rain || null;
   S.fogBase = scene.fog ? { near: scene.fog.near, far: scene.fog.far } : null;
 }
@@ -1291,6 +1294,7 @@ function playerCoverIndoors(wave, areaMode) {
   return loc === 'tower';
 }
 function choosePlayerCoverConfig(wave, areaMode, sectionIdx) {
+  if (wave?.airborne && areaMode==='sniper') return {kind:'helicopter',label:'helicopter cabin sill',cameraKind:'barricade',perch:false};
   if (areaMode === 'chase') return { kind: 'car', label: 'back-seat window', cameraKind: 'car', perch: false };
   const indoor = playerCoverIndoors(wave, areaMode);
   // Indoor sections use a low room barrier baked in at the camera stop - no
@@ -1330,6 +1334,12 @@ function buildPlayerCoverGroup(cfg,forwardChase=false) {
     box(2.86, 0.07, 0.16, 0, 0.03, 2.82, steel);
   }
 
+  if(cfg.kind==='helicopter'){
+    box(3.5,.95,.20,0,.48,1.38,metal);box(3.5,.12,.32,0,.99,1.38,steel);
+    for(const x of [-1.68,1.68])box(.15,2.1,.24,x,1.6,1.38,dark);
+    box(3.5,.14,.85,0,2.6,1.16,metal);
+    return g;
+  }
   if(cfg.kind==='car'){
     // Player occupies the rear passenger seat. The cabin is never faded;
     // the camera physically leans past the open side window.
@@ -1598,6 +1608,7 @@ function loadWave(wave, opts) {
   const losBoxes = []; // cover-prop boxes that block bullets / line of sight
   const keepClock = !!(opts && opts.keepClock);
   const areaMode = wave.mode || 'sniper';
+  if(S.arrivalRoot){S.arrivalRoot.removeFromParent();S.arrivalRoot.traverse(o=>o.geometry?.dispose());S.arrivalRoot=null;}
   S.rail = null;
   S.road = null;
   S.waveT = 0;
@@ -1622,7 +1633,7 @@ function loadWave(wave, opts) {
   if (S.bombGroup) { scene.remove(S.bombGroup); S.bombGroup = null; S.bombGlowMat = null; }
   removeMedkit(true);
   applyLocation(wave.location || S.contract.location, wave);
-  S.impactCovers=areaMode==='vcop'?[...(scene.userData.impactCovers||[])]:[];
+  S.impactCovers=(areaMode==='vcop'||wave.airborne)?[...(scene.userData.impactCovers||[])]:[];
   applyWeather(wave.weather || 'clear');
   S.crowdGroup = new THREE.Group();
   scene.add(S.crowdGroup);
@@ -1649,7 +1660,8 @@ function loadWave(wave, opts) {
       else setAnim(rig, (ch.role==='civilian'||ch.role==='contract')?civilianIdleName(ch):'Idle');
     }
     const mapped = Object.assign({}, ch, { id:ch.id??'actor-'+actorIndex, height: modelH * CHAR_SCALE, rig, rigYaw: ch.faceY || 0, car, carMesh: null, wheels: [], waitPeek: false, down: false, dying: false, dyingT: 0, overkill: 0, escaped: false, escaping: false, aimT: 0, aimWait: 0, aimSlot: false, aimQueueTime:0, inDanger: false, vcopAimOn: false, kick: 0, hidden: false, popCycle: false, popUp: false, popT: 0, coverK: 0, hasCover: false, coverState: 'exposed', coverX: ch.x, coverY: ch.y || 0, coverZ: ch.z, reactT: 0, runT: 0, runDur: 0, runFromX: ch.x, runFromY: ch.y || 0, runFromZ: ch.z, panicT: 0, panicKind: null, fleeX: ch.x, fleeZ: ch.z, fleeSpeed: 0, fleeDirX: 0, fleeDirZ: 0, fleeMode: null, coverGroup: ch.spotGroup || null, coverTop: 0, coverHittable: false, peekX: Number.isFinite(ch.peekX) ? ch.peekX : ch.x, peekZ: Number.isFinite(ch.peekZ) ? ch.peekZ : ch.z, peekSide: ch.peekSide || 1, flinch: 0, flinchSide: 1 });
-    if (car) { mapped.carMaxHp=10; mapped.carHp=10; mapped.driverMaxHp=5; mapped.driverHp=5; mapped.carMesh = buildChaseCar(mapped, S.crowdGroup); syncChaseCar(mapped); }
+    if (car) { initChaseDurability(mapped); mapped.carMesh = buildChaseCar(mapped, S.crowdGroup); syncChaseCar(mapped); }
+    if(ch.mountedGunner){mapped.maxHp=chaseDurability(true).commander;mapped.hp=mapped.maxHp;}
     if(ch.carGunner){mapped.hidden=true;if(mapped.rig)mapped.rig.root.visible=false;}
     if (ch.chaseReserve) {mapped.pendingChase=true;mapped.hidden=true;if(mapped.rig)mapped.rig.root.visible=false;if(mapped.carMesh)mapped.carMesh.visible=false;}
     return mapped;
@@ -1930,8 +1942,8 @@ function loadWave(wave, opts) {
     ch.bossShootTime = bossWait;
   }
   // Cover props that block bullets and enemy line of sight for this wave.
-  if (wave.arcadeLayout && Array.isArray(wave.arcadeLayout.covers)) {
-    for (const c of wave.arcadeLayout.covers) {
+  if ((wave.arcadeLayout || wave.missionLayout) && Array.isArray((wave.arcadeLayout || wave.missionLayout).covers)) {
+    for (const c of (wave.arcadeLayout || wave.missionLayout).covers) {
       if (!Number.isFinite(c.x) || !Number.isFinite(c.z)) continue;
       losBoxes.push({ x: c.x, y: c.y || 0, z: c.z, rot: c.rot || 0, ...(VCOP_COVER_BOX[c.kind] || VCOP_COVER_BOX.crates) });
     }
@@ -1945,7 +1957,7 @@ function loadWave(wave, opts) {
     S.bombGlowMat = bp.glowMat;
     scene.add(S.bombGroup);
   }
-  spawnExplosiveBarrels(wave);
+  if(!wave.airborne)spawnExplosiveBarrels(wave);
   S.medkitDone = false;
   S.medkitActive = !!(wave.medkit);
   if (wave.medkit) {
@@ -2736,6 +2748,15 @@ function stepAreaMode(dt) {
         if (ch.runT > 0) continue;
       }
     }
+    if(vcop && ch.role!=='boss' && !ch.captor && !ch.shotgunner && ch.hasCover){
+      ch.relocateT=(ch.relocateT??(2.5+Math.random()*4.5))-dt;
+      const otherMoving=S.chars.some(o=>o!==ch&&o.roadGroup===roadIdx&&o.runT>0&&!o.vcopEntering);
+      if(ch.relocateT<=0&&!otherMoving&&!enemyMidAim(ch)&&(!playerPeeking()||ch.hidden)){
+        ch.relocateT=5+Math.random()*5;
+        beginCoverMove(ch,true,roadIdx);
+        if(ch.runT>0)continue;
+      }
+    }
     const habit=sniperHabit(ch);
     if (ch.coverState === 'exposed') {
       ch.popUp = true;
@@ -2809,7 +2830,8 @@ function beginCoverMove(ch, vcop, roadIdx) {
       .map((c) => ({ x: c.coverX, z: c.coverZ }));
     const arcLayout = (S.wave && S.wave.arcadeLayout) || VCOP_LAYOUT;
     const spots = arcLayout.enemySpots.filter((s) => s.scene === curScene && Math.hypot(s.x - ch.coverX, s.z - ch.coverZ) > 0.6);
-    const free = spots.filter((s) => !occupied.some((o) => Math.hypot(o.x - s.x, o.z - s.z) < 0.5));
+    const bossReserved=S.chars.filter(c=>c.role==='boss'&&c.bossBattle&&!c.down).flatMap(c=>c.bossPhaseSets?.[curScene]||c.bossCovers||[]);
+    const free = spots.filter(s=>!occupied.concat(bossReserved).some(o=>Math.hypot(o.x-s.x,o.z-s.z)<.9));
     // Prefer a free spot whose peek point can actually see the player; if none
     // clears, use the free pool anyway so the raider still changes position.
     const visible = free.filter((s) => {
@@ -2818,11 +2840,12 @@ function beginCoverMove(ch, vcop, roadIdx) {
       const py = Number.isFinite(s.y) ? s.y : (ch.coverY || 0);
       return seesPlayerFrom({ x: px, y: py + 1.5, z: pz });
     });
-    const pool = visible.length ? visible : (free.length ? free : spots);
+    const pool = visible.length ? visible : free;
     if (pool.length) {
-      const pick = pool[Math.floor(Math.random() * pool.length)];
+      const ranked=pool.slice().sort((a,b)=>Math.hypot(a.x-ch.x,a.z-ch.z)-Math.hypot(b.x-ch.x,b.z-ch.z));
+      const pick=ranked[Math.floor(Math.random()*Math.min(3,ranked.length))];
       const py = Number.isFinite(pick.y) ? pick.y : (Number.isFinite(ch.coverY) ? ch.coverY : (ch.y || 0));
-      if (startCoverRun(ch, pick.x, py, pick.z, 5.0)) {
+      if (startCoverRun(ch, pick.x, py, pick.z, 3.9)) {
         ch.coverGroup = pick.group;
         ch.peekX = Number.isFinite(pick.peekX) ? pick.peekX : pick.x;
         ch.peekZ = Number.isFinite(pick.peekZ) ? pick.peekZ : pick.z;
@@ -3714,37 +3737,21 @@ function startRail(nextIdx, opts) {
     S.transition=0;setPhase('playing');updateHud();
     return;
   }
-  const fromWave=opts.fromWave||S.wave;
-  const kind=transferKind(fromWave,nextWave);
-  const [title,sub]=transferLabel(kind);
+  const fromWave=opts.fromWave||S.wave,oldCam=CAM_V.clone(),oldLook=LOOK_V.clone();
   clearEnemyTracers();
-  if(S.playerCover)S.playerCover.visible=false;
   clearAreaProps();
-  S.shot=null;S.flash=0;S.shells=[];S.popups=[];S.walkGroups={};
-  S.flashLight=null;S.rainMesh=null;S.fogColorBase=null;S.playerCover=null;
-  const set=buildMissionTransit(kind);
-  scene=set.scene;
-  worldRef={decor:[],updaters:[]};
-  if(renderPassW)renderPassW.scene=scene;
-  if(renderPassL)renderPassL.scene=scene;
+  S.waveIdx=nextIdx;
+  loadWave(nextWave,{keepClock:opts.keepClock!==false});
+  const finalArcade=S.arcadeView;
   setArcadeView(true);
-  const dur=kind.includes('stairs')?4.5:kind==='roof-walk'||kind==='doorway'?3.1:5.4;
-  S.rail={mode:'transit',t:0,dur,nextIdx,toCam,toLook,swapped:false,fade:1,set,title,sub,keepClock:opts.keepClock!==false};
+  const set=buildDestinationArrival(scene,fromWave,nextWave,oldCam,oldLook);
+  S.arrivalRoot=set.root;
+  if(S.playerCover?.userData.isChaseCabin){
+    S.playerCover.visible=true;S.playerCover.position.set(S.baseCam.x,0,S.baseCam.z);S.playerCover.rotation.y=Math.PI;
+  }
+  S.rail={mode:'arrival',t:0,dur:set.dur,nextIdx,toCam,toLook,swapped:true,fade:set.shared?0:1,set,title:set.title,sub:set.sub,finalArcade};
   S.transition=0;S.banner=null;S.roundCallout=null;
   setPhase('playing');sfxRail();updateHud();
-}
-
-function swapRailArea(r) {
-  S.waveIdx=r.nextIdx;
-  // The visual fade is fully opaque here, so switching sets is invisible.
-  // Keep cached vehicle materials alive: only release the temporary geometries.
-  r.set.scene.traverse(o=>{if(o.geometry?.dispose)o.geometry.dispose();});
-  r.set=null;
-  loadWave(S.contract.waves[r.nextIdx],{keepClock:r.keepClock});
-  r.finalArcade=S.arcadeView;
-  setArcadeView(true);
-  S.rail=r;r.swapped=true;S.waveT=0;
-  updateHud();
 }
 
 function finishRail() {
@@ -4430,6 +4437,7 @@ function takeCoverFromFire(ch, chance) {
   if (vcop && (ch.vcopEntering || !ch.sceneReady || typeof ch.roadGroup !== 'number'
       || ch.roadGroup !== (S.road ? S.road.idx : 0))) return false;
   ch.reactT = 0;
+  if(vcop&&Math.random()<.65){ch.relocateT=0;beginCoverMove(ch,true,S.road?.idx??0);return true;}
   const dist=Math.hypot(ch.x-ch.coverX,ch.z-ch.coverZ);
   if(dist<1.5) duckIntoCover(ch,0.12+Math.random()*0.16);
   else if(!startCoverRun(ch,ch.coverX,ch.coverY,ch.coverZ,5.3)) duckIntoCover(ch,0.15);
@@ -4472,6 +4480,7 @@ function wreckCarCrew(car) {
     g.x = (car.x || g.x) + side * 0.62; g.y = 0.05; g.z = (car.z || g.z) + 0.55;
     if (g.rig) {
       g.rig.root.visible = true;
+      setAnim(g.rig,'Death');
       g.rig.root.position.set(g.x, g.y, g.z);
     }
     S.targetsDown = Math.min(S.targetsTotal || 0, (S.targetsDown || 0) + 1);
@@ -4556,7 +4565,7 @@ function resolveShot(){
       if(b!=null&&near===b){bomb=true;continue;}
       if(bar&&near===bar.t){props.add(bar.b);continue;}
       if(!h||near!==h.s)continue;
-      const key=h.p.car?h.p.id+":"+h.zone:h.p;
+      const key=h.p.car?h.p.id+":"+h.zone+":"+(h.wheelIndex??""):h.p;
       const previous=grouped.get(key);
       if(previous){previous.damage+=shot.damage;previous.head||=h.head;}
       else grouped.set(key,{...h,damage:shot.damage});
@@ -4724,7 +4733,7 @@ function resolveShot(){
           if (ch.coverState === 'cover' && !ch.popUp) {
             ch.popT = Math.max(0.05, (ch.popT || 0) - shave);
           } else if (ch.bossMove) {
-            ch.bossMove.t = Math.min(ch.bossMove.dur, (ch.bossMove.t || 0) + shave);
+            ch.bossMove.delay = Math.max(ch.bossMove.delay||0,.12);
           } else {
             ch.aimT = Math.max(0.05, (ch.aimT ?? ch.bossShootTime ?? BOSS_SHOOT_TIME) - shave);
           }
@@ -4769,15 +4778,10 @@ function resolveShot(){
     }
     // ---- pursuit cars: body armour, cabin/driver weak point, tyre kills ----
     if (ch.car) {
-      if (!Number.isFinite(ch.carHp)) ch.carHp = 10;
-      if (!Number.isFinite(ch.driverHp)) ch.driverHp=5;
       const wheel = hit.zone === 'wheel';
       const driver = hit.zone === 'driver';
-      if(driver){
-        ch.driverHp=Math.max(0,ch.driverHp-(hit.damage??1));
-        if(ch.driverHp===0){damageChasePart(ch,hit);ch.carHp=0;}
-      }else if(wheel){damageChasePart(ch,hit);ch.carHp=0;}
-      else ch.carHp=Math.max(0,ch.carHp-(hit.damage??1));
+      const part=damageChaseHealth(ch,hit);
+      if(part.partBroken&&(wheel||driver))damageChasePart(ch,hit);
       ch.kick = 1; ch.flinch = 1; ch.inDanger = false;
       S.mark = 1; S.markKind = 'good';
       hitAnyTarget = true; penetrateCount++;
@@ -4785,7 +4789,7 @@ function resolveShot(){
       if (ch.carHp > 0) {
         S.hits++; S.streak++;
         S.score += Math.round((wheel ? 45 : driver ? 60 : 20) * comboMult() * S.routeMult);
-        addPopup(sc.x, sc.y - 14, `${driver?'DRIVER HIT  '+ch.driverHp+'/5 HP':'CAR HIT  '+ch.carHp+'/10 HP'}`, 'good', 1.3);
+        addPopup(sc.x, sc.y - 14, `${wheel?'TYRE':driver?'DRIVER':'CAR'} HIT  ${Math.ceil(part.remaining??0)}/${part.max??4}`, 'good', 1.3);
         if (Math.random() < VCOP_HIT_COVER_CHANCE) {
           for (const g of S.chars) {
             if (g.carGunner && g.carOwner === ch.id && !g.down && !g.escaped) {
@@ -4799,13 +4803,14 @@ function resolveShot(){
       }
       ch.carHp = 0;
       addPopup(sc.x, sc.y - 14, wheel ? 'WHEEL OUT - CAR CRASHING' : driver ? 'DRIVER DOWN - CAR WRECKED' : 'CAR DESTROYED - WRECKED', 'good', 1.65);
-      spawnBlastFx(new THREE.Vector3(ch.x, (ch.y || 0) + 0.6, ch.z));
-      sfxExplosion();
+      ch.crashKind=wheel?'wheel':driver?'driver':'body';
+      if(ch.crashKind==='body'){spawnBlastFx(new THREE.Vector3(ch.x,(ch.y||0)+.85,ch.z));sfxExplosion();}
+      else {spawnImpactFx(hit.point,'armor');noiseBurst(wheel?.55:.85,.12,wheel?430:180,90);}
     }
     // Virtua Cop raiders have health and take several hits: every hit on the
     // same raider before the combo cools builds a combo, and a non-lethal hit
     // staggers his aim instead of dropping him.
-    const vcopHit = !!(S.wave && S.wave.mode === 'vcop' && ch.role !== 'contract' && !bossCh);
+    const vcopHit = !!(S.wave && ((S.wave.mode === 'vcop' && ch.role !== 'contract' && !bossCh)||(S.wave.mode==='chase'&&ch.mountedGunner)));
     let vcopCombo = 0;
     if (vcopHit) {
       const hp = ch.hp == null ? 1 : ch.hp;
@@ -5605,16 +5610,9 @@ function update(dt) {
       camPos=r.toCam.clone();yawDir=r.toLook.clone().sub(camPos).normalize();
       r.fade=1-k;
     }else{
-      const travelEnd=.91;
-      if(!r.swapped && k>=travelEnd)swapRailArea(r);
-      if(!r.swapped){
-        const pose=transferPose(r.set,clamp(k/travelEnd,0,1));
-        camPos=pose.cam;yawDir=pose.look.clone().sub(camPos);
-        r.fade=Math.max(0,1-k/.10,clamp((k-.82)/(.91-.82),0,1));
-      }else{
-        camPos=r.toCam.clone();yawDir=r.toLook.clone().sub(camPos).normalize();
-        r.fade=clamp((1-k)/(1-travelEnd),0,1);
-      }
+      const pose=arrivalPose(r.set,k);
+      camPos=pose.cam;yawDir=pose.look.clone().sub(camPos);
+      r.fade=r.set.shared?0:Math.max(0,1-k/.12);
     }
     CAM_V.copy(camPos);
     LOOK_V.copy(CAM_V).add(yawDir);
@@ -5627,6 +5625,11 @@ function update(dt) {
     }
     if (k >= 1) finishRail();
     else return;
+  } else if (S.wave?.airborne) {
+    const p=aerialPose(S.wave.airborne,S.waveT||0);
+    CAM_V.set(p.cam.x,p.cam.y,p.cam.z);LOOK_V.set(p.look.x,p.look.y,p.look.z);
+    S.camRoll=0;
+    if(wideCam){wideCam.up.set(0,1,0);wideCam.position.copy(CAM_V);wideCam.lookAt(LOOK_V);wideCam.updateMatrixWorld(true);}
   } else if (S.road && S.wave && S.wave.mode === 'vcop') {
     const rc = stepRoadCamera(dt);
     if (rc) {
@@ -5755,7 +5758,7 @@ function update(dt) {
     if (S.reloadT <= 0) {
       S.reloadT = 0;
       S.mag = currentMagSize();
-      sfxBolt();
+      if(S.wave?.mode==='sniper')sfxBolt();
       updateHud();
     }
   }
@@ -5801,13 +5804,22 @@ function update(dt) {
         p.crashT = (p.crashT || 0) + dt;
         if (p.carMesh) {
           const side=p.crashSide||1;
-          p.carMesh.position.x=p.x+side*Math.min(18,p.crashT*p.crashT*4.2);
-          p.carMesh.position.z=p.z-p.crashT*7.0;
-          p.carMesh.position.y=(p.y||0)+Math.min(.15,p.crashT*.12);
-          p.carMesh.rotation.z=side*Math.min(.75,p.crashT*.45);
-          p.carMesh.rotation.y=(p.faceY||Math.PI)+side*p.crashT*1.5;
+          const t=p.crashT,kind=p.crashKind||'body';
+          if(kind==='wheel'){
+            p.carMesh.position.set(p.x+side*Math.min(17,t*t*3.7),(p.y||0)-.11*Math.min(1,t*3)+.04*Math.sin(t*22),p.z-t*7.8);
+            p.carMesh.rotation.set(.05*Math.sin(t*13),(p.faceY||0)+side*Math.min(1.25,t*.65),side*Math.min(.25,t*.14));
+            if(t<2.1&&(p.sparkT??0)<=0){const w=p.carMesh.userData.wheels.find(w=>w.damaged);if(w)spawnImpactFx(w.pivot.getWorldPosition(new THREE.Vector3()),'armor');p.sparkT=.13;}
+          }else if(kind==='driver'){
+            p.carMesh.position.set(p.x+side*Math.min(12,t*t*1.35),p.y||0,p.z-t*5.5);
+            p.carMesh.rotation.set(.035*Math.sin(t*5),(p.faceY||0)+side*Math.min(.65,t*.24),side*Math.min(.10,t*.05));
+            const d=p.carMesh.userData.driver;if(d)d.root.rotation.z=side*Math.min(.8,.2+t*.85);
+          }else{
+            p.carMesh.position.set(p.x+side*Math.min(18,t*t*4.2),(p.y||0)+Math.max(0,Math.sin(Math.min(1,t/1.35)*Math.PI))*1.3,p.z-t*7.0);
+            p.carMesh.rotation.set(-Math.min(.45,t*.38),(p.faceY||0)+side*t*1.5,side*Math.min(1.45,t*.8));
+          }
+          p.sparkT=Math.max(0,(p.sparkT||0)-dt);
           for(const w of p.carMesh.userData.wheels)if(!w.damaged)w.spin.rotation.x-=dt*40;
-          if(p.crashT>3.2)p.carMesh.visible=false;
+          if(t>3.2)p.carMesh.visible=false;
         }
       }
       continue;
@@ -5850,7 +5862,7 @@ function update(dt) {
     }
     if (p.bossMove && !p.down) {
       const bm = p.bossMove;
-      bm.t += dt;
+      if(bm.delay>0)bm.delay=Math.max(0,bm.delay-dt);else bm.t+=dt;
       const k = clamp(bm.t / Math.max(0.01, bm.dur), 0, 1);
       const heading=stepAlongPath(p,bm,k);
       p.faceY=heading?Math.atan2(heading.dx,heading.dz):p.faceY;
@@ -6019,6 +6031,7 @@ function update(dt) {
         else { p.z = g.pos + (p.off || 0); p.x = g.fixedX + (p.lateral || 0); }
       }
     }
+    if(p.carGunner&&!p.mountedGunner&&p.rig&&!p.down)setAnim(p.rig,'SitDown',{freeze:true});
     if (p.rig && p.pose === 'sit' && !p.walk && !p.contractRun && !p.coverMotion && !(p.runT > 0)) setAnim(p.rig,'SitDown',{freeze:true});
     const movingNow = animateCharacterMotion(p,dt);
     if (!movingNow && p.rig && p.rig.animName !== 'SitDown') setAnim(p.rig,idleAnimName(p),{rate:sniperHabit(p)?.rate||1});
@@ -6065,13 +6078,16 @@ function update(dt) {
       }
       // Crouched / behind-cover raiders stay physically in the scene (no
       // wholesale mesh hiding) — a pillar or low cover does the concealing.
-      const crouchK = p.mountedGunner ? .04 : p.carGunner ? .42 : (p.hasCover && p.popCycle && p.coverState === 'cover' && !isPillarCover(p))
+      const crouchK = p.carGunner ? 0 : (p.hasCover && p.popCycle && p.coverState === 'cover' && !isPillarCover(p))
         ? clamp(p.coverK || 0, 0, 1) : 0;
       applyCoverCrouch(p, crouchK);
       applyPeekPose(p);
-      if(p.carGunner&&!p.hidden&&p.rig.bones.head&&p.rig.bones.spine_03){
-        const h=p.rig.bones.head.getWorldPosition(new THREE.Vector3()),t=p.rig.bones.spine_03.getWorldPosition(new THREE.Vector3());
-        p.peekHit={head:h,torso:t,headR:.20,bodyR:.30,coverX:p.x,coverZ:p.z,coverY:p.y||0,coverTop:0,coverFront:0,coverWidth:0};
+      // Seated window shooters pivot around the real rear bench, not a
+      // standing root beside the vehicle. The final hit volumes follow bones.
+      if(p.carGunner&&!p.mountedGunner&&p.seatAnchor&&!p.detached){
+        const root=p.rig.root,pelvis=p.rig.bones.pelvis;
+        root.rotation.set(0,p.seatYaw,p.seatTilt||0,'YXZ');
+        if(pelvis){root.updateMatrixWorld(true);root.position.add(p.seatAnchor.clone().sub(pelvis.getWorldPosition(new THREE.Vector3())));root.updateMatrixWorld(true);}
       }
       if (p.rig.rifle) {
         if(p.mountedGunner)p.rig.rifle.visible=true;
@@ -6079,6 +6095,11 @@ function update(dt) {
         if(pump){p.pumpTime=Math.max(0,(p.pumpTime||0)-dt);pump.position.x=.26-.12*Math.sin(Math.PI*(p.pumpTime/.52));}
         poseArmedArms(p.rig, dt, aimingNow, p.kick, p.laserAim||wideCam.position);
         if(p.mountedGunner)p.rig.rifle.visible=false;
+      }
+      if(p.carGunner&&!p.hidden&&p.rig.bones.head&&p.rig.bones.spine_03){
+        p.rig.root.updateMatrixWorld(true);
+        const h=p.rig.bones.head.getWorldPosition(new THREE.Vector3()),t=p.rig.bones.spine_03.getWorldPosition(new THREE.Vector3());
+        p.peekHit={head:h,torso:t,headR:.20,bodyR:.26,coverX:p.x,coverZ:p.z,coverY:p.y||0,coverTop:0,coverFront:0,coverWidth:0};
       }
     }
   }
@@ -6340,14 +6361,16 @@ function drawArcadeThreat(g,ch,w,h){
   if(v.z<=-1||v.z>=1)return;
   const x=(v.x*.5+.5)*w,y=(-v.y*.5+.5)*h;
   if(x<3||x>w-3||y<3||y>h-3)return;
-  const {urgent,intensity}=arcadeThreatVisual(ch.aimT,aimDisplaySpan(ch));
-  const r=urgent?5+intensity*3:3.3;
-  const color=urgent?'255,48,68':'255,190,100';
+  const {urgent,intensity,pulse}=arcadeThreatVisual(ch.aimT,aimDisplaySpan(ch));
+  const scale=Math.max(.82,Math.min(1.4,h/700));
+  const r=(urgent?14+intensity*8:8)*scale,flash=REDUCED?.9:.38+.62*pulse;
+  const color=urgent?'255,35,54':'255,190,100';
   g.save();g.translate(x,y);
-  g.shadowColor='rgba('+color+',.95)';g.shadowBlur=urgent?11+intensity*7:4;
-  g.strokeStyle='rgba('+color+','+(urgent?.86:.58)+')';g.lineWidth=urgent?2:1.15;
-  g.beginPath();g.moveTo(0,-r);g.lineTo(r,0);g.lineTo(0,r);g.lineTo(-r,0);g.closePath();g.stroke();
-  if(urgent){g.fillStyle='rgba(255,224,188,'+(.42+intensity*.5)+')';g.beginPath();g.arc(0,0,1.6,0,TAU);g.fill();}
+  g.shadowColor='rgba('+color+',.9)';g.shadowBlur=urgent?15+intensity*10:5;
+  g.strokeStyle='rgba('+color+','+(urgent?flash:.68)+')';g.lineWidth=urgent?3.2:1.8;
+  // Four open corners leave the actual weapon unobscured.
+  for(let i=0;i<4;i++){g.save();g.rotate(i*Math.PI/2+Math.PI/4);g.beginPath();g.moveTo(-r*.55,-r);g.lineTo(0,-r);g.lineTo(r*.55,-r);g.stroke();g.restore();}
+  if(urgent){g.fillStyle='rgba('+color+','+(.10+.23*flash)+')';g.beginPath();g.arc(0,0,r*.68,0,TAU);g.fill();g.fillStyle='rgba(255,232,205,'+flash+')';g.beginPath();g.arc(0,0,2.5,0,TAU);g.fill();}
   g.restore();
 }
 
@@ -6656,7 +6679,7 @@ function drawFx() {
   if(S.rail){
     const r=S.rail,fade=clamp(r.fade||0,0,1);
     g.fillStyle='rgba(4,8,15,'+fade+')';g.fillRect(0,0,w,h);
-    if(r.mode==='transit'){
+    if(r.mode==='arrival'){
       g.fillStyle='rgba(8,13,20,.82)';g.fillRect(0,0,w,h*.065);g.fillRect(0,h*.86,w,h*.14);
       g.textAlign='center';g.textBaseline='middle';
       g.font='700 '+Math.min(23,w*.043)+'px ui-monospace, monospace';g.fillStyle='#d9f3fa';g.fillText(r.title,w/2,h*.906);

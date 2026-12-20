@@ -1,12 +1,12 @@
-import { AVENUE_STAIR } from './sniper-nav.js?v=sv89';
-import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv89';
-import {buildExpansionDistrict} from './expansion-world.js?v=sv89';
-import {dressDistrict} from './district-detail.js?v=sv89';
-import {finishEnvironment} from './scene-art.js?v=sv89';
+import { AVENUE_STAIR } from './sniper-nav.js?v=sv90';
+import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv90';
+import {buildExpansionDistrict} from './expansion-world.js?v=sv90';
+import {dressDistrict} from './district-detail.js?v=sv90';
+import {finishEnvironment} from './scene-art.js?v=sv90';
 // ---------- textures ----------
 import * as THREE from 'three';
-import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv89';
-import { makeCityKit } from './city-kit.js?v=sv89';
+import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv90';
+import { makeCityKit } from './city-kit.js?v=sv90';
 
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');

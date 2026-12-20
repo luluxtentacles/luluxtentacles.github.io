@@ -18,8 +18,8 @@ export function streetSightScreens(layout) {
     for(const sign of [-1,1]){
       const tr=sign<0?transitions[i]:transitions[i-1];
       const edge=sign*(rm.halfD+.33);
-      if(!tr){local(0,edge,w,.36,9.5,'end-facade');continue;}
-      const opening=(tr.halfW||2.8)+.18;
+      if(!tr&&!(i===0&&sign===1)){local(0,edge,w,.36,9.5,'end-facade');continue;}
+      const opening=(tr?.halfW||2.8)+.18;
       const wing=(w-opening)/2;
       if(wing>0)for(const side of [-1,1])
         local(side*(opening+wing),edge,wing,.36,9.5,'gateway-wing');

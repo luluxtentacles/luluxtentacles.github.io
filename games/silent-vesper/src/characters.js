@@ -1,13 +1,13 @@
 // V5 modular cast service: preloads the fitted character/weapon templates in
 // loadModels(), then spawns clones synchronously from createPersonRig().
 import * as THREE from 'three';
-import { buildGaitClips } from './gait.js?v=sv89';
-import { ROLES, ARMED_ROLES, lookFor, fittedLook } from './cast-looks.js?v=sv89';
+import { buildGaitClips } from './gait.js?v=sv90';
+import { ROLES, ARMED_ROLES, lookFor, fittedLook } from './cast-looks.js?v=sv90';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
-import { CHAR_SCALE, clamp } from './config.js?v=sv89';
-import { WardrobeLibrary } from './wardrobe.js?v=sv89';
-import { createPumpWeapon } from './weapon-art.js?v=sv89';
-import { WeaponLibrary, WeaponRig } from './weapons.js?v=sv89';
+import { CHAR_SCALE, clamp } from './config.js?v=sv90';
+import { WardrobeLibrary } from './wardrobe.js?v=sv90';
+import { createPumpWeapon } from './weapon-art.js?v=sv90';
+import { WeaponLibrary, WeaponRig } from './weapons.js?v=sv90';
 
 const templates = new Map();
 const weaponTemplates = new Map();

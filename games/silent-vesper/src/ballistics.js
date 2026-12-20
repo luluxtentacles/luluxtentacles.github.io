@@ -1,6 +1,6 @@
 // ---------- ballistics (pure) ----------
 import * as THREE from 'three';
-import { SHOT_SPEED, GRAVITY, WIND_F } from './config.js?v=sv89';
+import { SHOT_SPEED, GRAVITY, WIND_F } from './config.js?v=sv90';
 
 export function bulletAt(cam, dir, right, s, wind) {
   // Dead-straight arcade round: no gravity, no wind drift.
@@ -190,8 +190,8 @@ export function posedPersonHit(volumes,cam,dir){
 export function vehicleRayHit(car,cam,dir){
  if(car.hidden||car.pendingChase)return null;
  const parts=[];
- for(const w of car.wheels||[]){
-   if(w.damaged)continue;const s=raySphere(cam,dir,w,w.r||.37);if(s!=null)parts.push({zone:'wheel',s});
+ for(const [i,w] of (car.wheels||[]).entries()){
+   if(w.damaged)continue;const s=raySphere(cam,dir,w,w.r||.37);if(s!=null)parts.push({zone:'wheel',s,wheelIndex:w.index??i});
  }
  if(car.driverHit){const s=raySphere(cam,dir,car.driverHit,car.driverHit.r||.25);if(s!=null)parts.push({zone:'driver',s});}
  const b=car.carBounds||{hw:.95,hd:2.13,lo:.32,hi:.98};const body=rayCastBoxes([{x:car.x,y:(car.y||0)+b.lo,z:car.z,hw:b.hw,hd:b.hd,h:b.hi-b.lo,rot:car.faceY||0}],cam,dir);

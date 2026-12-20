@@ -1,4 +1,4 @@
-import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv89';
+import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv90';
 // Procedural Virtua Cop section generator. Pure and seeded: produces the same
 // layout shape as the legacy VCOP_LAYOUT plus env metadata for vcop-stage.
 // Two families: outdoor neon streets and indoor room-to-room runs. Every layout
@@ -6,7 +6,7 @@ import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv89';
 // stairs/escalators/corridors), 6 cover props per section (each with a gunman
 // spot behind it), civilians off the firing lanes, and scene-0 pairs for
 // hostage / charge / medkit placement.
-import { VCOP_FOV, mulberry32 } from './config.js?v=sv89';
+import { VCOP_FOV, mulberry32 } from './config.js?v=sv90';
 
 export const VCOP_LABELS = {
   'vc-car': 'behind a car', 'vc-crates': 'behind crates', 'vc-barrier': 'behind a barrier',
@@ -137,7 +137,8 @@ export function generateVcopLayout(opts = {}) {
   const mix = Math.imul(seed ^ Math.imul(stageIndex + 1, 0x9e3779b1) ^ Math.imul(waveIndex + 7, 0x85ebca6b), 0x27d4eb2d);
   const rs = ((mix ^ (routeB ? 0x5bd1e995 : 0x1b873593)) >>> 0) || 1;
   const rand = mulberry32(rs);
-  const indoor = style ? style === 'rooms' : (rand() < 0.5);
+  const rooftop=!!opts.rooftop;
+  const indoor = rooftop || (style ? style === 'rooms' : (rand() < 0.5));
   const locId = opts.locId || 'avenue';
   let rooms = null;
   let roomHalf = 7.4, roomHeight = 4.4;
@@ -150,7 +151,7 @@ export function generateVcopLayout(opts = {}) {
   const themePool = indoor ? ROOM_THEMES : STREET_THEMES;
   const areaNames = shuffleWith(areaPool, rand).slice(0, 3);
   const areaThemes = shuffleWith(themePool, rand);
-  const underground = rs % (indoor ? 2 : 3) === 0 || locId === 'metro';
+  const underground = !rooftop && (rs % (indoor ? 2 : 3) === 0 || locId === 'metro');
   const mixed = !indoor && underground;
   if (underground) {
     areaNames[0] = indoor ? 'station concourse' : 'street entrance';
@@ -160,12 +161,14 @@ export function generateVcopLayout(opts = {}) {
   }
   const expansion=EXPANSION_SPECS[locId];
   if(expansion){areaThemes[0]=expansion.theme;areaNames[0]=indoor?({canal:"flood control station",foundry:"turbine hall",datahub:"server exchange",terminal:"ticket concourse"}[locId]):expansion.label;}
+  if(rooftop){areaNames.splice(0,3,opts.roofTheme==='harbour'?'harbour relay helipad':'communications tower roof',opts.roofTheme==='harbour'?'control offices':'network operations centre',opts.roofTheme==='harbour'?'engineering workshop':'service and power floor');areaThemes.splice(0,3,'office',opts.roofTheme==='harbour'?'office':'vault',opts.roofTheme==='harbour'?'museum':'office');}
   const theme = areaThemes[0];
   const floorPats = indoor
     ? [[0, 2.2, 4.4], [0, 2.2, 0], [0, 0, 2.2], [0, 2.2, 2.2], [0, 1.8, 3.6], [0, 0, 0], [2.2, 0, 0]]
     : [[0, 1.8, 1.8], [0, 1.8, 0], [0, 0, 1.8], [0, 1.7, 0], [0, 0, 1.7], [0, 0, 0], [1.8, 0, 0]];
   const floorYs = floorPats[Math.floor(rand() * floorPats.length)].slice();
   if (underground) floorYs.splice(0,3,4.4,2.2,0);
+  if(rooftop)floorYs.splice(0,3,18,13.8,9.6);
   const boundaries = indoor ? [14, -7] : [11.6, -6.2];
   const flatBands = [
     [boundaries[0] + STAIR_LEN, indoor ? 37 : zNear],
@@ -245,7 +248,7 @@ export function generateVcopLayout(opts = {}) {
     const sc = scenes[s];
     const area = areas[s];
     const fy = floorYs[s];
-    const kinds = shuffleWith(area.theme === 'parking' ? PARKING_KINDS : area.theme === 'subway' ? METRO_KINDS : coverPool, rand);
+    const kinds = shuffleWith(rooftop&&s===0?['crates','barrier','planter','crates','barrier','adstand']:area.theme === 'parking' ? PARKING_KINDS : area.theme === 'subway' ? METRO_KINDS : coverPool, rand);
     const lanePick = shuffleWith(lanes, rand).slice(0, area.count).sort((a, b) => a - b);
     const sceneCovers = [];
     const sceneEnemies = [];
@@ -525,7 +528,7 @@ export function generateVcopLayout(opts = {}) {
   }
 
   const name = `the ${areaNames[0]} — ${areaNames[1]} — ${areaNames[2]}`;
-  const id = `vc-${indoor ? 'rooms' : 'street'}-${locId}-${stageIndex}-${waveIndex}-${routeB ? 'b' : 'a'}-${rs.toString(36)}`;
+  const id = `vc-${rooftop?'roof':indoor ? 'rooms' : 'street'}-${locId}-${stageIndex}-${waveIndex}-${routeB ? 'b' : 'a'}-${rs.toString(36)}`;
 
   // Three oriented blocks (indoor rooms or outdoor street chunks) on a real
   // turning chain. Everything was generated in a canonical local strip looking
@@ -547,7 +550,7 @@ export function generateVcopLayout(opts = {}) {
     { dirs: ['right', 'right', 'forward'], shapes: ['straight', 'corner'] },
     { dirs: ['forward', 'forward', 'right'], shapes: ['straight', 'corner'] },
   ];
-  const plan = chainPlans[Math.abs(rs + (indoor ? 0 : 3)) % chainPlans.length];
+  const plan = rooftop ? chainPlans[[0,1,4,8][rs%4]] : chainPlans[Math.abs(rs + (indoor ? 0 : 3)) % chainPlans.length];
   const dirNames = plan.dirs.slice();
   const shapes = plan.shapes.slice();
   const localCenters = flatBands.map(([a, b]) => (a + b) * 0.5);
@@ -718,7 +721,7 @@ export function generateVcopLayout(opts = {}) {
       scene: s, center: ch.center, yaw: ch.yaw, dir: ch.dir, dirVec: ch.dirVec,
       halfW: ch.halfW, walkHalfW, halfD: ch.halfD, geoHalfW,
       x0: ch.aabb.x0, x1: ch.aabb.x1, z0: ch.aabb.z0, z1: ch.aabb.z1,
-      enclosed: indoor || (mixed && s > 0), theme: areaThemes[s % areaThemes.length],
+      enclosed: (indoor || (mixed && s > 0))&&!(rooftop&&s===0), theme: areaThemes[s % areaThemes.length],
       floorY: floorYs[s], exitDoor, entryDoor, exitInside: insideFront, entryInside: insideBack,
       fleeLeft: xf(s, -(sidewalkEdge - 0.65), fleeZ), fleeRight: xf(s, (sidewalkEdge - 0.65), fleeZ),
     };
@@ -732,7 +735,7 @@ export function generateVcopLayout(opts = {}) {
   const bounds = { xMin: r2(bx0 - 2), xMax: r2(bx1 + 2), zMin: r2(bz0 - 2), zMax: r2(bz1 + 2) };
 
   return {
-    id, name, kind: indoor ? 'rooms' : 'street', theme, seed: rs, fov: VCOP_FOV,
+    id, name, kind: indoor ? 'rooms' : 'street', rooftop, roofTheme:opts.roofTheme||null, theme, seed: rs, fov: VCOP_FOV,
     chain: true, lateralRooms: indoor,
     dirs: dirNames.slice(), shapes: shapes.slice(), legDirs: dirNames.slice(0, 2),
     roomDx: centers.map((c) => c.x), roomDz: centers.map((c) => c.z), doorZ: 0, yaw: 0,

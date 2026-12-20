@@ -3,13 +3,15 @@ import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SUBBOSS_CAST_FEMALE, SNIPER_CAST, SNIPER_CAST_FEMALE, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES, BOSS_HP,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, WAVES_PER_STAGE, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SNIPER_LOOK_DROP, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel, hashSeed,
-} from './config.js?v=sv89';
-import { generateVcopLayout } from './vcop-gen.js?v=sv89';
-import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv89';
-import { SHOTGUN_RUSHER_HP, SNIPER_HABITS, splitSniperPatrols } from './engagement.js?v=sv89';
-import { vcopFloorAt } from './vcop-nav.js?v=sv89';
+} from './config.js?v=sv90';
+import { rooftopFlight, aerialPose } from './aerial-flight.js?v=sv90';
+import { generateVcopLayout } from './vcop-gen.js?v=sv90';
+import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv90';
+import { SHOTGUN_RUSHER_HP, SNIPER_HABITS, splitSniperPatrols } from './engagement.js?v=sv90';
+import { vcopFloorAt } from './vcop-nav.js?v=sv90';
 
-import {difficultyRules, normalizeDifficulty, ENTRY_ROUTES, reorderForEntry} from './difficulty.js?v=sv89';
+import {chaseDurability} from './chase-damage.js?v=sv90';
+import {difficultyRules, normalizeDifficulty, ENTRY_ROUTES, reorderForEntry} from './difficulty.js?v=sv90';
 
 // Balance each encounter rather than exhausting an all-male prefix of the
 // cast list. The first gender and the actors are seeded independently of
@@ -236,7 +238,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
         homeX:x,homeZ:z,faceY:forward?0:Math.PI,walk:null,off:0,place:'on the highway',
         role:'car',isTarget:true,pose:'stand',armor:0,spotGroup:'chase',
         name:bossVehicle?'convoy commander vehicle':'pursuit car',car:true,bossVehicle,
-        carMaxHp:10,driverMaxHp:5,driverHp:5,vehicleKind:bossVehicle?'pickup':undefined,
+        carMaxHp:chaseDurability(bossVehicle).body,driverMaxHp:chaseDurability(bossVehicle).driver,driverHp:chaseDurability(bossVehicle).driver,vehicleKind:bossVehicle?'pickup':undefined,
         chaseReserve:reserve,chaseDelay:forward?5+(i-2)*5:Math.max(0,i-2)*7,
         chaseLane:x,chaseZ:z,chasePhase:i*1.73,chaseWob:.55+i*.11});
       for(let j=0;j<crewCount;j++){
@@ -692,6 +694,50 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
   };
 }
 
+// Two linked encounters on one real map. Air clearance removes all roof
+// hostiles; the ground sweep begins on the cleared helipad and follows the
+// actual downstairs corridors into the lower wings.
+export function makeRoofOperation(seed,stageIndex,difficulty='normal'){
+  const roofTheme=stageIndex%2?'harbour':'communications',locId='skyline';
+  const layout=generateVcopLayout({seed,stageIndex,waveIndex:7,style:'rooms',rooftop:true,roofTheme,locId,minCovers:difficultyRules(difficulty).coverMinimum});
+  const flight=rooftopFlight(layout),initial=aerialPose(flight,0),room=layout.rooms[0];
+  const rng=mulberry32((seed^0x4189d32f^Math.imul(stageIndex+1,97))>>>0);
+  const def={...STAGES[0],title:roofTheme==='harbour'?'Harbour relay insertion':'Glassline tower insertion',location:locId};
+  const roofSpots=layout.enemySpots.filter(s=>s.scene===0).map(s=>({...s,place:'on the rooftop'}));
+  // Additional marked standing areas, away from the helipad and existing
+  // cover footprints, for high difficulty. Same XZ coordinates as the roof.
+  const c=Math.cos(room.yaw),ss=Math.sin(room.yaw),fy=room.floorY;
+  for(const z of [-room.halfD+1.7,-room.halfD+3.7,-1.2,1.1])for(const x of [-5.5,-3.3,0,3.3,5.5]){
+    const p={x:room.center.x+x*c+z*ss,z:room.center.z-x*ss+z*c,y:fy};
+    if(roofSpots.some(s=>Math.hypot(s.x-p.x,s.z-p.z)<1.6)||layout.covers.some(s=>s.scene===0&&Math.hypot(s.x-p.x,s.z-p.z)<1.35))continue;
+    roofSpots.push({...p,id:'air-'+roofSpots.length,group:'roof-'+roofSpots.length,spotGroup:'roof',place:'on the rooftop',faceY:Math.atan2(initial.cam.x-p.x,initial.cam.z-p.z),scene:0});
+  }
+  const airLoc={...LOCATIONS.skyline,spots:roofSpots,pairs:[],routes:[],title:def.title};
+  const airVp={name:'the circling helicopter',...initial,spots:roofSpots.map(s=>s.id),armedSpots:roofSpots.map(s=>s.id),pairs:[],routes:[],labels:{},floorY:fy};
+  const air=makeWave(def,airLoc,locId,stageIndex,7,{gunmen:5,sniper:1,boss:false,hostage:false,contract:false,bomb:false,civilians:0,scenario:'airstrike',time:100},rng,airVp,'sniper',difficulty);
+  // The lower levels have a separate cast, but never respawn the roof crew.
+  const groundLayout={...layout,enemySpots:layout.enemySpots.filter(s=>s.scene>0),civSpots:layout.civSpots.filter(s=>s.scene>0)};
+  groundLayout.spots=groundLayout.enemySpots.concat(groundLayout.civSpots);
+  groundLayout.pairs=layout.pairs.filter(p=>p.scene>0);
+  const groundLoc={...LOCATIONS.skyline,spots:groundLayout.spots,pairs:groundLayout.pairs,routes:[],title:def.title};
+  const vp={name:'the roof landing and lower tower floors',cam:layout.scenes[0].cam,look:layout.scenes[0].look,
+    spots:groundLayout.spots.map(s=>s.id),armedSpots:groundLayout.enemySpots.map(s=>s.id),civSpots:groundLayout.civSpots.map(s=>s.id),
+    pairs:groundLayout.pairs.map(p=>p.id),routes:[],labels:layout.labels,roadStops:layout.scenes.map(s=>s.cam),
+    roadLooks:layout.scenes.map(s=>s.look),roadCtrl:layout.railCtrl,road:true,arcade:true,arcadeLayout:groundLayout,floorY:fy,
+    roadTransitions:layout.transitions,roadAreas:layout.areas,roadFloors:layout.floors};
+  const ground=makeWave(def,groundLoc,locId,stageIndex,8,{gunmen:5,sniper:0,boss:false,hostage:false,contract:false,bomb:false,civilians:8,scenario:'assault',time:100},rng,vp,'vcop',difficulty);
+  const finish=(w,mode,vp)=>{
+    w.location=locId;w.locationTitle=def.title;w.vantageOrderIndex=0;w.weather='clear';w.weatherLabel='clear';w.weatherRain=false;
+    w.missionLayout=layout;w.linkedRoof=layout.id;w.mode=mode;w.arcade=mode==='vcop';w.arcadeLayout=mode==='vcop'?groundLayout:null;
+    w.rangeMin=Math.round(Math.min(...w.chars.map(ch=>Math.hypot(ch.x-vp.cam.x,ch.y+1-vp.cam.y,ch.z-vp.cam.z))));
+    w.rangeMax=Math.round(Math.max(...w.chars.map(ch=>Math.hypot(ch.x-vp.cam.x,ch.y+1-vp.cam.y,ch.z-vp.cam.z))));
+  };
+  finish(air,'sniper',airVp);finish(ground,'vcop',vp);
+  air.airborne=flight;air.modeLabel='HELICOPTER SNIPER';air.scenarioLabel='roof clearance';air.objectiveShort='Clear the rooftop from the circling helicopter';
+  ground.roofLanding=true;ground.modeLabel='ROOFTOP INSERTION';ground.scenarioLabel='tower descent';ground.objectiveShort='Leave the cleared helipad and sweep the lower floors';
+  return [air,ground];
+}
+
 export function makeStageContract(seed, index, route, difficulty = 'normal') {
   const rules = difficultyRules(difficulty);
   const si = clamp(index, 0, STAGE_COUNT - 1);
@@ -832,6 +878,13 @@ export function makeStageContract(seed, index, route, difficulty = 'normal') {
   });
 
   reorderForEntry(waves,route);
+  if(si===2||si===6){
+    const pair=makeRoofOperation(seed,si===2?3:6,difficulty);
+    waves.splice(waves.length-1,0,...pair);
+    waves.forEach((w,i)=>w.stageAreaLabel='area '+(i+1));
+    // Longer connected episode gets a time allowance regardless of chosen entry.
+    waves.forEach(w=>w.time+=95);
+  }
   let rmin = Infinity, rmax = 0;
   for (const w of waves) {
     rmin = Math.min(rmin, w.rangeMin);
@@ -860,6 +913,7 @@ export function makeAllContracts(seed) {
 // be tested from the start button without a stage picker. Seed codes are also
 // exposed as quick-test buttons on the start screen.
 const TEST_SCENARIOS = {
+  TROOF:{label:'Test: helicopter insertion and tower descent',mode:'sniper',locId:'skyline',roof:true},
   TCHASEF:{label:'Test: convoy pursuit',mode:'chase',locId:'avenue',forward:true},
   TCHASER:{label:'Test: rear pursuit',mode:'chase',locId:'avenue',forward:false},
   TCANAL:{label:'Test: Aster Canal sniper',mode:'sniper',locId:'canal',contract:true},
@@ -889,6 +943,11 @@ export function makeTestContract(seedStr, route, difficulty = 'normal') {
   if (!sc) return makeStageContract(hashSeed(String(seedStr || '')), 0, route, difficulty);
   const seed = ((hashSeed(seedStr) ^ 0x7e57c0de) >>> 0) || 1;
   const r = mulberry32(seed);
+  if(sc.roof){
+    const waves=makeRoofOperation(seed,code==='TROOF'?2:3,difficulty);
+    waves.forEach((w,i)=>w.stageAreaLabel='area '+(i+1));waves[0].time=190;
+    return {stage:0,id:'test-roof',title:sc.label,tag:'TEST',location:'skyline',place:'Glassline rooftop',storyIn:'Approach the building by helicopter.',storyOut:'The lower offices are secure.',def:STAGES[0],routeLocations:waves.map(w=>w.location),routeTitles:waves.map(w=>w.locationTitle),routeVantages:waves.map(w=>w.vantage.name),routeVantageOrder:[0,0],modeOrder:waves.map(w=>w.mode),modes:waves.map(w=>w.mode),wind:0,waves,route,difficulty:normalizeDifficulty(difficulty),rangeMin:Math.min(...waves.map(w=>w.rangeMin)),rangeMax:Math.max(...waves.map(w=>w.rangeMax)),testMode:true,testCode:code};
+  }
   const locId = sc.locId;
   const waveLoc = LOCATIONS[locId] || LOCATIONS.avenue;
   const mode = sc.mode;

@@ -1,7 +1,7 @@
 // Original modular urban vehicles, sized in metres. -Z is the front.
 import * as THREE from 'three';
-import {tileMaterial} from './scene-art.js?v=sv89';
-import {facadeTexture} from './art-images.js?v=sv89';
+import {tileMaterial} from './scene-art.js?v=sv90';
+import {facadeTexture} from './art-images.js?v=sv90';
 const mat=(c,r=.55,m=.2)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
 const rawRubber=mat(0x141518,.95,.02), rawDark=mat(0x20252b,.82,.1), rawChrome=mat(0x939aa5,.29,.76), rawBlack=mat(0x090b0f,.75,.15), rawLeather=mat(0x3f4147,.93,.02);
 const rawGlass=new THREE.MeshStandardMaterial({color:0x92b1c6,transparent:true,opacity:.17,depthWrite:false,roughness:.15,metalness:.22,side:THREE.DoubleSide});
@@ -86,7 +86,8 @@ export function createUrbanVehicle({color=0x45657a,variant=0,player=false,kind}=
   beam(root,[side*x,y,.10],[side*roofX,h-.04,.10],.085,.075,dark);
   box(root,.075,.044,back-front,side*x,y+.018,(back+front)/2,trim);
   if(!player)panel(root,[[side*x,y+.04,front],[side*roofX,h-.09,rf],[side*roofX,h-.09,.04],[side*x,y+.04,.04]],glass);
-  if(!player)panel(root,[[side*x,y+.04,.16],[side*roofX,h-.09,.16],[side*roofX,h-.09,rb],[side*x,y+.04,back]],glass);
+  // Rear passenger windows are open for the pursuit crew.
+
  }
  panel(root,[[-x,y+.04,front],[x,y+.04,front],[roofX,h-.09,rf],[-roofX,h-.09,rf]],glass);
  if(!player)panel(root,[[x,y+.04,back],[-x,y+.04,back],[-roofX,h-.09,rb],[roofX,h-.09,rb]],glass);

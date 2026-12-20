@@ -1,0 +1,29 @@
+import assert from 'node:assert/strict';
+import {register} from 'node:module';
+register('./three-loader.mjs',import.meta.url);
+const {makeRoofOperation,makeStageContract}=await import('../src/contracts.js?v=sv90');
+const {aerialPose}=await import('../src/aerial-flight.js?v=sv90');
+const {damageChaseHealth,initChaseDurability}=await import('../src/chase-damage.js?v=sv90');
+const {arcadeThreatVisual}=await import('../src/aim-budget.js?v=sv90');
+const {vehicleRayHit}=await import('../src/ballistics.js?v=sv90');
+for(const bossVehicle of [false,true]){
+ const c=initChaseDurability({bossVehicle});
+ assert.equal(c.carHp,bossVehicle?28:16);assert.equal(c.driverHp,bossVehicle?12:5);
+ for(let n=0;n<3;n++)assert.equal(damageChaseHealth(c,{zone:'wheel',wheelIndex:2,damage:1}).wrecked,false);
+ assert.equal(c.wheelHp[0],4);assert.equal(c.wheelHp[2],1);
+ assert.equal(damageChaseHealth(c,{zone:'wheel',wheelIndex:2,damage:1}).wrecked,true);
+}
+const car={car:true,x:0,y:0,z:10,faceY:0,wheels:[{x:-1,y:.34,z:8.7,r:.37},{x:1,y:.34,z:8.7,r:.37}]};
+assert.equal(vehicleRayHit(car,{x:1,y:.34,z:0},{x:0,y:0,z:1}).wheelIndex,1);
+for(let i=0;i<36;i++)for(const difficulty of ['easy','normal','hard','insane']){
+ const [air,ground]=makeRoofOperation(i+1,i%2?3:6,difficulty),layout=air.missionLayout;
+ assert.equal(air.linkedRoof,ground.linkedRoof);assert.equal(ground.missionLayout,layout);
+ assert.deepEqual(layout.rooms.map(r=>r.floorY),[18,13.8,9.6]);
+ assert(air.chars.filter(c=>c.isTarget).every(c=>c.y===18));
+ assert(ground.chars.filter(c=>c.isTarget).every(c=>c.arcadeScene>0));
+ assert(layout.transitions.every(t=>Math.abs(t.y1-t.y0)>3));
+ for(let t=0;t<100;t+=.5){const {cam,look}=aerialPose(air.airborne,t);assert(cam.y>30&&Number.isFinite(cam.x)&&look.y===19);}
+}
+assert(arcadeThreatVisual(.1,5).intensity>arcadeThreatVisual(1.2,5).intensity);
+for(const i of [2,6]){const w=makeStageContract(721,i,'a').waves;assert.equal(w.length,6);assert(w[3].airborne);assert.equal(w[3].linkedRoof,w[4].linkedRoof);}
+console.log('Rooftop missions, flight path, threat escalation and vehicle durability passed');
