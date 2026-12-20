@@ -29,6 +29,16 @@ and `test/README.md`), so this file is the handoff from here on.
   backup if needed. Staged backup (VCOP reserves, chase reserves, roof
   reinforcements) cannot be killed off-screen by a barrel blast.
 
+## sv94 — SMG damage audit — from Nana
+
+No gameplay value changed from sv93: SMG is 2 body / 4 head through
+`projectileDamage` in the shared `resolveShot` path. sv94 bumps the
+cache-buster (GitHub Pages caches HTML for 10 minutes) and adds regression
+assertions pinning the 2/4 rule across every damage branch: VCOP raiders and
+chase gunners, chase vehicles, stage bosses, the rocket commander and the
+shared armed-target branch. Sniper areas remain rifle-only, so the SMG is
+never fired there.
+
 ## Rules to keep
 
 - Bump the `?v=svNN` cache-buster on every JS change.

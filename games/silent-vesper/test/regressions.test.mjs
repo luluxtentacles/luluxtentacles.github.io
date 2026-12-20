@@ -10,6 +10,10 @@ const {convoyGroup,CONVOY_PHASES,canRetreatConvoy,convoyRetreatOffset,initChaseD
 const {makeTestContract}=await import('../src/contracts.js');
 const {planVcopPath,vcopFloorAt}=await import('../src/vcop-nav.js');
 for(const [key,spec] of Object.entries(PLAYER_WEAPONS))assert.equal(projectileDamage(spec.damage,true),key==='smg'?4:key==='shotgun'?1:2);
+assert.equal(PLAYER_WEAPONS.smg.damage,2,'SMG body shot deals 2 damage');
+assert.equal(projectileDamage(PLAYER_WEAPONS.smg.damage,false),2,'SMG body shot deals 2 damage');
+assert.equal(projectileDamage(PLAYER_WEAPONS.smg.damage,true),4,'SMG headshot deals 4 damage (2x)');
+for(const [key,spec] of Object.entries(PLAYER_WEAPONS))assert.equal(projectileDamage(spec.damage,true),projectileDamage(spec.damage,false)*2,key+' headshot doubles damage');
 assert.equal(projectileDamage(.5,false)*7+projectileDamage(.5,true)*3,6.5);
 assert.equal(CONTRACT_LEAVE_TIME,30);
 const car={car:true,x:0,y:0,z:10,faceY:0,carBounds:{hw:.95,hd:2.15,lo:.32,hi:.96,cabin:{hw:.8,z0:-1,z1:1.4,lo:.88,hi:1.5}}};
@@ -48,5 +52,11 @@ for(const [code,modes] of [['TELEVATOR',['sniper','vcop']],['TBOARD',['vcop','ch
 const src=readFileSync(new URL('../src/game.js',import.meta.url),'utf8');
 assert.match(src,/if\(firstShot\)beginWaveGunfire\(\)/);
 assert.match(src,/projectileDamage\(shot.damage,h.head&&!h.p.car\)/);
+// Every target type applies the computed hit.damage (SMG 2 body / 4 head).
+assert.match(src,/const dmg = hit\.damage \?\? \(hit\.head \? \(ch\.bossHeadshotDamage/,'boss uses hit.damage');
+assert.match(src,/if\(ch\.rpgBoss\)\{ch\.hp=Math\.max\(0,\(ch\.hp\?\?10\)-\(hit\.damage/,'rocket commander uses hit.damage');
+assert.match(src,/ch\.hp = hp - \(hit\.damage\?\?1\)/,'VCOP and chase gunners use hit.damage');
+assert.match(src,/damageChaseHealth\(ch,hit\)/,'chase vehicles use hit.damage');
+assert.match(src,/const dmg=hit\.damage\?\?\(headDrop\?\(ch\.hp\?\?1\):1\)/,'shared armed-target branch uses hit.damage');
 assert.match(src,/seed>>>0\)%5!==0/);
 console.log('Headshot, contract exits, convoy phases, window collisions and transit regressions passed.');

@@ -1,8 +1,8 @@
 // Original mission transfer sets. The choreography follows a physical
 // journey, with a short fade at the district boundary rather than a swivel.
 import * as THREE from 'three';
-import {createUrbanVehicle} from './vehicle-art.js?v=sv93';
-import {finishEnvironment} from './scene-art.js?v=sv93';
+import {createUrbanVehicle} from './vehicle-art.js?v=sv94';
+import {finishEnvironment} from './scene-art.js?v=sv94';
 
 export function transferKind(from,to){
  const a=from?.mode,b=to?.mode;
