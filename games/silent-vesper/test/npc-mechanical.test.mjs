@@ -45,7 +45,7 @@ assert(!hostageHeadOnly(holder,'sniper',true,[hostage]));
 assert(!hostageHeadOnly(holder,'vcop',false,[hostage]));
 assert(!hostageHeadOnly(holder,'sniper',false,[{...hostage,escaping:true}]));
 const hw=makeTestContract('THOSTGI','a').waves[0];assert.equal(hw.mode,'vcop');assert(hw.chars.some(c=>c.shieldId));assert(hw.chars.some(c=>c.holderId));
-for(const seed of ['TMECH','TIFV','THELIS','THELIV','THELICHASE']){
+for(const seed of ['TIFV','THELIV','THELICHASE']){
  const w=makeTestContract(seed,'a').waves[0],sc=new THREE.Scene();assert(w.mechanicalEncounter);
  buildMachineArena(sc,w.mechanicalEncounter);
  for(const c of w.chars){c.machineMesh=buildMachine(c.machineKind);sc.add(c.machineMesh);updateMachine(c,w,0,0,w.vantage.cam);assert(c.machineParts.length>=4);
@@ -66,8 +66,8 @@ assert(railTravelDuration(10,'stairs',true)>railTravelDuration(10));
 assert.equal(carStopProgress(0).speed,1);assert.equal(carStopProgress(.48).speed,0);assert.equal(carStopProgress(1).walk,1);
 const from=makeTestContract('TCHASEF','a').waves[0],to=makeTestContract('TVCOP','a').waves[0],sc=new THREE.Scene(),cam=new THREE.Vector3(from.vantage.cam.x,from.vantage.cam.y,from.vantage.cam.z),look=new THREE.Vector3(from.vantage.look.x,from.vantage.look.y,from.vantage.look.z);
 const stop=buildDeparture(sc,from,to,cam,look);
-assert(stop.carStop&&stop.dur>=6);
+assert(stop.carStop&&stop.dur>=4&&stop.dur<6);
 assert(arrivalPose(stop,0).cam.distanceTo(cam)<1e-6);
 assert(arrivalPose(stop,.48).cam.distanceTo(new THREE.Vector3(...stop.carStop.park))<1e-6);
 assert(arrivalPose(stop,1).cam.x>stop.carStop.park[0]);
-console.log('Rocket exclusivity, linked hostages, shelter routes, all five animated machine bosses and smooth car stop passed.');
+console.log('Rocket exclusivity, linked hostages, shelter routes, all three animated machine bosses and smooth car stop passed.');

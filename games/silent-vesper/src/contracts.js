@@ -1,22 +1,23 @@
-import {makeMachineWave} from './mechanical-encounters.js?v=sv104';
+import {makeMachineWave} from './mechanical-encounters.js?v=sv105';
 // ---------- contracts: stages of waves (pure, seeded) ----------
 import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SUBBOSS_CAST_FEMALE, SNIPER_CAST, SNIPER_CAST_FEMALE, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES, BOSS_HP,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, WAVES_PER_STAGE, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SNIPER_LOOK_DROP, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel, hashSeed,
-} from './config.js?v=sv104';
-import {assignEnemyArmour,rocketTrooperHp} from './enemy-armour.js?v=sv104';
-import {hostagePairPose} from './npc-behaviour.js?v=sv104';
-import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv104';
-import { rooftopFlight, aerialPose } from './aerial-flight.js?v=sv104';
-import { generateVcopLayout } from './vcop-gen.js?v=sv104';
-import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv104';
-import { SHOTGUN_RUSHER_HP, SNIPER_HABITS, splitSniperPatrols } from './engagement.js?v=sv104';
-import {avenuePedestrianSpot} from './sniper-nav.js?v=sv104';
-import { vcopFloorAt } from './vcop-nav.js?v=sv104';
+} from './config.js?v=sv105';
+import {assignEnemyArmour,rocketTrooperHp} from './enemy-armour.js?v=sv105';
+import {hostagePairPose} from './npc-behaviour.js?v=sv105';
+import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv105';
+import { rooftopFlight, aerialPose } from './aerial-flight.js?v=sv105';
+import {metroLine} from './metro-line.js?v=sv105';
+import { generateVcopLayout } from './vcop-gen.js?v=sv105';
+import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv105';
+import { SHOTGUN_RUSHER_HP, SNIPER_HABITS, splitSniperPatrols } from './engagement.js?v=sv105';
+import {avenuePedestrianSpot} from './sniper-nav.js?v=sv105';
+import { vcopFloorAt } from './vcop-nav.js?v=sv105';
 
-import {chaseDurability,convoyGroup} from './chase-damage.js?v=sv104';
-import {difficultyRules, normalizeDifficulty, ENTRY_ROUTES, reorderForEntry} from './difficulty.js?v=sv104';
+import {chaseDurability,convoyGroup} from './chase-damage.js?v=sv105';
+import {difficultyRules, normalizeDifficulty, ENTRY_ROUTES, reorderForEntry} from './difficulty.js?v=sv105';
 
 // Balance each encounter rather than exhausting an all-male prefix of the
 // cast list. The first gender and the actors are seeded independently of
@@ -254,7 +255,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
           place:mountedGunner?'on the convoy utility truck':'at a car window',role:rocketChaseBoss?'boss':'enemy',isTarget:true,tag:'chaseGunner',
           name:rocketChaseBoss?'rocket commander':mountedGunner?'convoy commander':'window gunner',pose:'stand',armor:0,spotGroup:'chase',
           weapon:rocketChaseBoss?'rocket_arcade':mountedGunner?'rifle_tactical':undefined,carGunner:true,mountedGunner,rocketChaseBoss,hp:rocketChaseBoss?chaseDurability(true).commander:undefined,maxHp:rocketChaseBoss?chaseDurability(true).commander:undefined,
-          chaseReserve:reserve,chasePhaseGroup:group,carOwner:'chase'+i,gunnerSide:j?1:-1,chasePhase:2.1+i*1.73+j*2.24,hidden:false});
+          chaseReserve:reserve,chasePhaseGroup:group,carOwner:'chase'+i,gunnerSide:rocketChaseBoss?1:!forward&&bossVehicle?-1:j?1:-1,chasePhase:2.1+i*1.73+j*2.24,hidden:false});
       }
     }
   }
@@ -581,6 +582,11 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
       if(partner){c.activity=partner.activity='talk';c.socialPartner=partner.id;partner.socialPartner=c.id;c.faceY=Math.atan2(partner.x-c.x,partner.z-c.z);partner.faceY=Math.atan2(c.x-partner.x,c.z-partner.z);}
       else c.activity=(ambient.indexOf(c)%3===0?'phone':'look');
     }
+    if(locId==='concourse'){
+      for(const c of ambient.filter(o=>Math.abs(o.x)>6&&o.z>5&&!o.socialPartner)){
+        c.activity='cafe';c.pose='sit';c.faceY=Math.sign(c.x)*Math.PI/2;
+      }
+    }
     if(locId==='avenue'){
       const seated=ambient.filter(c=>!c.socialPartner&&Math.abs(c.x)>7.4&&Math.abs(c.x)<10.3).slice(0,2);
       for(const c of seated){c.activity='cafe';c.pose='sit';c.faceY=Math.sign(c.x)*Math.PI/2;}
@@ -800,11 +806,17 @@ export function makeRoofOperation(seed,stageIndex,difficulty='normal'){
     w.rangeMax=Math.round(Math.max(...w.chars.map(ch=>Math.hypot(ch.x-vp.cam.x,ch.y+1-vp.cam.y,ch.z-vp.cam.z))));
   };
   finish(air,'sniper',airVp);finish(ground,'vcop',vp);
-  air.airborne=flight;air.modeLabel='HELICOPTER SNIPER';air.scenarioLabel='roof clearance';air.objectiveShort='Clear both waves; interrupt the rocket commander before he fires';
+  air.airborne=flight;air.modeLabel='HELICOPTER SNIPER';air.scenarioLabel='roof clearance';air.objectiveShort='Clear both waves; shoot down the commander’s rockets (2 HP)';
   ground.roofLanding=true;ground.modeLabel='ROOFTOP INSERTION';ground.scenarioLabel='tower descent';ground.objectiveShort='Fight off the roof-access wave, then sweep the lower floors';
   return [air,ground];
 }
 
+function makeLineWave(seed,difficulty){
+  const arc=metroLine(seed),locId='metro',loc={...LOCATIONS.metro,spots:arc.spots,pairs:[],routes:[]};
+  const vp={name:arc.name,...arc.scenes[0],arcade:true,arcadeLayout:arc,road:true,roadStops:arc.scenes.map(s=>s.cam),roadLooks:arc.scenes.map(s=>s.look),roadCtrl:arc.railCtrl,roadTransitions:arc.transitions,roadAreas:arc.areas,roadFloors:arc.floors,floorY:0,spots:arc.spots.map(s=>s.id),armedSpots:arc.enemySpots.map(s=>s.id),civSpots:arc.civSpots.map(s=>s.id),pairs:[],routes:[],labels:arc.labels};
+  const w=makeWave(STAGES[0],loc,locId,4,1,{gunmen:5,civilians:8,scenario:'assault',time:100},mulberry32(seed),vp,'vcop',difficulty);
+  return Object.assign(w,{arcade:true,arcadeLayout:arc,location:locId,locationTitle:'Night Line',vantageOrderIndex:0,weather:'clear',weatherLabel:'Clear',weatherRain:false,rangeMin:3,rangeMax:66});
+}
 export function makeStageContract(seed, index, route, difficulty = 'normal') {
   const rules = difficultyRules(difficulty);
   const si = clamp(index, 0, STAGE_COUNT - 1);
@@ -892,7 +904,7 @@ export function makeStageContract(seed, index, route, difficulty = 'normal') {
     } else if (waveMode === 'vcop') {
       const style = vcopStyles[vcopSlot++ % vcopStyles.length];
       const arc = generateVcopLayout({
-        seed, stageIndex: si, waveIndex: wi, route: 'a', style, locId: waveLocId, roomTheme:style==='rooms'&&!isBossWave&&!EXPANSION_SPECS[waveLocId]?(['mall','office','clinic','foodhall','theatre',undefined][si%6]):undefined, minCovers:rules.coverMinimum,
+        seed, stageIndex: si, waveIndex: wi, route: 'a', style, locId: si===4&&!isBossWave?'metro':waveLocId, roomTheme:si!==4&&style==='rooms'&&!isBossWave&&!EXPANSION_SPECS[waveLocId]?(['mall','office','clinic','foodhall','theatre',undefined][si%6]):undefined, minCovers:rules.coverMinimum,
       });
       vp = {
         name: arc.name, cam: arc.scenes[0].cam, look: arc.scenes[0].look,
@@ -967,9 +979,19 @@ export function makeStageContract(seed, index, route, difficulty = 'normal') {
     // Longer connected episode gets a time allowance regardless of chosen entry.
     waves.forEach(w=>w.time+=95);
   }
-  // Introduce five original mechanical encounters across a full campaign;
+  // Night Line is a fixed mid-campaign detour after the station approach.
+  if(si===4){
+    const at=waves.findIndex(w=>w.mode==='vcop'&&!w.bossBattle);
+    if(at>=0){
+      const train=makeLineWave(seed,difficulty);
+      train.locationTitle='Night Line';train.time=100;
+      waves.splice(at+1,0,train);waves[0].time+=100;
+      waves.forEach((w,i)=>w.stageAreaLabel='area '+(i+1));
+    }
+  }
+  // Introduce three original mechanical encounters across a full campaign;
   // keep the original human finale and the chosen entry route intact.
-  const machineKind=({1:'mech',3:'ifv',5:'helis',7:'heliv',9:'pursuit'})[si];
+  const machineKind=({3:'ifv',7:'heliv',9:'pursuit'})[si];
   if(machineKind){const extra=makeMachineWave(machineKind,normalizeDifficulty(difficulty));waves.splice(waves.length-1,0,extra);waves[0].time+=extra.time;waves.forEach((w,i)=>w.stageAreaLabel='area '+(i+1));}
   let rmin = Infinity, rmax = 0;
   for (const w of waves) {
@@ -999,9 +1021,7 @@ export function makeAllContracts(seed) {
 // be tested from the start button without a stage picker. Seed codes are also
 // exposed as quick-test buttons on the start screen.
 const TEST_SCENARIOS = {
-  TMECH:{label:'Test: Warden mech',machine:'mech',mode:'vcop',locId:'skyline'},
   TIFV:{label:'Test: Bastion tracked carrier',machine:'ifv',mode:'vcop',locId:'skyline'},
-  THELIS:{label:'Test: helicopter sniper duel',machine:'helis',mode:'sniper',locId:'skyline'},
   THELIV:{label:'Test: helicopter VCOP duel',machine:'heliv',mode:'vcop',locId:'skyline'},
   THELICHASE:{label:'Test: helicopter gunship pursuit',machine:'pursuit',mode:'vcop',locId:'skyline'},
   THOSTGI:{label:'Test: indoor hostage shield',mode:'vcop',style:'rooms',locId:'tower',rescue:true},
@@ -1031,6 +1051,12 @@ const TEST_SCENARIOS = {
   TELEVATOR:{label:'Test: elevator insertion',sequence:['TCONTR','TOFFICE'],locId:'tower'},
   TBOARD:{label:'Test: board pursuit car',sequence:['TOFFICE','TCHASEF'],locId:'tower'},
   TDISEMBARK:{label:'Test: leave pursuit car',sequence:['TCHASER','TOFFICE'],locId:'tower'},
+  TTRAIN:{label:'Night Line express',mode:'vcop',locId:'metro',train:true},
+  TPLATFORM:{label:'Station approach',mode:'vcop',locId:'metro',style:'rooms'},
+  TLINE:{label:'Night Line to the offices',sequence:['TPLATFORM','TTRAIN','TOFFICE'],locId:'metro'},
+  TLINEOUT:{label:'Night Line to the street',sequence:['TPLATFORM','TTRAIN','TVCOPO'],locId:'metro'},
+  TDECK:{label:'Test: parking deck to Meridian Crossing',mode:'sniper',locId:'concourse',contract:true},
+  TDECKRUN:{label:'Test: Meridian Crossing pursuit',sequence:['TCHASER','TMALL','TDECK'],locId:'concourse'},
   TMALL:{label:'Test: shopping mall',mode:'vcop',style:'rooms',roomTheme:'mall',locId:'tower'},
   TOFFICE:{label:'Test: office complex',mode:'vcop',style:'rooms',roomTheme:'office',locId:'tower'},
   TMEET:{label:'Test: contract meeting',mode:'sniper',locId:'avenue',contract:true,contractStyle:'meeting'},
@@ -1070,10 +1096,10 @@ export function makeTestContract(seedStr, route, difficulty = 'normal') {
     return {stage:0,id:'test-'+code.toLowerCase(),title:sc.label,tag:'TEST',location:w.location,place:w.locationTitle,storyIn:'Mechanical threat ahead.',storyOut:'Encounter cleared.',def:STAGES[0],routeLocations:[w.location],routeTitles:[w.locationTitle],routeVantages:[w.vantage.name],routeVantageOrder:[0],modeOrder:[w.mode],modes:[w.mode],wind:0,waves:[w],route,difficulty:normalizeDifficulty(difficulty),rangeMin:w.rangeMin,rangeMax:w.rangeMax,testMode:true,testCode:code};
   }
   if(sc.sequence){
-    const a=makeTestContract(sc.sequence[0],route,difficulty),b=makeTestContract(sc.sequence[1],route,difficulty);
-    const waves=[a.waves[0],b.waves[0]];waves[0].time=180;if(code==='TELEVATOR')waves[1].arrivalKind='elevator';
+    const parts=sc.sequence.map(seed=>makeTestContract(seed,route,difficulty)),a=parts[0];
+    const waves=parts.map(p=>p.waves[0]);waves[0].time=90*waves.length;if(code==='TELEVATOR')waves[1].arrivalKind='elevator';
     waves.forEach((w,i)=>w.stageAreaLabel='area '+(i+1));
-    return {...a,id:'test-'+code.toLowerCase(),title:sc.label,waves,routeLocations:waves.map(w=>w.location),routeTitles:waves.map(w=>w.locationTitle),routeVantages:waves.map(w=>w.vantage.name),modeOrder:waves.map(w=>w.mode),modes:waves.map(w=>w.mode),testCode:code};
+    return {...a,id:'test-'+code.toLowerCase(),title:sc.label,waves,routeVantageOrder:waves.map(()=>0),routeLocations:waves.map(w=>w.location),routeTitles:waves.map(w=>w.locationTitle),routeVantages:waves.map(w=>w.vantage.name),modeOrder:waves.map(w=>w.mode),modes:waves.map(w=>w.mode),testCode:code};
   }
   if(sc.roof){
     const waves=makeRoofOperation(seed,code==='TROOF'?2:3,difficulty);
@@ -1089,7 +1115,7 @@ export function makeTestContract(seedStr, route, difficulty = 'normal') {
     vp={name:sc.forward?'the convoy pursuit':'the pursuit road',forwardChase:!!sc.forward,cam:{...CHASE_CAM},look:{...CHASE_LOOK},spots:[],armedSpots:[],civSpots:[],pairs:[],routes:[],labels:{},floorY:0};
     wcfg={gunmen:0,boss:false,civilians:0,scenario:'chase',time:120,weather:'clear'};
   }else if (mode === 'vcop') {
-    const arc = generateVcopLayout({
+    const arc = sc.train?metroLine(seed):generateVcopLayout({
       seed, stageIndex: 0, waveIndex: 0, route: route === 'b' ? 'b' : 'a',
       style: sc.style || 'rooms', roomTheme:sc.roomTheme, connectorStyle:sc.connectorStyle, locId, minCovers:difficultyRules(difficulty).coverMinimum,
     });

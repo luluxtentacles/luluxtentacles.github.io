@@ -1,4 +1,4 @@
-import {streetSightScreens} from './vcop-connectors.js?v=sv104';
+import {streetSightScreens} from './vcop-connectors.js?v=sv105';
 // Boss navigation for Virtua Cop stages (pure layout math, no THREE):
 // walkable floor bands and transition corridors, cover-prop obstacle boxes,
 // and A* path planning so the retreating boss walks around scenery instead of
@@ -34,10 +34,16 @@ function halfBox(kind) {
   return { hw: b[0], hd: b[1] };
 }
 
+export function wingBox(c){
+  if(!c.wallLength)return null;
+  const d=c.wallSide*(.54+c.wallLength/2),rot=c.rot||0;
+  return {x:c.x+Math.cos(rot)*d,z:c.z-Math.sin(rot)*d,y:c.y||0,rot,hw:c.wallLength/2,hd:.18,h:3.6};
+}
 export function vcopObstacleBoxes(layout, extra) {
   const out = streetSightScreens(layout).map(({x,z,rot,hw,hd})=>({x,z,rot,hw,hd}));
   for (const c of (layout && layout.covers) || []) {
     if (!Number.isFinite(c.x) || !Number.isFinite(c.z)) continue;
+    const wing=wingBox(c);if(wing)out.push(wing);
     const hb = halfBox(c.kind);
     out.push({ x: c.x, z: c.z, rot: c.rot || 0, hw: hb.hw, hd: hb.hd });
   }

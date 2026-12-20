@@ -1,6 +1,6 @@
 // One budget for all hostile aiming and firing, including specialist enemies.
-import {difficultyRules} from './difficulty.js?v=sv104';
-import {DANGER_MARKER_LEAD,DANGER_LEAD,VCOP_SHOOT_TIME} from './config.js?v=sv104';
+import {difficultyRules} from './difficulty.js?v=sv105';
+import {DANGER_MARKER_LEAD,DANGER_LEAD,VCOP_SHOOT_TIME} from './config.js?v=sv105';
 export const MAX_AIMERS = 3; // default (Normal)
 // A completed damaging/blocked shot creates a global hand-off interval.
 // Existing aims can finish, but no empty slot is filled until the wait ends.
@@ -13,12 +13,13 @@ export function recordAimHandoff(wait,mode,random=Math.random) {
 }
 export const CHASE_AIM_MULTIPLIER = 2;
 export const chaseAimSeconds = seconds => seconds * CHASE_AIM_MULTIPLIER;
+export const rocketCommander=c=>!!(c?.rocketChaseBoss||c?.rpgBoss);
 export const isRocketActor=c=>!!(c?.rpgBoss||c?.rocketTrooper||c?.rocketChaseBoss);
 // The added second is on the actual lock, not just the warning animation.
 export function rocketLockSeconds(actor, mode, base){
   if(!isRocketActor(actor))return base;
   if(actor.rpgBoss)return 4.25;
-  if(actor.rocketChaseBoss)return chaseAimSeconds(2.7)+1;
+  if(actor.rocketChaseBoss)return 3.8;
   return (base??(mode==='vcop'?VCOP_SHOOT_TIME:mode==='chase'?chaseAimSeconds(2.7):DANGER_LEAD))+1;
 }
 export function chasePeekFuse(actor, random = Math.random) {

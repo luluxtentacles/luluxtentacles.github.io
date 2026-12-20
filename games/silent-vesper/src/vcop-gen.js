@@ -1,4 +1,4 @@
-import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv104';
+import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv105';
 // Procedural Virtua Cop section generator. Pure and seeded: produces the same
 // layout shape as the legacy VCOP_LAYOUT plus env metadata for vcop-stage.
 // Two families: outdoor neon streets and indoor room-to-room runs. Every layout
@@ -6,7 +6,7 @@ import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv104';
 // stairs/escalators/corridors), 6 cover props per section (each with a gunman
 // spot behind it), civilians off the firing lanes, and scene-0 pairs for
 // hostage / charge / medkit placement.
-import { VCOP_FOV, mulberry32 } from './config.js?v=sv104';
+import { VCOP_FOV, mulberry32 } from './config.js?v=sv105';
 
 export const VCOP_LABELS = {
   'vc-car': 'behind a car', 'vc-crates': 'behind crates', 'vc-barrier': 'behind a barrier',
@@ -259,7 +259,7 @@ export function generateVcopLayout(opts = {}) {
     const sceneCovers = [];
     const sceneEnemies = [];
     for (let k = 0; k < area.count; k++) {
-      const kind = kinds[k % kinds.length];
+      const kind = k===0&&!rooftop?'pillar':kinds[k % kinds.length];
       const group = GROUP_OF[kind];
       const back = BACK_OF[kind];
       let placed = null;
@@ -281,6 +281,7 @@ export function generateVcopLayout(opts = {}) {
           ez = z + (dz / len) * back;
         }
         x: {
+          if(kind==='car'&&(z<flatBands[s][0]+2.75||z>flatBands[s][1]-2.75))break x;
           if (sceneCovers.some((c) => Math.hypot(c.x - x, c.z - z) < 2.15)) break x;
           if (sceneCovers.some((c) => Math.abs(c.x - x) < 1.75 && Math.abs(c.z - z) < 1.55)) break x;
           if (!screenOk(sc.cam, sc.look, ex, ez, fy + 1.3, 0.86)) break x;
@@ -361,6 +362,16 @@ export function generateVcopLayout(opts = {}) {
         peekX: placed.peekX, peekZ: placed.peekZ, peekSide: 1,
       };
       sceneEnemies.push(eSp);
+    }
+    // Extend an outside jamb to the facade. Reserve the service door and
+    // keep the wing entirely outside the central rail and other cover.
+    if(!rooftop)for(const c of sceneCovers){
+      if(c.kind!=='pillar'||Math.abs(c.x)<2.55)continue;
+      const side=Math.sign(c.x),edge=indoor?roomHalf:sidewalkEdge;
+      if(Math.abs(c.z-(flatBands[s][0]+flatBands[s][1])/2)<2.65)continue;
+      if(sceneCovers.some(o=>o!==c&&side*o.x>Math.abs(c.x)-1.2&&Math.abs(o.z-c.z)<(o.kind==='car'?3.1:1.55)))continue;
+      c.rot=0;c.wallSide=side;c.wallLength=edge-Math.abs(c.x)-.54;
+      break;
     }
     covers.push(...sceneCovers);
     enemySpots.push(...sceneEnemies);

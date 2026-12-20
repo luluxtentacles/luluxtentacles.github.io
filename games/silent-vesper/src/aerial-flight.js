@@ -1,4 +1,4 @@
-import {airPursuitPose} from './mechanical-encounters.js?v=sv104';
+import {airPursuitPose} from './mechanical-encounters.js?v=sv105';
 // Flight choreography in the exact coordinates of the connected roof map.
 // The camera orbits a limited arc so every roof target remains in frame.
 export function rooftopFlight(layout){

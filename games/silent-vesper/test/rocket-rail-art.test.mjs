@@ -21,7 +21,7 @@ assert(rocketHit(r,{x:0,y:1,z:0},{x:0,y:0,z:1})>24);
 const source={down:true};assert(source.down);assert(!stepRocket(r,1));assert(r.z<25);
 assert(!damageRocket(r,1));assert.equal(r.hp,1);assert(damageRocket(r,1));assert(!stepRocket(r,3));assert.equal(rocketHit(r,{x:0,y:1,z:0},{x:0,y:0,z:1}),null);
 const impact=makeRocket({x:0,y:1,z:25},{x:0,y:1,z:1},2);assert(stepRocket(impact,3));
-for(const kind of ['mech','helis','heliv','pursuit']){
+for(const kind of ['heliv','pursuit']){
  const w=makeMachineWave(kind),c=w.chars[0];c.machineMesh=buildMachine(c.machineKind);updateMachine(c,w,0,0);
  const parts=c.machineMesh.userData.launchers;assert.equal(parts.length,2);assert.equal(machineAttackPlan(c).kind,'rocket');
  for(const part of parts){assert(!launcherDamage(part,2));assert(launcherDamage(part,2));}

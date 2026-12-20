@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import {tileMaterial,finishEnvironment,cargoCrate,ventilationUnit} from './scene-art.js?v=sv104';
-import {makeCityKit} from './city-kit.js?v=sv104';
-import {addUrbanGround} from './urban-ground.js?v=sv104';
-import {photoTexture} from './art-images.js?v=sv104';
-import {vehicleMesh,wardenModel} from './asset-models.js?v=sv104';
-import {machinePose} from './mechanical-encounters.js?v=sv104';
+import {tileMaterial,finishEnvironment,cargoCrate,ventilationUnit} from './scene-art.js?v=sv105';
+import {makeCityKit} from './city-kit.js?v=sv105';
+import {addUrbanGround} from './urban-ground.js?v=sv105';
+import {photoTexture} from './art-images.js?v=sv105';
+import {vehicleMesh} from './asset-models.js?v=sv105';
+import {machinePose} from './mechanical-encounters.js?v=sv105';
 const standard=(color,r=.67,m=.34)=>new THREE.MeshStandardMaterial({color,roughness:r,metalness:m});
 const dark=standard(0x242d34,.82,.15),steel=tileMaterial(standard(0x78858a,.51,.55),'steel',2);
 const rubber=tileMaterial(standard(0x1d2428,.91,.07),'fabric',2);
@@ -14,12 +14,12 @@ const paintCache=new Map();
 // fasteners, edge chipping, two-tone shapes and streaked weathering.
 export function machinePaint(kind){
  if(paintCache.has(kind))return paintCache.get(kind);
- const n=256,data=new Uint8Array(n*n*4),tones={mech:[106,128,141],ifv:[105,115,88],heli:[83,106,123]}[kind]||[97,112,121];
+ const n=256,data=new Uint8Array(n*n*4),tones={ifv:[105,115,88],heli:[83,106,123]}[kind]||[97,112,121];
  function rand(x,y){let z=Math.imul(x+37,73856093)^Math.imul(y+31,19349663);return ((z^(z>>>13))>>>0)%997/997;}
  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
    const cellX=x%64,cellY=y%64,edge=Math.min(cellX,63-cellX,cellY,63-cellY);
    const seam=edge<2,bolt=(cellX<8||cellX>55)&&(cellY<8||cellY>55)&&Math.hypot(cellX<32?cellX-5:cellX-58,cellY<32?cellY-5:cellY-58)<2.0;
-   const stripe=kind==='mech'&&y>190&&y<202?36:0;
+   const stripe=0;
    const patch=Math.sin(x*.05+y*.018)+Math.sin(y*.042-x*.013)>1?-.12:0;
    const noise=(rand(x,y)-.5)*18+(rand(x>>2,y>>4)-.5)*14;
    for(let k=0;k<3;k++)data[(y*n+x)*4+k]=Math.max(0,Math.min(255,tones[k]*(1+patch)+(seam?-28:edge===2?18:0)+(bolt?50:0)+stripe+noise));
@@ -65,54 +65,7 @@ function launcher(root,parent,id,x,y,z,paint){
 export function buildMachine(kind){
  const root=new THREE.Group();root.name='mechanical-'+kind;root.userData.volumes=[];root.userData.launchers=[];const paint=machinePaint(kind);
  const hit=(m,weak=false)=>volume(root,m,weak);
- if(kind==='mech'){
-  const imported=wardenModel();
-  if(imported){
-   const model=imported.model;root.add(model);root.userData.walkMixer=imported.mixer;root.userData.walkAction=imported.action;
-   model.updateMatrixWorld(true);
-   // Tight bone-local bounding volumes: the model's own articulated skinned
-   // vertices determine the hit regions each limb carries during its walk.
-   const skinned=[];model.traverse(o=>{if(o.isSkinnedMesh)skinned.push(o);});
-   const tmp=new THREE.Vector3(),bounds=new Map(),count=new Map(),inv=new Map();
-   for(const mesh of skinned){
-    mesh.skeleton.update();
-    const ids=mesh.geometry.attributes.skinIndex,weights=mesh.geometry.attributes.skinWeight;
-    for(let i=0;i<ids.count;i++){
-      let j=0,weight=weights.getX(i);for(let k=1;k<4;k++){const w=weights.array[i*4+k];if(w>weight){j=k;weight=w;}}
-      const bone=mesh.skeleton.bones[ids.array[i*4+j]];if(!bone)continue;
-      if(!inv.has(bone))inv.set(bone,bone.matrixWorld.clone().invert());
-      mesh.getVertexPosition(i,tmp);tmp.applyMatrix4(mesh.matrixWorld).applyMatrix4(inv.get(bone));
-      if(!bounds.has(bone))bounds.set(bone,new THREE.Box3());
-      bounds.get(bone).expandByPoint(tmp);count.set(bone,(count.get(bone)||0)+1);
-    }
-   }
-   for(const [bone,b] of bounds){if(count.get(bone)<8)continue;const sz=b.getSize(new THREE.Vector3()),center=b.getCenter(new THREE.Vector3());const proxy=new THREE.Mesh(new THREE.BoxGeometry(Math.max(.001,sz.x),Math.max(.001,sz.y),Math.max(.001,sz.z)),dark);proxy.position.copy(center);proxy.visible=false;bone.add(proxy);hit(proxy);}
-   // The weapons are mounted separately, so they retain independent HP and
-   // stay legible even when the rig's hands or walk animation move.
-   for(const side of [-1,1]){const mount=group(root,side*1.45,4.0,.16);box(mount,.50,.36,.59,0,0,-.30,steel);launcher(root,mount,'shoulder'+side,0,.35,.20,paint);const gun=barrel(mount,side*.23,-.25,.32,1.0);if(side===1)root.userData.muzzle=gun;}
-   hit(sensor(root,0,4.53,.85,.52,.23,.15),true);hit(sensor(root,0,3.53,1.0,.65,.30,.13),true);
-   return root;
-  }
-  const pelvis=group(root,0,2.55,0),torso=group(pelvis,0,.48,0);
-  hit(box(pelvis,1.7,.85,1.35,0,0,0,paint));hit(faceted(torso,[[-.79,.95,-.22,1.60],[.40,1.20,-.3,1.68],[.93,.88,.05,1.34]],paint));
-  hit(sensor(torso,0,.86,1.04,.75,.32,.12),true);
-  for(const side of [-1,1]){
-   box(torso,.22,.72,.10,side*.67,.79,1.00,dark);for(let i=0;i<4;i++)box(torso,.28,.065,.12,side*.62,.58+i*.15,1.01,steel);
-   const leg=group(root,side*.56,2.34,0),shin=group(leg,0,-1.12,0);
-   hit(faceted(leg,[[-.48,.36,-1.04,-.14],[.12,.51,-1.12,.03],[.47,.32,-.94,-.25]],paint));
-   box(leg,.23,.57,.14,side*.38,-.64,.42,steel);tube(leg,.34,.34,.91,[-.46,-1.10,0],[.46,-1.10,0],steel);
-   hit(faceted(shin,[[-.43,.33,-1.03,-.06],[.12,.43,-1.07,-.05],[.45,.31,-.95,-.24]],paint));hit(box(shin,.88,.26,1.47,0,-1.05,.28,rubber));box(shin,.68,.25,.49,0,-.13,.45,steel);
-   const arm=group(torso,side*1.28,.96,0),forearm=group(arm,0,-.85,.05);
-   hit(faceted(arm,[[-.51,.36,-.51,.42],[.12,.5,-.6,.47],[.56,.37,-.46,.27]],paint));tube(arm,.27,.27,.69,[-.35,-.75,.05],[.35,-.75,.05],steel);
-   hit(box(forearm,.52,.75,.69,0,-.32,0,paint));const gun=barrel(forearm,0,-.53,.28,1.0);if(side===1)root.userData.muzzle=gun;
-   launcher(root,torso,'shoulder'+side,side*1.25,1.63,-.10,paint);
-   const ga=barrel(forearm,side*.19,-.42,.31,.8);barrel(forearm,-side*.16,-.49,.34,.78);
-   volume(root,box(torso,.18,.57,.16,side*.92,.1,-.80,steel));
-   root.userData['leg'+side]=leg;root.userData['shin'+side]=shin;root.userData['arm'+side]=arm;
-  }
-  const head=group(torso,0,1.60,0);hit(faceted(head,[[-.46,.40,.03,.58],[.13,.49,.01,.68],[.48,.33,.10,.47]],paint));hit(sensor(head,0,.32,.43,.48,.17,.08),true);
-  box(head,.045,.58,.045,.30,.82,-.18,steel);
- }else if(kind==='ifv'){
+ if(kind==='ifv'){
   hit(faceted(root,[[-3.0,1.43,.48,1.79],[-2.45,1.62,.51,1.83],[.95,1.59,.58,1.84],[2.22,1.45,.62,1.29],[3.22,1.27,.82,1.03]],paint));
   for(const side of [-1,1]){
    hit(box(root,.72,.92,5.66,side*1.38,.55,0,rubber));
@@ -170,8 +123,6 @@ export function updateMachine(c,wave,t,dt,player){
  if(c.down){c.wreckT=(c.wreckT||0)+dt;root.rotation.z=Math.min(1.10,c.wreckT*.52);if(c.machineKind==='heli'){root.position.y=Math.max(-3,root.position.y-dt*(4+c.wreckT*3));root.rotation.x=-Math.min(.8,c.wreckT*.48);}if(c.wreckT>3.3)root.visible=false;return;}
  const p=machinePose(c,t,wave);c.x=p.x;c.y=p.y;c.z=p.z;c.faceY=p.yaw;
  root.position.set(p.x,p.y,p.z);root.rotation.set(0,p.yaw,p.roll,'YXZ');
- if(root.userData.walkMixer){root.userData.walkAction.timeScale=.65+(c.hp<c.maxHp*.5?.28:0);root.userData.walkMixer.update(dt);}
- else if(c.machineKind==='mech')for(const s of [-1,1]){const leg=root.userData['leg'+s],shin=root.userData['shin'+s],arm=root.userData['arm'+s];leg.rotation.x=Math.sin(p.stride+s*Math.PI/2)*.18;shin.rotation.x=Math.max(0,Math.sin(p.stride+s*Math.PI/2)*.30);arm.rotation.x=-.38+Math.sin(p.stride*.7)*.07;}
  if(root.userData.rotor){root.userData.rotor.rotation.y+=dt*39;if(root.userData.tailRotor)root.userData.tailRotor.rotation.x+=dt*54;}
  root.updateMatrixWorld(true);
  c.machineParts=root.userData.volumes.filter(({partId})=>!partId||root.userData.launchers.some(p=>p.id===partId&&p.hp>0)).map(({mesh,weak,partId})=>{if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();const b=mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld);return {min:b.min.toArray(),max:b.max.toArray(),localMin:mesh.geometry.boundingBox.min.toArray(),localMax:mesh.geometry.boundingBox.max.toArray(),inverse:mesh.matrixWorld.clone().invert().toArray(),weak,partId};});
@@ -180,7 +131,7 @@ export function updateMachine(c,wave,t,dt,player){
 export function buildMachineArena(scene,kind){
  scene.background=new THREE.Color(0x25384b);scene.fog=new THREE.Fog(0x25384b,72,310);
  scene.add(new THREE.HemisphereLight(0xdbe9f4,0x73665c,1.85));const sun=new THREE.DirectionalLight(0xffdfbe,2.0);sun.position.set(-28,80,48);scene.add(sun);
- const kit=makeCityKit(18371,'tower'),pursuit=kind==='pursuit',base=kind==='helis'?9.95:0;
+ const kit=makeCityKit(18371,'tower'),pursuit=kind==='pursuit',base=0;
  addUrbanGround(scene,{y:-.48,extent:1050,detailExtent:490,spacing:30});
  // Full surrounding block, distant silhouette and realistic skyline even in the
  // ground arenas; no empty horizon beyond the combat plaza.
@@ -206,7 +157,7 @@ export function buildMachineArena(scene,kind){
   for(const side of [-1,1]){
    for(let j=0;j<4;j++){
     const x=side*(9.5+j%2*4.0),z=-13-j*6.4;
-    if(kind==='mech'||kind==='ifv'){
+    if(kind==='ifv'){
       const crate=cargoCrate(j%2?0x57656b:0x78694c,2.8,2.2,3.7);crate.position.set(x,base,z);scene.add(crate);
       box(scene,.18,3.8,.18,x+side*2,base+1.9,z,steel);
       box(scene,.24,.21,3,x,base+3.65,z,steel);
@@ -214,11 +165,8 @@ export function buildMachineArena(scene,kind){
    }
    for(let z=-36;z<40;z+=8)box(scene,.13,.018,3,side*3.3,base+.018,z,steel);
    if(kind==='ifv'){box(scene,2.4,2.6,3.5,side*10,base+1.3,6,paintCache.get('ifv')||machinePaint('ifv'));box(scene,2.1,.85,.035,side*10,base+1.75,7.78,glass);}
-   if(kind==='mech'){for(const z of [-20,9]){box(scene,.45,5.7,.45,side*15,base+2.85,z,steel);box(scene,4.5,.42,.45,side*12.7,base+5.7,z,steel);}}
-   if(kind==='helis')box(scene,18,.8,.28,side*16,base+.4,33,steel);
   }
   for(let z=-40;z<40;z+=6.4)box(scene,.15,.015,2.4,0,base+.012,z,amber);
-  if(kind==='helis')box(scene,22,.45,9,0,10.67,49,steel);
  }else{
   // Continuous skyline around the aircraft's circular flight corridor. No
   // recycled sky cards and no floating towers. Keep the center flight clear.

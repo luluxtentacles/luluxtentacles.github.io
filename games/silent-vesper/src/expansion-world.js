@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv104';
-import {makeCityKit} from './city-kit.js?v=sv104';
-import {tileMaterial,cargoCrate} from './scene-art.js?v=sv104';
-import {facadeTexture} from './art-images.js?v=sv104';
-import {addUrbanGround} from './urban-ground.js?v=sv104';
-import {createUrbanVehicle} from './vehicle-art.js?v=sv104';
+import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv105';
+import {makeCityKit} from './city-kit.js?v=sv105';
+import {tileMaterial,cargoCrate} from './scene-art.js?v=sv105';
+import {facadeTexture} from './art-images.js?v=sv105';
+import {addUrbanGround} from './urban-ground.js?v=sv105';
+import {createUrbanVehicle} from './vehicle-art.js?v=sv105';
 export function buildExpansionDistrict(scene,id){
  const spec=EXPANSION_SPECS[id],span=spec.span||1,kit=makeCityKit(19213+id.length*327,id==='canal'?'docks':'tower');
  const material=(color,roughness=.76,metalness=.15)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
@@ -16,6 +16,79 @@ export function buildExpansionDistrict(scene,id){
  scene.background=new THREE.Color(0x101926);scene.fog=new THREE.FogExp2(0x192532,.0036);
  scene.add(new THREE.HemisphereLight(0xddebf7,0x655e5a,1.62));const key=new THREE.DirectionalLight(0xe8d6cb,2.1);key.position.set(-24,42,30);scene.add(key);
  addUrbanGround(scene,{y:id==='canal'?-.94:-.55,extent:760,detailExtent:420,spacing:30,centerZ:-25});
+ if(id==='concourse'){
+   // The car park and arcade share a street but have independent floor plates.
+   // Keep the plaza and both entrance stairs clear of all trees and columns.
+   const brass=material(0xa08153,.39,.58),wood=material(0x925c3e),water=material(0x285862,.17,.42);
+   const warm=new THREE.MeshBasicMaterial({color:0xffdb9a});
+   box(54,.5,44,0,-.25,-1,floor);
+   box(82,.36,26,0,-.36,34,tileMaterial(material(0x363e45),'asphalt',9));
+   box(66,.5,50,0,-.25,72,stone);
+   for(let k=-8;k<=8;k++)if(Math.abs(k)!==2)box(2.6,.02,.12,k*4.6,-.17,34,stone);
+   // A pedestrian spine flanked by two reflecting pools leads to the shops.
+   box(15.5,.36,26,0,-.18,34,floor);
+   for(let i=-4;i<=4;i++)box(.045,.012,25.8,i*1.5,.008,34,brass);
+   for(const z of [24,44])box(15.5,.014,.14,0,.014,z,brass);
+   for(const side of [-1,1]){
+     for(let i=0;i<4;i++){
+       const y=i*3.47;
+       box(36,.28,21,0,y-.18,84,stone);
+       box(.56,3.47,.58,side*16,y+1.7,75,stone);
+       box(17,.12,.28,side*8.5,y+.78,73.7,metal);
+       const car=createUrbanVehicle({variant:i+1,color:i%2?0x344451:0x886053});car.position.set(side*(11+i),y,77);scene.add(car);
+     }
+     box(.52,13.88,20,side*17.7,6.94,84,stone);
+   }
+   box(36,.28,21,0,13.74,84,stone);
+   for(let i=-5;i<=5;i++)box(.09,.018,5.2,i*3.08,13.894,77,brass);
+   for(const side of [-1,1]){
+     const car=createUrbanVehicle({variant:side>0?1:3,color:0x4d6269});car.position.set(side*13.7,13.88,77);scene.add(car);
+     for(const z of [-8,1,10,18]){
+       const x=side*16;
+       box(6,.48,7,x,.24,z,stone);box(5.7,.08,6.7,x,.52,z,material(0x405844));
+       box(.28,2.8,.29,x,1.94,z,wood);
+       for(let j=0;j<5;j++){
+         const crown=new THREE.Mesh(new THREE.IcosahedronGeometry(1,1),material([0x306752,0x478161,0x739158][j%3]));
+         crown.position.set(x+Math.sin(j*2.4)*1.1,3.25+j*.32,z+Math.cos(j*2.4));crown.scale.set(1.55,1.33,1.7);scene.add(crown);
+       }
+       for(let j=0;j<4;j++)box(.12,.07,3.8,side*(12.45+j*.14),.49,z,wood);
+       for(const dz of [-1.5,1.5])box(.52,.46,.12,side*12.65,.23,z+dz,metal);
+     }
+     box(4,.18,23,side*10,.10,34,water);
+     for(const x of [7.9,12.1])box(.24,.37,23.2,side*x,.02,34,stone);
+     for(const z of [25,33,41]){box(.17,4,.18,side*13,1.9,z,metal);box(.62,.2,.62,side*13,4,z,warm);}
+     for(let j=0;j<4;j++){
+       const z=-10+j*8;
+       box(8,11.4,7.94,side*24,5.7,z,kit.facade(j+1,8,11.4));
+       for(let k=0;k<2;k++){
+         image(['retail','cafe','closedshop','officewindow'][(k+j)%4],7.4,3.3,side*19.92,2+k*4.25,z,-side*Math.PI/2);
+         box(2.1,.21,8,side*19,3.98+k*4.25,z,brass);
+         box(.09,.08,7.6,side*17.9,3.93+k*4.25,z,warm);
+       }
+     }
+   }
+   box(46,12,7,0,6,-20,kit.facade(5,46,12));
+   for(let j=-3;j<=3;j++){
+     const x=j*5.9;
+     for(let k=0;k<3;k++){
+       const y=k*3.5;
+       image(['cafe','retail','officewindow','closedshop'][(j+k+4)%4],5.7,3.18,x,y+1.66,-16.41);
+       box(.16,3.5,.55,x-2.9,y+1.75,-16.12,brass);
+       box(5.9,.16,.86,x,y+3.39,-16.1,metal);
+       box(5.6,.065,.08,x,y+3.24,-15.7,warm);
+     }
+   }
+   box(26,.26,4.8,0,3.37,-13.75,stone);
+   for(const s of [-1,1])for(let i=0;i<14;i++)box(1.8,(i+1)*.25,.61,s*11.7,(i+1)*.125,-3.2-i*.61,stone);
+   box(26,.07,.08,0,4.32,-11.37,brass);
+   for(let i=-12;i<=12;i+=2)box(.055,.84,.055,i,3.92,-11.37,metal);
+   sign('MERIDIAN   /   CROSSING',0,11.3,-16.3,14);
+   for(const side of [-1,1])for(let j=0;j<6;j++){
+     const h=[17,34,12,53,28,40][j];box(12,h,13,side*(34+j*2),h/2,-14+j*15,kit.facade(j+1,12,h));
+   }
+   kit.addSkyline(scene,{zNear:-42,zFar:-190,xNear:8,xFar:95,perSide:15,minH:15,maxH:97,center:true,centerCount:6});
+   return {decor:[],updaters:[],rain:null};
+ }
  box(26*span,.5,116,0,-.25,35,floor);
  // Every vantage stands on a real observation building, not midair.
  box(25*span,14,13,0,6.75,82,kit.facade(2,25*span,14));

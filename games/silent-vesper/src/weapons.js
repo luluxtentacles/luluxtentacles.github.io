@@ -506,13 +506,26 @@ export function poseHostageGrip(holder,hostage){
  const h=hostage.bones,b=holder.bones;
  hostage.root.updateMatrixWorld(true);holder.root.updateMatrixWorld(true);
  const anchor=h.neck_01?.getWorldPosition(new THREE.Vector3());if(!anchor)return;
- const q=holder.root.getWorldQuaternion(new THREE.Quaternion()),side=new THREE.Vector3(1,0,0).applyQuaternion(q),forward=new THREE.Vector3(0,0,1).applyQuaternion(q);
- const grip=anchor.clone().addScaledVector(side,.13).addScaledVector(forward,-.08);grip.y-=.08;
- if(b.upperarm_l&&b.lowerarm_l&&b.hand_l)solveArm(b.upperarm_l,b.lowerarm_l,b.hand_l,grip,side.clone().multiplyScalar(-1));
+ // Build the lateral axis from the actual shoulders. Rig handedness and
+ // captive yaw can differ from the guard's, especially in the kneeling pose.
+ const left=h.upperarm_l?.getWorldPosition(new THREE.Vector3()),right=h.upperarm_r?.getWorldPosition(new THREE.Vector3());
+ if(!left||!right)return;
+ const side=right.clone().sub(left).normalize();
+ const forward=new THREE.Vector3(0,0,1).applyQuaternion(hostage.root.getWorldQuaternion(new THREE.Quaternion()));
+ const shoulder=b.upperarm_l?.getWorldPosition(new THREE.Vector3());
+ if(shoulder){
+   const near=shoulder.distanceTo(left)<shoulder.distanceTo(right)?left:right;
+   const grip=near.clone().lerp(anchor,.26).addScaledVector(forward,-.055);
+   solveArm(b.upperarm_l,b.lowerarm_l,b.hand_l,grip,new THREE.Vector3(0,-1,0).addScaledVector(side,near===left?-.45:.45));
+ }
  for(const s of ['l','r']){
-  const upper=h['upperarm_'+s],lower=h['lowerarm_'+s],hand=h['hand_'+s];if(!upper||!lower||!hand)continue;
-  const sign=s==='r'?1:-1;const target=anchor.clone().addScaledVector(side,sign*.26).addScaledVector(forward,.18);target.y+=.09;
-  solveArm(upper,lower,hand,target,side.clone().multiplyScalar(sign));
+   const upper=h['upperarm_'+s],lower=h['lowerarm_'+s],hand=h['hand_'+s];if(!upper||!lower||!hand)continue;
+   const origin=s==='l'?left:right,out=side.clone().multiplyScalar(s==='l'?-1:1);
+   const elbow=lower.getWorldPosition(new THREE.Vector3());
+   const reach=origin.distanceTo(elbow)+elbow.distanceTo(hand.getWorldPosition(new THREE.Vector3()));
+   const target=origin.clone().addScaledVector(out,.29*reach).addScaledVector(forward,.43*reach);
+   target.y+=.26*reach;
+   solveArm(upper,lower,hand,target,new THREE.Vector3(0,-1,0).addScaledVector(out,.55));
  }
  holder.root.updateMatrixWorld(true);hostage.root.updateMatrixWorld(true);
 }

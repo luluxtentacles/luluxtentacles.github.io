@@ -1,6 +1,7 @@
 // Four additional original locations, with separate scenario pools and
 // traversable ground approaches. The world builder uses the same coordinates.
 export const EXPANSION_SPECS={
+  concourse:{title:'Meridian Crossing',label:'the rain garden',gallery:'the retail mezzanine',color:0xb4afa2,accent:0x7ce8cf,theme:'mall',indoorLabel:'Meridian shopping arcade'},
   canal:{title:'Aster Canal',label:'canal-side esplanade',gallery:'floodgate walkway',color:0x6e7777,accent:0x38e2cc,theme:'canal'},
   foundry:{title:'Ironwake Foundry',label:'turbine yard',gallery:'maintenance catwalk',color:0x79736b,accent:0xffbc65,theme:'foundry'},
   datahub:{title:'Glasswire Exchange',label:'exchange courtyard',gallery:'server gallery',color:0x76838c,accent:0x7c8fff,theme:'datahub'},
@@ -18,6 +19,7 @@ for(const [id,s] of Object.entries(EXPANSION_SPECS)){
  const pairs=[[-5.3,3.9],[4.9,-1.8],[0,-8.7]].map(([x,z],i)=>({id:id+'-pair'+i,group:'floor',x:x*span,y:0,z,faceY:0}));
  const routes=[11,4.9,-2.3,-8.8].map((z,i)=>({id:id+'-route'+i,axis:'x',z,min:-8.5*span,max:8.5*span}));
  const vantages=[-7,0,7].map((x,i)=>({name:['the west overlook','the central overlook','the east overlook'][i],cam:{x:x*span,y:15.5,z:79},look:{x:-x*.12,y:1.35,z:-4},spots:spots.map(p=>p.id),pairs:pairs.map(p=>p.id),routes:routes.map(p=>p.id)}));
+ if(id==='concourse')for(const [i,v] of vantages.entries())v.name=['west parking deck','parking deck overlook','east parking deck'][i];
  NEW_LOCATIONS[id]={title:s.title,cam:{...vantages[1].cam},look:{...vantages[1].look},spots,pairs,routes,vantages};
  NEW_GROUP_LABELS[id]={front:s.label,floor:s.label,rear:'the service entrance',gallery:s.gallery,walk:'on the move'};
  NEW_STAGES.push({id:'expansion-'+id,location:id,tag:'FIELD OP',title:s.label,place:s.title,

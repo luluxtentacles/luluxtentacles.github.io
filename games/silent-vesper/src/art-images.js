@@ -12,7 +12,7 @@ export function loadEnvironmentArt(){
    const img=new Image();let finished=false;const end=ok=>{if(finished)return;finished=true;clearTimeout(timer);if(ok)atlases[kind]=img;resolve(ok);};
    const timer=setTimeout(()=>end(false),4500);
    img.onload=()=>end(true);img.onerror=()=>end(false);
-   img.src=new URL('../assets/environment/'+file,import.meta.url).href;
+   img.src=new URL('../assets/environment/'+file+'?v=sv105',import.meta.url).href;
  });
  loading=Promise.all([load('surface','surface-atlas.jpg'),load('facade','facade-atlas.jpg'),load('sky','city-sky.jpg'),load('metal','painted-metal.jpg'),load('normal','painted-metal-normal.jpg')]);return loading;
 }
@@ -66,7 +66,15 @@ export function photoTexture(kind){
 }
 export function applyPhotoSky(scene){
  const sky=photoTexture('sky');if(!sky)return false;
- scene.background=sky;scene.backgroundIntensity=.65;
+ scene.background=sky;scene.backgroundIntensity=.72;
+ // Share a lower-resolution reflection map across the two camera renderers.
+ if(!maps.has('city-light')){
+   const canvas=document.createElement('canvas');canvas.width=512;canvas.height=256;
+   canvas.getContext('2d').drawImage(atlases.sky,0,0,512,256);
+   const env=new THREE.CanvasTexture(canvas);env.colorSpace=THREE.SRGBColorSpace;
+   env.mapping=THREE.EquirectangularReflectionMapping;maps.set('city-light',env);
+ }
+ scene.environment=maps.get('city-light');scene.environmentIntensity=.36;
  scene.traverse(o=>{if(o.name==='360-degree-background'||(o.geometry?.type==='PlaneGeometry'&&o.geometry.parameters.width>100&&o.geometry.parameters.height>50&&o.material?.fog===false&&o.material?.depthWrite===false))o.visible=false;});
  return true;
 }

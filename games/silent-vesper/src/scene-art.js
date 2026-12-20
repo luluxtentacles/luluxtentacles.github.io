@@ -2,7 +2,7 @@
 // roadway aggregate, ceramic panels, wood grain and upholstery. DataTexture
 // assets are generated once without network/decode overhead or extra draws.
 import * as THREE from 'three';
-import {artSurface} from './art-images.js?v=sv104';
+import {artSurface} from './art-images.js?v=sv105';
 const tiles=new Map(),materials=new WeakMap();
 function hash(x,y){let n=Math.imul(x+19,73856093)^Math.imul(y+41,19349663);n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967295;}
 function surface(kind){
@@ -55,12 +55,21 @@ export function finishEnvironment(root){
   }
   const extent=Math.max(w,h,d),repeat=extent>80?24:extent>40?16:extent>20?8:extent>8?4:extent>3?2:1;
   o.material=tileMaterial(m,kind,repeat);
-  if((kind==='asphalt'||kind==='pavers'||kind==='garage')&&o.geometry.type==='BoxGeometry'&&h<.4&&w>0&&d>0){
-    o.geometry=o.geometry.clone();const uv=o.geometry.attributes.uv;
-    for(let f=2;f<=3;f++)for(let k=0;k<4;k++){const i=f*4+k;uv.setXY(i,uv.getX(i)*Math.min(1,w/d),uv.getY(i)*Math.min(1,d/w));}
+  // Metric UVs on every face, including long walls and vertical stair risers.
+  if(o.geometry.type==='BoxGeometry'&&!o.isInstancedMesh&&o.geometry.attributes.uv.count===24){
+    const geo=o.geometry=o.geometry.clone(),uv=geo.attributes.uv;
+    const tile=['asphalt','pavers','garage'].includes(kind)?3.6:kind==='masonry'?2.5:2;
+    for(let face=0;face<6;face++){
+      const u=face<2?d:w,v=face===2||face===3?d:h;
+      for(let k=0;k<4;k++){const i=4*face+k;uv.setXY(i,uv.getX(i)*u/(tile*repeat),uv.getY(i)*v/(tile*repeat));}
+    }
+    uv.needsUpdate=true;
+  }else if(o.geometry.type==='PlaneGeometry'&&w>4&&h>4){
+    const uv=(o.geometry=o.geometry.clone()).attributes.uv;
+    for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*w/(repeat*3.6),uv.getY(i)*h/(repeat*3.6));
     uv.needsUpdate=true;
   }
-  
+
  });
 }
 // Detailed cover crate with inset panels, edge bands, handles and label.

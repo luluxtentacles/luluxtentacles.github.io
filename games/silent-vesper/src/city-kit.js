@@ -1,10 +1,10 @@
-import {facadeArt,facadeTexture} from './art-images.js?v=sv104';
+import {facadeArt,facadeTexture} from './art-images.js?v=sv105';
 // ---------- procedural neon-city kit (clean-room, inspired by neon-zenith) ----------
 // Reusable detail systems lifted from the worldtest study into the playable
 // districts: seeded facade atlases, sign/board catalogues, building grammar,
 // rooftop clutter, wet-street reflections, rain and sky-life.
 import * as THREE from 'three';
-import { mulberry32, clamp } from './config.js?v=sv104';
+import { mulberry32, clamp } from './config.js?v=sv105';
 
 export const NEON = [0xff4fd8, 0x4fe6ff, 0xffd166, 0xb388ff, 0xff6a5a, 0x6bf0d0];
 
@@ -101,6 +101,13 @@ export function makeCityKit(seed, themeName) {
         if(artwork){
           if(!emissive){
             g.drawImage(artwork,x,y,cw,ch);
+            const reveal=g.createLinearGradient(x,y,x,y+ch);
+            reveal.addColorStop(0,'rgba(3,9,16,.55)');reveal.addColorStop(.14,'rgba(3,9,16,.04)');
+            reveal.addColorStop(.89,'rgba(3,9,16,.08)');reveal.addColorStop(1,'rgba(2,5,11,.38)');
+            g.fillStyle=reveal;g.fillRect(x,y,cw,ch);
+            g.fillStyle='rgba(225,234,239,.37)';g.fillRect(x+1,y+ch-3,cw-2,1);
+            g.fillStyle='rgba(5,10,15,.50)';g.fillRect(x,y,2,ch);
+            if(cell.mullion)g.fillRect(x+cw*.49,y+ch*.25,2,ch*.46);
             g.fillStyle=cell.lit?cell.col:'#070c15';g.globalAlpha=cell.lit?.12:.28;
             g.fillRect(x+cw*.24,y+ch*.25,cw*.52,ch*.46);g.globalAlpha=1;
           }else if(cell.lit){
@@ -166,7 +173,7 @@ export function makeCityKit(seed, themeName) {
       emissiveIntensity: set.albedo ? 1.25 : 0.5,
     });
     if (set.albedo && set.emissive) {
-      const m = set.albedo.clone(); m.needsUpdate = true; m.repeat.set(rx, ry); mat.map = m;
+      const m = set.albedo.clone(); m.needsUpdate = true; m.repeat.set(rx, ry); mat.map = m; mat.bumpMap=m; mat.bumpScale=set.glass?.014:.052;
       const e = set.emissive.clone(); e.needsUpdate = true; e.repeat.set(rx, ry); mat.emissiveMap = e;
     }
     facadeCache.set(key, mat);

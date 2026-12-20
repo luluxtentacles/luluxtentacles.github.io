@@ -1,14 +1,14 @@
-import {paintSign} from './signage.js?v=sv104';
-import {addUrbanGround} from './urban-ground.js?v=sv104';
-import { AVENUE_STAIR } from './sniper-nav.js?v=sv104';
-import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv104';
-import {buildExpansionDistrict} from './expansion-world.js?v=sv104';
-import {dressDistrict} from './district-detail.js?v=sv104';
-import {finishEnvironment,separateCoplanarWalls} from './scene-art.js?v=sv104';
+import {paintSign} from './signage.js?v=sv105';
+import {addUrbanGround} from './urban-ground.js?v=sv105';
+import { AVENUE_STAIR } from './sniper-nav.js?v=sv105';
+import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv105';
+import {buildExpansionDistrict} from './expansion-world.js?v=sv105';
+import {dressDistrict} from './district-detail.js?v=sv105';
+import {finishEnvironment,separateCoplanarWalls} from './scene-art.js?v=sv105';
 // ---------- textures ----------
 import * as THREE from 'three';
-import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv104';
-import { makeCityKit } from './city-kit.js?v=sv104';
+import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv105';
+import { makeCityKit } from './city-kit.js?v=sv105';
 
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');
@@ -224,12 +224,22 @@ export function buildAvenue(scene) {
   for (const side of [-1, 1]) {
     for (let b = 0; b < 26; b++) {
       const zc = 150 - b * 11.6;
-      const h = heights[(b + (side > 0 ? 3 : 0)) % heights.length];
+      const h = heights[(b + (side > 0 ? 3 : 0)) % heights.length]+((b*b+7*b+(side>0?5:1))%11)-3;
       const facMat = kit.facade((b * 3 + (side > 0 ? 1 : 0)) % 10, 10, h);
       const bx = new THREE.Mesh(new THREE.BoxGeometry(10, h, 10.9), [facMat, facMat, roofMat, roofMat, facMat, facMat]);
       bx.position.set(side * 16, h / 2, zc);
       bx.receiveShadow = true;
       scene.add(bx);
+      if(b>=9&&b<=18){
+        // Deep reveals and projecting cornices on the playable street.
+        for(const dz of [-5.26,5.26])box(scene,.36,h,.28,side*10.93,h/2,zc+dz,roofMat);
+        for(let y=3.4;y<h;y+=4.3)box(scene,.6,.16,10.82,side*10.95,y,zc,walkMat);
+        if(b%3!==0){
+          const lift=2.4+(b%4)*1.8;
+          box(scene,6,lift,6,side*17.8,h+lift/2,zc+1.4,kit.facade((b+1)%10,6,lift));
+          box(scene,6.4,.23,6.4,side*17.8,h+lift,zc+1.4,roofMat);
+        }
+      }
       kit.addRoofDetails(scene, side * 16, zc, 10, 10.9, h, {
         detail: b % 2 === 0 || h > 24,
         ad: (b + (side > 0 ? 2 : 0)) % 6 === 1 && zc > -150 && zc < 36,

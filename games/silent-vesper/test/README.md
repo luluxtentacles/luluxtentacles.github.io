@@ -3,6 +3,9 @@
 Browser: open `/games/silent-vesper/test/` on GitHub Pages. Choose a scenario or enter its seed. Desktop and touch controls are the same as the main game.
 
 | Seed | Check |
+| TLINE / TLINEOUT | Board at the platform, clear three cars and take the station stairs to offices or the street |
+| TTRAIN | Start inside the train and check both gangways |
+| TDECK / TDECKRUN | Parking deck overlook and mall pursuit |
 | --- | --- |
 | TVBOSS / TVBOSSO | Boss takedown, pathing around props, frame pacing, retreat to next room |
 | TCONTR / TCONTRR / TMEET / TDUAL | Crowd moves during arrival; first shot makes contracts seek cover; after 30 seconds they run for exits |
@@ -24,7 +27,7 @@ Version sv102: `test/world-armour.test.mjs` constructs all twelve new indoor/out
 
 New playable test seeds (also selectable in the test menu): TSKYPORTI/O/S, TGARDENI/O/S, TARCHIVEI/O/S, TESTATEI/O/S (I=indoor, O=outdoor, S=sniper).
 
-## sv104: behavior, machinery and movement
+## sv105: behavior, machinery and movement
 
 Terminology for the game designer: **chapter** = campaign mission (legacy `contract` / `STAGES`); **level** = one biome or whole encounter (legacy `wave`); **stage** = an individual combat stop within that level (legacy `roadGroup` / `road.idx`). Reinforcements are waves within a stage, not additional levels.
 
@@ -34,19 +37,24 @@ Terminology for the game designer: **chapter** = campaign mission (legacy `contr
 | THOSTG / THOSTGR | Linked head-only rescue, head exposed above captive |
 | TCONTR / TDUAL | First shot triggers genuine cover routing; after thirty seconds the target heads for an exit |
 | TDISEMBARK / TCARHELI | Vehicle slows, moves toward curb, stops, then player exits; the next level's entry remains visible |
-| TMECH / TIFV | Original articulated mech / tracked carrier; cyan sensor double damage |
-| THELIS / THELIV | Moving helicopter boss using sniper / arcade controls |
+| TIFV | tracked carrier; cyan sensor double damage |
+| THELIV | Moving helicopter boss using arcade controls |
 | THELICHASE | Aerial pursuit with mounted door gun, moving city and escort helicopters |
 
-`test/npc-mechanical.test.mjs` builds the five encounters with real Three.js and validates animated local-space hitboxes, visible sensors, rocket exclusivity, shelter routes, hostage links, continuous rail timing and the vehicle stop. Manual checks: verify visuals on desktop/mobile, audible SMG cadence and sound mix, difficulty/AI pacing, and coverage of individual authored transitions. The procedural meshes and textures are original, not imported proprietary game assets.
+`test/npc-mechanical.test.mjs` builds the three encounters with real Three.js and validates animated local-space hitboxes, visible sensors, rocket exclusivity, shelter routes, hostage links, continuous rail timing and the vehicle stop. Manual checks: verify visuals on desktop/mobile, audible SMG cadence and sound mix, difficulty/AI pacing, and coverage of individual authored transitions. The procedural meshes and textures are original, not imported proprietary game assets.
 
-### sv104 regression and playtest focus
+### sv105 regression and playtest focus
 
 Run `node test/run-tests.mjs` from `games/silent-vesper`. The new
 `test/rocket-rail-art.test.mjs` suite covers high-zoom cursor range, independent
 two-HP in-flight rockets, detachable boss launchers, actual wall obstruction
 checks, faster movement and smooth braking, and the roof reserve entrance.
 
-Manual playtest seeds: `TMECH`, `TIFV`, `THELIS`, `THELIV`,
+Manual playtest seeds: `TIFV`, `THELIV`,
 `THELICHASE`, `TCHASER`, `TCHASEF`, `TROOF`, `TVCOP`, `TVBOSSO`.
-Use `?seed=TMECH&play=1` (replace the seed to exercise another encounter).
+Use `?seed=TIFV&play=1` (replace the seed to exercise another encounter).
+
+Use TDECK for the parking-deck sniper encounter and TDECKRUN for the chase,
+mall and deck sequence. A stage is a stop within a level. A level is the
+whole encounter environment. Green warnings indicate rocket fire. Only the
+rear pursuit and rooftop insertion commanders launch interceptable rockets.

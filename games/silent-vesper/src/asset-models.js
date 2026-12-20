@@ -1,17 +1,17 @@
 import * as THREE from 'three';
 // CC0 models are optional: a decoder/CDN failure must not stop the cast loading.
-const models=new Map(),clips=new Map();
-let cloneRig=null;
+const models=new Map();
+
 export async function loadVehicleArt(renderer){
  if(!renderer||typeof document==='undefined')return false;
  try{
-  const [{GLTFLoader},{KTX2Loader},{MeshoptDecoder},{clone}]=await Promise.all([
-   import('three/addons/loaders/GLTFLoader.js'),import('three/addons/loaders/KTX2Loader.js'),import('three/addons/libs/meshopt_decoder.module.js'),import('three/addons/utils/SkeletonUtils.js')]);
-  cloneRig=clone;
+  const [{GLTFLoader},{KTX2Loader},{MeshoptDecoder}]=await Promise.all([
+   import('three/addons/loaders/GLTFLoader.js'),import('three/addons/loaders/KTX2Loader.js'),import('three/addons/libs/meshopt_decoder.module.js')]);
+  
   const ktx=new KTX2Loader().setTranscoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/basis/').detectSupport(renderer);
   const loader=new GLTFLoader().setKTX2Loader(ktx).setMeshoptDecoder(MeshoptDecoder);
-  await Promise.all(['city-taxi','light-helicopter','warden'].map(async name=>{
-   try{const gltf=await loader.loadAsync(new URL('../assets/environment/'+name+'.glb',import.meta.url).href);models.set(name,gltf.scene);clips.set(name,gltf.animations);}
+  await Promise.all(['city-taxi','light-helicopter'].map(async name=>{
+   try{const gltf=await loader.loadAsync(new URL('../assets/environment/'+name+'.glb',import.meta.url).href);models.set(name,gltf.scene);}
    catch(e){console.warn('Optional CC0 vehicle unavailable:',name,e);}
   }));
   ktx.dispose();return true;
@@ -45,14 +45,4 @@ export function vehicleMesh(name,color,open=false){
   root.userData.rotor=model.getObjectByName('main_rotor');root.userData.tailRotor=model.getObjectByName('tail_rotor');
  }
  return root;
-}
-
-// Quaternius CC0 articulated model: clone independent joint transforms and
-// derive the collision volumes from its actual skinned geometry.
-export function wardenModel(){
- const template=models.get('warden');if(!template||!cloneRig)return null;
- const model=cloneRig(template),mixer=new THREE.AnimationMixer(model),animations=clips.get('warden')||[];
- const walk=animations.find(c=>c.name==='Walk_Holding'),idle=animations.find(c=>c.name==='Idle');
- const action=mixer.clipAction(walk||idle);action.play();mixer.update(.06);
- model.updateMatrixWorld(true);return {model,mixer,action};
 }

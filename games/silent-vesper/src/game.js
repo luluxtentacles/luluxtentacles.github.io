@@ -1,10 +1,11 @@
-import {firstRailObstruction} from './rail-clearance.js?v=sv104';
-import {desktopAim} from './desktop-aim.js?v=sv104';
-import {loadVehicleArt} from './asset-models.js?v=sv104';
-import {makeRocket,stepRocket,rocketHit,damageRocket,launcherDamage,machineAttackPlan} from './rocket-projectiles.js?v=sv104';
-import {buildMachine,updateMachine,buildMachineArena,buildDoorGun} from './machine-art.js?v=sv104';
-import {rocketCanEnter,shelterRoute,hostageHeadOnly} from './npc-behaviour.js?v=sv104';
-import {ROCKET_TROOPER_HP} from './enemy-armour.js?v=sv104';
+import {roundTransferPath} from './mission-transit.js?v=sv105';
+import {firstRailObstruction} from './rail-clearance.js?v=sv105';
+import {desktopAim} from './desktop-aim.js?v=sv105';
+import {loadVehicleArt} from './asset-models.js?v=sv105';
+import {makeRocket,stepRocket,rocketHit,damageRocket,launcherDamage,machineAttackPlan} from './rocket-projectiles.js?v=sv105';
+import {buildMachine,updateMachine,buildMachineArena,buildDoorGun} from './machine-art.js?v=sv105';
+import {rocketCanEnter,shelterRoute,hostageHeadOnly} from './npc-behaviour.js?v=sv105';
+import {ROCKET_TROOPER_HP} from './enemy-armour.js?v=sv105';
 // ---------- game state, audio, aiming, loop and entry point ----------
 import * as THREE from 'three';
 import {
@@ -16,32 +17,32 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, CAST, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, CONTRACT_LEAVE_TIME, enemyWeaponKind, enemyFireMode, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv104';
-import { difficultyRules, normalizeDifficulty, routeChoices } from './difficulty.js?v=sv104';
-import { aimPriority, eligibleAim, selectAimSlots, releaseAimSlot, chaseAimSeconds, aimHandoffDelay, stepAimHandoff, recordAimHandoff, arcadeThreatVisual } from './aim-budget.js?v=sv104';
-import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv104';
-import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=sv104';
-import { rushViews, rushInFrame, rushDestinations, rushArrived, addHitStagger, markProximity, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv104';
-import { isRocketActor, rocketLockSeconds, chasePeekFuse } from './aim-budget.js?v=sv104';
-import { buildDestinationArrival, buildDeparture, arrivalPose, buildInsertionHelicopter } from './destination-arrival.js?v=sv104';
-import { aerialPose } from './aerial-flight.js?v=sv104';
-import { avenueWalkable, avenueStairPath, bridgeEscape, onAvenueBridge, sniperNavPath, sniperExitPortals, sniperExitPath } from './sniper-nav.js?v=sv104';
-import {railHeading,sampleHeading,railProgress,railTravelDuration,carStopProgress} from './rail-motion.js?v=sv104';
-import { PLAYER_WEAPONS, ammoDrop, pelletPattern, weaponForArea, canSwitchWeapon, ammoRewardKey, projectileDamage } from './player-weapons.js?v=sv104';
-import { reportSamples, reportWav } from './player-report.js?v=sv104';
-import { touchAimPoint, touchPress, touchRelease, touchOffset, TOUCH_OFFSET_DEFAULT } from './touch-controls.js?v=sv104';
-import { poseRappelGrip, poseHostageGrip } from './weapons.js?v=sv104';
-import { describeAppearance } from './appearance.js?v=sv104';
-import { loadModels, createPersonRig, setAnim, poseArmedArms, updateLocomotion } from './characters.js?v=sv104';
-import {loadEnvironmentArt,applyPhotoSky} from './art-images.js?v=sv104';
-import { buildLocation } from './world-builders.js?v=sv104';
-import { buildVcopStage } from './vcop-stage.js?v=sv104';
-import { buildChaseStage, chaseRoadPose } from './chase-stage.js?v=sv104';
-import { createUrbanVehicle } from './vehicle-art.js?v=sv104';
-import { chaseDurability, initChaseDurability, damageChaseHealth, canRetreatConvoy, CONVOY_PHASES } from './chase-damage.js?v=sv104';
-import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart, beginConvoyRetreat } from './chase.js?v=sv104';
-import {streetSightScreens} from './vcop-connectors.js?v=sv104';
-import { planVcopPath, planVcopRailPath, vcopFloorAt, vcopLocalToWorld, vcopObstacleBoxes, vcopPointBlocked } from './vcop-nav.js?v=sv104';
+} from './config.js?v=sv105';
+import { difficultyRules, normalizeDifficulty, routeChoices } from './difficulty.js?v=sv105';
+import { aimPriority, eligibleAim, selectAimSlots, releaseAimSlot, chaseAimSeconds, aimHandoffDelay, stepAimHandoff, recordAimHandoff, arcadeThreatVisual } from './aim-budget.js?v=sv105';
+import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv105';
+import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=sv105';
+import { rushViews, rushInFrame, rushDestinations, rushArrived, addHitStagger, markProximity, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv105';
+import { rocketCommander, isRocketActor, rocketLockSeconds, chasePeekFuse } from './aim-budget.js?v=sv105';
+import { buildDestinationArrival, buildDeparture, arrivalPose, buildInsertionHelicopter } from './destination-arrival.js?v=sv105';
+import { aerialPose } from './aerial-flight.js?v=sv105';
+import { avenueWalkable, avenueStairPath, bridgeEscape, onAvenueBridge, sniperNavPath, sniperExitPortals, sniperExitPath } from './sniper-nav.js?v=sv105';
+import {railHeading,sampleHeading,railProgress,railTravelDuration,carStopProgress} from './rail-motion.js?v=sv105';
+import { PLAYER_WEAPONS, ammoDrop, pelletPattern, weaponForArea, canSwitchWeapon, ammoRewardKey, projectileDamage } from './player-weapons.js?v=sv105';
+import { reportSamples, reportWav } from './player-report.js?v=sv105';
+import { touchAimPoint, touchPress, touchRelease, touchOffset, TOUCH_OFFSET_DEFAULT } from './touch-controls.js?v=sv105';
+import { poseRappelGrip, poseHostageGrip } from './weapons.js?v=sv105';
+import { describeAppearance } from './appearance.js?v=sv105';
+import { loadModels, createPersonRig, setAnim, poseArmedArms, updateLocomotion } from './characters.js?v=sv105';
+import {loadEnvironmentArt,applyPhotoSky} from './art-images.js?v=sv105';
+import { buildLocation } from './world-builders.js?v=sv105';
+import { buildVcopStage } from './vcop-stage.js?v=sv105';
+import { buildChaseStage, chaseRoadPose } from './chase-stage.js?v=sv105';
+import { createUrbanVehicle } from './vehicle-art.js?v=sv105';
+import { chaseDurability, initChaseDurability, damageChaseHealth, canRetreatConvoy, CONVOY_PHASES } from './chase-damage.js?v=sv105';
+import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart, beginConvoyRetreat } from './chase.js?v=sv105';
+import {streetSightScreens} from './vcop-connectors.js?v=sv105';
+import { wingBox, planVcopPath, planVcopRailPath, vcopFloorAt, vcopLocalToWorld, vcopObstacleBoxes, vcopPointBlocked } from './vcop-nav.js?v=sv105';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -800,7 +801,7 @@ function sfxTick() { tone(720, 0.045, 'square', 0.03); }
 // MLG hitmarker (MyInstants); overlapping voices let fast multi-hit/VCOP
 // exchanges clack without cutting.
 function sfxGood(head) {
-  if (S.muted || S.shot?.weapon==='shotgun' || !hitVoices.length) return;
+  if (S.muted || ['smg','machinegun','shotgun'].includes(S.shot?.weapon) || !hitVoices.length) return;
   const a = hitVoices[hitVoiceIdx++ % hitVoices.length];
   try {
     a.pause();
@@ -815,7 +816,7 @@ function sfxBad() {
   tone(190, 0.32, 'sawtooth', 0.13, 90);
   tone(140, 0.4, 'sawtooth', 0.1, 70, 0.06);
 }
-function sfxMiss() { if(S.shot?.weapon==='shotgun')return; tone(240, 0.09, 'square', 0.05, 140); }
+function sfxMiss() { if(['smg','machinegun','shotgun'].includes(S.shot?.weapon))return; tone(240, 0.09, 'square', 0.05, 140); }
 function sfxRescue() {
   tone(523.25, 0.18, 'triangle', 0.15);
   tone(659.25, 0.2, 'triangle', 0.14, null, 0.09);
@@ -1119,6 +1120,7 @@ function ensureVcopScene(locId, layout, wave) {
     const hb = PLAYER_COVER_BOX[cfg.kind] || PLAYER_COVER_BOX.lowbarricade;
     const g = buildPlayerCoverGroup(cfg);
     placePlayerCoverAt(g, sc.cam, sc.look);
+    if(lay.train)g.scale.x*=.42;
     prepareCoverFade(g);
     g.userData.stagedCover = true;
     g.userData.peekKind = cfg.cameraKind || 'barricade';
@@ -1131,7 +1133,7 @@ function ensureVcopScene(locId, layout, wave) {
     navObstacles.push({
       x: sc.cam.x + (fx / fl) * 2.15,
       z: sc.cam.z + (fz / fl) * 2.15,
-      rot: Math.atan2(fx / fl, fz / fl), hw: hb[0], hd: hb[1],
+      rot: Math.atan2(fx / fl, fz / fl), hw: lay.train?.98:hb[0], hd: hb[1],
     });
   }
   vsc.userData.vcopPlayerCovers = covers;
@@ -2043,6 +2045,7 @@ function loadWave(wave, opts) {
   if ((wave.arcadeLayout || wave.missionLayout) && Array.isArray((wave.arcadeLayout || wave.missionLayout).covers)) {
     for (const c of (wave.arcadeLayout || wave.missionLayout).covers) {
       if (!Number.isFinite(c.x) || !Number.isFinite(c.z)) continue;
+      const wing=wingBox(c);if(wing)losBoxes.push(wing);
       losBoxes.push({ x: c.x, y: c.y || 0, z: c.z, rot: c.rot || 0, ...(VCOP_COVER_BOX[c.kind] || VCOP_COVER_BOX.crates) });
     }
   }
@@ -2509,6 +2512,7 @@ function assignAimSlots(dt) {
 // In sniper rounds the non-marksmen keep a full 1-5s notice beat even when a
 // cover habit also defines their patrol pacing.
 function nextAimDelay(ch) {
+  if(ch?.rocketChaseBoss)return .55;
   if (S.wave?.mode==='vcop'||S.wave?.mode==='chase')return aimHandoffDelay(S.wave.mode);
   if (S.wave && S.wave.mode === 'sniper' && ch && ch.role !== 'sniper'
       && !(ch.role === 'boss' && ch.bossBattle))
@@ -2865,7 +2869,7 @@ function stepRoofReinforcements(dt){
       c.motionPos={x:c.x,z:c.z};
       if(c.rig){c.rig.root.visible=true;c.rig.root.position.set(c.x,c.y,c.z);}
       S.roofReleaseT=1.05;
-      if(c.roofReserveOrder===0||c.rpgBoss)S.banner={text:c.rpgBoss?'ROCKET COMMANDER':'STAIRWELL REINFORCEMENTS',sub:c.rpgBoss?'Interrupt the rocket shot — cover will not protect you':'More enemies are reaching the roof',t:0,life:2.1,kind:'bad'};
+      if(c.roofReserveOrder===0||c.rpgBoss)S.banner={text:c.rpgBoss?'ROCKET COMMANDER':'STAIRWELL REINFORCEMENTS',sub:c.rpgBoss?'Shoot down the incoming rocket · 2 HP':'More enemies are reaching the roof',t:0,life:2.1,kind:'bad'};
     }
   }
   for(const c of reserves){
@@ -3712,6 +3716,11 @@ function beginRoadMove(r, next, opts) {
       pts.push(new THREE.Vector3(tr.x || 0, (tr.y1 || 0) + eye1, tr.z1));
     }
     pts.push(new THREE.Vector3(to.x, to.y, to.z));
+    // Bank into a bend only when the entire rounded path clears the wall.
+    if(pts.length>2){
+      const curved=roundTransferPath(pts.map(p=>p.toArray()),1.25).map(p=>new THREE.Vector3(...p));
+      if(!firstRailObstruction(scene,curved,[S.crowdGroup,S.playerCover]))pts.splice(0,pts.length,...curved);
+    }
     r.pathPts = pts;
     const cum = [0];
     for (let pi = 1; pi < pts.length; pi++) cum.push(cum[pi - 1] + pts[pi].distanceTo(pts[pi - 1]));
@@ -3796,8 +3805,8 @@ function stepRoadCamera(dt) {
       const climbing = !!tr && Math.abs((tr.y1 || 0) - (tr.y0 || 0)) > 0.25
         && Math.abs((b.y || 0) - (a.y || 0)) > 0.05;
       if (climbing && tr.kind !== 'escalator-up' && tr.kind !== 'escalator-down') {
-        const st = tr.steps || 12;
-        cam.y += Math.abs(Math.sin(f * st * Math.PI)) * 0.035;
+        // Footfall phase follows distance, independent of navigation segmentation.
+        if(!REDUCED)cam.y+=.018*Math.sin(target*TAU/1.48)*Math.sin(k*Math.PI);
       }
       const {yaw:ang,pitch}=sampleHeading(r.heading,e);
       const cp = Math.cos(pitch);
@@ -3806,7 +3815,8 @@ function stepRoadCamera(dt) {
         cam.y + Math.sin(pitch) * 12,
         cam.z + Math.sin(ang) * 12 * cp
       );
-      roll = Math.sin(k * Math.PI) * (climbing ? 0.02 : 0.01);
+      const turn=sampleHeading(r.heading,Math.min(1,e+.055)).yaw-sampleHeading(r.heading,Math.max(0,e-.055)).yaw;
+      roll=REDUCED?0:clamp(-turn*.037,-.038,.038)*Math.sin(k*Math.PI);
     } else {
       cam = _roadCam.set(
         u * u * r.p0.x + 2 * u * e * r.p1.x + e * e * r.p2.x,
@@ -4025,9 +4035,9 @@ function startRail(nextIdx, opts) {
   if(fromWave&&scene&&!shared){
     if(S.arrivalRoot){S.arrivalRoot.removeFromParent();S.arrivalRoot.traverse(o=>o.geometry?.dispose());S.arrivalRoot=null;}
     const set=buildDeparture(scene,fromWave,nextWave,oldCam,oldLook,vcopNavExtras());
-    if(fromWave.mode!=='chase'&&!fromWave.airborne){
+    if(!fromWave.airborne&&!set.parkedHeli){
       const block=firstRailObstruction(scene,set.points,[S.crowdGroup,S.playerCover]);
-      if(block){const safe=set.points.slice(0,Math.max(1,block.segment));set.points=safe.length>1?safe:[safe[0],safe[0]];set.dur=Math.max(.8,railTravelDuration(safe.reduce((n,p,i)=>i?n+new THREE.Vector3(...p).distanceTo(new THREE.Vector3(...safe[i-1])):n,0),set.kind));}
+      if(block){const safe=set.points.slice(0,Math.max(1,block.segment));set.points=safe.length>1?safe:[safe[0],safe[0]];set.dur=Math.max(set.carStop?3.6:.8,railTravelDuration(safe.reduce((n,p,i)=>i?n+new THREE.Vector3(...p).distanceTo(new THREE.Vector3(...safe[i-1])):n,0),set.kind));}
     }
     S.arrivalRoot=set.root;releasePeekInputs();clearEnemyTracers();
     setArcadeView(true);
@@ -4038,6 +4048,8 @@ function startRail(nextIdx, opts) {
   beginArrival(nextIdx,opts,fromWave,oldCam,oldLook,toCam,toLook);
 }
 function beginArrival(nextIdx,opts,fromWave,oldCam,oldLook,toCam,toLook){
+  const previousFrame=S.rail?.outgoing;
+  for(const {leaf,side,axis='x'} of S.rail?.set?.root?.userData?.exitLeaves||[])leaf.position[axis]=side*.58;
   const nextWave=S.contract.waves[nextIdx];
   const chaseContinuation=fromWave?.mode==='chase'&&nextWave.mode==='chase',chaseClock=S.chaseElapsed||0;
   clearEnemyTracers();
@@ -4058,7 +4070,7 @@ function beginArrival(nextIdx,opts,fromWave,oldCam,oldLook,toCam,toLook){
   if(S.playerCover?.userData.isChaseCabin){
     S.playerCover.visible=true;S.playerCover.position.set(S.baseCam.x,0,S.baseCam.z);S.playerCover.rotation.y=Math.PI;
   }
-  S.rail={mode:'arrival',t:0,dur:set.dur,nextIdx,toCam,toLook,swapped:true,fade:set.shared?0:1,set,title:set.title,sub:set.sub,finalArcade};
+  S.rail={mode:'arrival',previousFrame,t:0,dur:set.dur,nextIdx,toCam,toLook,swapped:true,fade:set.shared?0:1,set,title:set.title,sub:set.sub,finalArcade};
   S.transition=0;S.banner=null;S.roundCallout=null;
   setPhase('playing');sfxRail();updateHud();
 }
@@ -4250,7 +4262,7 @@ function stepSniperLasers(dt){
     active.add(ch);
     let l=sniperLasers.get(ch);
     if(!l){
-      const color=isRocket?0xff5232:0xff1735;
+      const color=isRocket?0x30ff79:0xff1735;
       const mat=new THREE.MeshBasicMaterial({color,transparent:true,opacity:isRocket?.78:.85,depthWrite:false,toneMapped:false,blending:THREE.AdditiveBlending});
       const mesh=new THREE.Mesh(new THREE.CylinderGeometry(isRocket?.012:.009,isRocket?.024:.018,1,6),mat);
       const dot=new THREE.Mesh(new THREE.SphereGeometry(isRocket?.026:.018,8,6),mat.clone());
@@ -4374,7 +4386,11 @@ function rocketAim(ch){return isRocketActor(ch)||(ch.mechanicalBoss&&ch.machineA
 function launchIncomingRocket(ch){
  const muzzle=ch.machineLauncher?.hp>0&&ch.machineAttack==='rocket'?ch.machineLauncher.muzzle.getWorldPosition(new THREE.Vector3()):enemyShotGeometry(ch).muzzle;
  const target=wideCam.position.clone().addScaledVector(wideCam.getWorldDirection(new THREE.Vector3()),1.2);
- const r=makeRocket(muzzle,target,++rocketSerial,ch.machineEncounter==='pursuit'?2.65:3.0);
+ if(!rocketCommander(ch)){
+   spawnMuzzleFlash(muzzle,true);addEnemyTracer(muzzle,target,false,true);startCombatPanic();
+   rocketImpact(target);return true;
+ }
+ const r=makeRocket(muzzle,target,++rocketSerial,3.0);
  const group=new THREE.Group(),body=new THREE.Mesh(new THREE.CapsuleGeometry(.13,.52,5,12),new THREE.MeshStandardMaterial({color:0x85919b,metalness:.5,roughness:.45}));
  const core=new THREE.Mesh(new THREE.SphereGeometry(.16,12,8),new THREE.MeshBasicMaterial({color:0xffa63f,toneMapped:false}));
  const halo=new THREE.Mesh(new THREE.SphereGeometry(.31,12,8),new THREE.MeshBasicMaterial({color:0xff5c20,transparent:true,opacity:.38,depthWrite:false,toneMapped:false}));
@@ -4382,6 +4398,7 @@ function launchIncomingRocket(ch){
  scene.add(group);(S.rockets||= []).push(r);spawnMuzzleFlash(muzzle,true);noiseBurst(.8,.19,150,90);startCombatPanic();
  return true;
 }
+function rocketImpact(point){spawnBlastFx(point);sfxExplosion();S.strikes=Math.min(MAX_HP,S.strikes+1);S.streak=0;S.hurt=1;addPopup(S.cssW*.5,S.cssH*.35,'ROCKET IMPACT −1 HP','bad',1.4);updateHud();if(S.strikes>=MAX_HP)endRun();}
 function stepIncomingRockets(dt){
  if(!S.rockets?.length)return;
  for(const r of S.rockets){
@@ -4389,7 +4406,7 @@ function stepIncomingRockets(dt){
   const old=r.mesh.position.clone(),dest=wideCam.position.clone().addScaledVector(wideCam.getWorldDirection(new THREE.Vector3()),1.15);
   const impact=stepRocket(r,dt,dest);r.mesh.position.set(r.x,r.y,r.z);
   const d=r.mesh.position.clone().sub(old);if(d.lengthSq()>.000001)r.mesh.quaternion.setFromUnitVectors(UP_V,d.normalize());
-  if(impact){r.down=true;spawnBlastFx(r.mesh.position.clone());sfxExplosion();S.strikes=Math.min(MAX_HP,S.strikes+1);S.streak=0;S.hurt=1;addPopup(S.cssW*.5,S.cssH*.35,'ROCKET IMPACT −1 HP','bad',1.4);updateHud();if(S.strikes>=MAX_HP){endRun();break;}}
+  if(impact){r.down=true;rocketImpact(r.mesh.position.clone());if(S.phase!=='playing')break;}
  }
  S.rockets=S.rockets.filter(r=>{if(!r.down)return true;r.mesh.removeFromParent();r.mesh.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose();}});return false;});
  finishWaveIfClear();
@@ -4773,7 +4790,7 @@ function defuseBomb() {
 }
 
 function takeCoverFromFire(ch, chance) {
-  if (ch?.shotgunner||ch?.mechanicalBoss||ch?.shieldId) return false;
+  if (rocketCommander(ch)||ch?.shotgunner||ch?.mechanicalBoss||ch?.shieldId) return false;
   if (!ch || ch.down || ch.escaped || ch.role === 'contract' || ch.role === 'car') return false;
   if (ch.carGunner) {
     if(ch.mountedGunner)return false;
@@ -4804,7 +4821,7 @@ function alertNearMiss(shot, exclude, maxT = Infinity) {
   const prox = 3.0;
   for (const ch of S.chars) {
     if (!ch.isTarget || ch.down || ch.escaped || ch.hidden || ch.role === 'contract' || ch.car) continue;
-    if (exclude && exclude.has(ch)) continue;
+    if (rocketCommander(ch)||exclude && exclude.has(ch)) continue;
     const cy = (ch.y || 0) + (ch.height || 1.8) * 0.55;
     const vx = ch.x - CAM_V.x, vy = cy - CAM_V.y, vz = ch.z - CAM_V.z;
     const along = vx * shot.dir.x + vy * shot.dir.y + vz * shot.dir.z;
@@ -5027,7 +5044,7 @@ function resolveShot(){
       continue;
     }
     const baseY = ch.y || 0;
-    if(!ch.down)addHitStagger(ch,hit.projectiles||1);
+    if(!ch.down&&!rocketCommander(ch))addHitStagger(ch,hit.projectiles||1);
     const sc = worldToScreen(_v.set(ch.x, baseY + ch.height + 0.25, ch.z));
 
     // A downed Virtua Cop raider is still shootable while falling: extra
@@ -5116,10 +5133,10 @@ function resolveShot(){
     // Stage-final bosses: fixed HP pool (sniper 10 / Virtua Cop 30), always
     // aiming; every hit cancels the shot, resets aim and forces a cover shift.
     // Headshots deal 2 damage.
-    if(ch.rpgBoss){ch.hp=Math.max(0,(ch.hp??10)-(hit.damage??(hit.head?2:1)));ch.aimT=rocketLockSeconds(ch,'sniper');ch.aimAgain=ch.aimT;ch.aimWait=.25;releaseAimSlot(ch);ch.inDanger=false;
-      if(ch.hp>0){if(!ch.bossMove&&!ch.hidden&&!beginBossCoverShift(ch)&&ch.hasCover)duckIntoCover(ch,.35);S.hits++;S.streak++;hitAnyTarget=true;penetrateCount++;ch.flinch=1;ch.kick=1;S.mark=1;S.markKind='good';spawnImpactFx(hit.point,'good');addPopup(sc.x,sc.y-14,'ROCKET AIM INTERRUPTED · '+ch.hp+' HP','good',1);sfxGood(hit.head);continue;}
+    if(ch.rpgBoss){ch.hp=Math.max(0,(ch.hp??10)-(hit.damage??(hit.head?2:1)));
+      if(ch.hp>0){S.hits++;S.streak++;hitAnyTarget=true;penetrateCount++;ch.flinch=1;ch.kick=1;S.mark=1;S.markKind='good';spawnImpactFx(hit.point,'good');addPopup(sc.x,sc.y-14,'ROCKET COMMANDER · '+ch.hp+' HP','good',1);sfxGood(hit.head);continue;}
     }
-    const bossCh = !!(ch.role === 'boss' && ch.bossBattle);
+    const bossCh = !!(ch.role === 'boss' && ch.bossBattle&&!rocketCommander(ch));
     if (bossCh) {
       if (ch.bossRetreating) continue;
       const modeNow = S.wave && S.wave.mode === 'vcop' ? 'vcop' : 'sniper';
@@ -5252,7 +5269,7 @@ function resolveShot(){
         S.streak++;
         spawnImpactFx(hit.point, 'good');
         const coverBreak = !ch.shotgunner && takeCoverFromFire(ch, ch.rocketChaseBoss?null:VCOP_HIT_COVER_CHANCE);
-        if (!coverBreak) {
+        if (!coverBreak&&!rocketCommander(ch)) {
           // All VCOP raiders use the 0.1s stagger timer shave.
           addPopup(sc.x, Math.max(26, sc.y - 36), 'STAGGERED', 'bad', 0.9);
         }
@@ -6050,7 +6067,7 @@ function update(dt) {
     }else{
       const pose=arrivalPose(r.set,k);
       camPos=pose.cam;yawDir=pose.look.clone().sub(camPos);
-      r.fade=r.mode==='departure'?clamp((k-.81)/.19,0,1):r.set.shared?0:Math.max(0,1-k/.16);
+      r.fade=r.mode==='departure'||r.set.shared?0:Math.max(0,1-r.t/.19);
     }
     CAM_V.copy(camPos);
     LOOK_V.copy(CAM_V).add(yawDir);
@@ -6723,7 +6740,7 @@ function update(dt) {
           ch.aimT=ch.aimAgain||(S.wave?.mode==='chase'?chaseAimSeconds(AIM_AGAIN):AIM_AGAIN);
           if(S.wave?.mode==='chase'){
             ch.chaseAimSpan=ch.aimT;
-            if(shotFired&&!ch.mountedGunner)ch.duckT=Math.max(ch.duckT||0,1.0);
+            if(shotFired&&!ch.mountedGunner)ch.duckT=Math.max(ch.duckT||0,ch.rocketChaseBoss?.42:1.0);
           }
         }
       }
@@ -6817,7 +6834,7 @@ function drawReticle(g, lx, ly, R) {
 // amber cue identifies active aim, changing to a red diamond and glow as
 // the shot approaches. The damaging tracer itself is red.
 function drawArcadeThreat(g,ch,w,h){
-  const p=ch.mountedMuzzle?.clone()||ch.rig?.weaponRig?.muzzleWorld(new THREE.Vector3());
+  const p=rocketAim(ch)&&ch.machineLauncher?ch.machineLauncher.muzzle.getWorldPosition(new THREE.Vector3()):ch.mountedMuzzle?.clone()||ch.rig?.weaponRig?.muzzleWorld(new THREE.Vector3());
   const rp=charHitXZ(ch),v=(p||new THREE.Vector3(rp.x,(ch.y||0)+ch.height*.74,rp.z)).project(wideCam);
   if(v.z<=-1||v.z>=1)return;
   const x=(v.x*.5+.5)*w,y=(-v.y*.5+.5)*h;
@@ -6828,7 +6845,7 @@ function drawThreatAt(g,ch,x,y,h){
   const {urgent,intensity,pulse}=arcadeThreatVisual(ch.aimT,aimDisplaySpan(ch));
   const scale=Math.max(.82,Math.min(1.4,h/700));
   const r=(urgent?14+intensity*8:8)*scale,flash=REDUCED?.9:.38+.62*pulse;
-  const color=urgent?'255,35,54':'255,190,100';
+  const color=rocketAim(ch)?'48,255,121':urgent?'255,35,54':'255,190,100';
   g.save();g.translate(x,y);
   g.shadowColor='rgba('+color+',.9)';g.shadowBlur=urgent?15+intensity*10:5;
   g.strokeStyle='rgba('+color+','+(urgent?flash:.68)+')';g.lineWidth=urgent?3.2:1.8;
@@ -6925,15 +6942,15 @@ function drawMedkitMarker(g, x, y, s) {
   g.restore();
 }
 
-function drawDangerArrow(g,lx,ly,R,ang,secs,bounds,span){
+function drawDangerArrow(g,lx,ly,R,ang,secs,bounds,span,rocket){
   const {urgent,intensity,pulse}=arcadeThreatVisual(secs,span);
   const ax=Math.cos(ang),ay=Math.sin(ang),rad=R+22;
   const x=clamp(lx+ax*rad,20,bounds.w-20),y=clamp(ly+ay*rad,20,bounds.h-20);
   const flash=urgent?(REDUCED?.9:.30+.70*pulse):.95;
   g.save();g.translate(x,y);g.rotate(ang);
-  g.shadowColor=urgent?'#ff213c':'#ffd166';g.shadowBlur=urgent?10+intensity*12:4;
-  g.fillStyle=urgent?`rgba(255,36,56,${flash})`:'rgba(255,213,67,.95)';
-  g.strokeStyle=urgent?`rgba(255,219,218,${flash})`:'#fff0a3';g.lineWidth=1.8;
+  g.shadowColor=rocket?'#30ff79':urgent?'#ff213c':'#ffd166';g.shadowBlur=urgent?10+intensity*12:4;
+  g.fillStyle=rocket?`rgba(48,255,121,${flash})`:urgent?`rgba(255,36,56,${flash})`:'rgba(255,213,67,.95)';
+  g.strokeStyle=rocket?'#d9ffe4':urgent?`rgba(255,219,218,${flash})`:'#fff0a3';g.lineWidth=1.8;
   g.beginPath();g.moveTo(18,0);g.lineTo(-10,-11);g.lineTo(-4,0);g.lineTo(-10,11);g.closePath();g.fill();g.stroke();g.restore();
 }
 
@@ -7046,7 +7063,8 @@ function drawFx() {
   g.clearRect(0, 0, w, h);
   if(S.rail){
     const r=S.rail,fade=clamp(r.fade||0,0,1);
-    g.fillStyle='rgba(4,8,15,'+fade+')';g.fillRect(0,0,w,h);
+    if(r.previousFrame&&fade>0){g.save();g.globalAlpha=fade;g.drawImage(r.previousFrame,0,0,w,h);g.restore();}
+    else if(fade>0){g.fillStyle='rgba(4,8,15,'+fade+')';g.fillRect(0,0,w,h);}
     if(r.mode==='arrival'||r.mode==='departure'){
       g.fillStyle='rgba(8,13,20,.82)';g.fillRect(0,0,w,h*.035);g.fillRect(0,h*.895,w,h*.105);
       g.textAlign='center';g.textBaseline='middle';
@@ -7140,7 +7158,7 @@ function drawFx() {
         continue;
       }
       const ang = Math.hypot(dx, dy) > 1 ? Math.atan2(dy, dx) : -Math.PI / 2;
-      drawDangerArrow(g, lx, ly, R, ang, ch.aimT, { w, h },aimDisplaySpan(ch));
+      drawDangerArrow(g, lx, ly, R, ang, ch.aimT, { w, h },aimDisplaySpan(ch),rocketAim(ch));
     }
   }
 
@@ -7150,7 +7168,7 @@ function drawFx() {
     if(!S.arcadeView){const a=p.clone().project(scopeCam);if(a.z>-1&&a.z<1&&Math.hypot(a.x,a.y)<.95){x=lx+a.x*R;y=ly-a.y*R;}}
     if(q.z<=-1||q.z>=1)continue;
     x=clamp(x,23,w-23);y=clamp(y,36,h-24);
-    g.save();g.strokeStyle='rgba(255,105,58,'+(.6+.4*Math.sin(S.clock*18)**2)+')';g.lineWidth=2.6;g.beginPath();g.arc(x,y,13,0,TAU);g.stroke();g.fillStyle='#ffba74';g.textAlign='center';g.font='bold 12px monospace';g.fillText('ROCKET '+Math.ceil(r.hp),x,y-19);g.restore();
+    g.save();g.strokeStyle='rgba(48,255,121,'+(.6+.4*Math.sin(S.clock*18)**2)+')';g.lineWidth=2.6;g.beginPath();g.arc(x,y,13,0,TAU);g.stroke();g.fillStyle='#87ffad';g.textAlign='center';g.font='bold 12px monospace';g.fillText('ROCKET '+Math.ceil(r.hp),x,y-19);g.restore();
   }
 
   // VCOP raiders and stage-final bosses show one continuous health bar above
@@ -7451,6 +7469,15 @@ function render() {
   if (rendererW && scene) {
     if (composerW) composerW.render();
     else rendererW.render(scene, wideCam);
+    // Capture once while WebGL's drawing buffer is valid. Match the exit
+    // movement to the destination without dipping to black between maps.
+    const rail=S.rail;
+    if(rail?.mode==='departure'&&!rail.outgoing&&rail.dur-rail.t<=.08){
+      const canvas=document.createElement('canvas');canvas.width=Math.min(1280,rendererW.domElement.width);
+      canvas.height=Math.round(canvas.width*rendererW.domElement.height/rendererW.domElement.width);
+      canvas.getContext('2d').drawImage(rendererW.domElement,0,0,canvas.width,canvas.height);
+      rail.outgoing=canvas;
+    }
   }
   if (!S.arcadeView && rendererL && scene) {
     if (composerL) composerL.render();

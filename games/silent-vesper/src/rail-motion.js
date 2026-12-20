@@ -9,7 +9,7 @@ export function railHeading(points,cum,fromDir,toDir){
     d=Math.max(0,Math.min(len,d));
     let i=0;while(i<points.length-2&&d>cum[i+1])i++;
     const a=points[i],b=points[i+1],t=(d-cum[i])/Math.max(.0001,cum[i+1]-cum[i]);
-    return {x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t};
+    return {x:a.x+(b.x-a.x)*t,y:(a.y||0)+((b.y||0)-(a.y||0))*t,z:a.z+(b.z-a.z)*t};
   }
   const first=Math.atan2(fromDir.z,fromDir.x),last=Math.atan2(toDir.z,toDir.x);
   const pitch0=Math.atan2(fromDir.y,Math.hypot(fromDir.x,fromDir.z)),pitch1=Math.atan2(toDir.y,Math.hypot(toDir.x,toDir.z));
@@ -24,12 +24,17 @@ export function railHeading(points,cum,fromDir,toDir){
     const t=i/n,f=smooth(t/.23),g=smooth((t-.70)/.30);
     return (first+(a-first)*f)*(1-g)+end*g;
   });
-  return {angles,pitch0,pitch1};
+  const grades=angles.map((_,i)=>{
+    const d=i/n*len,a=sample(d-1.2),b=sample(d+3.6);
+    return Math.max(-.23,Math.min(.18,Math.atan2(b.y-a.y,Math.hypot(b.x-a.x,b.z-a.z))*.54));
+  });
+  return {angles,pitch0,pitch1,grades};
 }
 export function sampleHeading(rail,t){
   const f=Math.min(1,Math.max(0,t))*(rail.angles.length-1),i=Math.min(rail.angles.length-2,Math.floor(f)),u=f-i;
   const yaw=rail.angles[i]+(rail.angles[i+1]-rail.angles[i])*u;
-  const pitch=rail.pitch0*(1-smooth(t/.23))+rail.pitch1*smooth((t-.70)/.30);
+  const grade=rail.grades?rail.grades[i]*(1-u)+rail.grades[i+1]*u:0;
+  const pitch=grade*smooth(t/.18)*(1-smooth((t-.74)/.26))+rail.pitch0*(1-smooth(t/.23))+rail.pitch1*smooth((t-.70)/.30);
   return {yaw,pitch};
 }
 

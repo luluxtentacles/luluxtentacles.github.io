@@ -12,7 +12,7 @@ assert.equal(rocketLockSeconds({rpgBoss:true},'sniper'),4.25);
 assert.equal(rocketLockSeconds({rocketTrooper:true},'vcop',4),5);
 assert.equal(rocketLockSeconds({rocketTrooper:true},'sniper',6),7);
 assert.equal(chasePeekFuse({rocketTrooper:true,role:'enemy'},()=>0),4.2);
-assert.equal(chasePeekFuse({rocketChaseBoss:true}),6.4);
+assert.equal(chasePeekFuse({rocketChaseBoss:true}),3.8);
 assert.equal(aimPriority({rocketChaseBoss:true}),2);
 for(const difficulty of ['easy','normal','hard','insane']){
  const rear=makeTestContract('TCHASER','a',difficulty).waves[0];

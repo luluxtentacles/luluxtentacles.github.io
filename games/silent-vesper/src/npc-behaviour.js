@@ -1,4 +1,4 @@
-import {boxesBlockSegment,rayCastBoxes} from './ballistics.js?v=sv104';
+import {boxesBlockSegment,rayCastBoxes} from './ballistics.js?v=sv105';
 // Pending reserves do not occupy the launcher slot. A hidden/covered living
 // launcher does: hiding, entering or reloading never frees the reservation.
 export const rocketEnemy=c=>!!(c?.rocketTrooper||c?.rocketChaseBoss||c?.rpgBoss);
