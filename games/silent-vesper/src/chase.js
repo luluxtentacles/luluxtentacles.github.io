@@ -1,11 +1,11 @@
 // Pursuit vehicles: original modular mesh, exact wheel and driver volumes.
 import * as THREE from 'three';
-import {chasePeekFuse,releaseAimSlot} from './aim-budget.js?v=sv98';
-import {clamp} from './config.js?v=sv98';
-import {createUrbanVehicle,mountConvoyGun} from './vehicle-art.js?v=sv98';
-import {createPersonRig,setAnim} from './characters.js?v=sv98';
-import {initChaseDurability,chaseDurability,convoyRetreatOffset,CONVOY_PHASES} from './chase-damage.js?v=sv98';
-import {chaseRoadPose} from './chase-stage.js?v=sv98';
+import {chasePeekFuse,releaseAimSlot} from './aim-budget.js?v=sv99';
+import {clamp} from './config.js?v=sv99';
+import {createUrbanVehicle,mountConvoyGun} from './vehicle-art.js?v=sv99';
+import {createPersonRig,setAnim} from './characters.js?v=sv99';
+import {initChaseDurability,chaseDurability,convoyRetreatOffset,CONVOY_PHASES} from './chase-damage.js?v=sv99';
+import {chaseRoadPose} from './chase-stage.js?v=sv99';
 export function loadChaseModel(){return Promise.resolve();}
 export function buildChaseCar(ch,parent){
  const colors=[0x285d70,0x6e3339,0x74674b,0x46555b,0x35374d,0x56665c,0x626975,0x392f41];
@@ -61,7 +61,7 @@ function arriveConvoyPhase(S,car){
  initChaseDurability(car);car.chaseRetreating=false;car.hidden=false;car.arrivalT=0;car.chaseT=0;car.carMesh.visible=true;
  for(const g of S.chars)if(g.carOwner===car.id){
    if(g.down){S.targetsDown=Math.max(0,S.targetsDown-1);g.down=false;g.dying=false;g.detached=false;g.corpseAge=0;g.corpseRoadZ=null;g.corpseLane=null;}
-   g.chaseRetreating=false;g.hidden=true;g.pendingChase=false;g.aimWait=.7;g.gunCycleT=0;g.staggerT=0;g.flinch=0;g.kick=0;g.hp=g.mountedGunner?chaseDurability(true).commander:1;
+   g.chaseRetreating=false;g.hidden=true;g.pendingChase=false;g.aimWait=.7;g.gunCycleT=0;g.staggerT=0;g.flinch=0;g.kick=0;g.rocketExploded=false;g.hp=g.mountedGunner?chaseDurability(true).commander:g.rocketTrooper?Math.max(3,Math.min(5,g.maxHp||g.hp||4)):1;
    if(g.rig){g.rig.root.visible=false;setAnim(g.rig,'Idle');if(g.rig.rifle)g.rig.rifle.visible=true;}
  }
  S.convoyRetreat=null;

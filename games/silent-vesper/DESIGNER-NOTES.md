@@ -71,6 +71,19 @@ never fired there.
   onto the player on the roof entrance, short radar beeps play and speed up
   (with rising pitch) as the launch approaches.
 
+## sv99 — from Nana
+
+- **Shotgun pump sound removed:** the pump beep after every shotgun shot is
+  gone for the player and the shotgun rusher alike.
+- **Rocket enemies everywhere:** every ground area now fields one regular
+  rocket trooper (3-5 HP; headshots x2 outside VCOP) who fires the commander's
+  rocket, beeps loudly while locking on from the first yellow-mark frame, and
+  is trailed by a green lock-on laser. Killing one detonates like a barrel:
+  3 damage to nearby targets, with chain reactions through other troopers.
+  Helicopter airstrike waves keep the rocket commander as the only launcher.
+- **Player SMG report:** now plays an MP5 recording from Freesound
+  (smill.and.welson, CC-BY 4.0), credited in `assets/audio/CREDITS.md`.
+
 ## Rules to keep
 
 - Bump the `?v=svNN` cache-buster on every JS change.

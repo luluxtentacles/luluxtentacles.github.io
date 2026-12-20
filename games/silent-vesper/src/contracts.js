@@ -3,15 +3,15 @@ import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SUBBOSS_CAST_FEMALE, SNIPER_CAST, SNIPER_CAST_FEMALE, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES, BOSS_HP,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, WAVES_PER_STAGE, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SNIPER_LOOK_DROP, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel, hashSeed,
-} from './config.js?v=sv98';
-import { rooftopFlight, aerialPose } from './aerial-flight.js?v=sv98';
-import { generateVcopLayout } from './vcop-gen.js?v=sv98';
-import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv98';
-import { SHOTGUN_RUSHER_HP, SNIPER_HABITS, splitSniperPatrols } from './engagement.js?v=sv98';
-import { vcopFloorAt } from './vcop-nav.js?v=sv98';
+} from './config.js?v=sv99';
+import { rooftopFlight, aerialPose } from './aerial-flight.js?v=sv99';
+import { generateVcopLayout } from './vcop-gen.js?v=sv99';
+import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv99';
+import { SHOTGUN_RUSHER_HP, SNIPER_HABITS, splitSniperPatrols } from './engagement.js?v=sv99';
+import { vcopFloorAt } from './vcop-nav.js?v=sv99';
 
-import {chaseDurability,convoyGroup} from './chase-damage.js?v=sv98';
-import {difficultyRules, normalizeDifficulty, ENTRY_ROUTES, reorderForEntry} from './difficulty.js?v=sv98';
+import {chaseDurability,convoyGroup} from './chase-damage.js?v=sv99';
+import {difficultyRules, normalizeDifficulty, ENTRY_ROUTES, reorderForEntry} from './difficulty.js?v=sv99';
 
 // Balance each encounter rather than exhausting an all-male prefix of the
 // cast list. The first gender and the actors are seeded independently of
@@ -644,6 +644,20 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
     }
     splitSniperPatrols(chars,walkGroups);
   }
+  // Regular rocket troopers: 3-5 HP each and a barrel-style blast on death.
+  // One seeded trooper per ground encounter; helicopter airstrike waves keep
+  // the rocket commander as their only launcher.
+  const rocketPool=chars.filter(c=>c.role==='enemy'&&c.isTarget&&!c.captor&&!c.shotgunner&&!c.mountedGunner);
+  if(rocketPool.length&&wcfg.scenario!=='airstrike'){
+    const snipers=areaMode==='sniper'?rocketPool.filter(c=>c.weapon==='rifle_tactical'):[];
+    const reserves=rocketPool.filter(c=>!c.chaseReserve);
+    const base=snipers.length?snipers:reserves.length?reserves:rocketPool;
+    const h=((castSeed>>>0)^Math.imul(waveIdx+1,0x45d9f3b))>>>0;
+    const trooper=base[h%base.length];
+    const hp=3+(h>>>3)%3;
+    trooper.rocketTrooper=true;trooper.weapon='rocket_arcade';trooper.name='rocket trooper';
+    trooper.hp=hp;trooper.maxHp=hp;
+  }
   const targets = [];
   chars.forEach((ch, i) => { if (ch.isTarget) targets.push(i); });
   // dossier order: gunmen, snipers, sub-boss, boss, then the hidden contract
@@ -660,12 +674,13 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
       cast: x.ch.cast,
       name: x.ch.name || '',
       captor: !!x.ch.captor,
+      rocketTrooper: !!x.ch.rocketTrooper,
       sniper: x.ch.role === 'sniper',
       boss: x.ch.role === 'boss',
       contract: x.ch.role === 'contract',
       label: targetLabel(x.ch.cast),
       place: labels[x.ch.spotGroup] || 'on the move',
-      short: x.ch.role === 'boss' ? 'boss' : x.ch.role === 'subboss' ? 'sub-boss' : x.ch.role === 'contract' ? 'contract' : x.ch.role === 'sniper' ? 'sniper' : x.ch.role === 'car' ? (x.ch.bossVehicle?'convoy boss':'pursuit car') : x.ch.carGunner ? 'window gunner' : x.ch.shotgunner ? 'shotgun rusher' : x.ch.captor ? 'captor' : 'gunman',
+      short: x.ch.rocketTrooper ? 'rocket trooper' : x.ch.role === 'boss' ? 'boss' : x.ch.role === 'subboss' ? 'sub-boss' : x.ch.role === 'contract' ? 'contract' : x.ch.role === 'sniper' ? 'sniper' : x.ch.role === 'car' ? (x.ch.bossVehicle?'convoy boss':'pursuit car') : x.ch.carGunner ? 'window gunner' : x.ch.shotgunner ? 'shotgun rusher' : x.ch.captor ? 'captor' : 'gunman',
     };
   });
 

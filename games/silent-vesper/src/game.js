@@ -9,31 +9,31 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, CAST, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, CONTRACT_LEAVE_TIME, enemyWeaponKind, enemyFireMode, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv98';
-import { difficultyRules, normalizeDifficulty, routeChoices } from './difficulty.js?v=sv98';
-import { aimPriority, eligibleAim, selectAimSlots, releaseAimSlot, chaseAimSeconds, aimHandoffDelay, stepAimHandoff, recordAimHandoff, arcadeThreatVisual } from './aim-budget.js?v=sv98';
-import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv98';
-import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=sv98';
-import { rushViews, rushInFrame, rushDestinations, rushArrived, addHitStagger, markProximity, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv98';
-import { buildDestinationArrival, arrivalPose } from './destination-arrival.js?v=sv98';
-import { aerialPose } from './aerial-flight.js?v=sv98';
-import { avenueStairPath, bridgeEscape, onAvenueBridge, sniperNavPath, sniperExitPortals, sniperExitPath } from './sniper-nav.js?v=sv98';
-import {railHeading,sampleHeading} from './rail-motion.js?v=sv98';
-import { PLAYER_WEAPONS, ammoDrop, pelletPattern, weaponForArea, canSwitchWeapon, ammoRewardKey, projectileDamage } from './player-weapons.js?v=sv98';
-import { reportSamples, reportWav } from './player-report.js?v=sv98';
-import { touchAimPoint, touchPress, touchRelease, touchOffset, TOUCH_OFFSET_DEFAULT } from './touch-controls.js?v=sv98';
-import { poseRappelGrip } from './weapons.js?v=sv98';
-import { describeAppearance } from './appearance.js?v=sv98';
-import { loadModels, createPersonRig, setAnim, poseArmedArms, updateLocomotion } from './characters.js?v=sv98';
-import {loadEnvironmentArt} from './art-images.js?v=sv98';
-import { buildLocation } from './world-builders.js?v=sv98';
-import { buildVcopStage } from './vcop-stage.js?v=sv98';
-import { buildChaseStage, chaseRoadPose } from './chase-stage.js?v=sv98';
-import { createUrbanVehicle } from './vehicle-art.js?v=sv98';
-import { chaseDurability, initChaseDurability, damageChaseHealth, canRetreatConvoy, CONVOY_PHASES } from './chase-damage.js?v=sv98';
-import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart, beginConvoyRetreat } from './chase.js?v=sv98';
-import {streetSightScreens} from './vcop-connectors.js?v=sv98';
-import { planVcopPath, planVcopRailPath, vcopFloorAt, vcopLocalToWorld, vcopObstacleBoxes, vcopPointBlocked } from './vcop-nav.js?v=sv98';
+} from './config.js?v=sv99';
+import { difficultyRules, normalizeDifficulty, routeChoices } from './difficulty.js?v=sv99';
+import { aimPriority, eligibleAim, selectAimSlots, releaseAimSlot, chaseAimSeconds, aimHandoffDelay, stepAimHandoff, recordAimHandoff, arcadeThreatVisual } from './aim-budget.js?v=sv99';
+import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv99';
+import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=sv99';
+import { rushViews, rushInFrame, rushDestinations, rushArrived, addHitStagger, markProximity, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv99';
+import { buildDestinationArrival, arrivalPose } from './destination-arrival.js?v=sv99';
+import { aerialPose } from './aerial-flight.js?v=sv99';
+import { avenueStairPath, bridgeEscape, onAvenueBridge, sniperNavPath, sniperExitPortals, sniperExitPath } from './sniper-nav.js?v=sv99';
+import {railHeading,sampleHeading} from './rail-motion.js?v=sv99';
+import { PLAYER_WEAPONS, ammoDrop, pelletPattern, weaponForArea, canSwitchWeapon, ammoRewardKey, projectileDamage } from './player-weapons.js?v=sv99';
+import { reportSamples, reportWav } from './player-report.js?v=sv99';
+import { touchAimPoint, touchPress, touchRelease, touchOffset, TOUCH_OFFSET_DEFAULT } from './touch-controls.js?v=sv99';
+import { poseRappelGrip } from './weapons.js?v=sv99';
+import { describeAppearance } from './appearance.js?v=sv99';
+import { loadModels, createPersonRig, setAnim, poseArmedArms, updateLocomotion } from './characters.js?v=sv99';
+import {loadEnvironmentArt} from './art-images.js?v=sv99';
+import { buildLocation } from './world-builders.js?v=sv99';
+import { buildVcopStage } from './vcop-stage.js?v=sv99';
+import { buildChaseStage, chaseRoadPose } from './chase-stage.js?v=sv99';
+import { createUrbanVehicle } from './vehicle-art.js?v=sv99';
+import { chaseDurability, initChaseDurability, damageChaseHealth, canRetreatConvoy, CONVOY_PHASES } from './chase-damage.js?v=sv99';
+import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart, beginConvoyRetreat } from './chase.js?v=sv99';
+import {streetSightScreens} from './vcop-connectors.js?v=sv99';
+import { planVcopPath, planVcopRailPath, vcopFloorAt, vcopLocalToWorld, vcopObstacleBoxes, vcopPointBlocked } from './vcop-nav.js?v=sv99';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -699,10 +699,9 @@ let CHASE_SCENES={};
 let ui = {};
 let music = null, dieSnd = null, reloadSnd = null, hitSnd = null;
 const hitVoices = [], emptyVoices = [];
-const playerReports={rifle:{file:'assets/audio/shot.ogg',voices:[],idx:0},pistol:{file:'assets/audio/player-pistol.mp3',voices:[],idx:0},shotgun:{file:'assets/audio/shotgun-report.wav',voices:[],idx:0}};
+const playerReports={rifle:{file:'assets/audio/shot.ogg',voices:[],idx:0},pistol:{file:'assets/audio/player-pistol.mp3',voices:[],idx:0},shotgun:{file:'assets/audio/shotgun-report.wav',voices:[],idx:0},smg:{file:'assets/audio/player-mp5.mp3',voices:[],idx:0}};
 const enemyShotPools = { assault: [], pistol: [], heavy: [], sniper: [], shotgun: [] };
 const enemyShotIdx = { assault: 0, pistol: 0, heavy: 0, sniper: 0, shotgun: 0 };
-let shotgunPumpAudio=null;
 let hitVoiceIdx = 0, emptyVoiceIdx = 0;
 let briefOpen = false;
 let AC = null, master = null;
@@ -742,7 +741,7 @@ function ensureAudio() {
     // ready immediately, so a missing file, codec or slow download cannot
     // swallow the first shot (or any later shots).
     for(const [kind,report] of Object.entries(playerReports)){
-      if(kind!=='shotgun'){const wave=reportSamples(kind,AC.sampleRate);
+      if(kind!=='shotgun'&&kind!=='smg'){const wave=reportSamples(kind,AC.sampleRate);
       report.fallback=AC.createBuffer(1,wave.length,AC.sampleRate);
       report.fallback.getChannelData(0).set(wave);}
       fetch(report.file).then(r=>{if(!r.ok)throw Error('report unavailable');return r.arrayBuffer();})
@@ -827,16 +826,16 @@ function sfxDanger() {
   tone(1320, 0.07, 'square', 0.05);
   tone(1320, 0.07, 'square', 0.05, null, 0.12);
 }
-// Rocket commander lock-on: short radar beeps that speed up and rise in pitch
-// as the launch approaches. Quiet, piercing, impossible to tune out.
+// Rocket enemy lock-on: short radar beeps that speed up and rise in pitch as
+// the launch approaches. Loud and piercing from the first yellow-mark frame.
 function sfxRocketLockBeep(frac) {
   const p = clamp(frac || 0, 0, 1);
-  tone(620 + p * 520, 0.06, 'square', 0.03 + p * 0.02);
-  if (p > 0.82) tone(1040 + p * 260, 0.045, 'square', 0.025, null, 0.09);
+  tone(620 + p * 520, 0.07, 'square', 0.13 + p * 0.09);
+  if (p > 0.82) tone(1040 + p * 260, 0.05, 'square', 0.11, null, 0.09);
 }
 function stepRocketLockBeeps(dt) {
   for (const ch of S.chars) {
-    if (!ch.rpgBoss) continue;
+    if (!ch.rpgBoss && !ch.rocketTrooper) continue;
     const locking = ch.isTarget && !ch.down && !ch.escaped && !ch.hidden && !ch.pendingRoof && !ch.roofEntering && isAimingAtPlayer(ch);
     if (!locking) { ch.lockBeepT = 0; continue; }
     const span = Math.max(0.5, aimDisplaySpan(ch) || 5);
@@ -883,8 +882,6 @@ function noiseBurst(dur, gain, f0, f1) {
   src.connect(flt); flt.connect(g); g.connect(master);
   src.start(t0); src.stop(t0 + dur + 0.02);
 }
-function sfxShotgunPump(){if(S.muted||!shotgunPumpAudio)return;try{shotgunPumpAudio.currentTime=0;shotgunPumpAudio.play().catch(()=>{});}catch(e){}}
-
 function sfxRail() { noiseBurst(1.5, 0.16, 150, 760); tone(68, 1.1, 'sine', 0.05, 118); }
 // Barrel detonation: deep pitch-dropping boom, low-passed noise blast and a
 // short debris crackle so it clearly reads bigger than a gunshot.
@@ -1779,12 +1776,12 @@ function loadWave(wave, opts) {
   S.comboId = null;
   S.comboT = 0;
   if (areaMode === 'vcop') {
-    // Virtua Cop raiders roll 3-5 HP each; shotgun rushers, bosses and
-    // sub-bosses always carry 5 HP. Repeated hits before the combo cools
-    // build a multiplier.
+    // Virtua Cop raiders roll 3-5 HP each; rocket troopers keep their seeded
+    // 3-5 HP, while shotgun rushers, bosses and sub-bosses always carry 5 HP.
+    // Repeated hits before the combo cools build a multiplier.
     for (const ch of S.chars) {
       if (!ch.isTarget || ch.role === 'contract' || (ch.role === 'boss' && ch.bossBattle)) continue;
-      const hp = ch.shotgunner ? SHOTGUN_RUSHER_HP : ch.role === 'boss' || ch.role === 'subboss' ? 5 : 3 + Math.floor(Math.random() * 3);
+      const hp = ch.shotgunner ? SHOTGUN_RUSHER_HP : ch.rocketTrooper ? Math.max(3, Math.min(5, ch.hp || 3 + Math.floor(Math.random() * 3))) : ch.role === 'boss' || ch.role === 'subboss' ? 5 : 3 + Math.floor(Math.random() * 3);
       ch.maxHp = hp;
       ch.hp = hp;
     }
@@ -2177,6 +2174,7 @@ function blastKillTarget(ch, b) {
   const sc = worldToScreen(_v.set(ch.x, (ch.y || 0) + ch.height + 0.25, ch.z));
   addPopup(sc.x, sc.y - 14, `BLAST KILL  +${pts}`, 'good', 1.35);
   if (typeof onAllyDown === 'function') onAllyDown(ch);
+  if (ch.rocketTrooper) explodeRocketTrooper(ch);
   return true;
 }
 function detonateBarrel(b) {
@@ -2189,6 +2187,33 @@ function detonateBarrel(b) {
   for (const ch of S.chars) blastKillTarget(ch, b);
   for (const o of S.barrels || []) if (o !== b && o.roadGroup===b.roadGroup && !o.exploded && Math.hypot(o.x - b.x, o.z - b.z) <= b.radius) detonateBarrel(o);
   if (S.phase === 'playing') finishWaveIfClear();
+}
+// Rocket troopers go up like barrels: a short blast that deals 3 damage to
+// nearby targets and can chain into other rocket troopers.
+function explodeRocketTrooper(ch) {
+  if (!ch || !ch.rocketTrooper || ch.rocketExploded) return;
+  ch.rocketExploded = true;
+  const b = { x: ch.x, y: ch.y || 0, z: ch.z, radius: 3.4, roadGroup: ch.roadGroup ?? ch.arcadeScene ?? 0 };
+  spawnBlastFx(new THREE.Vector3(b.x, b.y + 0.6, b.z));
+  sfxExplosion(); startCombatPanic();
+  const sc = worldToScreen(_v.set(b.x, b.y + 1.0, b.z));
+  addPopup(sc.x, sc.y - 18, 'ROCKET TROOPER DETONATED', 'bad', 1.35);
+  for (const o of S.chars) blastDamageTarget(o, b, 3);
+}
+function blastDamageTarget(ch, b, dmg) {
+  if (!ch || !ch.isTarget || ch.down || ch.escaped) return false;
+  if (ch.role === 'contract' || ch.role === 'hostage' || ch.role === 'boss' || ch.car) return false;
+  if ((ch.vcopReserve && !ch.vcopReleased) || ch.pendingChase || ch.pendingRoof) return false;
+  if ((ch.roadGroup ?? ch.arcadeScene ?? 0) !== b.roadGroup || Math.abs((ch.y || 0) - (b.y || 0)) > 2 || Math.hypot(ch.x - b.x, ch.z - b.z) > b.radius) return false;
+  const before = ch.hp == null ? 1 : ch.hp;
+  const after = before - dmg;
+  if (after <= 0) return blastKillTarget(ch, b);
+  ch.hp = after;
+  if (!(ch.maxHp > 0)) ch.maxHp = before;
+  ch.kick = 1; ch.flinch = 1; addHitStagger(ch, 1);
+  const sc = worldToScreen(_v.set(ch.x, (ch.y || 0) + ch.height + 0.25, ch.z));
+  addPopup(sc.x, sc.y - 14, `BLAST HIT  -${dmg} HP  (${after} LEFT)`, 'bad', 1.1);
+  return false;
 }
 function stepBarrels() {
   const t = S.clock || 0;
@@ -2759,10 +2784,7 @@ function enemyMidAim(ch) {
 function stepShotgunRusher(ch,dt){
   const cam=playerViewPoint(),layout=S.wave.arcadeLayout;
   if(ch.rushWait>0){ch.rushWait=Math.max(0,ch.rushWait-dt);return;}
-  if(ch.rushPump>0){
-    const old=ch.rushPump;ch.rushPump=Math.max(0,ch.rushPump-dt);
-    
-  }
+  if(ch.rushPump>0)ch.rushPump=Math.max(0,ch.rushPump-dt);
   const look=S.road?.looks?.[S.road.idx]||S.baseLook;
   const frame=rushViews(cam,look,S.peekSide||1,S.peekKind==='pillar'?PEEK_PILLAR_SHIFT:PEEK_BARRICADE_SHIFT,S.peekKind==='pillar'?.22:.32,wideCam?.fov||VCOP_FOV,wideCam?.aspect||16/9);
   const visible=(p)=>rushInFrame(frame,p)&&frame.views.every(v=>!boxesBlockSegment(S.losBoxes||[],{x:p.x,y:(p.y||0)+1.5,z:p.z},v));
@@ -4157,33 +4179,50 @@ function stepSniperLasers(dt){
   if(!scene||!wideCam)return;
   const active=new Set();
   for(const ch of S.chars){
-    if(S.phase!=='playing'||S.rail||S.road?.moving||ch.role!=='sniper'||!ch.isTarget||ch.down||ch.escaped||ch.pendingChase||!isAimingAtPlayer(ch)||(ch.aimT??0)>DANGER_MARKER_LEAD)continue;
+    const isRocket=!!(ch.rpgBoss||ch.rocketTrooper);
+    const isSniper=ch.role==='sniper';
+    if(S.phase!=='playing'||S.rail||S.road?.moving||(!isSniper&&!isRocket)||!ch.isTarget||ch.down||ch.escaped||ch.pendingChase||ch.pendingRoof||!isAimingAtPlayer(ch))continue;
+    if(isSniper&&(ch.aimT??0)>DANGER_MARKER_LEAD)continue;
     active.add(ch);
     let l=sniperLasers.get(ch);
     if(!l){
-      const mat=new THREE.MeshBasicMaterial({color:0xff1735,transparent:true,opacity:.85,depthWrite:false,toneMapped:false,blending:THREE.AdditiveBlending});
-      const mesh=new THREE.Mesh(new THREE.CylinderGeometry(.009,.018,1,6),mat);
-      const dot=new THREE.Mesh(new THREE.SphereGeometry(.018,8,6),mat.clone());
-      scene.add(mesh,dot);l={mesh,dot,start:Math.max(.15,ch.aimT),side:(ch.tag%2?1:-1),progress:0};sniperLasers.set(ch,l);
+      const color=isRocket?0x3dff7a:0xff1735;
+      const mat=new THREE.MeshBasicMaterial({color,transparent:true,opacity:isRocket?.78:.85,depthWrite:false,toneMapped:false,blending:THREE.AdditiveBlending});
+      const mesh=new THREE.Mesh(new THREE.CylinderGeometry(isRocket?.012:.009,isRocket?.024:.018,1,6),mat);
+      const dot=new THREE.Mesh(new THREE.SphereGeometry(isRocket?.026:.018,8,6),mat.clone());
+      scene.add(mesh,dot);l={mesh,dot,start:Math.max(.15,ch.aimT),side:(ch.tag%2?1:-1),progress:0,rocket:isRocket};sniperLasers.set(ch,l);
     }
-    const progress=Math.max(l.progress,clamp(1-ch.aimT/l.start,0,1));l.progress=progress;
-    const f=wideCam.getWorldDirection(new THREE.Vector3()).normalize();
-    const right=new THREE.Vector3(1,0,0).applyQuaternion(wideCam.quaternion);
-    const up=new THREE.Vector3(0,1,0).applyQuaternion(wideCam.quaternion);
-    const sweep=(1-progress)**1.25;
-    const depth=1.4;
-    const target=wideCam.position.clone().addScaledVector(f,depth)
-      .addScaledVector(right,l.side*sweep*depth*Math.tan(wideCam.fov*Math.PI/360)*wideCam.aspect*.84)
-      .addScaledVector(up,sweep*.30);
-    ch.laserAim=target;
     const from=ch.rig?.weaponRig?.muzzleWorld(new THREE.Vector3())||new THREE.Vector3(ch.x,(ch.y||0)+1.5,ch.z);
+    let target,progress=0;
+    if(l.rocket){
+      // Green lock-on beam: straight from the launcher at the player, visible
+      // for the whole yellow-mark lock and pulsing harder as launch nears.
+      const f=wideCam.getWorldDirection(new THREE.Vector3()).normalize();
+      target=wideCam.position.clone().addScaledVector(f,1.4);
+      progress=clamp(1-(ch.aimT??0)/l.start,0,1);
+      const pulse=.78+.22*Math.sin((S.clock||0)*16);
+      l.mesh.material.opacity=Math.min(1,(.60+progress*.30)*pulse);
+      l.dot.material.opacity=Math.min(1,.68+progress*.32);
+    }else{
+      progress=Math.max(l.progress,clamp(1-ch.aimT/l.start,0,1));l.progress=progress;
+      const f=wideCam.getWorldDirection(new THREE.Vector3()).normalize();
+      const right=new THREE.Vector3(1,0,0).applyQuaternion(wideCam.quaternion);
+      const up=new THREE.Vector3(0,1,0).applyQuaternion(wideCam.quaternion);
+      const sweep=(1-progress)**1.25;
+      const depth=1.4;
+      target=wideCam.position.clone().addScaledVector(f,depth)
+        .addScaledVector(right,l.side*sweep*depth*Math.tan(wideCam.fov*Math.PI/360)*wideCam.aspect*.84)
+        .addScaledVector(up,sweep*.30);
+    }
+    ch.laserAim=target;
     const ray=target.clone().sub(from),distance=ray.length();
-    const block=distance>.01?rayCastBoxes(S.losBoxes||[],from,ray.clone().normalize(),distance):null;
+    const block=(!l.rocket&&distance>.01)?rayCastBoxes(S.losBoxes||[],from,ray.clone().normalize(),distance):null;
     const end=block?from.clone().addScaledVector(ray.normalize(),block.t):target;
     const delta=end.clone().sub(from),len=delta.length();
     l.mesh.position.copy(from).addScaledVector(delta,.5);l.mesh.scale.y=Math.max(.001,len);
     if(len>.001)l.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize());
-    l.dot.position.copy(end);l.dot.scale.setScalar(.8+progress*.65);
+    l.dot.position.copy(end);
+    l.dot.scale.setScalar(l.rocket?(1+.35*Math.sin((S.clock||0)*16+.6)):(.8+progress*.65));
   }
   for(const [ch,l] of sniperLasers)if(!active.has(ch))removeSniperLaser(ch,l);
 }
@@ -4246,7 +4285,7 @@ function stepSuppressFire(dt) {
   if (!w) return;
   if (S.rail || (S.road && S.road.moving)) return;
   for (const ch of S.chars) {
-    if(ch.shotgunner||ch.pendingChase||ch.role==='sniper'||ch.rpgBoss||ch.staggerT>0)continue;
+    if(ch.shotgunner||ch.pendingChase||ch.role==='sniper'||ch.rpgBoss||ch.rocketTrooper||ch.staggerT>0)continue;
     const mode = enemyFireMode(enemyWeaponSpec(ch));
     if (mode === 'sniper') continue;
     const aiming = ch.isTarget && !ch.down && !ch.escaped && !ch.hidden && ch.role !== 'contract' && !ch.car && isAimingAtPlayer(ch);
@@ -4270,12 +4309,13 @@ function enemyShoot(ch) {
   if (ch.hasCover && ch.coverState === 'cover' && !ch.popUp) return;
   if (ch.role === 'boss' && ch.bossBattle && (ch.bossRetreating || ch.bossMove || ch.coverState === 'run')) return;
   if (!enemySeesPlayer(ch)||ch.staggerT>0) return false;
-  if(ch.rpgBoss){
+  if(ch.rpgBoss||ch.rocketTrooper){
     const {muzzle}=enemyShotGeometry(ch);
     const impact=CAM_V.clone().add(LOOK_V.clone().sub(CAM_V).normalize().multiplyScalar(2));
     spawnMuzzleFlash(muzzle,true);addEnemyTracer(muzzle,impact,false,true);spawnBlastFx(impact);sfxExplosion();
+    startCombatPanic();
     S.strikes=Math.min(MAX_HP,S.strikes+1);S.streak=0;S.hurt=1;
-    addPopup(S.cssW*.5,S.cssH*.35,'ROCKET IMPACT  -1 HP','bad',1.4);
+    addPopup(S.cssW*.5,S.cssH*.35,ch.rocketTrooper?'ROCKET TROOPER HIT  -1 HP':'ROCKET IMPACT  -1 HP','bad',1.4);
     updateHud();if(S.strikes>=MAX_HP)endRun();return true;
   }
   startCombatPanic();
@@ -4513,9 +4553,7 @@ function fire() {
   });
   S.flash = REDUCED ? 0.3 : 1;
   S.mark = 0;
-  if (weapon === 'smg') sfxEnemyShot('assault');
-  else playPlayerReport(weapon==='shotgun'?'shotgun':weapon==='rifle'?'rifle':'pistol');
-  if(weapon==='shotgun')setTimeout(()=>{if(S.phase==='playing')sfxShotgunPump();},180);
+  playPlayerReport(weapon==='smg'?'smg':weapon==='shotgun'?'shotgun':weapon==='rifle'?'rifle':'pistol');
   updateHud();
   if (immediate) {
     // Resolve on the click itself so rapid clicks become immediate shots rather
@@ -4726,6 +4764,7 @@ function wreckCarCrew(car) {
       g.rig.root.position.set(g.x, g.y, g.z);
     }
     S.targetsDown = Math.min(S.targetsTotal || 0, (S.targetsDown || 0) + 1);
+    if (g.rocketTrooper) explodeRocketTrooper(g);
   }
 }
 
@@ -5117,6 +5156,16 @@ function resolveShot(){
       if (ch.hasCover) takeCoverFromFire(ch, VCOP_HIT_COVER_CHANCE);
       if (!(S.wave && S.wave.mode === 'sniper')) panicCiviliansAt(ch.x, ch.z, 9);
       continue;
+    } else if (!bossCh && ch.rocketTrooper && !ch.car) {
+      // Rocket troopers keep their 3-5 HP outside VCOP too; headshots hit for 2.
+      ch.hp = Math.max(0, (ch.hp ?? 1) - (hit.damage ?? (hit.head ? 2 : 1)));
+      if (ch.hp > 0) {
+        S.hits++; S.streak++; hitAnyTarget = true; penetrateCount++;
+        ch.kick = 1; ch.flinch = 1; S.mark = 1; S.markKind = 'good';
+        spawnImpactFx(hit.point, 'good');
+        addPopup(sc.x, sc.y - 14, `ROCKET TROOPER  ${ch.hp} HP LEFT`, 'good', 1.15);
+        continue;
+      }
     }
     if(!bossCh&&!ch.rpgBoss&&!ch.car&&!vcopHit&&(hit.damage!=null||ch.hp!=null)){
       ch.hp=(ch.hp??1)-(hit.damage??1);
@@ -5184,6 +5233,7 @@ function resolveShot(){
     S.mark = 1; S.markKind = 'good';
     sfxGood(hit.head);
     if (!ch.car) playDieSnd();
+    if (ch.rocketTrooper) explodeRocketTrooper(ch);
   }
 
   if (S.wave && S.wave.hostageCount) tryRescueHostage();
@@ -5274,7 +5324,6 @@ function toggleMute() {
   if (dieSnd) dieSnd.muted = S.muted;
   for (const a of hitVoices) a.muted = S.muted;
   for (const k in enemyShotPools) for (const a of enemyShotPools[k]) a.muted = S.muted;
-  if(shotgunPumpAudio)shotgunPumpAudio.muted=S.muted;
   for(const a of explosionVoices)a.muted=S.muted;
   if (master) master.gain.value = S.muted ? 0 : 0.225;
   if (S.muted) stopMusic();
@@ -6542,7 +6591,7 @@ function update(dt) {
       const shotFired=enemyShoot(ch);
       if(shotFired)S.aimHandoff=recordAimHandoff(S.aimHandoff,S.wave?.mode);
       if(ch.shotgunner){
-        if(shotFired){ch.rushPump=.5;ch.pumpTime=.5;sfxShotgunPump();}
+        if(shotFired){ch.rushPump=.5;ch.pumpTime=.5;}
         ch.aimT=SHOTGUN_COOLDOWN;
         ch.aimWait=Math.max(.35,ch.rushPump||0);
       }else{
@@ -6979,7 +7028,8 @@ function drawFx() {
   // VCOP raiders and stage-final bosses show one continuous health bar above
   // their heads; the amber fill drains as rounds land and turns red in the last third.
   const hasBossBar = !!(S.wave && S.wave.bossBattle && S.chars.some((c) => c.role === 'boss' && c.bossBattle && !c.down));
-  if (S.wave && (S.wave.mode === 'vcop' || hasBossBar) && (S.phase === 'playing' || S.phase === 'paused' || S.phase === 'resolved')) {
+  const hasRocketBars = !!(S.wave && S.chars.some((c) => c.rocketTrooper && c.isTarget && !c.down && !c.escaped && c.maxHp > 0));
+  if (S.wave && (S.wave.mode === 'vcop' || hasBossBar || hasRocketBars) && (S.phase === 'playing' || S.phase === 'paused' || S.phase === 'resolved')) {
     for (const ch of S.chars) {
       if (!ch.isTarget || ch.down || ch.escaped || ch.hidden || ch.role === 'contract') continue;
       if (!(ch.maxHp > 0)) continue;
@@ -7409,7 +7459,7 @@ async function init() {
   music.preload = 'auto';
   music.volume = 0.04;
   for(const [kind,report] of Object.entries(playerReports)){
-    const url=kind==='shotgun'?report.file:URL.createObjectURL(new Blob([reportWav(reportSamples(kind))],{type:'audio/wav'}));
+    const url=(kind==='shotgun'||kind==='smg')?report.file:URL.createObjectURL(new Blob([reportWav(reportSamples(kind))],{type:'audio/wav'}));
     for(let i=0;i<3;i++){const a=new Audio(url);a.preload='auto';a.volume=.55;report.voices.push(a);}
   }
   dieSnd = new Audio('assets/audio/oof.mp3');
@@ -7442,7 +7492,6 @@ async function init() {
   fillEnemyGunPool('sniper', 'assets/audio/enemy-sniper.mp3', 2);
   fillEnemyGunPool('shotgun','assets/audio/shotgun-report.wav',2);
   for(let i=0;i<3;i++){const a=new Audio('assets/audio/explosion.wav');a.preload='auto';explosionVoices.push(a);}
-  shotgunPumpAudio=new Audio('assets/audio/shotgun-pump.wav');shotgunPumpAudio.preload='auto';shotgunPumpAudio.volume=.8;
   for (let i = 0; i < 3; i++) {
     const a = new Audio('assets/audio/handgun-click.mp3');
     a.preload = 'auto';
