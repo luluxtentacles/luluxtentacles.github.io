@@ -49,6 +49,20 @@ never fired there.
   their alley portal before the outdoor rappel check in `vcopBackupEntry()`;
   every second reserve now rappels from the helicopter again.
 
+## sv97 — from Nana
+
+- **Tactical entrances:** VCOP backups now choose an entrance on the far side
+  of their cover from the player and approach behind the prop; created
+  portals are skipped when they sit on the player's side. Runners can now also
+  arrive from the next area of the stage through the connector (`next-area`),
+  mixed with the created doors and outdoor rappels.
+- **Roof landing wave:** the VCOP ground wave after the helicopter sniper
+  clear keeps the roof cover spots and stages the roof crew behind the
+  roof-access stairwell door. On touchdown they pour out in sequence, take
+  cover behind the roof props, and the rail only descends into the tower once
+  the roof is cleared. Air-wave roof reinforcements now pick cover-backed
+  roof spots instead of open standing areas.
+
 ## Rules to keep
 
 - Bump the `?v=svNN` cache-buster on every JS change.

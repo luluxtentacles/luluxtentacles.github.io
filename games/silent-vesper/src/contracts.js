@@ -3,15 +3,15 @@ import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SUBBOSS_CAST_FEMALE, SNIPER_CAST, SNIPER_CAST_FEMALE, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES, BOSS_HP,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, WAVES_PER_STAGE, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SNIPER_LOOK_DROP, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel, hashSeed,
-} from './config.js?v=sv96';
-import { rooftopFlight, aerialPose } from './aerial-flight.js?v=sv96';
-import { generateVcopLayout } from './vcop-gen.js?v=sv96';
-import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv96';
-import { SHOTGUN_RUSHER_HP, SNIPER_HABITS, splitSniperPatrols } from './engagement.js?v=sv96';
-import { vcopFloorAt } from './vcop-nav.js?v=sv96';
+} from './config.js?v=sv97';
+import { rooftopFlight, aerialPose } from './aerial-flight.js?v=sv97';
+import { generateVcopLayout } from './vcop-gen.js?v=sv97';
+import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv97';
+import { SHOTGUN_RUSHER_HP, SNIPER_HABITS, splitSniperPatrols } from './engagement.js?v=sv97';
+import { vcopFloorAt } from './vcop-nav.js?v=sv97';
 
-import {chaseDurability,convoyGroup} from './chase-damage.js?v=sv96';
-import {difficultyRules, normalizeDifficulty, ENTRY_ROUTES, reorderForEntry} from './difficulty.js?v=sv96';
+import {chaseDurability,convoyGroup} from './chase-damage.js?v=sv97';
+import {difficultyRules, normalizeDifficulty, ENTRY_ROUTES, reorderForEntry} from './difficulty.js?v=sv97';
 
 // Balance each encounter rather than exhausting an all-male prefix of the
 // cast list. The first gender and the actors are seeded independently of
@@ -746,7 +746,7 @@ export function makeRoofOperation(seed,stageIndex,difficulty='normal'){
   const airLoc={...LOCATIONS.skyline,spots:roofSpots,pairs:[],routes:[],title:def.title};
   const airVp={name:'the circling helicopter',...initial,spots:roofSpots.map(s=>s.id),armedSpots:roofSpots.map(s=>s.id),pairs:[],routes:[],labels:{},floorY:fy};
   const air=makeWave(def,airLoc,locId,stageIndex,7,{gunmen:5,sniper:1,boss:false,hostage:false,contract:false,bomb:false,civilians:0,scenario:'airstrike',time:170},rng,airVp,'sniper',difficulty);
-  const reserve=shuffle(roofSpots.slice(),rng).slice(0,5);
+  const reserve=shuffle((roofSpots.slice(0,layout.enemySpots.filter(s=>s.scene===0).length).length?roofSpots.slice(0,layout.enemySpots.filter(s=>s.scene===0).length):roofSpots).slice(),rng).slice(0,5);
   const entry={x:room.center.x+(-room.halfD+1.1)*ss,z:room.center.z+(-room.halfD+1.1)*c,y:fy};
   reserve.forEach((spot,i)=>{
     const boss=i===reserve.length-1,cast=boss?BOSS_CASTS[(seed>>>0)%BOSS_CASTS.length]:soldierOrder(seed)[i];
@@ -754,8 +754,10 @@ export function makeRoofOperation(seed,stageIndex,difficulty='normal'){
     air.targets.push(air.chars.length);air.chars.push(ch);
     air.targetsInfo.push({tag:ch.tag,key:ch.role,cast,name:ch.name,boss,contract:false,label:targetLabel(cast),place:'on the rooftop',short:ch.name});
   });
-  // The lower levels have a separate cast, but never respawn the roof crew.
-  const groundLayout={...layout,enemySpots:layout.enemySpots.filter(s=>s.scene>0),civSpots:layout.civSpots.filter(s=>s.scene>0)};
+  // The landing fight: keep the roof cover spots in the ground wave so that
+  // after the helicopter clearing there is a roof crew that comes up from the
+  // roof-access entrance before the rail descends into the tower.
+  const groundLayout={...layout,enemySpots:layout.enemySpots.slice(),civSpots:layout.civSpots.filter(s=>s.scene>0)};
   groundLayout.spots=groundLayout.enemySpots.concat(groundLayout.civSpots);
   groundLayout.pairs=layout.pairs.filter(p=>p.scene>0);
   const groundLoc={...LOCATIONS.skyline,spots:groundLayout.spots,pairs:groundLayout.pairs,routes:[],title:def.title};
@@ -773,7 +775,7 @@ export function makeRoofOperation(seed,stageIndex,difficulty='normal'){
   };
   finish(air,'sniper',airVp);finish(ground,'vcop',vp);
   air.airborne=flight;air.modeLabel='HELICOPTER SNIPER';air.scenarioLabel='roof clearance';air.objectiveShort='Clear both waves; interrupt the rocket commander before he fires';
-  ground.roofLanding=true;ground.modeLabel='ROOFTOP INSERTION';ground.scenarioLabel='tower descent';ground.objectiveShort='Leave the cleared helipad and sweep the lower floors';
+  ground.roofLanding=true;ground.modeLabel='ROOFTOP INSERTION';ground.scenarioLabel='tower descent';ground.objectiveShort='Fight off the roof-access wave, then sweep the lower floors';
   return [air,ground];
 }
 

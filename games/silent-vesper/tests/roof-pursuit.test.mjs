@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import {register} from 'node:module';
 register('./three-loader.mjs',import.meta.url);
-const {makeRoofOperation,makeStageContract}=await import('../src/contracts.js?v=sv96');
-const {aerialPose}=await import('../src/aerial-flight.js?v=sv96');
-const {damageChaseHealth,initChaseDurability}=await import('../src/chase-damage.js?v=sv96');
-const {arcadeThreatVisual}=await import('../src/aim-budget.js?v=sv96');
-const {vehicleRayHit}=await import('../src/ballistics.js?v=sv96');
+const {makeRoofOperation,makeStageContract}=await import('../src/contracts.js?v=sv97');
+const {aerialPose}=await import('../src/aerial-flight.js?v=sv97');
+const {damageChaseHealth,initChaseDurability}=await import('../src/chase-damage.js?v=sv97');
+const {arcadeThreatVisual}=await import('../src/aim-budget.js?v=sv97');
+const {vehicleRayHit}=await import('../src/ballistics.js?v=sv97');
 for(const bossVehicle of [false,true]){
  const c=initChaseDurability({bossVehicle});
  assert.equal(c.carHp,10);assert.equal(c.driverHp,5);
@@ -21,8 +21,12 @@ for(let i=0;i<36;i++)for(const difficulty of ['easy','normal','hard','insane']){
  assert.deepEqual(layout.rooms.map(r=>r.floorY),[18,13.8,9.6]);
  assert(air.chars.filter(c=>c.isTarget).every(c=>c.y===18));
  assert.equal(air.chars.filter(c=>c.roofReserve).length,5);
+ assert(air.chars.filter(c=>c.roofReserve).every(c=>layout.covers.some(cv=>cv.scene===0&&cv.group===c.spotGroup)),'roof reinforcements take cover behind roof props');
  assert.equal(air.chars.filter(c=>c.rpgBoss).length,1);
- assert(ground.chars.filter(c=>c.isTarget).every(c=>c.arcadeScene>0));
+ const gTargets=ground.chars.filter(c=>c.isTarget);
+ assert(gTargets.some(c=>c.arcadeScene===0),'ground wave opens with a roof crew');
+ assert(gTargets.some(c=>c.arcadeScene>0),'ground wave sweeps the lower floors');
+ assert.equal(ground.roofLanding,true);
  assert(layout.transitions.every(t=>Math.abs(t.y1-t.y0)>3));
  for(let t=0;t<100;t+=.5){const {cam,look}=aerialPose(air.airborne,t);assert(cam.y>30&&Number.isFinite(cam.x)&&look.y===19);}
 }

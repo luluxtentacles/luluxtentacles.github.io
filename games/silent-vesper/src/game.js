@@ -9,31 +9,31 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, CAST, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, CONTRACT_LEAVE_TIME, enemyWeaponKind, enemyFireMode, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv96';
-import { difficultyRules, normalizeDifficulty, routeChoices } from './difficulty.js?v=sv96';
-import { aimPriority, eligibleAim, selectAimSlots, releaseAimSlot, chaseAimSeconds, aimHandoffDelay, stepAimHandoff, recordAimHandoff, arcadeThreatVisual } from './aim-budget.js?v=sv96';
-import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv96';
-import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=sv96';
-import { rushViews, rushInFrame, rushDestinations, rushArrived, addHitStagger, markProximity, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv96';
-import { buildDestinationArrival, arrivalPose } from './destination-arrival.js?v=sv96';
-import { aerialPose } from './aerial-flight.js?v=sv96';
-import { avenueStairPath, bridgeEscape, onAvenueBridge, sniperNavPath, sniperExitPortals, sniperExitPath } from './sniper-nav.js?v=sv96';
-import {railHeading,sampleHeading} from './rail-motion.js?v=sv96';
-import { PLAYER_WEAPONS, ammoDrop, pelletPattern, weaponForArea, canSwitchWeapon, ammoRewardKey, projectileDamage } from './player-weapons.js?v=sv96';
-import { reportSamples, reportWav } from './player-report.js?v=sv96';
-import { touchAimPoint, touchPress, touchRelease, touchOffset, TOUCH_OFFSET_DEFAULT } from './touch-controls.js?v=sv96';
-import { poseRappelGrip } from './weapons.js?v=sv96';
-import { describeAppearance } from './appearance.js?v=sv96';
-import { loadModels, createPersonRig, setAnim, poseArmedArms, updateLocomotion } from './characters.js?v=sv96';
-import {loadEnvironmentArt} from './art-images.js?v=sv96';
-import { buildLocation } from './world-builders.js?v=sv96';
-import { buildVcopStage } from './vcop-stage.js?v=sv96';
-import { buildChaseStage, chaseRoadPose } from './chase-stage.js?v=sv96';
-import { createUrbanVehicle } from './vehicle-art.js?v=sv96';
-import { chaseDurability, initChaseDurability, damageChaseHealth, canRetreatConvoy, CONVOY_PHASES } from './chase-damage.js?v=sv96';
-import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart, beginConvoyRetreat } from './chase.js?v=sv96';
-import {streetSightScreens} from './vcop-connectors.js?v=sv96';
-import { planVcopPath, planVcopRailPath, vcopFloorAt, vcopLocalToWorld, vcopObstacleBoxes, vcopPointBlocked } from './vcop-nav.js?v=sv96';
+} from './config.js?v=sv97';
+import { difficultyRules, normalizeDifficulty, routeChoices } from './difficulty.js?v=sv97';
+import { aimPriority, eligibleAim, selectAimSlots, releaseAimSlot, chaseAimSeconds, aimHandoffDelay, stepAimHandoff, recordAimHandoff, arcadeThreatVisual } from './aim-budget.js?v=sv97';
+import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv97';
+import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=sv97';
+import { rushViews, rushInFrame, rushDestinations, rushArrived, addHitStagger, markProximity, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv97';
+import { buildDestinationArrival, arrivalPose } from './destination-arrival.js?v=sv97';
+import { aerialPose } from './aerial-flight.js?v=sv97';
+import { avenueStairPath, bridgeEscape, onAvenueBridge, sniperNavPath, sniperExitPortals, sniperExitPath } from './sniper-nav.js?v=sv97';
+import {railHeading,sampleHeading} from './rail-motion.js?v=sv97';
+import { PLAYER_WEAPONS, ammoDrop, pelletPattern, weaponForArea, canSwitchWeapon, ammoRewardKey, projectileDamage } from './player-weapons.js?v=sv97';
+import { reportSamples, reportWav } from './player-report.js?v=sv97';
+import { touchAimPoint, touchPress, touchRelease, touchOffset, TOUCH_OFFSET_DEFAULT } from './touch-controls.js?v=sv97';
+import { poseRappelGrip } from './weapons.js?v=sv97';
+import { describeAppearance } from './appearance.js?v=sv97';
+import { loadModels, createPersonRig, setAnim, poseArmedArms, updateLocomotion } from './characters.js?v=sv97';
+import {loadEnvironmentArt} from './art-images.js?v=sv97';
+import { buildLocation } from './world-builders.js?v=sv97';
+import { buildVcopStage } from './vcop-stage.js?v=sv97';
+import { buildChaseStage, chaseRoadPose } from './chase-stage.js?v=sv97';
+import { createUrbanVehicle } from './vehicle-art.js?v=sv97';
+import { chaseDurability, initChaseDurability, damageChaseHealth, canRetreatConvoy, CONVOY_PHASES } from './chase-damage.js?v=sv97';
+import { loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart, beginConvoyRetreat } from './chase.js?v=sv97';
+import {streetSightScreens} from './vcop-connectors.js?v=sv97';
+import { planVcopPath, planVcopRailPath, vcopFloorAt, vcopLocalToWorld, vcopObstacleBoxes, vcopPointBlocked } from './vcop-nav.js?v=sv97';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -1633,6 +1633,7 @@ function loadWave(wave, opts) {
   S.lastChaseArrival=0;S.chasePhase=0;S.chasePhaseT=0;S.convoyRetreat=null;S.chaseElapsed=0;S.fleePlanAfter=0;S.navAfter=0;S.reserveCheckAfter=0;
   S.waveShot = false;
   S.sniperAwake = false;S.roofReleaseT=0;
+  S.roofLandingT = 0.9;
   S.contractMarkT = 0;
   S.contractRevealed = false;
   S.contractLeaveT = 0;
@@ -1837,6 +1838,19 @@ function loadWave(wave, opts) {
         crewByGroup.get(g).push(ch);
       }
       for (const crew of crewByGroup.values()) {
+        // Roof landing: the whole roof crew is a wave that comes up from the
+        // roof-access entrance after touchdown, then spreads to roof cover.
+        if (wave.roofLanding && crew.length && crew[0].roadGroup === 0) {
+          crew.forEach((ch, i) => {
+            ch.vcopReserve = true;
+            ch.vcopReserveOrder = i + 1;
+            ch.vcopReleased = false;
+            ch.vcopEntering = false;
+            ch.roofWave = true;
+            stageVcopReserve(ch, wave.arcadeLayout);
+          });
+          continue;
+        }
         const reserveCount = Math.max(0, Math.min(2, crew.length - (VCOP_INITIAL_CREW + difficultyRules(wave.difficulty).extraPerRoom)));
         const startAt = crew.length - reserveCount;
         let activeIdx = 0;
@@ -2448,37 +2462,78 @@ function vcopBackupEntry(ch, lay, sceneIdx) {
   const indoor = (L.rooms && L.rooms[sceneIdx] && L.rooms[sceneIdx].enclosed) ?? (L.kind === 'rooms' || !!(L.env && L.env.indoor));
   const room = indoor && Array.isArray(L.rooms) ? L.rooms[sceneIdx] : null;
   const area = Array.isArray(L.areas) ? (L.areas.find((a) => a.scene === sceneIdx) || L.areas[sceneIdx]) : null;
-  const fx = (ch.coverX || ch.x) - cam.x, fz = (ch.coverZ || ch.z) - cam.z;
+  const coverX = Number.isFinite(ch.coverX) ? ch.coverX : ch.x;
+  const coverZ = Number.isFinite(ch.coverZ) ? ch.coverZ : ch.z;
+  const fx = coverX - cam.x, fz = coverZ - cam.z;
   const fl = Math.hypot(fx, fz) || 1;
   const ux = fx / fl, uz = fz / fl;
   const sx = -uz, sz = ux;
   const y = Number.isFinite(ch.coverY) ? ch.coverY : (ch.y || 0);
+  const order = ch.vcopReserveOrder || 1;
+  // Positive when a point sits on the far side of the cover from the player.
+  const behindScore = (px, pz) => (px - coverX) * ux + (pz - coverZ) * uz;
+  const walkable = (px, pz) => !!vcopFloorAt(L, px, pz, 0.12);
   if (L.chain && Array.isArray(L.rooms)) {
-    // Every second outdoor reinforcement still arrives by helicopter rappel,
-    // even though street chains now carry alley portals.
-    if (!indoor && ((ch.vcopReserveOrder || 1) % 2 === 0)) return { x: ch.coverX, y: y + 7.2, z: ch.coverZ, kind: 'rappel' };
-    const portal=L.rooms[sceneIdx]?.portal;
-    if(portal)return {...portal.end,kind:'service'};
+    const here = L.rooms[sceneIdx];
+    // Rooftop landing: the roof wave comes up through the roof-access stairwell.
+    if (L.rooftop && sceneIdx === 0 && here) {
+      const door = here.exitInside || here.exitDoor;
+      if (door) return { x: door.x, y, z: door.z, kind: 'stairs' };
+    }
+    // Every second outdoor reinforcement rappels straight down onto its cover.
+    if (!indoor && order % 2 === 0) return { x: coverX, y: y + 7.2, z: coverZ, kind: 'rappel' };
+    // Entrances: the created door/alley portal, plus the connector from the
+    // next area of the stage so backups can arrive from behind the cover line.
+    const entries = [];
+    const portal = here && here.portal ? here.portal.end : null;
+    if (portal) entries.push({ x: portal.x, y, z: portal.z, kind: 'service' });
+    const tr = Array.isArray(L.transitions) ? L.transitions[sceneIdx] : null;
+    if (tr) {
+      const nextRoom = L.rooms[sceneIdx + 1];
+      const cand = [];
+      if (nextRoom && nextRoom.entryInside) cand.push({ x: nextRoom.entryInside.x, y: nextRoom.floorY, z: nextRoom.entryInside.z });
+      else if (tr.entry) cand.push({ x: tr.entry.x, y: Number.isFinite(tr.y1) ? tr.y1 : y, z: tr.entry.z });
+      if (tr.exit) cand.push({ x: tr.exit.x, y: Number.isFinite(tr.y0) ? tr.y0 : y, z: tr.exit.z });
+      const p = cand.find((q) => walkable(q.x, q.z));
+      if (p) entries.push({ ...p, kind: 'next-area' });
+    }
+    if (entries.length) {
+      // Mix created entrances with next-area arrivals, but never pick an
+      // entrance on the player's side of the cover when a behind-cover one
+      // exists — runners go to cover from behind, not across the front.
+      const nextEnt = entries.find((e) => e.kind === 'next-area');
+      const doorEnt = entries.find((e) => e.kind === 'service');
+      let pick;
+      if (indoor) pick = (order % 2 === 0 && nextEnt) ? nextEnt : (doorEnt && behindScore(doorEnt.x, doorEnt.z) > 0.35 ? doorEnt : (nextEnt || doorEnt));
+      else pick = nextEnt || doorEnt;
+      if (!pick) pick = entries[0];
+      if (behindScore(pick.x, pick.z) < -0.15) {
+        const better = entries
+          .filter((e) => e !== pick)
+          .sort((a, b) => behindScore(b.x, b.z) - behindScore(a.x, a.z))[0];
+        if (better && behindScore(better.x, better.z) > behindScore(pick.x, pick.z) + 0.35) pick = better;
+      }
+      return { x: pick.x, y: pick.y, z: pick.z, kind: pick.kind };
+    }
+    // No authored entrance: come in from behind their own cover.
     const covers = Array.isArray(L.covers) ? L.covers.filter((c) => c.scene === sceneIdx) : [];
     const inSection = (x, z) => {
       const f = vcopFloorAt(L, x, z, 0.12);
       return !!f && !f.transition && f.zone === sceneIdx;
     };
     const clearSpot = (x, z) => inSection(x, z) && !covers.some((cv) => cv.group !== ch.coverGroup && Math.hypot(cv.x - x, cv.z - z) < 1.05);
-    const back = { x: ch.coverX + ux * 3.4, z: ch.coverZ + uz * 3.4 };
-    const sideA = { x: ch.coverX + sx * 3.8, z: ch.coverZ + sz * 3.8 };
-    const sideB = { x: ch.coverX - sx * 3.8, z: ch.coverZ - sz * 3.8 };
-    const valid = (p) => clearSpot(p.x, p.z) && Math.hypot(p.x - ch.coverX, p.z - ch.coverZ) >= 1.25;
+    const back = { x: coverX + ux * 3.4, z: coverZ + uz * 3.4 };
+    const sideA = { x: coverX + sx * 3.8, z: coverZ + sz * 3.8 };
+    const sideB = { x: coverX - sx * 3.8, z: coverZ - sz * 3.8 };
+    const valid = (p) => clearSpot(p.x, p.z) && Math.hypot(p.x - coverX, p.z - coverZ) >= 1.25;
     const sides = [sideA, sideB].filter(valid).sort((a, b) => Math.hypot(b.x - cam.x, b.z - cam.z) - Math.hypot(a.x - cam.x, a.z - cam.z));
-    const preferSide = indoor || ((ch.vcopReserveOrder || 1) % 2 === 1);
     let pick, kind;
-    if (preferSide && sides.length) { pick = sides[0]; kind = 'side'; }
-    else if (valid(back)) { pick = back; kind = 'back'; }
+    if (valid(back)) { pick = back; kind = 'back'; }
     else if (sides.length) { pick = sides[0]; kind = 'side'; }
     else {
-      const near = [{ x: ch.coverX + ux * 2.0, z: ch.coverZ + uz * 2.0 }, { x: ch.coverX - ux * 2.0, z: ch.coverZ - uz * 2.0 }]
+      const near = [{ x: coverX + ux * 2.0, z: coverZ + uz * 2.0 }, { x: coverX - ux * 2.0, z: coverZ - uz * 2.0 }]
         .find((p) => inSection(p.x, p.z));
-      pick = near || { x: ch.coverX, z: ch.coverZ }; kind = 'back';
+      pick = near || { x: coverX, z: coverZ }; kind = 'back';
     }
     return { x: pick.x, y, z: pick.z, kind };
   }
@@ -2615,9 +2670,26 @@ function releaseVcopReserve(ch) {
   ch.runDur = ch.entryKind === 'rappel' ? 2.65
     : clamp(Math.hypot(ch.coverX - ch.entryX, ch.coverZ - ch.entryZ) / 3.6, 0.55, 2.0);
   if (ch.entryKind !== 'rappel' && S.wave && S.wave.arcadeLayout) {
-    let route=planVcopPath(S.wave.arcadeLayout,{x:ch.x,y:ch.y,z:ch.z},{x:ch.coverX,y:ch.coverY,z:ch.coverZ},vcopNavExtras());
-    if(!route)route=planVcopPath(S.wave.arcadeLayout,{x:ch.x,y:ch.y,z:ch.z},{x:ch.peekX,y:ch.coverY,z:ch.peekZ},vcopNavExtras());
-    if(!route){const L=S.wave.arcadeLayout,r=L.rooms?.[ch.roadGroup],start=r?.entryInside;if(start){const a={...start,y:r.floorY};route=planVcopPath(L,a,{x:ch.coverX,y:ch.coverY,z:ch.coverZ},vcopNavExtras());if(route){ch.x=a.x;ch.y=a.y;ch.z=a.z;}}}
+    const L=S.wave.arcadeLayout, extras=vcopNavExtras();
+    const end={x:ch.coverX,y:ch.coverY,z:ch.coverZ};
+    // Approach cover from its far (player-opposite) side so entrants never
+    // sprint across the exposed front of the prop.
+    const cam=playerViewPoint();
+    const dx=end.x-cam.x, dz=end.z-cam.z, dl=Math.hypot(dx,dz)||1;
+    const backPt={x:end.x+dx/dl*1.5, y:end.y, z:end.z+dz/dl*1.5};
+    const backF=vcopFloorAt(L,backPt.x,backPt.z,0.25);
+    let route=null;
+    if(backF&&!backF.transition){
+      const bp={x:backPt.x,y:backF.y,z:backPt.z};
+      route=planVcopPath(L,{x:ch.x,y:ch.y,z:ch.z},bp,extras);
+      if(route&&route.length>=2){
+        const tail=planVcopPath(L,bp,end,extras);
+        route=tail&&tail.length>=2?route.concat(tail.slice(1)):[...route,end];
+      } else route=null;
+    }
+    if(!route)route=planVcopPath(L,{x:ch.x,y:ch.y,z:ch.z},end,extras);
+    if(!route)route=planVcopPath(L,{x:ch.x,y:ch.y,z:ch.z},{x:ch.peekX,y:ch.coverY,z:ch.peekZ},extras);
+    if(!route){const r=L.rooms?.[ch.roadGroup],start=r?.entryInside;if(start){const a={...start,y:r.floorY};route=planVcopPath(L,a,end,extras);if(route){ch.x=a.x;ch.y=a.y;ch.z=a.z;}}}
     if (route && route.length>=2) { ch.runPath=pathMove(route,1); ch.runDur=Math.max(.5,ch.runPath.len/3.6); }
     else { ch.vcopReleased=false;ch.vcopEntering=false;ch.hidden=true;ch.popUp=false;ch.coverState='cover';ch.coverK=1;ch.entryRetry=S.clock+.8;return false; }
   }
@@ -2739,6 +2811,20 @@ function stepRoofReinforcements(dt){
   }
 }
 
+// Roof landing: release the roof-access wave one runner at a time so the crew
+// pours out of the stairwell entrance and fans out behind the roof covers
+// instead of jumping the camera straight into the tower.
+function stepRoofLandingWave(dt) {
+  if (!S.wave?.roofLanding || !S.road || S.road.idx !== 0) return;
+  S.roofLandingT = Math.max(0, (S.roofLandingT ?? 0.9) - dt);
+  if (S.roofLandingT > 0) return;
+  const next = S.chars
+    .filter((c) => c.isTarget && c.roofWave && !c.down && !c.escaped && !c.vcopReleased)
+    .sort((a, b) => (a.vcopReserveOrder || 0) - (b.vcopReserveOrder || 0))[0];
+  if (!next) return;
+  S.roofLandingT = releaseVcopReserve(next) ? 0.45 : 0.25;
+}
+
 function stepAreaMode(dt) {
   const w = S.wave;
   if (!w) return;
@@ -2749,6 +2835,7 @@ function stepAreaMode(dt) {
   const roadIdx=S.road?(S.road.moving?S.road.toIdx:S.road.idx):0;
   if(preparing&&!vcop)return;
   if(vcop&&!preparing&&S.clock>=(S.reserveCheckAfter||0)){S.reserveCheckAfter=S.clock+.5;tryReleaseVcopReserves(roadIdx);}
+  if(vcop&&!preparing&&S.wave?.roofLanding&&roadIdx===0)stepRoofLandingWave(dt);
   for (const ch of S.chars) {
     if (ch.role === 'boss' && ch.bossBattle && (ch.bossWaitingClear || ch.bossRetreating)) continue;
     if(ch.pendingRoof||ch.roofEntering||ch.staggerT>0)continue;
