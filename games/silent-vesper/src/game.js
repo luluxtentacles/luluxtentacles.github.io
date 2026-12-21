@@ -1893,22 +1893,8 @@ function loadWave(wave, opts) {
         crewByGroup.get(g).push(ch);
       }
       for (const crew of crewByGroup.values()) {
-        // Roof landing: the whole roof crew is a wave that comes up from the
-        // roof-access entrance after touchdown, then spreads to roof cover.
-        if (wave.roofLanding && crew.length && crew[0].roadGroup === 0) {
-          crew.forEach((ch, i) => {
-            ch.vcopReserve = true;
-            ch.vcopReserveOrder = i + 1;
-            ch.vcopReleased = false;
-            ch.vcopEntering = false;
-            ch.roofWave = true;
-            stageVcopReserve(ch, wave.arcadeLayout);
-          });
-          continue;
-        }
-        const fixed=aimTargets.filter(c=>c.roadGroup===crew[0].roadGroup&&!crew.includes(c)).length;
-        const reserveCount=Math.max(0,crew.length-Math.max(fixed?0:1,crewLimit(wave.difficulty)-fixed));
-        const startAt = crew.length - reserveCount;
+        // Keep an established cover team in every section, including rooftop landings.
+        const startAt = Math.min(crew.length,vcopCrewLimit(wave.difficulty));
         let activeIdx = 0;
         crew.forEach((ch, i) => {
           ch.vcopReserve = i >= startAt;
@@ -1916,12 +1902,8 @@ function loadWave(wave, opts) {
           ch.vcopReleased = false;
           ch.vcopEntering = false;
           if (ch.vcopReserve) { stageVcopReserve(ch, wave.arcadeLayout); return; }
-          // Some of the opening crew are already tucked behind cover when the
-          // section starts; the rest pop out right away.
-          const startHidden = activeIdx++ % 3 === 0;
-          ch.popT = startHidden
-            ? coverHideDelay(ch, 0.25 + Math.random() * 0.4)
-            : 0.05 + Math.random() * 0.14;
+          // All opening defenders begin tucked into their assigned cover.
+          ch.popT = coverHideDelay(ch,0.12 + (activeIdx++ % 4)*0.12 + Math.random()*0.12);
         });
       }
       activateRoadGroup(0);
@@ -2752,8 +2734,8 @@ function releaseVcopReserve(ch) {
   ch.coverState = 'run';
   ch.x = ch.entryX; ch.y = ch.entryY; ch.z = ch.entryZ;
   ch.runFromX = ch.entryX; ch.runFromY = ch.entryY; ch.runFromZ = ch.entryZ;
-  ch.runDur = ch.entryKind === 'rappel' ? 2.65
-    : clamp(Math.hypot(ch.coverX - ch.entryX, ch.coverZ - ch.entryZ) / 3.6, 0.55, 2.0);
+  ch.runDur = ch.entryKind === 'rappel' ? 1.65
+    : clamp(Math.hypot(ch.coverX - ch.entryX, ch.coverZ - ch.entryZ) / 6.5, 0.35, 1.25);
   if (ch.entryKind !== 'rappel' && S.wave && S.wave.arcadeLayout) {
     const L=S.wave.arcadeLayout, extras=vcopNavExtras();
     const end={x:ch.coverX,y:ch.coverY,z:ch.coverZ};
@@ -2775,8 +2757,8 @@ function releaseVcopReserve(ch) {
     if(!route)route=planVcopPath(L,{x:ch.x,y:ch.y,z:ch.z},end,extras);
 
     if(!route){const r=L.rooms?.[ch.roadGroup],start=r?.entryInside;if(start){const a={...start,y:r.floorY};route=planVcopPath(L,a,end,extras);if(route){ch.x=a.x;ch.y=a.y;ch.z=a.z;}}}
-    if (route && route.length>=2) { ch.runPath=pathMove(route,1); ch.runDur=Math.max(.5,ch.runPath.len/3.6); }
-    else { ch.vcopReleased=false;ch.vcopEntering=false;ch.hidden=true;ch.popUp=false;ch.coverState='cover';ch.coverK=1;ch.entryRetry=S.clock+.8;return false; }
+    if (route && route.length>=2) { ch.runPath=pathMove(route,1); ch.runDur=Math.max(.5,ch.runPath.len/6.5); }
+    else { ch.vcopReleased=false;ch.vcopEntering=false;ch.hidden=true;ch.popUp=false;ch.coverState='cover';ch.coverK=1;ch.entryRetry=S.clock+.3;return false; }
   }
   ch.runT = ch.runDur;
   ch.faceY = Math.atan2(ch.coverX-ch.x,ch.coverZ-ch.z);
@@ -2797,15 +2779,20 @@ function releaseVcopReserve(ch) {
 }
 
 // Replace a casualty even when the casualty was itself a reinforcement.
+function vcopCrewLimit(difficulty){return ({easy:2,normal:3,hard:4,insane:4})[difficulty]||3;}
 function tryReleaseVcopReserves(roadIdx){
-  if(S.wave?.mode!=='vcop'||S.road?.moving||S.rail||S.wave.roofLanding&&roadIdx===0||S.clock<(S.nextEntryAt||0))return 0;
+  if(S.wave?.mode!=='vcop'||S.road?.moving||S.rail||S.clock<(S.nextEntryAt||0))return 0;
   const crew=S.chars.filter(c=>c.isTarget&&c.roadGroup===roadIdx&&!c.down&&!c.escaped);
   const active=crew.filter(c=>!c.vcopReserve||c.vcopReleased);
-  if(active.length>=crewLimit(S.wave.difficulty)||active.some(c=>c.vcopEntering))return 0;
+  const capacity=vcopCrewLimit(S.wave.difficulty)+1-active.length;
+  if(capacity<=0)return 0;
+  let released=0;
   for(const c of crew.filter(c=>c.vcopReserve&&!c.vcopReleased).sort((a,b)=>a.vcopReserveOrder-b.vcopReserveOrder)){
-    if(releaseVcopReserve(c)){S.nextEntryAt=S.clock+.75;return 1;}
+    if(released>=Math.min(3,capacity))break;
+    if(releaseVcopReserve(c))released++;
   }
-  return 0;
+  if(released)S.nextEntryAt=S.clock+.25;
+  return released;
 }
 
 // Cover AI for every armed gunman, sniper and Virtua Cop alike. Crouching
@@ -2918,8 +2905,8 @@ function stepAreaMode(dt) {
   const preparing=!!S.rail||!!S.road?.moving;
   const roadIdx=S.road?(S.road.moving?S.road.toIdx:S.road.idx):0;
   if(preparing&&!vcop)return;
-  if(vcop&&!preparing&&S.clock>=(S.reserveCheckAfter||0)){S.reserveCheckAfter=S.clock+.5;tryReleaseVcopReserves(roadIdx);}
-  if(vcop&&!preparing&&S.wave?.roofLanding&&roadIdx===0)stepRoofLandingWave(dt);
+  if(vcop&&!preparing&&S.clock>=(S.reserveCheckAfter||0)){S.reserveCheckAfter=S.clock+.2;tryReleaseVcopReserves(roadIdx);}
+  
   for (const ch of S.chars) {
     if(ch.mechanicalBoss)continue;
     if (ch.role === 'boss' && ch.bossBattle && (ch.bossWaitingClear || ch.bossRetreating)) continue;
