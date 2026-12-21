@@ -432,7 +432,7 @@ export function popFromCover(ch) {
   ch.reactT = 0;
   if (ch.role === 'boss' && (ch.bossBattle||ch.rpgBoss)) {
     const sniperBoss = !!(S.wave && S.wave.mode === 'sniper');
-    const wait = ch.rpgBoss?rocketLockSeconds(ch,'sniper'):sniperBoss ? BOSS_POST_PEEK_AIM : BOSS_VCOP_POST_PEEK_AIM;
+    const wait = ch.rpgBoss?rocketLockSeconds(ch,'sniper'):sniperBoss ? BOSS_POST_PEEK_AIM : VCOP_BOSS_AIM;
     ch.aimT = wait;
     ch.aimAgain = wait;
     if(sniperBoss)ch.aimWait = ch.rpgBoss?.25:nextAimDelay(ch);
@@ -559,7 +559,7 @@ function beginBossCoverShift(ch) {
   else if (S.wave && S.wave.mode === 'sniper') {
     ch.bossShootTime = BOSS_POST_PEEK_AIM;
   } else {
-    ch.bossShootTime = BOSS_VCOP_POST_PEEK_AIM;
+    ch.bossShootTime = VCOP_BOSS_AIM;
   }
   let nextIdx = (Number.isFinite(ch.bossCoverIdx) ? ch.bossCoverIdx : 0) + 1;
   if (nextIdx >= covers.length) nextIdx = 0;
@@ -2090,7 +2090,7 @@ function loadWave(wave, opts) {
       }
     }
     ch.maxHp = phaseHp; ch.hp = phaseHp; ch.armor = 0;
-    const bossWait = bossMode === 'vcop' ? BOSS_VCOP_POST_PEEK_AIM : BOSS_POST_PEEK_AIM;
+    const bossWait = bossMode === 'vcop' ? VCOP_BOSS_AIM : BOSS_POST_PEEK_AIM;
     ch.aimT = bossWait; ch.aimAgain = bossWait;
     ch.inDanger = false;
     ch.vcopAimOn = bossMode === 'vcop';
@@ -2557,6 +2557,8 @@ function isAimingAtPlayer(c) {
   if(c?.vaultPhase!=null)return false;
   return !(c?.staggerT>0)&&!!c?.aimSlot && eligibleAim(c,aimContext());
 }
+// Half the ordinary yellow fuse, retaining the full lethal warning.
+const VCOP_BOSS_AIM = 1 + Math.max(0, VCOP_SHOOT_TIME - 1) / 2;
 function aimDisplaySpan(ch) {
   if(ch.warningSpan)return ch.warningSpan;
   if(isRocketActor(ch))return ch.rocketLockSpan||rocketLockSeconds(ch,S.wave?.mode);
@@ -2571,7 +2573,8 @@ function assignAimSlots(dt) {
   return selectAimSlots(S.chars,aimContext(),dt,(c,holders)=>{
     const minTell=mode==='chase'?chaseAimSeconds(1):1;
     // Never let a waiting/replaced enemy restart with a nearly empty fuse.
-    if(c.rival&&c.bossBattle)c.aimT=Math.max(1.1,Math.min(c.aimT||c.bossShootTime,c.bossShootTime-.2*(c.bossPhaseIndex||0)));
+    if(mode==='vcop'&&c.role==='boss'&&c.bossBattle&&!c.mechanicalBoss&&!c.rpgBoss)c.aimT=c.aimAgain=VCOP_BOSS_AIM;
+    else if(c.rival&&c.bossBattle)c.aimT=Math.max(1.1,Math.min(c.aimT||c.bossShootTime,c.bossShootTime-.2*(c.bossPhaseIndex||0)));
     else if(c.mechanicalBoss){const plan=machineAttackPlan(c);c.machineAttack=plan.kind;c.machineLauncher=plan.launcher;c.machineAimSpan=plan.span;c.aimT=c.aimAgain=plan.span;}
     else if(isRocketActor(c)){c.rocketLockSpan=mode==='chase'?chasePeekFuse(c):rocketLockSeconds(c,mode);c.aimT=c.aimAgain=c.rocketLockSpan;}
     else if(c.shotgunner) c.aimT=Math.max(0.5,Number.isFinite(c.aimT)?c.aimT:SHOTGUN_COOLDOWN);
@@ -2613,7 +2616,7 @@ function nextAimDelay(ch) {
 function resetVcopAim(ch, afterShot=false) {
   if (!S.wave || S.wave.mode !== 'vcop') return;
   if (ch.role === 'boss' && ch.bossBattle) {
-    const wait = ch.bossShootTime || BOSS_VCOP_POST_PEEK_AIM;
+    const wait = ch.bossShootTime || VCOP_BOSS_AIM;
     ch.aimT = wait;
     ch.aimAgain = wait;
     if(afterShot)ch.aimWait = nextAimDelay(ch);
@@ -3849,10 +3852,10 @@ function arriveVcopBossPhase(sceneIdx) {
   boss.down = false; boss.dying = false; boss.escaped = false; boss.armor = 0;
   boss.roadGroup = sceneIdx; boss.sceneReady = true;
   boss.bossWaitingClear = false;
-  boss.bossShootTime = BOSS_VCOP_POST_PEEK_AIM;
+  boss.bossShootTime = VCOP_BOSS_AIM;
   initBossCoverMeta(boss);
   boss.hp = boss.maxHp;
-  boss.aimT = BOSS_VCOP_POST_PEEK_AIM; boss.aimAgain = BOSS_VCOP_POST_PEEK_AIM;
+  boss.aimT = VCOP_BOSS_AIM; boss.aimAgain = VCOP_BOSS_AIM;
   boss.inDanger = false; boss.vcopAimOn = false; boss.kick = 0; boss.flinch = 0;
   boss.x = boss.coverX; boss.z = boss.coverZ;
   boss.y = Number.isFinite(boss.coverY) ? boss.coverY : (boss.y || 0);
@@ -7050,7 +7053,7 @@ function update(dt) {
     const aimChars = assignAimSlots(dt);
     if(S.wave?.mode==='vcop'&&aimChars.length)startCombatPanic();
     for(const c of aimChars){
-      if(c.feintReady&&c.aimT>1&&c.aimT<c.bossShootTime-.38){
+      if(c.rival!=='flank'&&c.feintReady&&c.aimT>1&&c.aimT<c.bossShootTime-.38){
         c.feintReady=false;
         if(beginBossCoverShift(c))releaseAimSlot(c);
       }
@@ -7079,13 +7082,13 @@ function update(dt) {
           resetBossAim(ch);
           if(shotFired&&ch.rival){
             ch.salvos++;
-            const action=rivalAction(ch);
+            const action=ch.rival==='flank'&&S.wave?.mode==='vcop'?'shift':rivalAction(ch);
             if(ch.rival==='guard'&&ch.salvos%3===0&&ch.plate<=0&&!ch.replated){
               ch.plate=2;ch.replated=true;duckIntoCover(ch,1.25);continue;
             }
             if(ch.rival==='pair'&&action==='duck'&&ch.bossPhaseIndex>0&&beginBossCoverShift(ch))continue;
-            if(action==='follow'){ch.aimWait=.18;ch.aimT=1.45-.12*(ch.bossPhaseIndex||0);}
-            if(action==='shift')beginBossCoverShift(ch);
+            if(action==='follow'){ch.aimWait=.18;ch.aimT=S.wave?.mode==='vcop'?VCOP_BOSS_AIM:1.45-.12*(ch.bossPhaseIndex||0);}
+            if(action==='shift'&&!beginBossCoverShift(ch)&&ch.hasCover)duckIntoCover(ch,.55);
             if(action==='duck'&&ch.hasCover)duckIntoCover(ch,.55);
           }
         }
