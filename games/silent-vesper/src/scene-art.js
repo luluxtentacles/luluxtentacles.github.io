@@ -38,13 +38,19 @@ export function tileMaterial(original,kind,repeat=1){
 // signage, transparency and all collision geometry. Quantised tiling keeps
 // material variations bounded.
 export function finishEnvironment(root){
- root.traverse(o=>{
+ const work=finishEnvironmentSteps(root);while(!work.next().done){}
+}
+export function* finishEnvironmentSteps(root){
+ const nodes=[];root.traverse(o=>nodes.push(o));
+ let i=0;
+ for(const o of nodes){
+  if(i++%32===0)yield;
   if(o.isHemisphereLight){o.color.lerp(new THREE.Color(0xc4d6e5),.48);o.groundColor.lerp(new THREE.Color(0x414048),.55);}
   if(o.isPointLight&&o.intensity>25){o.intensity*=.64;o.color.lerp(new THREE.Color(0xf4e2cf),.20);}
-  if(!o.isMesh||!o.geometry?.attributes?.uv||Array.isArray(o.material))return;
-  const m=o.material;if(!m?.isMeshStandardMaterial||m.map||m.transparent||m.emissiveIntensity>0.65&&m.emissive?.getHex()!==0)return;
+  if(!o.isMesh||!o.geometry?.attributes?.uv||Array.isArray(o.material))continue;
+  const m=o.material;if(!m?.isMeshStandardMaterial||m.map||m.transparent||m.emissiveIntensity>0.65&&m.emissive?.getHex()!==0)continue;
   const p=o.geometry.parameters||{},w=Math.abs((p.width||1)*o.scale.x),h=Math.abs((p.height||1)*o.scale.y),d=Math.abs((p.depth||1)*o.scale.z);
-  if(Math.max(w,h,d)<.3)return;
+  if(Math.max(w,h,d)<.3)continue;
   let kind=o.userData.surfaceKind||m.userData?.surfaceKind||'concrete';
   if(!o.userData.surfaceKind&&!m.userData?.surfaceKind){
   if(m.metalness>.38)kind='painted';
@@ -70,7 +76,7 @@ export function finishEnvironment(root){
     uv.needsUpdate=true;
   }
 
- });
+ }
 }
 // Detailed cover crate with inset panels, edge bands, handles and label.
 let steel,trim,amber;

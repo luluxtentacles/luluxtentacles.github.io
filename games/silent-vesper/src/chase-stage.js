@@ -1,5 +1,5 @@
 import {highwayDistrict} from './city-blocks.js?v=sv107';
-import {finishEnvironment,tileMaterial} from './scene-art.js?v=sv107';
+import {finishEnvironmentSteps,tileMaterial} from './scene-art.js?v=sv133';
 // Dedicated car-chase stage. The player is in the back seat of their own car
 // looking back down an endless streaming neon highway at pursuing cars.
 // Every prop wraps individually beyond the fog line; nothing is group-reset.
@@ -58,7 +58,12 @@ function rng(seed) {
 
 const NEON = [0xff4fd8, 0x4fe6ff, 0xffc857, 0x9d7bff, 0xff6a5a, 0x6bf0d0];
 
-export function buildChaseStage(scene,{forward=false}={}) {
+export function buildChaseStage(scene,opts={}){
+ const work=buildChaseStageSteps(scene,opts);let step;
+ do{step=work.next();}while(!step.done);return step.value;
+}
+export function* buildChaseStageSteps(scene,{forward=false}={}) {
+  yield;
   const rand = rng(0x5a17c0de);
   const city=highwayDistrict(scene,chaseRoadPose,forward);
   scene.background = new THREE.Color(0x04060e);
@@ -106,6 +111,7 @@ export function buildChaseStage(scene,{forward=false}={}) {
   }
   const posts=[];
   for(let z=130;z>=-250;z-=5)for(const side of [-1,1]){
+    if(z%25===0&&side===-1)yield;
     const m=box(scene,.12,.76,.12,0,.38,0,railMat);posts.push({m,z,lane:side*10.55});
   }
   function updateRoad(clock){
@@ -133,6 +139,7 @@ export function buildChaseStage(scene,{forward=false}={}) {
   // Lane dashes: individual meshes wrap out of sight, so the rhythm never snaps.
   const dashGeo = new THREE.BoxGeometry(0.14, 0.026, 3.1);
   for (const lane of [-6.05, -2.0, 2.0, 6.05]) {
+    yield;
     for (let z = 130; z > MIN_Z; z -= 6.4) {
       const m = new THREE.Mesh(dashGeo, stripWhite);
       m.position.set(lane, 0.025, z);
@@ -147,6 +154,7 @@ export function buildChaseStage(scene,{forward=false}={}) {
   const patchGeo=new THREE.BoxGeometry(2.1,.012,3.4),hatchGeo=new THREE.CylinderGeometry(.38,.38,.022,16);
   const studGeo=new THREE.BoxGeometry(.14,.032,.22);
   for(let i=0;i<30;i++){
+    if(i%4===0)yield;
     const z=-246+i*12.6,lane=[-4.1,0,4.1][i%3];
     const patch=new THREE.Mesh(patchGeo,repairMat);patch.position.set(lane,.001,z);patch.rotation.y=(i%3-1)*.07;addStreamer(patch,CHASE_SPEED,378,z);
     if(i%2===0){const hatch=new THREE.Mesh(hatchGeo,hatchMat);hatch.position.set(lane,.013,z+2.4);addStreamer(hatch,CHASE_SPEED,378,z+2.4);}
@@ -212,7 +220,8 @@ export function buildChaseStage(scene,{forward=false}={}) {
       const p=chaseRoadPose(rec.roadZ,clock,rec.baseX,forward);rec.obj.position.x=p.x;rec.obj.position.z=p.z;rec.obj.rotation.y=p.yaw;
     }
   };
-  finishEnvironment(scene);
+  yield* finishEnvironmentSteps(scene);
+  yield;
   // Populate all world objects before the first rendered frame.
   updater(0,0);
   scene.userData.roadStreamers=streamers;

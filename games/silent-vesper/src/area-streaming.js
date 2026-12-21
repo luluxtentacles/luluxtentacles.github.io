@@ -206,6 +206,22 @@ export function connectorProfile(kind) {
 
 // Connector geometry is built in a frame whose origin is the source exit
 // threshold and whose +z runs along the exit heading toward the destination.
+let linkTexture;
+export function connectorSurfaceTexture() {
+  if(linkTexture)return linkTexture;
+  const n=64, pixels=new Uint8Array(n*n*4);
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+    const i=(y*n+x)*4,h=(Math.imul(x+7,73856093)^Math.imul(y+9,19349663))>>>0;
+    const v=(x===0||y===0)?153:218+(h%29);
+    pixels[i]=pixels[i+1]=pixels[i+2]=v;pixels[i+3]=255;
+  }
+  linkTexture=new THREE.DataTexture(pixels,n,n);
+  linkTexture.wrapS=linkTexture.wrapT=THREE.RepeatWrapping;
+  linkTexture.colorSpace=THREE.SRGBColorSpace;
+  linkTexture.magFilter=THREE.LinearFilter;linkTexture.minFilter=THREE.LinearMipmapLinearFilter;
+  linkTexture.generateMipmaps=true;linkTexture.needsUpdate=true;linkTexture.userData.shared=true;
+  return linkTexture;
+}
 function buildConnector(profile, exitA, enterA, kind) {
   const {archetype, gap, rise} = profile;
   const group = new THREE.Group();
@@ -214,12 +230,18 @@ function buildConnector(profile, exitA, enterA, kind) {
   group.rotation.y = exitA.yaw;
   const owned = [];
   const mat = (color, extra) => {
-    const m = new THREE.MeshStandardMaterial({color, roughness: 0.82, metalness: 0.14, ...extra});
+    const m = new THREE.MeshStandardMaterial({color, map:connectorSurfaceTexture(), emissive:color, emissiveIntensity:.34, roughness: 0.82, metalness: 0.14, ...extra});
     owned.push(m); return m;
   };
   const lit = color => { const m = new THREE.MeshBasicMaterial({color, toneMapped: false}); owned.push(m); return m; };
   const box = (w, h, d, x, y, z, m) => {
     const geo = new THREE.BoxGeometry(w, h, d); owned.push(geo);
+    const uv=geo.attributes.uv;
+    for(let face=0;face<6;face++)for(let k=0;k<4;k++){
+      const i=face*4+k, u=(face<2?d:w)/1.7,v=(face===2||face===3?d:h)/1.7;
+      uv.setXY(i,uv.getX(i)*u,uv.getY(i)*v);
+    }
+    uv.needsUpdate=true;
     const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); group.add(o); return o;
   };
   const wallCol = archetype === 'alley' ? 0x27313b
@@ -329,10 +351,13 @@ function buildConnector(profile, exitA, enterA, kind) {
     doors.push({leaf, side});
   }
   // One soft practical light so the link reads under either lighting rig.
-  const pl = new THREE.PointLight(lampCol, 6, Math.max(8, gap * 1.7), 2);
-  pl.position.set(0, Math.min(topY - 0.5, rise + 2.6), gap * 0.5 + 0.0001);
-  group.add(pl);
-  owned.push(pl);
+  const lamps=Math.max(2,Math.ceil(gap/4));
+  for(let i=0;i<lamps;i++){
+    const t=(i+.5)/lamps;
+    const pl=new THREE.PointLight(lampCol,22,12,2);
+    pl.position.set(0,rise*t+2.65,gap*t);
+    group.add(pl);owned.push(pl);
+  }
   return {group, owned, doors, half, height, gap, rise};
 }
 
@@ -378,7 +403,7 @@ function createSampler(stage) {
   const colorLerp = (fromBg?.isColor && toBg?.isColor) ? new THREE.Color() : null;
   const fromFog = fromScene.fog, toFog = toScene.fog;
   const fogColor = new THREE.Color();
-  let lastMix = -1;
+  let lastMix = -1, sourceOpen=0;
   function setMix(t) {
     t = clamp01(t);
     if (Math.abs(t - lastMix) < 0.0005) return;
@@ -400,6 +425,8 @@ function createSampler(stage) {
       host.fog = new THREE.Fog(fromFog.color.clone(), fromFog.near, fromFog.far);
     }
     host.environment = t < 0.5 ? fromScene.environment : toScene.environment;
+    host.environmentIntensity = (fromScene.environmentIntensity??1)*(1-t)+(toScene.environmentIntensity??1)*t;
+    host.backgroundIntensity = (fromScene.backgroundIntensity??1)*(1-t)+(toScene.backgroundIntensity??1)*t;
   }
   function sample(k) {
     const t = clamp01(k);
@@ -410,6 +437,10 @@ function createSampler(stage) {
     const mix = clamp01(p / Math.max(0.0001, handoffFrac));
     if (!stage.activated) {
       setMix(mix);
+      if(stage.sourceGate){
+        sourceOpen=Math.max(sourceOpen,smooth((5-posHost.distanceTo(stage.sourceGate))/3));
+        for(const {leaf,side,axis='x'} of stage.sourceLeaves)leaf.position[axis]=side*(.58+1.19*sourceOpen);
+      }
       const gateDist = posHost.distanceTo(gatePos);
       const open = smooth((4.3 - gateDist) / 2.5);
       for (const {leaf, side} of doors) leaf.position.x = side * (0.58 + 1.18 * open);
@@ -470,7 +501,7 @@ export function createAreaTransition(opts) {
     if (d < handDist) { handDist = d; handIdx = i; }
   }
   const total = cum.at(-1) || 1;
-  const handoffDist = Math.max(0, Math.min(total, cum[handIdx] - 0.4));
+  const handoffDist = Math.max(0, Math.min(total - Math.min(.1,total*.01), cum[handIdx] + 0.85));
   const handoffFrac = handoffDist / total;
   const kHandoff = timeForDistance(handoffFrac, 0.14);
 
@@ -504,7 +535,7 @@ export function createAreaTransition(opts) {
   const hiddenBackdrops = [];
   toScene.traverse(o => {
     if (!o.visible) return;
-    const backdrop = o.userData?.keepBackdrop || o.name === '360-degree-background'
+    const backdrop = (o.isMesh && o.userData?.keepBackdrop && o.name!=='continuous-city-foundation') || o.name === '360-degree-background' || o.name==='flight-sky'
       || (o.isMesh && o.material?.fog === false && o.material?.depthWrite === false && !o.material?.transparent
         && o.geometry?.parameters?.width >= 100);
     if (backdrop) { o.visible = false; hiddenBackdrops.push(o); }
@@ -534,11 +565,14 @@ export function createAreaTransition(opts) {
     hostPts: usePts, cum, total, heading, kHandoff, handoffDist, localPts,
     connector: connector.group, connectorOwned: connector.owned, doors: connector.doors,
     gatePos, lights, hiddenBackdrops, fromBg: fromScene.background,
+    sourceGate: depSet.root?.userData?.gate ? V(depSet.root.userData.gate) : null,
+    sourceLeaves: depSet.root?.userData?.exitLeaves || [],
     dur: Math.max(1.15, total / 7.0),
     fadeFree: true,
     activated: false,
     owns(scn) { return scn === host || scn === fromScene || scn === toScene; },
   };
+  const sourceDoorPositions=stage.sourceLeaves.map(({leaf,axis='x'})=>leaf.position[axis]);
   const sampler = createSampler(stage);
   stage.sample = sampler.sample;
   stage.setMix = sampler.setMix;
@@ -550,6 +584,7 @@ export function createAreaTransition(opts) {
   stage.activate = () => {
     if (stage.activated) return toScene;
     stage.activated = true;
+    stage.sourceLeaves.forEach(({leaf,axis='x'},i)=>leaf.position[axis]=sourceDoorPositions[i]);
     for (const o of hiddenBackdrops) o.visible = true;
     for (const l of lights) l.light.intensity = l.base;
     fromRoot.remove(fromScene);
@@ -567,6 +602,7 @@ export function createAreaTransition(opts) {
   stage.release = () => {
     if (!stage.activated) {
       stage.activated = true;
+      stage.sourceLeaves.forEach(({leaf,axis='x'},i)=>leaf.position[axis]=sourceDoorPositions[i]);
       for (const o of hiddenBackdrops) o.visible = true;
       for (const l of lights) l.light.intensity = l.base;
       if (fromScene.parent === fromRoot) fromRoot.remove(fromScene);

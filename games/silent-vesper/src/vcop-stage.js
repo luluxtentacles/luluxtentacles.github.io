@@ -1,10 +1,10 @@
-import {fillDistrict,frontage} from './city-blocks.js?v=sv107';
+import {fillDistrictSteps,frontage} from './city-blocks.js?v=sv133';
 import {paintSign} from './signage.js?v=sv107';
 import {addUrbanGround} from './urban-ground.js?v=sv107';
 import {streetSightScreens} from './vcop-connectors.js?v=sv107';
 import {facadeTexture} from './art-images.js?v=sv107';
 import {createUrbanVehicle} from './vehicle-art.js?v=sv108';
-import {finishEnvironment,separateCoplanarWalls,cargoCrate,ventilationUnit} from './scene-art.js?v=sv107';
+import {finishEnvironmentSteps,separateCoplanarWalls,cargoCrate,ventilationUnit} from './scene-art.js?v=sv133';
 // Virtua Cop stage builder. Builds either the outdoor arcade street or an
 // indoor room-to-room run from the layout handed in by the procedural generator
 // (vcop-gen.js). All cover props are placed from layout.covers; all camera
@@ -66,6 +66,14 @@ function addBox(parent, w, h, d, x, y, z, mat, ry) {
 }
 
 export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
+  const work = buildVcopStageSteps(scene, locId, layout);
+  let step;
+  do { step = work.next(); } while (!step.done);
+  return step.value;
+}
+// Background builds use exactly the same deterministic construction, but yield
+// between rooms, passage sections, scenery and individual cover props.
+export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
   layout = layout || VCOP_LAYOUT;
   const worldScene = scene;
   const stageRoot = new THREE.Group();
@@ -271,6 +279,7 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
       cool.position.set(22, 26, 8); scene.add(cool);
     }
     const chunks = Array.isArray(layout.rooms) ? layout.rooms : [];
+    yield;
     if(!indoors)addUrbanGround(scene,{y:-.28,extent:680,detailExtent:400,spacing:30});
     if(layout.rooftop){
       scene.background=new THREE.Color(layout.roofTheme==='harbour'?0x182b3f:0x182033);
@@ -280,6 +289,7 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
       const b=layout.bounds;
       addUrbanGround(scene,{y:-3,extent:880,detailExtent:520,spacing:28});
       for(let i=0;i<144;i++){
+        if(i%8===0)yield;
         const col=i%12,row=Math.floor(i/12),x=-154+col*28,z=-154+row*28;
         if(x>b.xMin-14&&x<b.xMax+14&&z>b.zMin-14&&z<b.zMax+14)continue;
         const bh=8+rand()*30,bw=15+rand()*3,bd=14+rand()*4;
@@ -303,7 +313,8 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
     }));
     const glowPick = (c) => new THREE.MeshBasicMaterial({ color: c != null ? c : pick(), toneMapped: false });
 
-    chunks.forEach((rm, idx) => {
+    for (const [idx, rm] of chunks.entries()) {
+      yield;
       const g = new THREE.Group();
       g.position.set(rm.center.x, 0, rm.center.z);
       g.rotation.y = rm.yaw || 0;
@@ -405,7 +416,7 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
           for(const side of [-1,1])addBox(g,.8,3.4,.18,side*1.57,1.7,-14,dark);
           addBox(g,2.4,.52,.18,0,3.1,-14,dark);
         }
-        return;
+        continue;
       }
       if(layout.rooftop&&idx===(layout.roofIndex??0)){
         const rw=rm.walkHalfW||defaultRh;
@@ -763,12 +774,13 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
         signAt('EXIT  •  SERVICE',side*(edge-.04),2.79,0,2.55,.40,0x7fe4b1,side>0?-Math.PI/2:Math.PI/2,g);
       }
       yOff = 0;
-    });
+    }
 
     // Taller textured street-end façades and bend screens hide the next
     // combat block until the player traverses its real gateway/corner.
     yOff=0;
     for(const b of streetSightScreens(layout)){
+      yield;
       const width=b.hw*2,depth=b.hd*2;
       const edgeLight=new THREE.MeshBasicMaterial({color:0xf6c68e});
       // Articulated street frontage built around the original navigation opening.
@@ -878,8 +890,9 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
         }
       }
     };
-    transitions.forEach((tr, i) => {
-      if (!tr || !tr.exit || !tr.corner || !tr.entry) return;
+    for (const [i, tr] of transitions.entries()) {
+      yield;
+      if (!tr || !tr.exit || !tr.corner || !tr.entry) continue;
       yOff = 0;
       const y0 = tr.y0 || 0, y1 = tr.y1 || 0;
       const totalSpan = Math.max(0.001, (tr.armA || 0) + (tr.armB || 0));
@@ -912,7 +925,7 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
       const lbl = (tr.label || '').slice(0, 13);
       if (lbl) signAt(lbl, tr.entry.x - inn.x * 0.42, y1 + (indoors ? doorH + 0.42 : 3.1), tr.entry.z - inn.z * 0.42,
         Math.min(4.6, hw * 2 + 0.6), 0.62, pick(), Math.atan2(-inn.x, -inn.z));
-    });
+    }
     if (!indoors) {
       const b = layout.bounds || { xMin: -20, xMax: 20, zMin: -20, zMax: 20 };
       const rain = kit.addRain(scene, { count: 700, xHalf: 26, yMax: 32, zNear: 34, zFar: -34, opacity: 0.2, len: 1.1, wind: 1.8, speedMin: 26, speedMax: 42 });
@@ -939,7 +952,8 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
       const ceilMat = new THREE.MeshStandardMaterial({ color: 0x0e0b16, roughness: 0.9, metalness: 0.04 });
       const doorGlow = new THREE.MeshBasicMaterial({ color: roomPal.accent, toneMapped: false });
       const doorSide = new THREE.MeshBasicMaterial({ color: roomPal.side, toneMapped: false });
-      rms.forEach((rm, idx) => {
+      for (const [idx, rm] of rms.entries()) {
+        yield;
         const ox = Number.isFinite(dxs[idx]) ? dxs[idx] : 0;
         const fy = Number.isFinite(rm.floorY) ? rm.floorY : (floorYs[idx] || 0);
         const z0 = Math.min(rm.z0, rm.z1), z1 = Math.max(rm.z0, rm.z1);
@@ -1009,7 +1023,7 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
           ? layout.areas[idx].name.replace(/^the /i, '').toUpperCase().slice(0, 16)
           : ['SUITE', 'OFFICE', 'GALLERY'][idx % 3];
         signAt(areaWord, ox, fy + H - 0.75, z0 + 0.05, 3.8, 0.95, pick(), 0);
-      });
+      }
       (layout.transitions || []).forEach((tr) => {
         const hw = tr.halfW || 2.15, y0 = tr.y0 || 0, y1 = tr.y1 || 0;
         const steps = tr.steps || 12, sloped = Math.abs(y1 - y0) > 0.2;
@@ -1099,7 +1113,8 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
     };
     yOff = 0; wallFull(-1); wallFull(1);
 
-    rooms.forEach((rm, idx) => {
+    for (const [idx, rm] of rooms.entries()) {
+      yield;
       const zc = (rm.z0 + rm.z1) * 0.5, ln = rm.z1 - rm.z0;
       const fy = Number.isFinite(rm.floorY) ? rm.floorY : (floorYs[idx] || 0);
       yOff = fy;
@@ -1143,7 +1158,7 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
       // side neon sign visible at an angle
       signAt(signWords[(idx + Math.abs(seed)) % signWords.length], idx % 2 ? (rh - 0.52) : -(rh - 0.52), 2.75, zc, 2.6, 0.7, pick(), idx % 2 ? -Math.PI / 2 : Math.PI / 2);
       yOff = 0;
-    });
+    }
 
     // Connected stairwells/corridors between the area floors.
     if (transitions.length) {
@@ -1239,6 +1254,7 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
     let bIdx = 0;
     for (const side of [-1, 1]) {
       for (let z = zNear - 2.5; z > zFar + 2; z -= 6.8 + rand() * 1.6) {
+        yield;
         const h = 8.5 + rand() * 12.5;
         const wZ = 6.3 + rand() * 1.1;
         const { map, em } = facadeMaps(bIdx);
@@ -1461,8 +1477,9 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
   }
 
   const impactCovers=[...parkedCars],carCovers=[...parkedCars];
-  (layout.coversLocal || layout.covers || []).forEach((c, i) => {
-    if(layout.train)return;
+  for (const [i, c] of (layout.coversLocal || layout.covers || []).entries()) {
+    yield;
+    if(layout.train)continue;
     const start=scene.children.length;
     if (c.kind === 'car') {addCar(c,i);carCovers.push(...scene.children.slice(start));}
     else if (c.kind === 'crates') addCrates(c, i);
@@ -1478,7 +1495,7 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
     else if (c.kind === 'shelf') addShelf(c, i);
     else addCrates(c, i);
     impactCovers.push(...scene.children.slice(start));
-  });
+  }
   worldScene.userData.impactCovers=impactCovers;
   worldScene.userData.carCoverMeshes=carCovers;
 
@@ -1490,7 +1507,8 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
   const ground=stageRoot.getObjectByName('urban-ground');
   if(ground&&!layout.rooftop){
     stageRoot.add(new THREE.HemisphereLight(0xc2dcf6,0x908885,1.22));
-    fillDistrict(ground,null,layout.rooms||[],String(layout.id||'street'));
+    yield;
+    yield* fillDistrictSteps(ground,null,layout.rooms||[],String(layout.id||'street'));
     // The perimeter lanes are on the district grid beyond the room bounds.
     // Keep the combat roadway and evacuation routes clear.
     const {spacing}=ground.userData;
@@ -1508,7 +1526,9 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
     }
     if(worldScene.fog?.isFog)worldScene.fog.far=Math.max(340,worldScene.fog.far);
   }
-  finishEnvironment(stageRoot);
+  yield;
+  yield* finishEnvironmentSteps(stageRoot);
+  yield;
   separateCoplanarWalls(stageRoot);
   return out;
 }

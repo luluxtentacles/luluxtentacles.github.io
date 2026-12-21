@@ -13,7 +13,7 @@ globalThis.document = {createElement: () => {
 const THREE = await import('three');
 const {makeTestContract, makeStageContract} = await import('../src/contracts.js');
 const {buildLocation} = await import('../src/world-builders.js');
-const {buildVcopStage} = await import('../src/vcop-stage.js');
+const {buildVcopStage,buildVcopStageSteps} = await import('../src/vcop-stage.js');
 const {buildChaseStage} = await import('../src/chase-stage.js?v=sv107');
 const {firstRailObstruction} = await import('../src/rail-clearance.js');
 const {buildDeparture, arrivalPose} = await import('../src/destination-arrival.js');
@@ -22,7 +22,7 @@ const {transferKind} = await import('../src/mission-transit.js?v=sv124');
 const {
   createAreaTransition, destinationEntrance, alignEntrance, sourceExitAnchor, connectorProfile,
   destinationLocalPath, disposeSceneTree, preservedResources, vcopSceneKey,
-} = await import('../src/area-streaming.js?v=sv132');
+} = await import('../src/area-streaming.js?v=sv133');
 
 const V = p => new THREE.Vector3(p.x ?? p[0], p.y ?? p[1], p.z ?? p[2]);
 const forward = yaw => new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
@@ -89,6 +89,9 @@ function checkStage(pair, label) {
   assert(stage.fromScene.parent === stage.fromRoot && stage.fromRoot.parent === stage.host, `${label}: source mounted`);
   assert(stage.toScene.parent === stage.toInner && stage.toInner.parent === stage.toRoot && stage.toRoot.parent === stage.host, `${label}: destination mounted`);
   assert(stage.host.children.includes(stage.connector), `${label}: connector mounted`);
+  const destinationGround=toScene.getObjectByName('urban-ground');
+  if(destinationGround)assert(destinationGround.visible, 'destination street/city geometry must not be hidden as backdrop');
+  assert(stage.handoffDist>=stage.cum[stage.hostPts.reduce((best,p,i)=>p.distanceTo(M.apply(new THREE.Vector3(enterA.pos.x,enterA.floorY+(enterA.eye??1.62),enterA.pos.z)))<stage.hostPts[best].distanceTo(M.apply(new THREE.Vector3(enterA.pos.x,enterA.floorY+(enterA.eye??1.62),enterA.pos.z)))?i:best,0)]-.01,'handoff must not happen before doorway');
   // 2. Camera continuity across activation (host leg -> destination-local leg).
   const eps = 2e-4;
   const before = stage.sample(Math.max(0, stage.kHandoff - eps));
@@ -264,7 +267,7 @@ assert.notEqual(vcopSceneKey('tower', {...lay, id: lay.id + '-b'}), vcopSceneKey
 // --- Preparation must not mutate active gameplay state (source guard) -------
 {
   const src = readFileSync(new URL('../src/game.js', import.meta.url), 'utf8');
-  const body = src.slice(src.indexOf('function prepareWaveEntry'), src.indexOf('function warmPreparedEntry'));
+  const body = src.slice(src.indexOf('function prepareWaveEntry'), src.indexOf('function makeWaveRig'));
   assert(body.length > 100);
   for (const forbidden of ['applyLocation', 'clearAreaProps', 'setPhase', 'S.wave =', 'S.rail =', 'S.chars =', 'S.contract =']) {
     assert(!body.includes(forbidden), `prepareWaveEntry must not touch ${forbidden}`);
@@ -274,4 +277,17 @@ assert.notEqual(vcopSceneKey('tower', {...lay, id: lay.id + '-b'}), vcopSceneKey
   assert(/else if\(r\.mode==='stream'\)\{[\s\S]{0,400}r\.fade=0;/.test(src), 'stream rail keeps fade at 0 every frame');
 }
 
+// A complete stage is identical whether built synchronously or resumed.
+{
+  const wave=makeTestContract('TCITY','a').waves.find(w=>w.arcadeLayout);
+  const a=new THREE.Scene(),b=new THREE.Scene();
+  buildVcopStage(a,wave.location,wave.arcadeLayout);
+  const work=buildVcopStageSteps(b,wave.location,wave.arcadeLayout);
+  let count=0,next;
+  do{next=work.next();count++;}while(!next.done);
+  const signature=sc=>{const out=[];sc.traverse(o=>{if(o.isMesh)out.push([o.geometry.type,o.position.toArray(),o.rotation.y]);});return out;};
+  assert(count>25,'stage construction must yield many small work units');
+  assert.deepEqual(signature(a),signature(b),'incremental work preserves geometry and transforms');
+  console.log('Incremental scene construction: '+count+' resumable steps with identical mesh layout.');
+}
 console.log('Area streaming: alignment, continuity, clearance, disposal, leaks and layout keys passed.');

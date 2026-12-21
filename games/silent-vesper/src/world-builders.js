@@ -1,11 +1,11 @@
-import {fillDistrict} from './city-blocks.js?v=sv107';
+import {fillDistrictSteps} from './city-blocks.js?v=sv133';
 import {paintSign} from './signage.js?v=sv107';
 import {addUrbanGround} from './urban-ground.js?v=sv107';
 import { AVENUE_STAIR } from './sniper-nav.js?v=sv107';
 import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv107';
 import {buildExpansionDistrict} from './expansion-world.js?v=sv120';
 import {dressDistrict} from './district-detail.js?v=sv107';
-import {finishEnvironment,separateCoplanarWalls} from './scene-art.js?v=sv107';
+import {finishEnvironmentSteps,separateCoplanarWalls} from './scene-art.js?v=sv133';
 // ---------- textures ----------
 import * as THREE from 'three';
 import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv107';
@@ -1691,7 +1691,12 @@ function enrichDistrict(scene,id){
     }
   }
 }
-export function buildLocation(scene, id) {
+export function buildLocation(scene,id){
+ const work=buildLocationSteps(scene,id);let step;
+ do{step=work.next();}while(!step.done);return step.value;
+}
+export function* buildLocationSteps(scene, id) {
+  yield;
   let ref;
   if(EXPANSION_SPECS[id])ref=buildExpansionDistrict(scene,id);
   else if (id === 'rooftop') ref = buildRooftop(scene);
@@ -1702,13 +1707,18 @@ export function buildLocation(scene, id) {
   else if (id === 'bazaar') ref = buildBazaar(scene);
   else if (id === 'metro') ref = buildMetro(scene);
   else ref = buildAvenue(scene);
+  yield;
   finishSkyBackground(scene);
+  yield;
   enrichDistrict(scene,id);
+  yield;
   if(id!=='avenue')dressDistrict(scene,id,LOCATIONS[id]?.spots||[]);
+  yield;
   pruneToVantageViews(scene, id);
   const ground=scene.getObjectByName('urban-ground');
-  if(ground)fillDistrict(ground,LOCATIONS[id],[],id);
-  finishEnvironment(scene);
+  if(ground)yield* fillDistrictSteps(ground,LOCATIONS[id],[],id);
+  yield* finishEnvironmentSteps(scene);
+  yield;
   separateCoplanarWalls(scene);
   if (ref && ref.rain && ref.rain.userData && typeof ref.rain.userData.tick === 'function') {
     ref.updaters.push(ref.rain.userData.tick);

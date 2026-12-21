@@ -112,12 +112,16 @@ export function cityLimits(loc,rooms=[]){
  };
 }
 export function fillDistrict(ground,loc,rooms,id){
+ const work=fillDistrictSteps(ground,loc,rooms,id);while(!work.next().done){}
+}
+export function* fillDistrictSteps(ground,loc,rooms,id){
  const {spacing:s,coast}=ground.userData;
  const city=new THREE.Group();city.name='Vesper district';ground.add(city);
  const {put,finish}=batch(city),limit=cityLimits(loc,rooms);
  const seed=[...id].reduce((a,b)=>a*31+b.charCodeAt(0)|0,0);
  const parcels=city.userData.parcels=[];let count=0;
  for(let i=-19;i<19;i++)for(let j=-19;j<19;j++){
+   if(j===-19)yield;
    const x=(i+.5)*s,z=(j+.5)*s,X=x+ground.position.x,Z=z+ground.position.z;
    const distance=Math.hypot(X,Z),key=hash(i,j,seed);
    if(distance>510||coast&&Z>-60||Math.abs(X)<(id==='concourse'?55:33)&&Z>-52&&Z<105)continue;
@@ -134,7 +138,7 @@ export function fillDistrict(ground,loc,rooms,id){
    }
    parcels.push(block(put,x,z,key,distance<180,top));count++;
  }
- city.userData.buildings=count;finish();
+ city.userData.buildings=count;yield;finish();
 }
 
 // Roadside blocks retain a fixed pool of GPU buffers. Only the addresses

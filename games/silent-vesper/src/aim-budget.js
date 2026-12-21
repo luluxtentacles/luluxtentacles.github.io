@@ -30,7 +30,7 @@ export function aimPriority(c) {
   return c.role === 'boss' || c.mountedGunner || c.rocketChaseBoss ? 2 : c.role === 'subboss' ? 1 : 0;
 }
 export function eligibleAim(c, {mode, section = 0, transition = false, awake = true, canSee = () => true} = {}) {
-  if (transition || !c || !c.isTarget || c.down || c.escaped || c.pendingChase || c.chaseRetreating || c.pendingRoof || c.roofSheltered || c.roofEntering || c.hidden ||
+  if (transition || !c || !c.isTarget || c.down || c.escaped || c.pendingChase || c.chaseRetreating || c.pendingRoof || c.roofSheltered || c.roofEntering || c.hidden || c.openingHidden ||
       c.car || c.role === 'car' || c.role === 'contract' || c.aimWait > 0 ||
       c.coverMotion || c.runT > 0 || c.bossMove || c.bossRetreatMove ||
       c.bossWaitingClear || c.bossRetreating || c.vcopEntering ||
