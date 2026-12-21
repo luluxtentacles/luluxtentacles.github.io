@@ -469,6 +469,44 @@ function createSampler(stage) {
   return {sample, setMix};
 }
 
+// Clip prism around the connector: hides world geometry that pokes into the
+// tunnel while leaving the rest of each world untouched. A half-space plane
+// at the door line amputates every mesh in the world beyond that line — a
+// long wall running past the doorway loses everything past it even metres
+// sideways from the tunnel mouth. The prism is full connector width at the
+// source end and narrows to the destination doorway, so the destination
+// facade around its own door keeps rendering. Paired with
+// clipIntersection=true and outward-facing plane normals, three.js discards
+// exactly the fragments inside the prism.
+function buildTunnelClip(exitA, enterA, M, connector, axis, perp) {
+  const gapZ = connector.gap;
+  const yLow = Math.min(exitA.floorY, M.placed.y) - 2.5;
+  const yHigh = Math.max(exitA.eyeY ?? exitA.floorY + 2, M.placed.y) + connector.height + 2.5;
+  const srcHalf = connector.half + 0.6;
+  const destHalf = Math.min(1.6, (enterA.width || 2.4) * 0.5 + 0.25);
+  const zSrc = 0.04, zDest = gapZ - 0.04;
+  const P = (lat, z) => V(exitA.pos).addScaledVector(axis, z).addScaledVector(perp, lat);
+  // Slanted side walls from the wide source mouth to the narrow destination
+  // doorway; outward normals point away from the tunnel centre.
+  const wall = (latSrc, latDest) => {
+    const a = P(latSrc, zSrc), b = P(latDest, zDest);
+    const dir = b.clone().sub(a); dir.y = 0;
+    let n = new THREE.Vector3(dir.z, 0, -dir.x).normalize();
+    if (n.dot(perp) * Math.sign(latSrc || 1) < 0) n.negate();
+    return new THREE.Plane().setFromNormalAndCoplanarPoint(n, a);
+  };
+  const walls = [
+    wall(-srcHalf, -destHalf), wall(srcHalf, destHalf),
+    new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, yLow, 0)),
+    new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, yHigh, 0)),
+  ];
+  return {
+    walls,
+    sourceCap: new THREE.Plane().setFromNormalAndCoplanarPoint(axis.clone().negate(), P(0, zSrc)),
+    destCap: new THREE.Plane().setFromNormalAndCoplanarPoint(axis.clone(), P(0, zDest)),
+  };
+}
+
 // Build the shared host scene for one transition. Returns null when the pair
 // cannot be joined (the caller keeps the legacy transfer as a fallback).
 export function createAreaTransition(opts) {
@@ -552,23 +590,25 @@ export function createAreaTransition(opts) {
     if (backdrop) { o.visible = false; hiddenBackdrops.push(o); }
   });
 
-  // Partition the two independently generated worlds at their doorway planes.
-  // Without this, large city blocks and floors extend across the connector
-  // and intersect the other environment. Planes are in host/world space.
+  // Partition the two independently generated worlds against the connector
+  // volume, not against infinite half-spaces at the door lines: a half-space
+  // clips every mesh in the whole world past the door line, so walls and
+  // buildings metres away from the tunnel mouth vanish mid-walk. Both worlds
+  // are instead clipped against the tunnel prism itself (buildTunnelClip).
+  const connector = buildConnector(profile, exitA, enterA, kind);
   const axis = forwardOf(exitA.yaw);
-  const sourcePlane = new THREE.Plane().setFromNormalAndCoplanarPoint(
-    axis.clone().negate(), V(exitA.pos).addScaledVector(axis, 0.04));
-  const destinationPlane = new THREE.Plane().setFromNormalAndCoplanarPoint(
-    axis.clone(), M.placedPoint.clone().addScaledVector(axis, -0.04));
+  const perp = new THREE.Vector3(axis.z, 0, -axis.x);
+  const tunnel = buildTunnelClip(exitA, enterA, M, connector, axis, perp);
   const clippedMeshes = [], clippedMaterials = [];
-  function partition(root, plane) {
+  function partition(root, capPlane) {
+    const planes = [...tunnel.walls, capPlane];
     const copies = new Map();
     const copy = material => {
       if (!material) return material;
       if (!copies.has(material)) {
         const m = material.clone();
-        m.clippingPlanes = [...(material.clippingPlanes || []), plane];
-        m.clipIntersection = false;
+        m.clippingPlanes = [...(material.clippingPlanes || []), ...planes];
+        m.clipIntersection = true;
         copies.set(material, m);
         clippedMaterials.push(m);
       }
@@ -583,8 +623,8 @@ export function createAreaTransition(opts) {
       o.material = Array.isArray(original) ? original.map(copy) : copy(original);
     });
   }
-  partition(fromScene, sourcePlane);
-  partition(toScene, destinationPlane);
+  partition(fromScene, tunnel.sourceCap);
+  partition(toScene, tunnel.destCap);
   function restorePartitions() {
     for (const {o, original} of clippedMeshes) o.material = original;
     for (const m of clippedMaterials) m.dispose();
@@ -604,7 +644,6 @@ export function createAreaTransition(opts) {
   collectLights(toScene, 'to');
   for (const l of lights) if (l.side === 'to' && !l.local) l.light.intensity = 0;
 
-  const connector = buildConnector(profile, exitA, enterA, kind);
   host.add(connector.group);
   const gateLocal = new THREE.Vector3(0, TRANSITION_EYE, profile.gap - 0.32);
   const gatePos = gateLocal.applyAxisAngle(new THREE.Vector3(0, 1, 0), exitA.yaw)

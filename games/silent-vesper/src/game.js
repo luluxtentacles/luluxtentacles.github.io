@@ -5,7 +5,7 @@ import {crewLimit,roofShell,outsideAccess,nextActivity,phaseGuard} from './conti
 import {restoreStairwellVolume} from './stairwell.js?v=sv127';
 import {roundTransferPath, transferKind} from './mission-transit.js?v=sv124';
 import {firstRailObstruction,stopShortOf} from './rail-clearance.js?v=sv126';
-import {createAreaTransition, destinationEntrance, destinationLocalPath, connectorSurfaceTexture, disposeSceneTree, preservedResources, vcopSceneKey} from './area-streaming.js?v=sv136';
+import {createAreaTransition, destinationEntrance, destinationLocalPath, connectorSurfaceTexture, disposeSceneTree, preservedResources, vcopSceneKey} from './area-streaming.js?v=sv137';
 import {desktopAim} from './desktop-aim.js?v=sv107';
 import {loadVehicleArt} from './asset-models.js?v=sv124';
 import {barragePattern,makeRocket,stepRocket,rocketHit,damageRocket,launcherDamage,machineAttackPlan} from './rocket-projectiles.js?v=sv108';
@@ -698,6 +698,7 @@ const S = {
   transitionAction: null,
   resolveGate: false,
   resolveWait: 0,
+  railPrep: null,
   pausedFrom: null,
   muted: false,
   best: 0,
@@ -1429,6 +1430,7 @@ function queueNextEnvironment() {
   releasePreparedOutside(contract, [index]);
   streamJob = {contract,index,done:false,progress:0};
   streamJob.work = streamWave(contract,index,streamJob);
+  S.railPrep = null;
 }
 function pumpAreaStream(frameStarted) {
   if(S.phase==='route' || (S.phase==='resolved' && S.resolveGate && S.transitionAction==='stage')) {
@@ -1436,19 +1438,41 @@ function pumpAreaStream(frameStarted) {
     return;
   }
   const job=streamJob;
-  if (!job || job.done) return;
-  if (job.contract!==S.contract || S.waveIdx>=job.index) { streamJob=null; return; }
-  if (S.phase==='paused' || S.phase==='over') return;
-  // A small post-render budget, with only one atomic step if the frame is
-  // already busy. Individual geometry builders cannot be preempted mid-call.
-  // End-of-level pauses have no combat frame to protect; stream harder there.
-  const budget = S.phase === 'resolved' ? 30 : 12;
-  const end=Math.min(frameStarted+budget,performance.now()+1);
-  if (performance.now() >= end) return;
-  try {
-    let steps=0;
-    while(steps++<2 && performance.now()<end) { if (job.work.next().done) { job.done=true; job.progress=1; break; } }
-  } catch(e) { console.warn('Area stream failed; using normal load',e); job.done=true; }
+  if (job && !job.done) {
+    if (job.contract!==S.contract || S.waveIdx>=job.index) { streamJob=null; }
+    else if (S.phase==='paused' || S.phase==='over') { /* hold */ }
+    else {
+      // A small post-render budget, with only one atomic step if the frame is
+      // already busy. Individual geometry builders cannot be preempted mid-call.
+      // End-of-level pauses have no combat frame to protect; stream harder there.
+      const budget = S.phase === 'resolved' ? 30 : 12;
+      const end=Math.min(frameStarted+budget,performance.now()+1);
+      if (performance.now() < end) {
+        try {
+          let steps=0;
+          while(steps++<2 && performance.now()<end) { if (job.work.next().done) { job.done=true; job.progress=1; break; } }
+        } catch(e) { console.warn('Area stream failed; using normal load',e); job.done=true; }
+      }
+    }
+  }
+  // Wave-clear gate: once the next area has streamed, build the actual rail
+  // (departure geometry + shared host) under the stats card so the click
+  // commits instantly instead of stalling one giant frame.
+  if (S.phase==='resolved' && S.resolveGate && S.transitionAction==='wave' && !S.rail
+      && (!streamJob || streamJob.done)) {
+    if (!S.railPrep && S.contract?.waves[S.waveIdx+1]) {
+      S.railPrep = {contract:S.contract, nextIdx:S.waveIdx+1, done:false, steps:0, desc:null};
+      S.railPrep.work = buildRailSteps(S.waveIdx+1, {});
+    }
+    const rp=S.railPrep;
+    if (rp && rp.contract===S.contract && !rp.done && rp.work) {
+      const end=Math.min(frameStarted+30,performance.now()+1);
+      try {
+        let n=0;
+        while(n++<3 && performance.now()<end){ rp.steps++; const r=rp.work.next(); if(r.done){rp.done=true;rp.desc=r.value||null;break;} }
+      } catch(e){ console.warn('Rail prep failed; click will build inline',e); rp.done=true; rp.desc=null; }
+    }
+  }
 }
 function applyLocation(locId, wave) {
   const L = LOCATIONS[locId] || LOCATIONS.avenue;
@@ -4402,6 +4426,7 @@ function beginRun(seedStr, startAt) {
   S.popups = [];
   S.transition = 0; S.transitionAction = null;
   S.resolveGate = false; S.resolveWait = 0;
+  S.railPrep = null;
   for (const el of ui.seedShows) el.textContent = S.seedStr;
   try { history.replaceState(null, '', `?seed=${S.seedStr}`); } catch (e) { /* ignore */ }
   startStage(clamp(startAt || 0, 0, STAGE_COUNT - 1));
@@ -4482,6 +4507,7 @@ function resetWave(title, sub) {
   S.transition = 1.6;
   S.transitionAction = 'retry';
   S.resolveGate = false;
+  S.railPrep = null;
   setPhase('resolved');
   updateHud();
 }
@@ -4504,6 +4530,8 @@ function advanceAfterResolve() {
     if(streamJob && !streamJob.done){S.transitionAction='wave';S.resolveGate=true;S.resolveWait=0.8;return;}
     const nextIdx = S.waveIdx + 1;
     if (nextIdx >= S.contract.waves.length) { endRun(); return; }
+    const rp = S.railPrep;
+    if (rp && rp.done && rp.desc) { S.railPrep = null; commitRailDescriptor(rp.desc); return; }
     startRail(nextIdx);
     return;
   }
@@ -4520,8 +4548,12 @@ function advanceAfterResolve() {
 // the next area has finished streaming; otherwise keep holding with a hint.
 function advanceResolvedOnInput() {
   if (S.phase !== 'resolved' || !S.resolveGate || S.rail) return;
-  if (S.transitionAction === 'wave' && streamJob && !streamJob.done) {
-    S.resolveWait = 0.9;
+  if (S.transitionAction === 'wave') {
+    if (streamJob && !streamJob.done) { S.resolveWait = 0.9; return; }
+    // The click must be instant: hold until the rail itself is prebuilt.
+    const rp = S.railPrep;
+    if (rp && !rp.done) { S.resolveWait = 0.9; return; }
+    advanceAfterResolve();
     return;
   }
   if (S.transitionAction === 'stage') {
@@ -4536,38 +4568,62 @@ function advanceResolvedOnInput() {
   advanceAfterResolve();
 }
 
-function startRail(nextIdx, opts) {
+// The whole rail (departure geometry, clearance, shared host or legacy walk)
+// builds as a steppable generator so it can be prepared during the
+// end-of-level stats card instead of stalling one frame at the click.
+function* buildRailSteps(nextIdx, opts) {
   opts = opts || {};
   const nextWave = S.contract.waves[nextIdx];
+  if (!nextWave) return null;
   const toCam = new THREE.Vector3(nextWave.vantage.cam.x, nextWave.vantage.cam.y, nextWave.vantage.cam.z);
   const toLook = new THREE.Vector3(nextWave.vantage.look.x, nextWave.vantage.look.y, nextWave.vantage.look.z);
-  if (opts.intro) {
-    S.waveIdx=nextIdx;
-    loadWave(nextWave,{keepClock:opts.keepClock!==false});
-    S.rail={mode:'intro',t:0,dur:.85,nextIdx,toCam,toLook,swapped:true,fade:1};
+  if (opts.intro) return {intro:true, nextIdx, toCam, toLook, opts};
+  const fromWave=opts.fromWave||S.wave,oldCam=CAM_V.clone(),oldLook=LOOK_V.clone();
+  const linkedRoof=!!(fromWave?.airborne&&nextWave.roofLanding&&fromWave.linkedRoof&&fromWave.linkedRoof===nextWave.linkedRoof);
+  if(!(fromWave&&scene&&!linkedRoof)) return {nextIdx,opts,fromWave,oldCam,oldLook,toCam,toLook};
+  const set=buildDeparture(scene,fromWave,nextWave,oldCam,oldLook,vcopNavExtras());
+  yield;
+  if(set.carStop)arrivalPose(set,0);
+  if(!fromWave.airborne&&!set.parkedHeli&&!set.carStop&&!set.continuous){
+    // Exit doors slide open as the camera approaches, so they are not walls.
+    const doors=(set.root.userData.exitLeaves||[]).map(d=>d.leaf);
+    const block=firstRailObstruction(scene,set.points,[S.crowdGroup,S.playerCover,...doors]);
+    if(block){const safe=stopShortOf(set.points,block);set.points=safe;set.target=safe.at(-1);set.dur=Math.max(set.carStop?3.6:.8,railTravelDuration(safe.reduce((n,p,i)=>i?n+new THREE.Vector3(...p).distanceTo(new THREE.Vector3(...safe[i-1])):n,0),set.kind));}
+  }
+  yield;
+  let desc = null;
+  try { desc = buildSharedTransition(nextIdx,opts,fromWave,nextWave,oldCam,oldLook,set,linkedRoof); }
+  catch (e) { console.warn('Rail prep: shared transition failed; legacy walk will be used', e); desc = null; }
+  return {nextIdx,opts,fromWave,nextWave,oldCam,oldLook,toCam,toLook,set,desc};
+}
+// Apply a prepared rail descriptor. The heavy geometry already exists, so the
+// commit frame swaps state only — no stall at the click.
+function commitRailDescriptor(d) {
+  if (d.intro) {
+    S.waveIdx=d.nextIdx;
+    loadWave(S.contract.waves[d.nextIdx],{keepClock:d.opts.keepClock!==false});
+    S.rail={mode:'intro',t:0,dur:.85,nextIdx:d.nextIdx,toCam:d.toCam,toLook:d.toLook,swapped:true,fade:1};
     S.transition=0;setPhase('playing');updateHud();
     return;
   }
-  const fromWave=opts.fromWave||S.wave,oldCam=CAM_V.clone(),oldLook=LOOK_V.clone();
-  const linkedRoof=!!(fromWave?.airborne&&nextWave.roofLanding&&fromWave.linkedRoof&&fromWave.linkedRoof===nextWave.linkedRoof);
-  if(fromWave&&scene&&!linkedRoof){
+  if (d.set) {
     if(S.arrivalRoot){restoreStairwellVolume(S.arrivalRoot);S.arrivalRoot.removeFromParent();S.arrivalRoot.traverse(o=>o.geometry?.dispose());S.arrivalRoot=null;}
-    const set=buildDeparture(scene,fromWave,nextWave,oldCam,oldLook,vcopNavExtras());
-    if(set.carStop)arrivalPose(set,0);
-    if(!fromWave.airborne&&!set.parkedHeli&&!set.carStop&&!set.continuous){
-      // Exit doors slide open as the camera approaches, so they are not walls.
-      const doors=(set.root.userData.exitLeaves||[]).map(d=>d.leaf);
-      const block=firstRailObstruction(scene,set.points,[S.crowdGroup,S.playerCover,...doors]);
-      if(block){const safe=stopShortOf(set.points,block);set.points=safe;set.target=safe.at(-1);set.dur=Math.max(set.carStop?3.6:.8,railTravelDuration(safe.reduce((n,p,i)=>i?n+new THREE.Vector3(...p).distanceTo(new THREE.Vector3(...safe[i-1])):n,0),set.kind));}
-    }
-    S.arrivalRoot=set.root;releasePeekInputs();clearEnemyTracers();
+    S.arrivalRoot=d.set.root;releasePeekInputs();clearEnemyTracers();
     setArcadeView(true);
-    if(beginSharedTransition(nextIdx,opts,fromWave,nextWave,oldCam,oldLook,set,linkedRoof)) return;
-    S.rail={mode:'departure',set,t:0,dur:set.dur,nextIdx,toCam,toLook,opts,fromWave,oldCam,oldLook,fade:0,title:set.title,sub:set.sub};
+    if (d.desc) { commitSharedTransition(d.desc, d.nextIdx, d.opts, d.fromWave, d.nextWave, d.oldCam, d.oldLook, d.set, false); return; }
+    S.rail={mode:'departure',set:d.set,t:0,dur:d.set.dur,nextIdx:d.nextIdx,toCam:d.toCam,toLook:d.toLook,opts:d.opts,fromWave:d.fromWave,oldCam:d.oldCam,oldLook:d.oldLook,fade:0,title:d.set.title,sub:d.set.sub};
     S.transition=0;S.banner=null;S.roundCallout=null;
     setPhase('playing');sfxRail();updateHud();return;
   }
-  beginArrival(nextIdx,opts,fromWave,oldCam,oldLook,toCam,toLook);
+  beginArrival(d.nextIdx,d.opts,d.fromWave,d.oldCam,d.oldLook,d.toCam,d.toLook);
+}
+function startRail(nextIdx, opts) {
+  let d = null;
+  try {
+    const it = buildRailSteps(nextIdx, opts);
+    for (;;) { const r = it.next(); if (r.done) { d = r.value; break; } }
+  } catch (e) { console.warn('Rail build failed', e); }
+  if (d) commitRailDescriptor(d);
 }
 // Inert stand-ins for the destination cast while the area is still a preview.
 // Built at the destination's own local coordinates; the real wave load takes
@@ -4614,16 +4670,18 @@ function buildDestinationPreview(wave, destScene) {
 }
 // Render the outgoing and incoming environments together and walk one camera
 // rail through a generated connector. Falls back to the legacy transfer (which
-// returns false) only when the destination cannot be physically joined.
-function beginSharedTransition(nextIdx, opts, fromWave, nextWave, oldCam, oldLook, set, linkedRoof) {
-  if (linkedRoof || set.continuous || set.parkedHeli || set.flightCabin) return false;
-  if (nextWave.airborne || nextWave.roofLanding) return false;
-  if (fromWave.airborne || !scene) return false;
+// returns null) only when the destination cannot be physically joined.
+// Pure: builds geometry and returns a descriptor without touching game state,
+// so the transition can be prepared during the end-of-level stats card.
+function buildSharedTransition(nextIdx, opts, fromWave, nextWave, oldCam, oldLook, set, linkedRoof) {
+  if (linkedRoof || set.continuous || set.parkedHeli || set.flightCabin) return null;
+  if (nextWave.airborne || nextWave.roofLanding) return null;
+  if (fromWave.airborne || !scene) return null;
   const kind = transferKind(fromWave, nextWave);
-  if (kind === 'car-continuation') return false;
+  if (kind === 'car-continuation') return null;
   let destEntry = null;
-  try { destEntry = prepareWaveEntry(S.contract, nextIdx); } catch (e) { console.warn('Destination preparation failed; using legacy transfer', e); return false; }
-  if (!destEntry?.scene || destEntry.scene === scene) return false;
+  try { destEntry = prepareWaveEntry(S.contract, nextIdx); } catch (e) { console.warn('Destination preparation failed; using legacy transfer', e); return null; }
+  if (!destEntry?.scene || destEntry.scene === scene) return null;
   // Validate the destination approach in destination-local space now, while
   // the scene still has identity transforms; once parented into the host its
   // world boxes live in host coordinates.
@@ -4631,9 +4689,9 @@ function beginSharedTransition(nextIdx, opts, fromWave, nextWave, oldCam, oldLoo
   try {
     enterA = destinationEntrance(nextWave);
     localPts = enterA ? destinationLocalPath(nextWave, enterA, destEntry.scene) : null;
-    if (!enterA) return false;
-    if (localPts && firstRailObstruction(destEntry.scene, localPts, destEntry.scene.userData.vcopPlayerCovers||[])) return false;
-  } catch (e) { console.warn('Destination approach unavailable; using legacy transfer', e); return false; }
+    if (!enterA) return null;
+    if (localPts && firstRailObstruction(destEntry.scene, localPts, destEntry.scene.userData.vcopPlayerCovers||[])) return null;
+  } catch (e) { console.warn('Destination approach unavailable; using legacy transfer', e); return null; }
   let stage = null;
   try {
     stage = createAreaTransition({
@@ -4641,22 +4699,27 @@ function beginSharedTransition(nextIdx, opts, fromWave, nextWave, oldCam, oldLoo
       kind, enterA, localPts,
     });
   } catch (e) { console.warn('Shared transition unavailable; using legacy transfer', e); stage = null; }
-  if (!stage) return false;
+  if (!stage) return null;
   const toCam = new THREE.Vector3(nextWave.vantage.cam.x, nextWave.vantage.cam.y, nextWave.vantage.cam.z);
   const toLook = new THREE.Vector3(nextWave.vantage.look.x, nextWave.vantage.look.y, nextWave.vantage.look.z);
   const preview = buildDestinationPreview(nextWave, destEntry.scene);
-  const host = stage.host;
-  scene = host;
-  if (renderPassW) renderPassW.scene = host;
-  if (renderPassL) renderPassL.scene = host;
+  return { stage, preview, toCam, toLook };
+}
+// Apply a descriptor from buildSharedTransition: swap the host in as the
+// rendered scene and start the stream leg. Pure state swaps — the heavy
+// geometry already exists, so the commit frame has no stall.
+function commitSharedTransition(desc, nextIdx, opts, fromWave, nextWave, oldCam, oldLook, set, linkedRoof) {
+  const stage = desc.stage;
+  scene = stage.host;
+  if (renderPassW) renderPassW.scene = scene;
+  if (renderPassL) renderPassL.scene = scene;
   S.sharedStage = stage;
   S.rail = {
-    mode: 'stream', stage, preview, t: 0, dur: stage.dur, nextIdx, toCam, toLook, opts, fromWave, oldCam, oldLook,
+    mode: 'stream', stage, preview: desc.preview, t: 0, dur: stage.dur, nextIdx, toCam: desc.toCam, toLook: desc.toLook, opts, fromWave, oldCam, oldLook,
     fade: 0, title: set.title, sub: set.sub, switched: false,
   };
   S.transition = 0; S.banner = null; S.roundCallout = null;
   setPhase('playing'); sfxRail(); updateHud();
-  return true;
 }
 // The destination doorway is crossed: detach the shared host, make the
 // destination scene the active one and load its wave without snapping the
@@ -4849,6 +4912,7 @@ function returnToMenu() {
   S.transition = 0;
   S.transitionAction = null;
   S.resolveGate = false; S.resolveWait = 0;
+  S.railPrep = null;
   S.mouseAim = null;
   clearAreaProps();
   S.peekVis = 0;
@@ -7884,10 +7948,16 @@ function drawResolveCard(g, w, h) {
   const routeJobs = S.routeContracts || {};
   const loadPending = stageClear
     ? (opts.length > 0 && !opts.every((r) => routeJobs[r]?.done))
-    : !!(streamJob && !streamJob.done);
+    : !!((streamJob && !streamJob.done) || (S.railPrep && !(S.railPrep.done && S.railPrep.desc === null)));
+  const waveLoadPct = () => {
+    if (streamJob && !streamJob.done) return (streamJob.progress || 0) * 0.7;
+    const rp = S.railPrep;
+    if (rp && !rp.done) return 0.7 + 0.3 * Math.min(1, (rp.steps || 0) / 3);
+    return 1;
+  };
   const loadPct = stageClear
     ? (opts.length ? opts.reduce((a, r) => a + (routeJobs[r]?.done ? 1 : (routeJobs[r]?.progress || 0)), 0) / opts.length : 1)
-    : (streamJob?.progress || 0);
+    : waveLoadPct();
   const waitFlash = (S.resolveWait || 0) > 0 && Math.floor(S.resolveWait * 6) % 2 === 0;
   const acc = S.shots ? Math.max(0, Math.min(100, Math.round((S.hits / S.shots) * 100))) : 0;
   const rows = [
