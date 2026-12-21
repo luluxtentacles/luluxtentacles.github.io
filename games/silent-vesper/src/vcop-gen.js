@@ -7,6 +7,7 @@ import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv107';
 // spot behind it), civilians off the firing lanes, and scene-0 pairs for
 // hostage / charge / medkit placement.
 import { VCOP_FOV, mulberry32 } from './config.js?v=sv107';
+import { vcopFloorAt, vcopObstacleBoxes, vcopPointBlocked } from './vcop-nav.js?v=sv107';
 
 export const VCOP_LABELS = {
   'vc-car': 'behind a car', 'vc-crates': 'behind crates', 'vc-barrier': 'behind a barrier',
@@ -772,7 +773,7 @@ export function generateVcopLayout(opts = {}) {
   for(const r of roomsWorld){if(!r.portal)continue;const p=r.portal.end;bx0=Math.min(bx0,p.x-1);bx1=Math.max(bx1,p.x+1);bz0=Math.min(bz0,p.z-1);bz1=Math.max(bz1,p.z+1);}
   const bounds = { xMin: r2(bx0 - 2), xMax: r2(bx1 + 2), zMin: r2(bz0 - 2), zMax: r2(bz1 + 2) };
 
-  return {
+  const layout = {
     id, name, kind: indoor ? 'rooms' : 'street', rooftop, roofIndex, roofExtraction:!!opts.roofExtraction, roofTheme:opts.roofTheme||null, theme, seed: rs, fov: VCOP_FOV,
     chain: true, lateralRooms: indoor,
     dirs: dirNames.slice(), shapes: shapes.slice(), legDirs: dirNames.slice(0, 2),
@@ -798,4 +799,23 @@ export function generateVcopLayout(opts = {}) {
     rooms: roomsWorld, portals:roomsWorld.map(r=>r.portal).filter(Boolean),
     env: { kind: indoor ? 'rooms' : 'street', theme, indoor, floors: floorYs.slice(), transitions: chainTransitions.map((t) => ({ ...t })) },
   };
+  settleEnemySpots(layout);
+  return layout;
+}
+
+// Move any soldier position that landed inside a prop or off its own floor
+// (through a wall) to the nearest clear point in the same section.
+function settleEnemySpots(layout) {
+  const boxes = vcopObstacleBoxes(layout);
+  const clear = (x, z, scene) => vcopFloorAt(layout, x, z, .2)?.zone === scene && !vcopPointBlocked(layout, x, z, boxes, .2);
+  for (const list of [layout.enemySpots, layout.spots]) for (const e of list) {
+    if (!e.id.startsWith('vc-enemy') || clear(e.x, e.z, e.scene)) continue;
+    search: for (let d = .15; d <= 3; d += .15) for (let i = 0; i < 24; i++) {
+      const x = r2(e.x + Math.cos(i * Math.PI / 12) * d), z = r2(e.z + Math.sin(i * Math.PI / 12) * d);
+      if (!clear(x, z, e.scene)) continue;
+      if (e.peekX === e.x && e.peekZ === e.z) { e.peekX = x; e.peekZ = z; }
+      e.x = x; e.z = z; e.faceY = Math.atan2(layout.scenes[e.scene].cam.x - x, layout.scenes[e.scene].cam.z - z);
+      break search;
+    }
+  }
 }

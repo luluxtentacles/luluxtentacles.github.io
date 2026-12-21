@@ -2836,22 +2836,8 @@ function releaseVcopReserve(ch) {
   if (ch.entryKind !== 'rappel' && S.wave && S.wave.arcadeLayout) {
     const L=S.wave.arcadeLayout, extras=vcopNavExtras();
     const end={x:ch.coverX,y:ch.coverY,z:ch.coverZ};
-    // Approach cover from its far (player-opposite) side so entrants never
-    // sprint across the exposed front of the prop.
-    const cam=playerViewPoint();
-    const dx=end.x-cam.x, dz=end.z-cam.z, dl=Math.hypot(dx,dz)||1;
-    const backPt={x:end.x+dx/dl*1.5, y:end.y, z:end.z+dz/dl*1.5};
-    const backF=vcopFloorAt(L,backPt.x,backPt.z,0.25);
-    let route=null;
-    if(backF&&!backF.transition){
-      const bp={x:backPt.x,y:backF.y,z:backPt.z};
-      route=planVcopVaultPath(L,{x:ch.x,y:ch.y,z:ch.z},bp,extras);
-      if(route&&route.length>=2){
-        const tail=planVcopVaultPath(L,bp,end,extras);
-        route=tail&&tail.length>=2?route.concat(tail.slice(1)):null;
-      } else route=null;
-    }
-    if(!route)route=planVcopVaultPath(L,{x:ch.x,y:ch.y,z:ch.z},end,extras);
+    // Go straight to cover: a waypoint behind it made entrants overshoot and double back.
+    let route=planVcopVaultPath(L,{x:ch.x,y:ch.y,z:ch.z},end,extras);
 
     if(!route){const r=L.rooms?.[ch.roadGroup],start=r?.entryInside;if(start){const a={...start,y:r.floorY};route=planVcopVaultPath(L,a,end,extras);if(route){ch.x=a.x;ch.y=a.y;ch.z=a.z;}}}
     if(!route){
@@ -3229,7 +3215,7 @@ export function startCoverRun(ch, x, y, z, speed) {
   ch.runFromX = ch.x; ch.runFromY = ch.y || 0; ch.runFromZ = ch.z;
   const layout = S.wave && S.wave.arcadeLayout;
   const from = {x:ch.x,y:ch.y||0,z:ch.z}, to = {x,y:y||0,z};
-  const route = layout ? planVcopPath(layout,from,to,vcopNavExtras()) : sniperNavPath(S.wave?.location,from,to);
+  const route = layout ? planVcopVaultPath(layout,from,to,vcopNavExtras()) : sniperNavPath(S.wave?.location,from,to);
   if (!route || route.length < 2) {
     duckIntoCover(ch,0.25); return false;
   }
