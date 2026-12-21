@@ -9,6 +9,7 @@ import {finishEnvironment} from './scene-art.js?v=sv107';
 import {sampleTransfer,transferKind,transferLabel,transferEndpoint,roundTransferPath} from './mission-transit.js?v=sv124';
 import {railProgress,railTravelDuration,carStopProgress,pullAway} from './rail-motion.js?v=sv108';
 import {planVcopPath} from './vcop-nav.js?v=sv107';
+import {STAIR,buildStairwell,isContinuousClimb,clearStairwellVolume} from './stairwell.js?v=sv127';
 const arr=p=>[p.x,p.y,p.z];
 const V=p=>new THREE.Vector3(...p);
 const pathLength=points=>points.reduce((sum,p,i)=>sum+(i?V(p).distanceTo(V(points[i-1])):0),0);
@@ -40,6 +41,20 @@ export function buildDestinationArrival(scene,from,to,oldCam,oldLook){
  const glow=new THREE.MeshBasicMaterial({color:0xaedfe9});
  const box=(w,h,d,x,y,z,m)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);root.add(o);return o;};
  let points,heli=null,heliStart=null,heliEnd=null,car=null,lift=null,liftFloor=0,flightCabin=null;
+ if(isContinuousClimb(from,to)){
+   const r=to.arcadeLayout.rooms[0],e=r.entryDoor,cs=Math.cos(r.yaw),sn=Math.sin(r.yaw);
+   // The head of the stairs is this area's entry door.
+   root.position.set(e.x+sn*STAIR.length,r.floorY-STAIR.rise,e.z+cs*STAIR.length);root.rotation.y=r.yaw;root.updateMatrixWorld(true);
+   const well=buildStairwell();root.add(well.group);
+   const local=(x,y,z)=>root.localToWorld(new THREE.Vector3(x,y,z));
+   const inside=local(0,STAIR.rise,-STAIR.length-.9),eye=target[1]-r.floorY;
+   const path=planVcopPath(to.arcadeLayout,{x:inside.x,y:r.floorY,z:inside.z},{x:target[0],y:r.floorY,z:target[2]});
+   points=[local(0,STAIR.mid.y+STAIR.eye,STAIR.mid.z).toArray(),local(0,STAIR.rise+STAIR.eye,-STAIR.foot-STAIR.run).toArray(),
+     inside.toArray(),...(path||[]).slice(1,-1).map(p=>[p.x,(p.y??r.floorY)+eye,p.z]),target];
+   root.userData.exitLeaves=well.leaves;root.userData.gate=local(0,STAIR.rise+STAIR.eye,-STAIR.length).toArray();
+   clearStairwellVolume(scene,root);
+   return {root,points:roundTransferPath(points,.18),target,look,oldLook:arr(oldLook),kind,title,sub,dur:pathLength(points)/3,continuous:true};
+ }
  if(to.roofLanding){
    const r=to.missionLayout.rooms[0],yaw=r.yaw,cs=Math.cos(yaw),sn=Math.sin(yaw);
    root.position.set(r.center.x,r.floorY,r.center.z);root.rotation.y=yaw;
@@ -207,7 +222,7 @@ export function arrivalPose(set,t){
    set.root.rotation.y=yaw;
    set.root.position.set(p.x-end.x*Math.cos(yaw)-end.z*Math.sin(yaw),0,p.z+end.x*Math.sin(yaw)-end.z*Math.cos(yaw));
  }
- const p=set.boarding?pullAway(t).board:railProgress(brake?brake.walk:t);
+ const u=limit(t),p=set.continuous?(set.departure?u*u*(2-u):u+u*u-u*u*u):set.boarding?pullAway(t).board:railProgress(brake?brake.walk:t);
  let cam=brake&&t<=.48?V(stop.start).lerp(V(stop.park),brake.merge):V(sampleTransfer(set.points,p)),finalDir=V(set.look).sub(V(set.target)).normalize();
  let direction=V(sampleTransfer(set.points,Math.min(1,p+(stop?.22:.11)))).sub(V(sampleTransfer(set.points,Math.max(0,p-.05)))).normalize();
  if(direction.lengthSq()<.1)direction.copy(finalDir);
@@ -261,6 +276,20 @@ export function buildDeparture(scene,from,to,oldCam,oldLook,obstacles=[]){
  const lamp=new THREE.MeshBasicMaterial({color:0xf0ce95});
  const box=(w,h,d,x,y,z,m)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);root.add(o);return o;};
  let points,heli=null,heliStart=null,heliEnd=null,flightCabin=null,parkedHeli=null,carStop=null,dur=2.4;
+ if(isContinuousClimb(from,to)){
+   const r=from.arcadeLayout.rooms.at(-1),side=r.portal&&!r.enclosed;
+   const exit=r.exitInside,door=r.exitDoor,eye=oldCam.y-r.floorY;
+   const path=planVcopPath(from.arcadeLayout,{x:oldCam.x,y:r.floorY,z:oldCam.z},{...exit,y:r.floorY},obstacles);
+   if(path){
+     root.position.set(door.x,r.floorY,door.z);root.rotation.y=r.yaw;root.updateMatrixWorld(true);
+     root.add(buildStairwell().group);
+     const local=(y,z)=>root.localToWorld(new THREE.Vector3(0,y,z)).toArray();
+     points=[a,...path.slice(1).map(p=>[p.x,(p.y??r.floorY)+eye,p.z]),local(STAIR.eye,0),local(STAIR.eye,-STAIR.foot),local(STAIR.mid.y+STAIR.eye,STAIR.mid.z)];
+     root.userData.exitLeaves=scene.userData.exitLeaves||[];root.userData.gate=local(STAIR.eye,0);
+     clearStairwellVolume(scene,root);
+     return {root,points:roundTransferPath(points,.18),target:points.at(-1),look:V(points.at(-1)).add(f).toArray(),oldLook:arr(oldLook),departure:true,kind,title,sub,dur:pathLength(points)/3,continuous:true};
+   }
+ }
  if(from.roofExtraction&&to.airborne){
    const r=from.arcadeLayout.rooms.at(-1),eye=oldCam.y-r.floorY;
    root.position.set(r.center.x,r.floorY,r.center.z);root.rotation.y=r.yaw;root.updateMatrixWorld(true);

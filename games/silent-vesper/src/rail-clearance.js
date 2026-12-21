@@ -27,3 +27,18 @@ export function firstRailObstruction(scene,points,ignore=[]){
  }
  return null;
 }
+
+// Keep the path up to the hit, then back off so the camera never ends
+// with its face against the wall.
+export function stopShortOf(points,block,margin=1.2){
+ const at=p=>p.isVector3?p.clone():new THREE.Vector3(...p);
+ const path=points.slice(0,block.segment).map(at);path.push(block.point.clone());
+ let cut=margin;
+ while(path.length>1){
+  const end=path.at(-1),prev=path.at(-2),len=end.distanceTo(prev);
+  if(len>cut){end.lerp(prev,cut/len);break;}
+  cut-=len;path.pop();
+ }
+ if(path.length<2)path.push(path[0].clone());
+ return path.map(p=>p.toArray());
+}

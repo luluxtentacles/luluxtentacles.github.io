@@ -1,8 +1,9 @@
 import {rivals,rivalAction,warningRGB} from './battle.js?v=sv112';
 import {battlePhase} from './mechanical-encounters.js?v=sv108';
 import {crewLimit,roofShell,outsideAccess,nextActivity,phaseGuard} from './continuity.js?v=sv124';
+import {restoreStairwellVolume} from './stairwell.js?v=sv127';
 import {roundTransferPath} from './mission-transit.js?v=sv124';
-import {firstRailObstruction} from './rail-clearance.js?v=sv107';
+import {firstRailObstruction,stopShortOf} from './rail-clearance.js?v=sv126';
 import {desktopAim} from './desktop-aim.js?v=sv107';
 import {loadVehicleArt} from './asset-models.js?v=sv124';
 import {barragePattern,makeRocket,stepRocket,rocketHit,damageRocket,launcherDamage,machineAttackPlan} from './rocket-projectiles.js?v=sv108';
@@ -29,7 +30,7 @@ import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, 
 import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=sv107';
 import { rushViews, rushInFrame, rushDestinations, rushArrived, addHitStagger, markProximity, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv107';
 import { rocketCommander, isRocketActor, rocketLockSeconds, chasePeekFuse } from './aim-budget.js?v=sv116';
-import { buildDestinationArrival, buildDeparture, arrivalPose, buildInsertionHelicopter } from './destination-arrival.js?v=sv124';
+import { buildDestinationArrival, buildDeparture, arrivalPose, buildInsertionHelicopter } from './destination-arrival.js?v=sv127';
 import { aerialPose } from './aerial-flight.js?v=sv108';
 import { avenueWalkable, avenueStairPath, bridgeEscape, onAvenueBridge, sniperNavPath, sniperExitPortals, sniperExitPath } from './sniper-nav.js?v=sv107';
 import {railHeading,sampleHeading,railProgress,railTravelDuration,carStopProgress,pullAway} from './rail-motion.js?v=sv108';
@@ -1720,7 +1721,7 @@ function loadWave(wave, opts) {
   const losBoxes = []; // cover-prop boxes that block bullets / line of sight
   const keepClock = !!(opts && opts.keepClock);
   const areaMode = wave.mode || 'sniper';
-  if(S.arrivalRoot){S.arrivalRoot.removeFromParent();S.arrivalRoot.traverse(o=>o.geometry?.dispose());S.arrivalRoot=null;}
+  if(S.arrivalRoot){restoreStairwellVolume(S.arrivalRoot);S.arrivalRoot.removeFromParent();S.arrivalRoot.traverse(o=>o.geometry?.dispose());S.arrivalRoot=null;}
   S.rail = null;
   S.road = null;
   S.flank=0;S.flankX=0;
@@ -4249,12 +4250,14 @@ function startRail(nextIdx, opts) {
   const fromWave=opts.fromWave||S.wave,oldCam=CAM_V.clone(),oldLook=LOOK_V.clone();
   const shared=!!(fromWave?.airborne&&nextWave.roofLanding&&fromWave.linkedRoof&&fromWave.linkedRoof===nextWave.linkedRoof);
   if(fromWave&&scene&&!shared){
-    if(S.arrivalRoot){S.arrivalRoot.removeFromParent();S.arrivalRoot.traverse(o=>o.geometry?.dispose());S.arrivalRoot=null;}
+    if(S.arrivalRoot){restoreStairwellVolume(S.arrivalRoot);S.arrivalRoot.removeFromParent();S.arrivalRoot.traverse(o=>o.geometry?.dispose());S.arrivalRoot=null;}
     const set=buildDeparture(scene,fromWave,nextWave,oldCam,oldLook,vcopNavExtras());
     if(set.carStop)arrivalPose(set,0);
-    if(!fromWave.airborne&&!set.parkedHeli&&!set.carStop){
-      const block=firstRailObstruction(scene,set.points,[S.crowdGroup,S.playerCover]);
-      if(block){const safe=set.points.slice(0,Math.max(1,block.segment));set.points=safe.length>1?safe:[safe[0],safe[0]];set.dur=Math.max(set.carStop?3.6:.8,railTravelDuration(safe.reduce((n,p,i)=>i?n+new THREE.Vector3(...p).distanceTo(new THREE.Vector3(...safe[i-1])):n,0),set.kind));}
+    if(!fromWave.airborne&&!set.parkedHeli&&!set.carStop&&!set.continuous){
+      // Exit doors slide open as the camera approaches, so they are not walls.
+      const doors=(set.root.userData.exitLeaves||[]).map(d=>d.leaf);
+      const block=firstRailObstruction(scene,set.points,[S.crowdGroup,S.playerCover,...doors]);
+      if(block){const safe=stopShortOf(set.points,block);set.points=safe;set.target=safe.at(-1);set.dur=Math.max(set.carStop?3.6:.8,railTravelDuration(safe.reduce((n,p,i)=>i?n+new THREE.Vector3(...p).distanceTo(new THREE.Vector3(...safe[i-1])):n,0),set.kind));}
     }
     S.arrivalRoot=set.root;releasePeekInputs();clearEnemyTracers();
     setArcadeView(true);
@@ -4265,7 +4268,8 @@ function startRail(nextIdx, opts) {
   beginArrival(nextIdx,opts,fromWave,oldCam,oldLook,toCam,toLook);
 }
 function beginArrival(nextIdx,opts,fromWave,oldCam,oldLook,toCam,toLook){
-  const previousFrame=S.rail?.outgoing;
+  restoreStairwellVolume(S.rail?.set?.root);
+  const previousFrame=null; // dip through black; never cross-dissolve two places
   for(const {leaf,side,axis='x'} of S.rail?.set?.root?.userData?.exitLeaves||[])leaf.position[axis]=side*.58;
   const nextWave=S.contract.waves[nextIdx];
   const chaseContinuation=fromWave?.mode==='chase'&&nextWave.mode==='chase',chaseClock=S.chaseElapsed||0;
@@ -4277,7 +4281,7 @@ function beginArrival(nextIdx,opts,fromWave,oldCam,oldLook,toCam,toLook){
   const finalArcade=S.arcadeView;
   setArcadeView(true);
   const set=buildDestinationArrival(scene,fromWave,nextWave,oldCam,oldLook);
-  if(!set.shared&&!set.heli&&!set.lift&&!nextWave.airborne&&nextWave.mode!=='chase'){
+  if(!set.continuous&&!set.shared&&!set.heli&&!set.lift&&!nextWave.airborne&&nextWave.mode!=='chase'){
     // Start on the destination side of any obstructed connector. Do not pan
     // through solid architecture; preserve the actual clear approach to cover.
     let guard=0,hit;
@@ -4288,7 +4292,7 @@ function beginArrival(nextIdx,opts,fromWave,oldCam,oldLook,toCam,toLook){
   if(S.playerCover?.userData.isChaseCabin){
     S.playerCover.visible=true;S.playerCover.position.set(S.baseCam.x,0,S.baseCam.z);S.playerCover.rotation.y=Math.PI;
   }
-  S.rail={mode:'arrival',previousFrame,t:0,dur:set.dur,nextIdx,toCam,toLook,swapped:true,fade:set.shared?0:1,set,title:set.title,sub:set.sub,finalArcade};
+  S.rail={mode:'arrival',previousFrame,t:0,dur:set.dur,nextIdx,toCam,toLook,swapped:true,fade:set.shared||set.continuous?0:1,set,title:set.title,sub:set.sub,finalArcade};
   S.transition=0;S.banner=null;S.roundCallout=null;
   setPhase('playing');sfxRail();updateHud();
 }
@@ -6371,7 +6375,8 @@ function update(dt) {
     }else{
       const pose=arrivalPose(r.set,k);
       camPos=pose.cam;yawDir=pose.look.clone().sub(camPos);
-      r.fade=r.mode==='departure'||r.set.shared?0:Math.max(0,1-r.t/.19);
+      // Fade out while still walking, then fade in on the other side.
+      r.fade=r.set.shared||r.set.continuous?0:r.mode==='departure'?clamp((r.t-r.dur+.55)/.5,0,1):Math.max(0,1-r.t/.45);
     }
     CAM_V.copy(camPos);
     LOOK_V.copy(CAM_V).add(yawDir);

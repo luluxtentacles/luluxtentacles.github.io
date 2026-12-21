@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {register} from 'node:module';
+register('./real-three-loader.mjs',import.meta.url);
+const THREE=await import('three');
+const {firstRailObstruction,stopShortOf}=await import('../src/rail-clearance.js');
+const scene=new THREE.Scene(),wall=new THREE.Mesh(new THREE.BoxGeometry(4,3,.2),new THREE.MeshBasicMaterial());
+wall.position.set(0,1.5,-5);scene.add(wall);
+const path=[[0,1.6,0],[0,1.6,-4.5],[0,1.6,-8]];
+const safe=stopShortOf(path,firstRailObstruction(scene,path));
+assert(Math.abs(safe.at(-1)[2]+3.7)<.01,String(safe.at(-1)));
+assert.equal(firstRailObstruction(scene,safe),null);
+assert.equal(firstRailObstruction(scene,path,[wall]),null);
+console.log('Exit walks stop 1.2 m short of walls.');
