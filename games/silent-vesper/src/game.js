@@ -2,8 +2,9 @@ import {rivals,rivalAction,warningRGB} from './battle.js?v=sv112';
 import {battlePhase} from './mechanical-encounters.js?v=sv108';
 import {crewLimit,roofShell,outsideAccess,nextActivity,phaseGuard} from './continuity.js?v=sv124';
 import {restoreStairwellVolume} from './stairwell.js?v=sv127';
-import {roundTransferPath} from './mission-transit.js?v=sv124';
+import {roundTransferPath, transferKind} from './mission-transit.js?v=sv124';
 import {firstRailObstruction,stopShortOf} from './rail-clearance.js?v=sv126';
+import {createAreaTransition, disposeSceneTree, preservedResources, vcopSceneKey} from './area-streaming.js?v=sv130';
 import {desktopAim} from './desktop-aim.js?v=sv107';
 import {loadVehicleArt} from './asset-models.js?v=sv124';
 import {barragePattern,makeRocket,stepRocket,rocketHit,damageRocket,launcherDamage,machineAttackPlan} from './rocket-projectiles.js?v=sv108';
@@ -1089,17 +1090,23 @@ function setArcadeView(on) {
   applyWideFov();
 }
 
-function disposeSceneTree(scn) {
+// ---------- scene lifecycle ----------
+// Release one scene without breaking resources still used by a live scene.
+function liveScenes(except, extra = []) {
+  const set = new Set();
+  const add = (s) => { if (s && s !== except) set.add(s); };
+  add(scene);
+  for (const map of [VCOP_SCENES, WORLD_SCENES, CHASE_SCENES]) {
+    for (const e of Object.values(map)) add(e?.scene);
+  }
+  for (const e of preparedPool) add(e?.scene);
+  if (S.rail?.stage) { add(S.rail.stage.fromScene); add(S.rail.stage.toScene); }
+  for (const e of extra) add(e?.scene || e);
+  return [...set];
+}
+function disposeOwned(scn, extra = []) {
   if (!scn) return;
-  scn.traverse((o) => {
-    if (o.geometry && o.geometry.dispose) o.geometry.dispose();
-    const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : null;
-    if (mats) for (const m of mats) {
-      if (!m) continue;
-      for (const k of ['map', 'emissiveMap', 'alphaMap']) { if (m[k] && m[k].dispose) m[k].dispose(); }
-      if (m.dispose) m.dispose();
-    }
-  });
+  disposeSceneTree(scn, preservedResources(liveScenes(scn, extra)));
 }
 
 // Virtua Cop layouts are procedurally generated per wave, so the arcade scene
@@ -1109,19 +1116,59 @@ const PLAYER_COVER_BOX = {
   lowbarricade: [2.35, 0.34], car: [0.85, 1.1],
 };
 const preparedVcop = new WeakMap();
+const preparedPool = new Set();
+function registerPrepared(wave, entry) {
+  entry.wave = wave;
+  preparedVcop.set(wave, entry);
+  preparedPool.add(entry);
+  return entry;
+}
+function takePrepared(wave, entry) {
+  if (wave) preparedVcop.delete(wave);
+  preparedPool.delete(entry);
+}
+function releasePreparedEntry(entry) {
+  if (!entry) return;
+  preparedPool.delete(entry);
+  if (entry.wave) preparedVcop.delete(entry.wave);
+  if (!entry.scene || entry.released) return;
+  if (Object.values(VCOP_SCENES).includes(entry) || Object.values(WORLD_SCENES).includes(entry)) return;
+  disposeOwned(entry.scene);
+  entry.scene = null;
+  entry.released = true;
+}
+// Abandoned routes or a replaced contract must not keep prepared geometry.
+function releasePreparedOutside(contract, keepIndexes = []) {
+  const keep = new Set(keepIndexes.map(i => contract?.waves?.[i]).filter(Boolean));
+  for (const entry of [...preparedPool]) {
+    if (entry.wave && keep.has(entry.wave)) continue;
+    if (entry.wave && contract && contract.waves?.includes(entry.wave)) continue;
+    releasePreparedEntry(entry);
+  }
+}
 function ensureVcopScene(locId, layout, wave, prepareOnly=false, waveIndex=S.waveIdx) {
   const lay = layout || VCOP_LAYOUT;
-  const key = lay.id || 'vcop-static';
+  const key = vcopSceneKey(locId, lay);
   const cur = VCOP_SCENES[locId];
-  if (cur && cur.key === key) return cur;
-  const prepared=wave&&preparedVcop.get(wave);
-  if(prepared){
-    if(prepareOnly)return prepared;
-    preparedVcop.delete(wave);
-    if(cur?.scene&&cur.scene!==prepared.scene)disposeSceneTree(cur.scene);
-    VCOP_SCENES[locId]=prepared;return prepared;
+  if (cur && cur.key === key) {
+    const held = wave && preparedVcop.get(wave);
+    if (held && held !== cur) { takePrepared(wave, held); releasePreparedEntry(held); }
+    return cur;
   }
-  if (!prepareOnly && cur && cur.key && cur.scene && cur.key !== key) disposeSceneTree(cur.scene);
+  const prepared = wave && preparedVcop.get(wave);
+  if (prepared) {
+    if (prepared.key !== key) {
+      takePrepared(wave, prepared);
+      releasePreparedEntry(prepared);
+    } else {
+      if (prepareOnly) return prepared;
+      takePrepared(wave, prepared);
+      if (cur?.scene && cur.scene !== prepared.scene) disposeOwned(cur.scene, [prepared.scene]);
+      VCOP_SCENES[locId] = prepared;
+      return prepared;
+    }
+  }
+  if (!prepareOnly && cur && cur.key && cur.scene && cur.key !== key) disposeOwned(cur.scene);
   const vsc = new THREE.Scene();
   const vref = buildVcopStage(vsc, locId, lay);
   if(!wave?.mechanicalEncounter)buildUpperPosts(vsc,lay);
@@ -1163,7 +1210,7 @@ function ensureVcopScene(locId, layout, wave, prepareOnly=false, waveIndex=S.wav
   vsc.userData.vcopPlayerCovers = covers;
   vsc.userData.vcopNavObstacles = navObstacles;
   const entry = { scene: vsc, decor: vref.decor || [], updaters: vref.updaters || [], rain: vref.rain || null, key };
-  if(prepareOnly){preparedVcop.set(wave,entry);return entry;}
+  if (prepareOnly && wave) return registerPrepared(wave, entry);
   VCOP_SCENES[locId] = entry;
   return entry;
 }
@@ -1213,24 +1260,49 @@ function applyFlightSky(scene){
   dome.frustumCulled=false;dome.renderOrder=-1000;scene.add(dome);
 }
 // Prepare static destination geometry without changing the active scene or camera.
-function prepareNextEnvironment(contract,index){
-  const wave=contract?.waves[index];if(!wave)return;
-  const locId=wave.location||contract.location;
-  if(wave.mechanicalEncounter){
-    const key='machine-'+wave.mechanicalEncounter;
-    if(!WORLD_SCENES[key]){const sc=new THREE.Scene(),ref=buildMachineArena(sc,wave.mechanicalEncounter);WORLD_SCENES[key]={scene:sc,...ref};}
-  }else if(wave.mode==='chase'){
-    const active=CHASE_SCENE;ensureChaseScene(!!wave.forwardChase);CHASE_SCENE=active;
-  }else if(wave.missionLayout||(!wave.airSniper&&(wave.mode==='vcop'||wave.arcade||wave.vantage?.arcade))){
-    ensureVcopScene(locId,wave.missionLayout||wave.arcadeLayout||VCOP_LAYOUT,wave,true,index);
-  }else ensureWorldScene(locId);
+// Static destination entry for a wave, prepared without touching active play.
+function prepareWaveEntry(contract, index) {
+  const wave = contract?.waves?.[index];
+  if (!wave) return null;
+  const locId = wave.location || contract.location;
+  if (wave.mechanicalEncounter) {
+    const key = 'machine-' + wave.mechanicalEncounter;
+    if (!WORLD_SCENES[key]) {
+      const sc = new THREE.Scene(), ref = buildMachineArena(sc, wave.mechanicalEncounter);
+      WORLD_SCENES[key] = { scene: sc, ...ref };
+    }
+    return WORLD_SCENES[key];
+  }
+  if (wave.mode === 'chase' || wave.airborne || wave.roofLanding) return null;
+  if (wave.missionLayout || (!wave.airSniper && (wave.mode === 'vcop' || wave.arcade || wave.vantage?.arcade))) {
+    return ensureVcopScene(locId, wave.missionLayout || wave.arcadeLayout || VCOP_LAYOUT, wave, true, index);
+  }
+  return ensureWorldScene(locId);
 }
-function queueNextEnvironment(){
-  const contract=S.contract,index=S.waveIdx+1;
-  if(!contract?.waves[index])return;
-  const prepare=()=>{if(S.contract!==contract||S.waveIdx>=index)return;try{prepareNextEnvironment(contract,index);}catch(e){console.warn('Destination preparation failed; will build on entry',e);}};
-  if(typeof requestIdleCallback==='function')requestIdleCallback(prepare,{timeout:1500});
-  else setTimeout(prepare,100);
+function warmPreparedEntry(entry) {
+  if (!entry?.scene || entry.warmed) return;
+  entry.warmed = true;
+  try {
+    if (rendererW && typeof rendererW.compileAsync === 'function' && wideCam) {
+      rendererW.compileAsync(entry.scene, wideCam).catch(() => {});
+    }
+  } catch (e) { /* shader warm-up is best effort */ }
+}
+function prepareNextEnvironment(contract, index) {
+  const entry = prepareWaveEntry(contract, index);
+  if (entry) warmPreparedEntry(entry);
+  return entry;
+}
+function queueNextEnvironment() {
+  const contract = S.contract, index = S.waveIdx + 1;
+  if (!contract?.waves[index]) return;
+  releasePreparedOutside(contract, [index]);
+  const prepare = () => {
+    if (S.contract !== contract || S.waveIdx >= index) return;
+    try { prepareNextEnvironment(contract, index); } catch (e) { console.warn('Destination preparation failed; will build on entry', e); }
+  };
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(prepare, { timeout: 1500 });
+  else setTimeout(prepare, 100);
 }
 function applyLocation(locId, wave) {
   const L = LOCATIONS[locId] || LOCATIONS.avenue;
@@ -1681,7 +1753,7 @@ function removeMedkit(dispose) {
   if (g) {
     g.visible = false;
     g.traverse((o) => { o.visible = false; });
-    if (scene) scene.remove(g);
+    removeFromParentNode(g);
     if (dispose) {
       g.traverse((o) => {
         if (o.geometry) o.geometry.dispose();
@@ -1698,12 +1770,17 @@ function removeMedkit(dispose) {
 
 // Strip the current area's actors and shootables while keeping the scene itself
 // visible for the turn-away half of a district transfer.
+function removeFromParentNode(o) {
+  if (!o) return;
+  if (o.parent) o.parent.remove(o);
+  else if (scene) scene.remove(o);
+}
 function clearAreaProps() {
   clearIncomingRockets();
-  if (scene) {
+  if (S.crowdGroup || S.bombGroup) {
     for(const c of S.chars||[])if(c.signal)stepSignal(c,1);
-    if (S.crowdGroup) scene.remove(S.crowdGroup);
-    if (S.bombGroup) scene.remove(S.bombGroup);
+    removeFromParentNode(S.crowdGroup);
+    removeFromParentNode(S.bombGroup);
   }
   S.crowdGroup = null;
   S.bombGroup = null; S.bombGlowMat = null;
@@ -1744,6 +1821,8 @@ function buildSniperExitProps(locId){
 }
 
 function loadWave(wave, opts) {
+  if (S.rail?.mode === 'stream' && !S.rail.switched) cancelSharedStage();
+  if (S.rail?.stage && !S.rail.stage.activated) { try { S.rail.stage.release(); } catch (e) { /* best effort */ } }
   if (!scene) scene = new THREE.Scene();
   clearEnemyTracers();clearIncomingRockets();
   for(const c of S.chars||[])if(c.signal)stepSignal(c,1);
@@ -1773,8 +1852,8 @@ function loadWave(wave, opts) {
   S.rappelHelis = [];S.rockets=[];
   S.peekKind = 'barricade';
   S.peekSide = ((S.waveIdx + S.contractIdx) % 2) ? 1 : -1;
-  if (S.crowdGroup) scene.remove(S.crowdGroup);
-  if (S.bombGroup) { scene.remove(S.bombGroup); S.bombGroup = null; S.bombGlowMat = null; }
+  if (S.crowdGroup) removeFromParentNode(S.crowdGroup);
+  if (S.bombGroup) { removeFromParentNode(S.bombGroup); S.bombGroup = null; S.bombGlowMat = null; }
   removeMedkit(true);
   applyLocation(wave.location || S.contract.location, wave);
   S.impactCovers=(areaMode==='vcop'||wave.airborne)?[...(scene.userData.impactCovers||[])]:[];
@@ -4138,7 +4217,10 @@ function updateOverlay() {
 function startStage(i) {
   const fromWave=S.phase==='route'?S.wave:null;
   const testCode = testScenarioForSeed(S.seedStr);
-  const c = testCode ? makeTestContract(S.seedStr, S.route, S.difficulty) : makeStageContract(S.seed, i, S.route, S.difficulty);
+  const cachedJob = S.routeContracts?.[S.route];
+  const c = testCode ? makeTestContract(S.seedStr, S.route, S.difficulty)
+    : (cachedJob && cachedJob.stage === i ? cachedJob.contract : makeStageContract(S.seed, i, S.route, S.difficulty));
+  if (cachedJob && cachedJob.stage !== i) S.routeContracts = null;
   S.contract = c;
   if(c.testMode){S.strikes=0;S.reserves={smg:Infinity,shotgun:Infinity};}
   S.contractIdx = testCode ? 0 : i;
@@ -4181,7 +4263,10 @@ function beginRun(seedStr, startAt) {
   S.flash = 0; S.mark = 0;
   S.recoil.x = 0; S.recoil.y = 0; S.recoil.vx = 0; S.recoil.vy = 0;
   S.recoilHeat = 0;
+  cancelSharedStage();
   S.rail = null;
+  S.routeContracts = null;
+  releasePreparedOutside(null);
   S.timeBonus = 0;
   clearEnemyTracers();
   S.shells = [];
@@ -4214,6 +4299,31 @@ function openRouteChoice() {
   }
   updateHud();
   setPhase('route');
+  queueRoutePreloads();
+}
+// While the player picks a route the current 3D area stays on screen; the
+// likely first environments for each offered route prepare in the background.
+function queueRoutePreloads() {
+  if (testScenarioForSeed(S.seedStr)) return;
+  const stage = S.pendingStage, options = S.routeOptions || [];
+  S.routeContracts = S.routeContracts || {};
+  const step = (i) => {
+    if (S.phase !== 'route' || S.pendingStage !== stage || i >= options.length) return;
+    const route = options[i];
+    try {
+      let job = S.routeContracts[route];
+      if (!job || job.stage !== stage) {
+        job = { stage, contract: makeStageContract(S.seed, stage, route, S.difficulty) };
+        S.routeContracts[route] = job;
+      }
+      const entry = prepareWaveEntry(job.contract, 0);
+      if (entry) warmPreparedEntry(entry);
+    } catch (e) { console.warn('Route preload skipped', e); }
+    const next = () => step(i + 1);
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(next, { timeout: 900 });
+    else setTimeout(next, 80);
+  };
+  step(0);
 }
 
 function chooseRoute(route) {
@@ -4278,8 +4388,8 @@ function startRail(nextIdx, opts) {
     return;
   }
   const fromWave=opts.fromWave||S.wave,oldCam=CAM_V.clone(),oldLook=LOOK_V.clone();
-  const shared=!!(fromWave?.airborne&&nextWave.roofLanding&&fromWave.linkedRoof&&fromWave.linkedRoof===nextWave.linkedRoof);
-  if(fromWave&&scene&&!shared){
+  const linkedRoof=!!(fromWave?.airborne&&nextWave.roofLanding&&fromWave.linkedRoof&&fromWave.linkedRoof===nextWave.linkedRoof);
+  if(fromWave&&scene&&!linkedRoof){
     if(S.arrivalRoot){restoreStairwellVolume(S.arrivalRoot);S.arrivalRoot.removeFromParent();S.arrivalRoot.traverse(o=>o.geometry?.dispose());S.arrivalRoot=null;}
     const set=buildDeparture(scene,fromWave,nextWave,oldCam,oldLook,vcopNavExtras());
     if(set.carStop)arrivalPose(set,0);
@@ -4291,11 +4401,114 @@ function startRail(nextIdx, opts) {
     }
     S.arrivalRoot=set.root;releasePeekInputs();clearEnemyTracers();
     setArcadeView(true);
+    if(beginSharedTransition(nextIdx,opts,fromWave,nextWave,oldCam,oldLook,set,linkedRoof)) return;
     S.rail={mode:'departure',set,t:0,dur:set.dur,nextIdx,toCam,toLook,opts,fromWave,oldCam,oldLook,fade:0,title:set.title,sub:set.sub};
     S.transition=0;S.banner=null;S.roundCallout=null;
     setPhase('playing');sfxRail();updateHud();return;
   }
   beginArrival(nextIdx,opts,fromWave,oldCam,oldLook,toCam,toLook);
+}
+// Inert stand-ins for the destination cast while the area is still a preview.
+// Built at the destination's own local coordinates; the real wave load takes
+// over at the doorway with the same poses, so nobody pops into existence.
+function buildDestinationPreview(wave, destScene) {
+  if (!wave || wave.mode === 'chase' || wave.airborne || wave.mechanicalEncounter) return null;
+  const group = new THREE.Group();
+  group.name = 'destination-preview';
+  for (const ch of wave.chars || []) {
+    if (!ch || ch.role === 'car' || ch.roofReserve || ch.chaseReserve || ch.carGunner) continue;
+    const armed = ch.role === 'enemy' || ch.role === 'boss' || ch.role === 'subboss' || ch.role === 'sniper';
+    let rig = null;
+    try {
+      rig = createPersonRig(ch.cast, ch.height, { armed: armed && ch.role !== 'civilian', weapon: ch.weapon, armourClass: ch.armourClass });
+    } catch (e) { rig = null; }
+    if (!rig) continue;
+    rig.root.position.set(ch.x, ch.y || 0, ch.z);
+    rig.root.rotation.y = ch.faceY || 0;
+    if (ch.walk && wave.walkGroups?.[ch.walk]) setAnim(rig, 'Walk', { speed: (wave.walkGroups[ch.walk].speed || 0.9) * CHAR_SCALE });
+    else if (ch.pose === 'sit') setAnim(rig, 'SitDown', { freeze: true });
+    else setAnim(rig, (ch.role === 'civilian' || ch.role === 'contract') ? civilianIdleName(ch) : 'Idle');
+    rig.mixer?.update(0.08 + ((ch.phase || 0) % 1.3));
+    group.add(rig.root);
+  }
+  if (!group.children.length) return null;
+  destScene.add(group);
+  return group;
+}
+// Render the outgoing and incoming environments together and walk one camera
+// rail through a generated connector. Falls back to the legacy transfer (which
+// returns false) only when the destination cannot be physically joined.
+function beginSharedTransition(nextIdx, opts, fromWave, nextWave, oldCam, oldLook, set, linkedRoof) {
+  if (linkedRoof || set.continuous || set.parkedHeli || set.flightCabin) return false;
+  if (nextWave.mode === 'chase' || nextWave.airborne || nextWave.roofLanding) return false;
+  if (fromWave.airborne || !scene) return false;
+  let destEntry = null;
+  try { destEntry = prepareWaveEntry(S.contract, nextIdx); } catch (e) { console.warn('Destination preparation failed; using legacy transfer', e); return false; }
+  if (!destEntry?.scene || destEntry.scene === scene) return false;
+  let stage = null;
+  try {
+    stage = createAreaTransition({
+      fromScene: scene, toScene: destEntry.scene, fromWave, toWave: nextWave, depSet: set,
+      kind: transferKind(fromWave, nextWave),
+    });
+  } catch (e) { console.warn('Shared transition unavailable; using legacy transfer', e); stage = null; }
+  if (!stage) return false;
+  // The destination approach must not pass through the destination's own walls.
+  if (stage.localPts && firstRailObstruction(destEntry.scene, stage.localPts, [])) {
+    stage.release();
+    return false;
+  }
+  const toCam = new THREE.Vector3(nextWave.vantage.cam.x, nextWave.vantage.cam.y, nextWave.vantage.cam.z);
+  const toLook = new THREE.Vector3(nextWave.vantage.look.x, nextWave.vantage.look.y, nextWave.vantage.look.z);
+  const preview = buildDestinationPreview(nextWave, destEntry.scene);
+  const host = stage.host;
+  scene = host;
+  if (renderPassW) renderPassW.scene = host;
+  if (renderPassL) renderPassL.scene = host;
+  S.sharedStage = stage;
+  S.rail = {
+    mode: 'stream', stage, preview, t: 0, dur: stage.dur, nextIdx, toCam, toLook, opts, fromWave, oldCam, oldLook,
+    fade: 0, title: set.title, sub: set.sub, switched: false,
+  };
+  S.transition = 0; S.banner = null; S.roundCallout = null;
+  setPhase('playing'); sfxRail(); updateHud();
+  return true;
+}
+// The destination doorway is crossed: detach the shared host, make the
+// destination scene the active one and load its wave without snapping the
+// camera (the arrival leg keeps using the same rail progress).
+function activateSharedDestination(r) {
+  if (r.switched) return;
+  r.switched = true;
+  if (r.preview) { r.preview.removeFromParent(); r.preview = null; }
+  const stage = r.stage;
+  clearEnemyTracers();
+  clearAreaProps();
+  const destScene = stage.activate();
+  S.sharedStage = null;
+  scene = destScene;
+  if (renderPassW) renderPassW.scene = scene;
+  if (renderPassL) renderPassL.scene = scene;
+  for (const {leaf, side, axis = 'x'} of r.set?.root?.userData?.exitLeaves || []) leaf.position[axis] = side * 0.58;
+  S.waveIdx = r.nextIdx;
+  loadWave(S.contract.waves[r.nextIdx], {keepClock: r.opts.keepClock !== false});
+  r.finalArcade = S.arcadeView;
+  setArcadeView(true);
+  r.activated = true;
+  r.set = null;
+  r.fade = 0;
+  S.rail = r; // loadWave clears S.rail; the arrival leg is still running
+  S.waveIdx = r.nextIdx;
+  S.transition = 0;
+}
+function cancelSharedStage() {
+  const stage = S.sharedStage || (S.rail?.mode === 'stream' ? S.rail.stage : null);
+  if (stage) { try { stage.release(); } catch (e) { /* best effort */ } }
+  S.sharedStage = null;
+  if (S.rail?.mode === 'stream') {
+    if (S.rail.preview) S.rail.preview.removeFromParent();
+    S.rail = null;
+  }
 }
 function beginArrival(nextIdx,opts,fromWave,oldCam,oldLook,toCam,toLook){
   restoreStairwellVolume(S.rail?.set?.root);
@@ -4331,6 +4544,7 @@ function finishRail() {
   const r = S.rail;
   if (!r) return;
   S.rail = null;
+  if(r.stage){try{r.stage.release();}catch(e){/* best effort */}S.sharedStage=null;}
   if(r.set?.root?.userData.transientAircraft){r.set.root.removeFromParent();r.set.root.traverse(o=>o.geometry?.dispose());S.arrivalRoot=null;}
   if(r.finalArcade!=null)setArcadeView(r.finalArcade);
   S.camRoll = 0;
@@ -4442,7 +4656,9 @@ function returnToMenu() {
   stopMusic();
   releasePeekInputs();
   S.pausedFrom = null;
+  cancelSharedStage();
   S.rail = null;
+  S.routeContracts = null;
   S.transition = 0;
   S.transitionAction = null;
   S.mouseAim = null;
@@ -6403,6 +6619,13 @@ function update(dt) {
     if(r.mode==='intro'){
       camPos=r.toCam.clone();yawDir=r.toLook.clone().sub(camPos).normalize();
       r.fade=1-k;
+    }else if(r.mode==='stream'){
+      // One continuous rail through the shared host scene; the destination is
+      // already visible through the open connector before we cross into it.
+      const pose=r.stage.sample(k);
+      if(pose.leg==='destination'&&!r.switched)activateSharedDestination(r);
+      camPos=pose.cam;yawDir=pose.look.clone().sub(camPos);
+      r.fade=0;
     }else{
       const pose=arrivalPose(r.set,k);
       camPos=pose.cam;yawDir=pose.look.clone().sub(camPos);
@@ -6420,6 +6643,7 @@ function update(dt) {
     }
     if(k>=1){
       if(r.mode==='departure')beginArrival(r.nextIdx,r.opts,r.fromWave,r.oldCam,r.oldLook,r.toCam,r.toLook);
+      else if(r.mode==='stream'){if(!r.switched)activateSharedDestination(r);finishRail();}
       else finishRail();
     }
   } else if (S.wave?.airborne) {
@@ -7458,7 +7682,7 @@ function drawFx() {
     const r=S.rail,fade=clamp(r.fade||0,0,1);
     if(r.previousFrame&&fade>0){g.save();g.globalAlpha=fade;g.drawImage(r.previousFrame,0,0,w,h);g.restore();}
     else if(fade>0){g.fillStyle='rgba(4,8,15,'+fade+')';g.fillRect(0,0,w,h);}
-    if(r.mode==='arrival'||r.mode==='departure'){
+    if(r.mode==='arrival'||r.mode==='departure'||r.mode==='stream'){
       g.fillStyle='rgba(8,13,20,.82)';g.fillRect(0,0,w,h*.035);g.fillRect(0,h*.895,w,h*.105);
       g.textAlign='center';g.textBaseline='middle';
       g.font='700 '+Math.min(23,w*.043)+'px ui-monospace, monospace';g.fillStyle='#d9f3fa';g.fillText(r.title,w/2,h*.925);

@@ -1,0 +1,572 @@
+// Shared transition space.
+//
+// Both the area being left and the area being entered stay loaded and are
+// rendered together in one host scene. The destination is rigidly aligned to
+// the source exit anchor, a connector bridges the gap, and the camera follows
+// one continuous rail from the old camera position to the new combat vantage.
+// Gameplay coordinates remain local to each environment: the destination is
+// transformed only while it is parented into the host, then handed back with
+// identity transforms when the player crosses its doorway.
+import * as THREE from 'three';
+import {sampleTransfer, roundTransferPath} from './mission-transit.js?v=sv124';
+import {planVcopPath} from './vcop-nav.js?v=sv121';
+import {railProgress, sampleHeading, railHeading} from './rail-motion.js?v=sv108';
+
+export const TRANSITION_EYE = 1.62;
+const clamp01 = x => Math.max(0, Math.min(1, x));
+// Inverse of railProgress(t, r): the time fraction at which the eased rail has
+// covered `d` of its distance. Used so the doorway handoff lands on the same
+// instant whether we think in time (update loop) or distance (geometry).
+function timeForDistance(d, r = 0.14) {
+  d = clamp01(d);
+  if (d <= 0) return 0;
+  if (d >= 1) return 1;
+  const edge = r / (2 * (1 - r));
+  if (d <= edge) return Math.sqrt(2 * r * (1 - r) * d);
+  const cruiseEnd = 1 - edge;
+  if (d <= cruiseEnd) return d * (1 - r) + r / 2;
+  return 1 - Math.sqrt(Math.max(0, 2 * r * (1 - r) * (1 - d)));
+}
+const smooth = x => { x = clamp01(x); return x * x * (3 - 2 * x); };
+const forwardOf = yaw => new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+const yawOf = (x, z) => Math.atan2(x, z);
+const V = p => p && p.isVector3 ? p.clone() : new THREE.Vector3(p[0] ?? p.x, p[1] ?? p.y, p[2] ?? p.z);
+const flat = v => new THREE.Vector3(v.x, 0, v.z);
+function lookDir(yaw, pitch) {
+  const c = Math.cos(pitch);
+  return new THREE.Vector3(Math.cos(yaw) * c, Math.sin(pitch), Math.sin(yaw) * c);
+}
+
+// Cache keys must tell two procedural layouts of the same location apart.
+export function vcopSceneKey(locId, layout) {
+  const lay = layout || {};
+  return [locId || 'vcop', lay.id || 'vcop-static', lay.seed ?? '', lay.waveIndex ?? ''].join(':');
+}
+
+// Collect every geometry, material and texture owned by live scenes so an
+// evicted scene can release its own resources without breaking its neighbours.
+export function preservedResources(scenes, extra) {
+  const keep = new Set();
+  const visit = (scn) => {
+    if (!scn) return;
+    scn.traverse(o => {
+      if (o.geometry) keep.add(o.geometry);
+      const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+      for (const m of mats) {
+        if (!m) continue;
+        keep.add(m);
+        for (const k of ['map', 'emissiveMap', 'alphaMap', 'bumpMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'displacementMap', 'envMap']) {
+          if (m[k]) keep.add(m[k]);
+        }
+      }
+    });
+  };
+  for (const s of scenes || []) visit(s);
+  if (extra) for (const s of extra) visit(s);
+  return keep;
+}
+
+// Release one scene's GPU resources. Anything marked shared or still visible
+// through another live scene is left alone.
+export function disposeSceneTree(scn, keep) {
+  if (!scn) return;
+  scn.traverse((o) => {
+    if (o.geometry && o.geometry.dispose && !keep?.has(o.geometry) && !o.geometry.userData?.shared) o.geometry.dispose();
+    const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : null;
+    if (mats) for (const m of mats) {
+      if (!m || keep?.has(m) || m.userData?.shared) continue;
+      for (const k of ['map', 'emissiveMap', 'alphaMap', 'bumpMap', 'normalMap']) {
+        if (m[k] && m[k].dispose && !m[k].userData?.shared && !keep?.has(m[k])) m[k].dispose();
+      }
+      if (m.dispose) m.dispose();
+    }
+  });
+}
+
+// Source exit: the far end of the departure walk, where the old area opens on
+// to the connector. The anchor carries position, heading, floor height and the
+// doorway dimensions that the connector frame is built to.
+export function sourceExitAnchor(depSet) {
+  const pts = (depSet?.points || []).map(V);
+  if (pts.length < 2) return null;
+  const end = pts.at(-1).clone();
+  let prev = pts.at(-2).clone();
+  for (let i = pts.length - 3; i >= 0; i--) {
+    if (Math.hypot(end.x - pts[i].x, end.z - pts[i].z) > 0.35) { prev = pts[i]; break; }
+  }
+  let dir = flat(end).sub(flat(prev));
+  if (dir.lengthSq() < 1e-6) dir.set(0, 0, -1);
+  dir.normalize();
+  const yaw = yawOf(dir.x, dir.z);
+  return {
+    pos: {x: end.x, y: end.y - TRANSITION_EYE, z: end.z},
+    yaw, floorY: end.y - TRANSITION_EYE,
+    eyeY: end.y,
+    width: depSet?.gateWidth || 2.4, height: 2.8,
+  };
+}
+
+// Destination entrance: the actual entry door of the first area in the new
+// environment. Its outward yaw points back out through the door.
+export function destinationEntrance(wave) {
+  const mode = wave?.mode || 'sniper';
+  const target = V(wave?.vantage?.cam), look = V(wave?.vantage?.look);
+  const view = flat(look.sub(target));
+  if (view.lengthSq() < 1e-6) view.set(0, 0, -1);
+  view.normalize();
+  if (mode === 'vcop' && wave?.arcadeLayout?.rooms?.length) {
+    const r = wave.arcadeLayout.rooms[0];
+    const door = r.entryDoor || r.exitDoor;
+    const inside = r.entryInside || r.exitInside;
+    if (door && inside) {
+      const inward = flat(new THREE.Vector3(inside.x - door.x, 0, inside.z - door.z));
+      if (inward.lengthSq() < 1e-6) inward.copy(view);
+      inward.normalize();
+      return {
+        pos: {x: door.x, y: r.floorY || 0, z: door.z},
+        yaw: yawOf(-inward.x, -inward.z),
+        floorY: r.floorY || 0,
+        width: 2.5, height: 2.8,
+        inside: {x: inside.x, y: r.floorY || 0, z: inside.z},
+        insideDir: inward,
+        layoutKind: wave.arcadeLayout.kind,
+      };
+    }
+  }
+  // Sniper / overworld / mechanical arena: the doorway sits just behind the
+  // firing position on the line the camera is already facing, so the final
+  // stretch walks straight into the vantage without a swivel.
+  const depth = 3.6;
+  const floorY = target.y - TRANSITION_EYE;
+  const pos = new THREE.Vector3(target.x - view.x * depth, floorY, target.z - view.z * depth);
+  return {
+    pos: {x: pos.x, y: floorY, z: pos.z},
+    yaw: yawOf(-view.x, -view.z),
+    floorY,
+    width: 2.3, height: 2.9,
+    inside: {x: target.x - view.x * depth * 0.42, y: floorY, z: target.z - view.z * depth * 0.42},
+    insideDir: view.clone(),
+    layoutKind: 'open',
+  };
+}
+
+// Rigid transform taking destination-local coordinates into the shared host.
+// The destination's entrance plane is placed `gap` metres along the source
+// exit heading, and its outward heading is turned back toward the source.
+export function alignEntrance(exitA, enterA, gap, rise = 0) {
+  const out = forwardOf(exitA.yaw);
+  const placed = {
+    x: exitA.pos.x + out.x * gap,
+    y: exitA.floorY + rise,
+    z: exitA.pos.z + out.z * gap,
+  };
+  const theta = (exitA.yaw + Math.PI) - enterA.yaw;
+  const c = Math.cos(theta), s = Math.sin(theta);
+  const src = enterA.pos;
+  return {
+    theta, c, s, placed, gap, rise,
+    placedPoint: new THREE.Vector3(placed.x, placed.y, placed.z),
+    apply(p) {
+      const v = V(p), x = v.x - src.x, y = v.y - src.y, z = v.z - src.z;
+      return new THREE.Vector3(placed.x + x * c + z * s, placed.y + y, placed.z - x * s + z * c);
+    },
+    applyDir(v) {
+      return new THREE.Vector3(v.x * c + v.z * s, v.y, -v.x * s + v.z * c);
+    },
+    invert(p) {
+      const v = V(p), x = v.x - placed.x, y = v.y - placed.y, z = v.z - placed.z;
+      return new THREE.Vector3(src.x + x * c - z * s, src.y + y, src.z + x * s + z * c);
+    },
+    invertDir(v) {
+      return new THREE.Vector3(v.x * c - v.z * s, v.y, v.x * s + v.z * c);
+    },
+  };
+}
+
+// Distinct physical connectors per kind of area change.
+export function connectorProfile(kind) {
+  if (kind === 'stairs-up') return {archetype: 'stairs', gap: 7.2, rise: 3.06};
+  if (kind === 'stairs-down' || kind === 'roof-to-street') return {archetype: 'stairs', gap: 7.2, rise: -3.06};
+  if (kind === 'building-entry' || kind === 'exit-side-street' || kind === 'heli-inside' || kind === 'arrival-building') {
+    return {archetype: 'vestibule', gap: 4.4, rise: 0};
+  }
+  if (kind === 'alley-turn' || kind === 'arrival-street') return {archetype: 'alley', gap: 5.2, rise: 0};
+  if (kind === 'garage-exit' || kind === 'street-exit-car' || kind === 'car-heli' || kind === 'roof-escape') {
+    return {archetype: 'service', gap: 4.6, rise: 0};
+  }
+  if (kind === 'roof-walk' || kind === 'heli-rooftop' || kind === 'roof-heli' || kind === 'street-heli') {
+    return {archetype: 'roof', gap: 4.2, rise: 0};
+  }
+  return {archetype: 'corridor', gap: 3.4, rise: 0};
+}
+
+// Connector geometry is built in a frame whose origin is the source exit
+// threshold and whose +z runs along the exit heading toward the destination.
+function buildConnector(profile, exitA, enterA, kind) {
+  const {archetype, gap, rise} = profile;
+  const group = new THREE.Group();
+  group.name = 'area-connector';
+  group.position.set(exitA.pos.x, exitA.floorY, exitA.pos.z);
+  group.rotation.y = exitA.yaw;
+  const owned = [];
+  const mat = (color, extra) => {
+    const m = new THREE.MeshStandardMaterial({color, roughness: 0.82, metalness: 0.14, ...extra});
+    owned.push(m); return m;
+  };
+  const lit = color => { const m = new THREE.MeshBasicMaterial({color, toneMapped: false}); owned.push(m); return m; };
+  const box = (w, h, d, x, y, z, m) => {
+    const geo = new THREE.BoxGeometry(w, h, d); owned.push(geo);
+    const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); group.add(o); return o;
+  };
+  const wallCol = archetype === 'alley' ? 0x27313b
+    : archetype === 'service' ? 0x2a3036
+    : archetype === 'stairs' ? 0x344450
+    : archetype === 'vestibule' ? 0x2f3f4b : 0x35434e;
+  const floorCol = archetype === 'alley' ? 0x363d44
+    : archetype === 'service' ? 0x272d33
+    : archetype === 'stairs' ? 0x4c565d : 0x4a5259;
+  const wall = mat(wallCol), floor = mat(floorCol), trim = mat(0x7a8790), metal = mat(0x1d272f, {metalness: 0.55, roughness: 0.48});
+  const lampCol = archetype === 'service' ? 0xffb45c : archetype === 'stairs' ? 0xf0ce95 : 0xbde8f3;
+  const lamp = lit(lampCol), stripe = lit(archetype === 'service' ? 0xffb45c : 0x86dceb);
+  const half = archetype === 'alley' ? 2.0 : archetype === 'vestibule' ? 2.3 : archetype === 'service' ? 2.4 : 1.72;
+  const height = archetype === 'alley' ? 4.6 : archetype === 'vestibule' ? 3.7 : archetype === 'roof' ? 2.6 : 3.2;
+  // The link climbs or descends by `rise`, so enclosing geometry spans the
+  // whole elevation range instead of only the exit floor's storey.
+  const topY = Math.max(0, rise) + height;
+  const botY = Math.min(0, rise);
+  const spanH = topY - botY;
+  const midY = (topY + botY) / 2;
+
+  // Floor / stair flight.
+  const steps = Math.abs(rise) > 0.05 ? Math.round(Math.abs(rise) / 0.17) : 0;
+  if (!steps) {
+    box(half * 2 + 0.5, 0.18, gap + 0.6, 0, -0.09, gap / 2, floor);
+  } else {
+    const dz = (gap - 1.4) / steps;
+    box(half * 2 + 0.5, 0.18, 1.0, 0, -0.09, 0.3, floor);
+    for (let i = 0; i < steps; i++) {
+      const h = (i + 1) * rise / steps;
+      const z = 0.8 + (i + 0.5) * dz;
+      if (rise > 0) {
+        // Ascending: solid risers from the exit floor up to each tread.
+        box(half * 2, Math.max(0.19, h + 0.19), dz + 0.02, 0, h / 2 - 0.095, z, floor);
+      } else {
+        // Descending: treads hang below the walking line, never fill above it.
+        box(half * 2, 0.19, dz + 0.02, 0, h - 0.095, z, floor);
+        box(half * 2, 0.5, 0.14, 0, h - 0.42, z - dz * 0.43, wall);
+      }
+      box(half * 2 - 0.06, 0.03, 0.05, 0, h + 0.012, z + dz * 0.5 - 0.03, trim);
+    }
+    box(half * 2 + 0.5, 0.18, 1.1, 0, rise - 0.09, gap - 0.35, floor);
+  }
+
+  const openAbove = archetype === 'alley' || archetype === 'roof';
+  if (archetype === 'roof') {
+    // Low parapets so the destination skyline stays visible across the link.
+    for (const side of [-1, 1]) {
+      box(0.26, 1.0, gap, side * (half + 0.13), 0.5 + Math.max(0, rise), gap / 2, wall);
+      box(0.34, 0.1, gap, side * (half + 0.13), 1.05 + Math.max(0, rise), gap / 2, trim);
+    }
+    box(1.5, 0.8, 1.2, half - 0.9, rise + 0.4, gap * 0.42, metal);
+    box(1.2, 0.05, 0.9, half - 0.9, rise + 0.83, gap * 0.42, lamp);
+  } else if (archetype === 'alley') {
+    for (const side of [-1, 1]) {
+      box(0.24, height + 3, gap + 0.4, side * (half + 0.12), (height + 3) / 2 - 0.5, gap / 2, wall);
+      for (let z = 0.8; z < gap; z += 1.8) box(0.06, 0.07, 1.1, side * (half - 0.03), 2.55, z, stripe);
+    }
+    // A dumpster and service pipes keep the lane from reading as a corridor.
+    box(1.25, 0.95, 0.8, -half + 0.75, 0.475, gap * 0.56, metal);
+    box(1.3, 0.08, 0.86, -half + 0.75, 0.98, gap * 0.56, trim);
+    box(0.12, height, 0.12, half - 0.24, height / 2, gap * 0.36, metal);
+    box(0.12, height, 0.12, half - 0.24, height / 2, gap * 0.72, metal);
+  } else {
+    for (const side of [-1, 1]) {
+      box(0.24, spanH, gap + 0.4, side * (half + 0.12), midY, gap / 2, wall);
+      // Waist/belt trim and a lit strip along each side.
+      box(0.05, 0.12, gap - 0.5, side * (half - 0.02), 1.02, gap / 2, trim);
+      box(0.05, 0.07, gap - 1.2, side * (half - 0.03), topY - 0.42, gap / 2, stripe);
+    }
+    box(half * 2 + 0.5, 0.22, gap + 0.5, 0, topY + 0.05, gap / 2, archetype === 'vestibule' ? trim : metal);
+    for (let z = 1.2; z < gap; z += 1.7) box(1.05, 0.05, 0.16, 0, topY - 0.1, z, lamp);
+  }
+  if (archetype === 'vestibule') {
+    // Glass frontage and a canopy facing the exit: a real building threshold.
+    for (const side of [-1, 1]) {
+      box(0.1, 2.35, gap - 1.2, side * (half - 0.05), rise + 1.6, gap / 2, mat(0x29465a, {metalness: 0.3, roughness: 0.22, transparent: true, opacity: 0.55}));
+      box(0.2, 2.65, 0.2, side * (half - 0.08), 1.38, 0.36, metal);
+      box(0.2, 2.65, 0.2, side * (half - 0.08), rise + 1.38, gap - 0.36, metal);
+    }
+    box(half * 2 + 1.2, 0.14, 1.1, 0, rise + 2.98, gap - 0.15, metal);
+    box(1.7, 0.42, 0.12, 0, rise + 2.62, gap - 0.56, lit(0xffd69a));
+  }
+  if (archetype === 'service') {
+    for (const side of [-1, 1]) {
+      box(0.3, height, 0.34, side * (half - 0.1), rise + height / 2, gap - 0.25, metal);
+      box(0.32, 0.5, 0.36, side * (half - 0.1), rise + 0.9, gap - 0.25, stripe);
+    }
+    box(half * 2 + 0.4, 0.55, 0.34, 0, rise + height - 0.2, gap - 0.25, metal);
+    box(1.8, 0.18, 0.16, 0, rise + height - 0.56, gap - 0.42, lamp);
+    box(0.26, 0.02, gap * 0.55, 0, 0.012, gap * 0.35, stripe);
+  }
+  // Frames around both doorways (the far frame sits on the destination floor).
+  for (const side of [-1, 1]) {
+    box(0.2, 2.75, 0.26, side * (half - 0.02), rise + 1.375, gap - 0.32, metal);
+    box(0.2, 2.75, 0.26, side * (half - 0.02), 1.375, 0.22, metal);
+  }
+  box(half * 2, 0.22, 0.26, 0, rise + 2.78, gap - 0.32, metal);
+  box(half * 2, 0.22, 0.26, 0, 2.78, 0.22, metal);
+  // Sliding leaves on the destination doorway.
+  const doors = [];
+  const leafMat = archetype === 'vestibule'
+    ? mat(0x35566b, {metalness: 0.35, roughness: 0.3, transparent: true, opacity: 0.72})
+    : mat(0x43515a, {metalness: 0.3, roughness: 0.62});
+  for (const side of [-1, 1]) {
+    const leaf = box(1.06, 2.62, 0.1, side * 0.58, rise + 1.31, gap - 0.34, leafMat);
+    doors.push({leaf, side});
+  }
+  // One soft practical light so the link reads under either lighting rig.
+  const pl = new THREE.PointLight(lampCol, 6, Math.max(8, gap * 1.7), 2);
+  pl.position.set(0, Math.min(topY - 0.5, rise + 2.6), gap * 0.5 + 0.0001);
+  group.add(pl);
+  owned.push(pl);
+  return {group, owned, doors, half, height, gap, rise};
+}
+
+// Destination-local path from the entrance to the first combat vantage, at
+// eye height, using the destination's own navigation graph where it has one.
+export function destinationLocalPath(wave, enterA, toScene) {
+  const target = V(wave.vantage.cam);
+  const eye = TRANSITION_EYE;
+  const inside = new THREE.Vector3(enterA.inside.x, (enterA.floorY || 0) + eye, enterA.inside.z);
+  const layout = wave.arcadeLayout;
+  if (wave.mode === 'vcop' && layout?.rooms?.length) {
+    const extras = toScene?.userData?.vcopNavObstacles || [];
+    const goalFloor = {x: target.x, y: enterA.floorY, z: target.z};
+    const plan = planVcopPath(layout, {x: enterA.inside.x, y: enterA.floorY, z: enterA.inside.z}, goalFloor, extras);
+    const pts = [];
+    if (plan && plan.length >= 2) {
+      for (const p of plan) {
+        const y = (p.y ?? enterA.floorY) + eye;
+        const v = new THREE.Vector3(p.x, y, p.z);
+        if (!pts.length || v.distanceTo(pts.at(-1)) > 0.08) pts.push(v);
+      }
+    }
+    if (!pts.length) pts.push(inside.clone());
+    const last = pts.at(-1);
+    if (last.distanceTo(target) > 0.05) pts.push(target.clone());
+    else pts[pts.length - 1] = target.clone();
+    return pts;
+  }
+  // Straight approach on the firing line; the doorway was placed behind the
+  // vantage along that line by destinationEntrance().
+  const pts = [inside.clone()];
+  if (inside.distanceTo(target) > 0.05) pts.push(target.clone());
+  else pts[0] = target.clone();
+  return pts;
+}
+
+// Continuous camera pose over the whole transition. `p` is the eased distance
+// fraction along the host path; the leg flips at the destination doorway and
+// the eye is converted back into destination-local coordinates there.
+function createSampler(stage) {
+  const {hostPts, cum, total, heading, M, kHandoff, handoffFrac, doors, gatePos, lights, fromScene, toScene, host, fromRoot, toRoot} = stage;
+  const fromBg = fromScene.background, toBg = toScene.background;
+  const colorLerp = (fromBg?.isColor && toBg?.isColor) ? new THREE.Color() : null;
+  const fromFog = fromScene.fog, toFog = toScene.fog;
+  const fogColor = new THREE.Color();
+  let lastMix = -1;
+  function setMix(t) {
+    t = clamp01(t);
+    if (Math.abs(t - lastMix) < 0.0005) return;
+    lastMix = t;
+    for (const l of lights) l.light.intensity = l.base * (l.side === 'from' ? (1 - t) : t);
+    if (colorLerp) {
+      colorLerp.copy(fromBg).lerp(toBg, t);
+      host.background = colorLerp;
+    } else {
+      host.background = t < 0.85 ? fromBg : toBg;
+    }
+    if (fromFog && toFog) {
+      if (!host.fog) host.fog = new THREE.Fog(0x000000, 1, 100);
+      fogColor.copy(fromFog.color).lerp(toFog.color, t);
+      host.fog.color.copy(fogColor);
+      host.fog.near = fromFog.near + (toFog.near - fromFog.near) * t;
+      host.fog.far = fromFog.far + (toFog.far - fromFog.far) * t;
+    } else if (fromFog && !host.fog) {
+      host.fog = new THREE.Fog(fromFog.color.clone(), fromFog.near, fromFog.far);
+    }
+    host.environment = t < 0.5 ? fromScene.environment : toScene.environment;
+  }
+  function sample(k) {
+    const t = clamp01(k);
+    const p = railProgress(t, 0.14);
+    const posHost = V(sampleTransfer(hostPts.map(p => p.toArray()), p));
+    const head = sampleHeading(heading, p);
+    const leg = t < kHandoff ? 'host' : 'destination';
+    const mix = clamp01(p / Math.max(0.0001, handoffFrac));
+    if (!stage.activated) {
+      setMix(mix);
+      const gateDist = posHost.distanceTo(gatePos);
+      const open = smooth((4.3 - gateDist) / 2.5);
+      for (const {leaf, side} of doors) leaf.position.x = side * (0.58 + 1.18 * open);
+    }
+    let cam, yaw, pitch;
+    if (leg === 'host') {
+      cam = posHost; yaw = head.yaw; pitch = head.pitch;
+    } else {
+      cam = M.invert(posHost);
+      yaw = head.yaw + M.theta;
+      pitch = head.pitch;
+    }
+    return {cam, look: cam.clone().add(lookDir(yaw, pitch)), yaw, pitch, leg, mix, posHost};
+  }
+  return {sample, setMix};
+}
+
+// Build the shared host scene for one transition. Returns null when the pair
+// cannot be joined (the caller keeps the legacy transfer as a fallback).
+export function createAreaTransition(opts) {
+  const {fromScene, toScene, fromWave, toWave, depSet, kind} = opts || {};
+  if (!fromScene || !toScene || !depSet || !toWave?.vantage) return null;
+  if (fromScene === toScene) return null;
+  const exitA = sourceExitAnchor(depSet);
+  const enterA = opts.enterA || destinationEntrance(toWave);
+  if (!exitA || !enterA) return null;
+  const profile = opts.profile || connectorProfile(kind);
+  const M = alignEntrance(exitA, enterA, profile.gap, profile.rise);
+
+  // Host path: actual current camera -> source exit -> connector -> dest door
+  // -> dest interior -> next combat vantage.
+  const hostPts = [];
+  const push = p => { const v = V(p); if (!hostPts.length || v.distanceTo(hostPts.at(-1)) > 0.05) hostPts.push(v); };
+  // A car-stop departure drives its brake prelude from the live camera to the
+  // parked position; the rail must begin at that same live camera.
+  if (depSet.carStop?.start) push(depSet.carStop.start);
+  for (const p of depSet.points) push(p);
+  const localPts = destinationLocalPath(toWave, enterA, toScene);
+  const thresholdLocal = new THREE.Vector3(enterA.pos.x, enterA.floorY + TRANSITION_EYE, enterA.pos.z);
+  const thresholdIdx = hostPts.length;
+  push(M.apply(thresholdLocal));
+  for (const p of localPts) push(M.apply(p));
+  const toTarget = V(toWave.vantage.cam);
+  push(M.apply(toTarget));
+  if (hostPts.length < 3) return null;
+
+  // Slightly rounded joints keep the eye smooth while staying clear of frames.
+  const rounded = roundTransferPath(hostPts.map(p => p.toArray()), 0.14).map(V);
+  const usePts = rounded.length >= hostPts.length ? rounded : hostPts;
+  // Locate the destination threshold in the (possibly denser) rounded path.
+  const roundedThreshold = M.apply(thresholdLocal);
+  let handIdx = 0, handDist = Infinity, acc = 0;
+  const cum = [0];
+  for (let i = 1; i < usePts.length; i++) {
+    acc += usePts[i].distanceTo(usePts[i - 1]);
+    cum.push(acc);
+    const d = usePts[i].distanceTo(roundedThreshold);
+    if (d < handDist) { handDist = d; handIdx = i; }
+  }
+  const total = cum.at(-1) || 1;
+  const handoffDist = Math.max(0, Math.min(total, cum[handIdx] - 0.4));
+  const handoffFrac = handoffDist / total;
+  const kHandoff = timeForDistance(handoffFrac, 0.14);
+
+  const fromDir = V(depSet.oldLook || fromWave?.vantage?.look || usePts[0]).sub(usePts[0]);
+  if (fromDir.lengthSq() < 1e-6) fromDir.set(0, 0, -1);
+  const rawToDir = V(toWave.vantage.look).sub(toTarget);
+  if (rawToDir.lengthSq() < 1e-6) rawToDir.set(0, 0, -1);
+  const toDirHost = M.applyDir(rawToDir);
+  const heading = railHeading(usePts, cum, fromDir, toDirHost);
+
+  // Host scene with independent roots for both environments.
+  const host = new THREE.Scene();
+  host.name = 'shared-transition';
+  const fromRoot = new THREE.Group(); fromRoot.name = 'from-area';
+  const toRoot = new THREE.Group(); toRoot.name = 'to-area';
+  host.add(fromRoot, toRoot);
+  fromRoot.add(fromScene);
+  toRoot.add(toScene);
+  toRoot.position.copy(M.placedPoint);
+  toRoot.rotation.y = M.theta;
+  // Offset the scene inside a child group so the rigid alignment pivot is the
+  // destination entrance anchor while the scene keeps identity transforms.
+  const toInner = new THREE.Group();
+  toRoot.remove(toScene);
+  toInner.add(toScene);
+  toInner.position.set(-enterA.pos.x, -enterA.pos.y, -enterA.pos.z);
+  toRoot.add(toInner);
+  host.updateMatrixWorld(true);
+
+  // Hide the destination's own sky backdrop while both environments render.
+  const hiddenBackdrops = [];
+  toScene.traverse(o => {
+    if (!o.visible) return;
+    const backdrop = o.userData?.keepBackdrop || o.name === '360-degree-background'
+      || (o.isMesh && o.material?.fog === false && o.material?.depthWrite === false && !o.material?.transparent
+        && o.geometry?.parameters?.width >= 100);
+    if (backdrop) { o.visible = false; hiddenBackdrops.push(o); }
+  });
+
+  // Lighting rigs of both scenes. Each rig fades in/out across the link so the
+  // destination is lit exactly as it will be after activation.
+  const lights = [];
+  const collectLights = (scn, side) => scn.traverse(o => { if (o.isLight) lights.push({light: o, base: o.intensity, side}); });
+  collectLights(fromScene, 'from');
+  collectLights(toScene, 'to');
+  for (const l of lights) if (l.side === 'to') l.light.intensity = 0;
+
+  const connector = buildConnector(profile, exitA, enterA, kind);
+  host.add(connector.group);
+  const gateLocal = new THREE.Vector3(0, TRANSITION_EYE, profile.gap - 0.32);
+  const gatePos = gateLocal.applyAxisAngle(new THREE.Vector3(0, 1, 0), exitA.yaw)
+    .add(new THREE.Vector3(exitA.pos.x, exitA.floorY, exitA.pos.z));
+
+  const stage = {
+    kind, profile, host, fromScene, toScene, fromRoot, toRoot, toInner, M, exitA, enterA,
+    hostPts: usePts, cum, total, heading, kHandoff, handoffDist, localPts,
+    connector: connector.group, connectorOwned: connector.owned, doors: connector.doors,
+    gatePos, lights, hiddenBackdrops, fromBg: fromScene.background,
+    dur: Math.max(1.15, total / 7.0),
+    fadeFree: true,
+    activated: false,
+    owns(scn) { return scn === host || scn === fromScene || scn === toScene; },
+  };
+  const sampler = createSampler(stage);
+  stage.sample = sampler.sample;
+  stage.setMix = sampler.setMix;
+  stage.destinationLocalPose = (k) => {
+    const s = sampler.sample(k);
+    return s.leg === 'destination' ? s : null;
+  };
+  // Detach both environments and hand the destination back at identity.
+  stage.activate = () => {
+    if (stage.activated) return toScene;
+    stage.activated = true;
+    for (const o of hiddenBackdrops) o.visible = true;
+    for (const l of lights) l.light.intensity = l.base;
+    fromRoot.remove(fromScene);
+    toRoot.remove(toInner);
+    toInner.remove(toScene);
+    host.remove(connector.group);
+    host.remove(fromRoot); host.remove(toRoot);
+    for (const owned of connector.owned) { if (owned?.dispose) owned.dispose(); }
+    toScene.position.set(0, 0, 0);
+    toScene.rotation.set(0, 0, 0);
+    toScene.scale.set(1, 1, 1);
+    toScene.updateMatrixWorld(true);
+    return toScene;
+  };
+  stage.release = () => {
+    if (!stage.activated) {
+      stage.activated = true;
+      for (const o of hiddenBackdrops) o.visible = true;
+      for (const l of lights) l.light.intensity = l.base;
+      if (fromScene.parent === fromRoot) fromRoot.remove(fromScene);
+      if (toScene.parent === toInner) toInner.remove(toScene);
+      host.remove(connector.group);
+      for (const owned of connector.owned) { if (owned?.dispose) owned.dispose(); }
+      toScene.position.set(0, 0, 0); toScene.rotation.set(0, 0, 0); toScene.scale.set(1, 1, 1);
+    }
+    host.environment = null;
+  };
+  return stage;
+}
