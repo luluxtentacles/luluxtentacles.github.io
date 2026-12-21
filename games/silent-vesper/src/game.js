@@ -422,6 +422,8 @@ export function stepCoverTransition(ch,dt) {
   if(t>=1 && lt>=1)ch.coverMotion=null;
 }
 
+function elevatedVcopGuard(ch) { return S.wave?.mode === 'vcop' && !!ch.upperPost && ch.role !== 'boss'; }
+
 export function popFromCover(ch) {
   if(ch.openingHidden)return;
   chooseCoverPeek(ch);
@@ -434,6 +436,7 @@ export function popFromCover(ch) {
   ch.kick = 0;
   ch.inDanger = false;
   ch.reactT = 0;
+  if(elevatedVcopGuard(ch)) ch.upperExposeUntil = S.clock + 7 + Math.random()*2;
   if (ch.role === 'boss' && (ch.bossBattle||ch.rpgBoss)) {
     const sniperBoss = !!(S.wave && S.wave.mode === 'sniper');
     const wait = ch.rpgBoss?rocketLockSeconds(ch,'sniper'):sniperBoss ? BOSS_POST_PEEK_AIM : VCOP_BOSS_AIM;
@@ -452,6 +455,7 @@ export function popFromCover(ch) {
 
 export function duckIntoCover(ch, baseDelay) {
   if(ch.openingHidden)return;
+  if(elevatedVcopGuard(ch) && !ch.hidden && S.clock < (ch.upperExposeUntil ?? -Infinity)) { ch.popT=Math.max(ch.popT||0,.3); return; }
   releaseAimSlot(ch);
   ch.walk=null;
   ch.coverState = 'cover';
@@ -459,7 +463,7 @@ export function duckIntoCover(ch, baseDelay) {
   beginCoverTransition(ch, Number.isFinite(ch.coverX) ? ch.coverX : ch.x,
     Number.isFinite(ch.coverZ) ? ch.coverZ : ch.z, 1);
   setCharHidden(ch, true);
-  ch.popT = coverHideDelay(ch, baseDelay);
+  ch.popT = elevatedVcopGuard(ch) ? .45 + Math.random()*.3 : coverHideDelay(ch, baseDelay);
   ch.peekStyle = ch.peekStyle || 'low';
   ch.reactT = 0;
   if (ch.role === 'boss' && (ch.bossBattle||ch.rpgBoss)) {
@@ -3314,7 +3318,7 @@ function stepAreaMode(dt) {
       }
       if(ch.role==='enemy'&&ch.hasCover&&!ch.captor&&!ch.aimSlot&&!ch.runT&&!ch.coverMotion&&ch.popUp&&S.clock>=(ch.decisionAt||0)){
         ch.decisionAt=S.clock+2+Math.random()*3;
-        if(Math.random()<.38){ch.aimWait=.9+Math.random()*1.5;duckIntoCover(ch,ch.aimWait);continue;}
+        if(!elevatedVcopGuard(ch)&&Math.random()<.38){ch.aimWait=.9+Math.random()*1.5;duckIntoCover(ch,ch.aimWait);continue;}
       }
     }
     if (ch.role === 'boss' && ch.bossBattle && (ch.bossWaitingClear || ch.bossRetreating)) continue;
@@ -5448,7 +5452,7 @@ function takeCoverFromFire(ch, chance) {
       || ch.roadGroup !== (S.road ? S.road.idx : 0))) return false;
   ch.reactT = 0;
   if(vcop&&!ch.upperPost&&Math.random()<.65){ch.relocateT=0;beginCoverMove(ch,true,S.road?.idx??0);return true;}
-  if(ch.upperPost){duckIntoCover(ch,.34);return true;}
+  if(ch.upperPost){if(elevatedVcopGuard(ch)&&(S.clock<(ch.upperExposeUntil??-Infinity)||Math.random()<.85))return false;duckIntoCover(ch,.34);return true;}
   const dist=Math.hypot(ch.x-ch.coverX,ch.z-ch.coverZ);
   if(dist<1.5) duckIntoCover(ch,0.12+Math.random()*0.16);
   else if(!startCoverRun(ch,ch.coverX,ch.coverY,ch.coverZ,5.3)) duckIntoCover(ch,0.15);
@@ -7479,7 +7483,7 @@ function update(dt) {
         }
         else if(S.wave?.mode==='vcop'){
           resetVcopAim(ch,true);
-          if(shotFired&&ch.hasCover)duckIntoCover(ch,.25+Math.random()*.3);
+          if(shotFired&&ch.hasCover&&!elevatedVcopGuard(ch))duckIntoCover(ch,.25+Math.random()*.3);
         }
         else{
           ch.aimWait=nextAimDelay(ch);
