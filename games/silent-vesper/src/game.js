@@ -4917,7 +4917,9 @@ function finishWaveIfClear() {
   // the live board, not just the counter, so backup still due to arrive
   // (VCOP reserves, chase reserves, roof reinforcements) can never be skipped.
   if (S.chars.some((c) => c.isTarget && !c.down && !c.escaped)||S.rockets?.some(r=>!r.down)) return false;
-  if (S.targetsDown < S.targetsTotal) return false;
+  // Escaped/unreachable reinforcements are resolved, not kills. The live board
+  // above is authoritative; never require a kill for an actor that has left.
+  if (S.road && (S.road.moving || S.road.idx < S.road.stops.length - 1)) return false;
   if (S.wave.bomb && !S.bombDone) return false;
   S.roundCallout = null;
   const lastWave = S.waveIdx + 1 >= S.contract.waves.length;
@@ -6950,9 +6952,8 @@ function update(dt) {
     if(S.contractLeaveT>0){S.contractLeaveT=Math.max(0,S.contractLeaveT-dt);if(S.contractLeaveT===0)for(const c of S.chars)if(c.role==='contract'&&!c.down&&!c.escaped)startContractFlee(c);}
     stepBarrels();
     stepVcopHelis(dt);stepIncomingRockets(dt);if(S.phase!=='playing')return;
-    if (S.wave && S.wave.mode === 'chase') {
-      if (S.phase === 'playing' && !S.shot) finishWaveIfClear();
-    }
+    // Recheck after asynchronous reserve exits and after the final rail stop.
+    if (S.phase === 'playing' && !S.shot) finishWaveIfClear();
     // safety net: if every captor is down but the rescue did not fire on the
     // killing shot (e.g. the round also clipped a bystander), free the hostage now
     if (S.wave && S.wave.hostageCount && !S.waveRescued) tryRescueHostage();
