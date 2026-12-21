@@ -269,7 +269,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
   // (with spare spots left for cover-to-cover sprints), on top of any captors.
   if (!bossBattle && isVcop && vp && vp.arcadeLayout && Array.isArray(vp.arcadeLayout.enemySpots)) {
     const per = [0, 1, 2].map((si) => vp.arcadeLayout.enemySpots.filter((sp) => sp.scene === si).length);
-    const wantCover = per.reduce((a, n) => a + Math.min(4+rules.extraPerRoom, n), 0);
+    const wantCover = per.reduce((a, n) => a + Math.min(9, n), 0);
     const heavies = (wcfg.boss ? 1 : 0) + (wcfg.subboss ? 1 : 0);
     gunmen = Math.max(0, wantCover - heavies + captorCount);
   }
@@ -281,7 +281,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
       const spots = vp.arcadeLayout.enemySpots;
       gunmen = [0, 1, 2].reduce((sum, si) => {
         const roomSpots = spots.filter((s) => s.scene === si).length;
-        return sum + Math.min(3+rules.extraPerRoom, Math.max(0, roomSpots - 3));
+        return sum + Math.min(9, Math.max(0, roomSpots - 3));
       }, 0);
     } else if (areaMode === 'sniper') {
       gunmen = 4 + rules.extraGuards;
@@ -438,7 +438,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
         // A reserved boss cover can make the crowd-gap test too strict.
         // Preserve 3 defenders per room before spilling into a later room.
         const hit = sameSection.find(s => farFromChars(s, CROWD_GAP))
-          || (bossBattle ? sameSection.find(s => farFromChars(s, 0.65)) || sameSection[0] : null);
+          || sameSection.find(s => farFromChars(s, 0.65));
         if (hit) { usedSpots.add(hit.id); usedGroups.add(hit.group); return hit; }
       }
       return takeSpots(1, null, true, armedPool)[0] || null;
@@ -753,7 +753,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
 // actual downstairs corridors into the lower wings.
 export function makeRoofOperation(seed,stageIndex,difficulty='normal'){
   const roofTheme=stageIndex%2?'harbour':'communications',locId='skyline';
-  const layout=generateVcopLayout({seed,stageIndex,waveIndex:7,style:'rooms',rooftop:true,roofTheme,locId,minCovers:difficultyRules(difficulty).coverMinimum});
+  const layout=generateVcopLayout({seed,stageIndex,waveIndex:7,style:'rooms',rooftop:true,roofTheme,locId,minCovers:12});
   const flight=rooftopFlight(layout),initial=aerialPose(flight,0),room=layout.rooms[0];
   const rng=mulberry32((seed^0x4189d32f^Math.imul(stageIndex+1,97))>>>0);
   const def={...STAGES[0],title:roofTheme==='harbour'?'Harbour relay insertion':'Glassline tower insertion',location:locId};
@@ -913,7 +913,7 @@ export function makeStageContract(seed, index, route, difficulty = 'normal') {
     } else if (waveMode === 'vcop') {
       const style = vcopStyles[vcopSlot++ % vcopStyles.length];
       const arc = generateVcopLayout({
-        seed, stageIndex: si, waveIndex: wi, route: 'a', style, locId: si===4&&!isBossWave?'metro':waveLocId, roomTheme:si!==4&&style==='rooms'&&!isBossWave&&!EXPANSION_SPECS[waveLocId]?(['mall','office','clinic','foodhall','theatre',undefined][si%6]):undefined, minCovers:rules.coverMinimum,
+        seed, stageIndex: si, waveIndex: wi, route: 'a', style, locId: si===4&&!isBossWave?'metro':waveLocId, roomTheme:si!==4&&style==='rooms'&&!isBossWave&&!EXPANSION_SPECS[waveLocId]?(['mall','office','clinic','foodhall','theatre',undefined][si%6]):undefined, minCovers:12,
       });
       vp = {
         name: arc.name, cam: arc.scenes[0].cam, look: arc.scenes[0].look,
@@ -1141,7 +1141,7 @@ export function makeTestContract(seedStr, route, difficulty = 'normal') {
   }else if (mode === 'vcop') {
     const arc = sc.train?metroLine(seed):generateVcopLayout({
       seed, stageIndex: 0, waveIndex: 0, route: route === 'b' ? 'b' : 'a',
-      style: sc.style || 'rooms', roomTheme:sc.roomTheme, connectorStyle:sc.connectorStyle, locId, minCovers:difficultyRules(difficulty).coverMinimum,
+      style: sc.style || 'rooms', roomTheme:sc.roomTheme, connectorStyle:sc.connectorStyle, locId, minCovers:12,
     });
     vp = {
       name: arc.name, cam: arc.scenes[0].cam, look: arc.scenes[0].look,
