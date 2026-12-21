@@ -10,8 +10,8 @@ for(const from of ['vcop','sniper','chase'])for(let stage=0;stage<10;stage++){
  for(const route of options){
   const ordered=reorderForEntry([mode('vcop'),mode('chase'),mode('sniper'),{mode:'vcop',bossBattle:true}],route);
   assert.equal(ordered[0].mode,entryMode(route));assert.ok(ordered[3].bossBattle);
-  const cycle=['chase','vcop','sniper'],offset=cycle.indexOf(ordered[0].mode);
-  assert.deepEqual(ordered.slice(0,3).map(w=>w.mode),[0,1,2].map(i=>cycle[(i+offset)%3]));
+  const order=['vcop','chase','sniper'].filter(m=>m!==entryMode(route));
+  assert.deepEqual(ordered.slice(1,3).map(w=>w.mode),order);
  }
 }
 for(const side of [-1,1]){
@@ -28,9 +28,10 @@ for(const side of [-1,1]){
 console.log('Two-route rotation and shared real stair navigation tests passed.');
 const {arcadeThreatVisual}=await import('../src/aim-budget.js?v=sv105');
 for(const span of [.8,2,4,6]){
- assert.equal(arcadeThreatVisual(span,span).urgent,span<=.5);
- assert.equal(arcadeThreatVisual(.5,span).urgent,true);
- assert.equal(arcadeThreatVisual(.501,span).urgent,false);
+ const lead=1;
+ assert.equal(arcadeThreatVisual(span,span).urgent,span<=lead);
+ assert.equal(arcadeThreatVisual(lead,span).urgent,true);
+ assert.equal(arcadeThreatVisual(lead+.001,span).urgent,false);
  assert.equal(arcadeThreatVisual(.2,span).urgent,true);
  assert.equal(arcadeThreatVisual(0,span).intensity,1);
 }
