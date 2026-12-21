@@ -713,7 +713,7 @@ let CHASE_SCENES={};
 let ui = {};
 let music = null, dieSnd = null, reloadSnd = null;
 const emptyVoices = [];
-const playerReports={rifle:{file:'assets/audio/shot.ogg',voices:[],idx:0},pistol:{file:'assets/audio/player-pistol.mp3',voices:[],idx:0},shotgun:{file:'assets/audio/shotgun-report.wav',voices:[],idx:0},smg:{file:'assets/audio/smg-report.wav?v=sv108',voices:[],idx:0}};
+const playerReports={rifle:{file:'assets/audio/shot.ogg',voices:[],idx:0},pistol:{file:'assets/audio/player-pistol.mp3',voices:[],idx:0},shotgun:{file:'assets/audio/shotgun-report.wav',voices:[],idx:0},smg:{file:'assets/audio/smg-001.mp3',voices:[],idx:0},machinegun:{file:'assets/audio/smg-report.wav?v=sv108',voices:[],idx:0}};
 const enemyShotPools = { assault: [], pistol: [], heavy: [], sniper: [], shotgun: [] };
 const enemyShotIdx = { assault: 0, pistol: 0, heavy: 0, sniper: 0, shotgun: 0 };
 let emptyVoiceIdx = 0;
@@ -755,7 +755,7 @@ function ensureAudio() {
     // ready immediately, so a missing file, codec or slow download cannot
     // swallow the first shot (or any later shots).
     for(const [kind,report] of Object.entries(playerReports)){
-      if(kind!=='shotgun'&&kind!=='smg'){const wave=reportSamples(kind,AC.sampleRate);
+      if(!['shotgun','smg','machinegun'].includes(kind)){const wave=reportSamples(kind,AC.sampleRate);
       report.fallback=AC.createBuffer(1,wave.length,AC.sampleRate);
       report.fallback.getChannelData(0).set(wave);}
       fetch(report.file).then(r=>{if(!r.ok)throw Error('report unavailable');return r.arrayBuffer();})
@@ -772,8 +772,8 @@ function playPlayerReport(kind){
     try{
       const src=AC.createBufferSource(), gain=AC.createGain();
       src.buffer=report.decoded||report.fallback;
-      if(kind==='smg')src.playbackRate.value=.94+Math.random()*.065;
-      gain.gain.value=kind==='smg'?1.18:report.decoded?1.55:2.25;
+      if(kind==='machinegun')src.playbackRate.value=.94+Math.random()*.065;
+      gain.gain.value=kind==='smg'?2.55:kind==='machinegun'?1.18:report.decoded?1.55:2.25;
       src.connect(gain);gain.connect(master);src.start();
       return true;
     }catch(e){return false;}
@@ -784,7 +784,7 @@ function playPlayerReport(kind){
   const a=report.voices[report.idx++%report.voices.length];
   const retry=()=>{if(S.muted||!AC)return;AC.resume().then(web).catch(()=>{});};
   if(!a){retry();return;}
-  try{a.pause();a.currentTime=0;a.volume=kind==='smg'?.82:.55;a.muted=false;Promise.resolve(a.play()).catch(retry);}
+  try{a.pause();a.currentTime=0;a.volume=kind==='smg'?1:kind==='machinegun'?.82:.55;a.muted=false;Promise.resolve(a.play()).catch(retry);}
   catch(e){retry();}
 }
 function tone(freq, dur, type, gain, slideTo, delay) {
@@ -4279,7 +4279,7 @@ function stepSniperLasers(dt){
     const isRocket=rocketAim(ch);
     const isSniper=ch.role==='sniper';
     if(S.phase!=='playing'||S.rail||S.road?.moving||(!isSniper&&!isRocket)||!ch.isTarget||ch.down||ch.escaped||ch.pendingChase||ch.pendingRoof||!isAimingAtPlayer(ch))continue;
-    if(isSniper&&(ch.aimT??0)>DANGER_MARKER_LEAD)continue;
+    if(isSniper&&!isRocket&&(ch.aimT??0)>DANGER_MARKER_LEAD)continue;
     active.add(ch);
     let l=sniperLasers.get(ch);
     if(!l){
@@ -4297,6 +4297,13 @@ function stepSniperLasers(dt){
       const f=wideCam.getWorldDirection(new THREE.Vector3()).normalize();
       target=wideCam.position.clone().addScaledVector(f,1.4);
       progress=clamp(1-(ch.aimT??0)/l.start,0,1);
+      // Only the live green targeting beam owns this timer. No queued
+      // tones survive cancellation, pod destruction or the launch itself.
+      l.beepWait=(l.beepWait||0)-dt;
+      if(l.beepWait<=0&&ch.aimT>0){
+        tone(720+540*progress,.085,'sine',.68);
+        l.beepWait=.53-.41*progress;
+      }
       const pulse=.78+.22*Math.sin((S.clock||0)*16);
       l.mesh.material.opacity=Math.min(1,(.60+progress*.30)*pulse);
       l.dot.material.opacity=Math.min(1,.68+progress*.32);
@@ -4694,7 +4701,7 @@ function fire() {
   });
   S.flash = REDUCED ? 0.3 : 1;
   S.mark = 0;
-  playPlayerReport((weapon==='smg'||weapon==='machinegun')?'smg':weapon==='shotgun'?'shotgun':weapon==='rifle'?'rifle':'pistol');
+  playPlayerReport(weapon);
   updateHud();
   if (immediate) {
     // Resolve on the click itself so rapid clicks become immediate shots rather
@@ -7734,7 +7741,7 @@ async function init() {
   music.preload = 'auto';
   music.volume = 0.04;
   for(const [kind,report] of Object.entries(playerReports)){
-    const url=(kind==='shotgun'||kind==='smg')?report.file:URL.createObjectURL(new Blob([reportWav(reportSamples(kind))],{type:'audio/wav'}));
+    const url=['shotgun','smg','machinegun'].includes(kind)?report.file:URL.createObjectURL(new Blob([reportWav(reportSamples(kind))],{type:'audio/wav'}));
     for(let i=0;i<3;i++){const a=new Audio(url);a.preload='auto';a.volume=.55;report.voices.push(a);}
   }
   dieSnd = new Audio('assets/audio/oof.mp3');
