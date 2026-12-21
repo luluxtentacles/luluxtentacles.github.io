@@ -4,7 +4,7 @@ import {crewLimit,roofShell,outsideAccess,nextActivity,phaseGuard} from './conti
 import {restoreStairwellVolume} from './stairwell.js?v=sv127';
 import {roundTransferPath, transferKind} from './mission-transit.js?v=sv124';
 import {firstRailObstruction,stopShortOf} from './rail-clearance.js?v=sv126';
-import {createAreaTransition, disposeSceneTree, preservedResources, vcopSceneKey} from './area-streaming.js?v=sv130';
+import {createAreaTransition, destinationEntrance, destinationLocalPath, disposeSceneTree, preservedResources, vcopSceneKey} from './area-streaming.js?v=sv132';
 import {desktopAim} from './desktop-aim.js?v=sv107';
 import {loadVehicleArt} from './asset-models.js?v=sv124';
 import {barragePattern,makeRocket,stepRocket,rocketHit,damageRocket,launcherDamage,machineAttackPlan} from './rocket-projectiles.js?v=sv108';
@@ -1273,7 +1273,14 @@ function prepareWaveEntry(contract, index) {
     }
     return WORLD_SCENES[key];
   }
-  if (wave.mode === 'chase' || wave.airborne || wave.roofLanding) return null;
+  if (wave.mode === 'chase') {
+    // Cache the chase road without switching the active chase rig.
+    const active = CHASE_SCENE;
+    const entry = ensureChaseScene(!!wave.forwardChase);
+    CHASE_SCENE = active;
+    return entry;
+  }
+  if (wave.airborne || wave.roofLanding) return null;
   if (wave.missionLayout || (!wave.airSniper && (wave.mode === 'vcop' || wave.arcade || wave.vantage?.arcade))) {
     return ensureVcopScene(locId, wave.missionLayout || wave.arcadeLayout || VCOP_LAYOUT, wave, true, index);
   }
@@ -1835,7 +1842,7 @@ function loadWave(wave, opts) {
   S.flank=0;S.flankX=0;
   S.waveT = 0;
   S.aimHandoff = 0;
-  S.nextEntryAt=0;S.roofReleaseT=0;S.lastChaseArrival=0;S.chasePhase=0;S.chasePhaseT=0;S.convoyRetreat=null;S.chaseElapsed=0;S.boardingTime=null;S.fleePlanAfter=0;S.navAfter=0;S.reserveCheckAfter=0;
+  S.nextEntryAt=0;S.roofReleaseT=0;S.lastChaseArrival=0;S.chasePhase=0;S.chasePhaseT=0;S.convoyRetreat=null;S.chaseElapsed=0;S.boardingTime=null;S.chaseLaunch=0;S.fleePlanAfter=0;S.navAfter=0;S.reserveCheckAfter=0;
   S.waveShot = false;
   S.sniperAwake = false;S.roofReleaseT=0;
   S.roofLandingT = 0.9;
@@ -4412,7 +4419,22 @@ function startRail(nextIdx, opts) {
 // Built at the destination's own local coordinates; the real wave load takes
 // over at the doorway with the same poses, so nobody pops into existence.
 function buildDestinationPreview(wave, destScene) {
-  if (!wave || wave.mode === 'chase' || wave.airborne || wave.mechanicalEncounter) return null;
+  if (!wave || wave.airborne || wave.mechanicalEncounter) return null;
+  if (wave.mode === 'chase') {
+    // The parked car the player walks up to and gets into; the live chase
+    // cabin replaces it at the doorway with identical local transforms.
+    const g = new THREE.Group();
+    g.name = 'destination-preview';
+    const vehicle = createUrbanVehicle({color: 0x304d61, variant: 1, player: true});
+    const forward = !!wave.forwardChase;
+    vehicle.position.set(.54, 0, forward ? .62 : -.62);
+    vehicle.rotation.y = forward ? Math.PI : 0;
+    g.add(vehicle);
+    g.position.set(wave.vantage.cam.x, 0, wave.vantage.cam.z);
+    g.rotation.y = Math.PI;
+    destScene.add(g);
+    return g;
+  }
   const group = new THREE.Group();
   group.name = 'destination-preview';
   for (const ch of wave.chars || []) {
@@ -4440,24 +4462,31 @@ function buildDestinationPreview(wave, destScene) {
 // returns false) only when the destination cannot be physically joined.
 function beginSharedTransition(nextIdx, opts, fromWave, nextWave, oldCam, oldLook, set, linkedRoof) {
   if (linkedRoof || set.continuous || set.parkedHeli || set.flightCabin) return false;
-  if (nextWave.mode === 'chase' || nextWave.airborne || nextWave.roofLanding) return false;
+  if (nextWave.airborne || nextWave.roofLanding) return false;
   if (fromWave.airborne || !scene) return false;
+  const kind = transferKind(fromWave, nextWave);
+  if (kind === 'car-continuation') return false;
   let destEntry = null;
   try { destEntry = prepareWaveEntry(S.contract, nextIdx); } catch (e) { console.warn('Destination preparation failed; using legacy transfer', e); return false; }
   if (!destEntry?.scene || destEntry.scene === scene) return false;
+  // Validate the destination approach in destination-local space now, while
+  // the scene still has identity transforms; once parented into the host its
+  // world boxes live in host coordinates.
+  let enterA = null, localPts = null;
+  try {
+    enterA = destinationEntrance(nextWave);
+    localPts = enterA ? destinationLocalPath(nextWave, enterA, destEntry.scene) : null;
+    if (!enterA) return false;
+    if (localPts && firstRailObstruction(destEntry.scene, localPts, [])) return false;
+  } catch (e) { console.warn('Destination approach unavailable; using legacy transfer', e); return false; }
   let stage = null;
   try {
     stage = createAreaTransition({
       fromScene: scene, toScene: destEntry.scene, fromWave, toWave: nextWave, depSet: set,
-      kind: transferKind(fromWave, nextWave),
+      kind, enterA, localPts,
     });
   } catch (e) { console.warn('Shared transition unavailable; using legacy transfer', e); stage = null; }
   if (!stage) return false;
-  // The destination approach must not pass through the destination's own walls.
-  if (stage.localPts && firstRailObstruction(destEntry.scene, stage.localPts, [])) {
-    stage.release();
-    return false;
-  }
   const toCam = new THREE.Vector3(nextWave.vantage.cam.x, nextWave.vantage.cam.y, nextWave.vantage.cam.z);
   const toLook = new THREE.Vector3(nextWave.vantage.look.x, nextWave.vantage.look.y, nextWave.vantage.look.z);
   const preview = buildDestinationPreview(nextWave, destEntry.scene);
@@ -4551,6 +4580,9 @@ function finishRail() {
   const ni = r.nextIdx;
   S.waveIdx = ni;
   const nextWave = S.contract.waves[ni];
+  // Stepping into the parked car: ease the road up to speed instead of
+  // snapping from the doorway walk to full chase motion.
+  if (nextWave?.mode === 'chase' && r.mode === 'stream') S.chaseLaunch = 0.85;
   queueNextEnvironment();
   // settle the camera exactly on the vantage so the held view starts clean
   if (nextWave && nextWave.vantage) {
@@ -6827,7 +6859,13 @@ function update(dt) {
   }
   if(S.wave?.mode==='chase'&&['playing','resolved'].includes(S.phase)){
       const rail=S.rail,k=rail?clamp(rail.t/rail.dur,0,1):1;
-      const motion=rail?.mode==='departure'?(rail.set?.carStop?carStopProgress(k).speed:1):rail?.set?.boarding?pullAway(k).speed:1;
+      let motion=rail?(rail.mode==='departure'?(rail.set?.carStop?carStopProgress(k).speed:1):rail.mode==='stream'?0:rail.set?.boarding?pullAway(k).speed:1):1;
+      if(!rail&&(S.chaseLaunch||0)>0){
+        // Ease the road up to speed after stepping into the parked car.
+        const q=clamp(1-(S.chaseLaunch||0)/0.85,0,1);
+        motion*=q*q*(3-2*q);
+        S.chaseLaunch=Math.max(0,S.chaseLaunch-dt);
+      }
       if(S.boardingTime!=null){
         S.boardingTime=rail?.set?.boarding?k:S.boardingTime+dt/6.5;
         if(S.boardingTime>=1.2)S.boardingTime=null;

@@ -14,6 +14,7 @@ const THREE = await import('three');
 const {makeTestContract, makeStageContract} = await import('../src/contracts.js');
 const {buildLocation} = await import('../src/world-builders.js');
 const {buildVcopStage} = await import('../src/vcop-stage.js');
+const {buildChaseStage} = await import('../src/chase-stage.js?v=sv107');
 const {firstRailObstruction} = await import('../src/rail-clearance.js');
 const {buildDeparture, arrivalPose} = await import('../src/destination-arrival.js');
 const {isContinuousClimb} = await import('../src/stairwell.js?v=sv127');
@@ -21,7 +22,7 @@ const {transferKind} = await import('../src/mission-transit.js?v=sv124');
 const {
   createAreaTransition, destinationEntrance, alignEntrance, sourceExitAnchor, connectorProfile,
   destinationLocalPath, disposeSceneTree, preservedResources, vcopSceneKey,
-} = await import('../src/area-streaming.js?v=sv130');
+} = await import('../src/area-streaming.js?v=sv132');
 
 const V = p => new THREE.Vector3(p.x ?? p[0], p.y ?? p[1], p.z ?? p[2]);
 const forward = yaw => new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
@@ -29,7 +30,8 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 function buildWaveScene(wave) {
   const s = new THREE.Scene();
-  if (wave.mode === 'vcop' && wave.arcadeLayout) buildVcopStage(s, wave.location, wave.arcadeLayout);
+  if (wave.mode === 'chase') buildChaseStage(s, {forward: !!wave.forwardChase});
+  else if (wave.mode === 'vcop' && wave.arcadeLayout) buildVcopStage(s, wave.location, wave.arcadeLayout);
   else buildLocation(s, wave.location);
   s.updateMatrixWorld(true);
   return s;
@@ -53,9 +55,11 @@ function buildPair(from, to) {
   if (!depSet || depSet.continuous || depSet.parkedHeli || depSet.flightCabin) return null;
   const exitA = sourceExitAnchor(depSet);
   const enterA = destinationEntrance(to);
+  const localPts = destinationLocalPath(to, enterA, toScene);
+  assert.equal(firstRailObstruction(toScene, localPts, []), null, 'destination approach clear before parenting');
   const profile = connectorProfile(transferKind(from, to));
-  const stage = createAreaTransition({fromScene, toScene, fromWave: from, toWave: to, depSet, enterA, profile, kind: transferKind(from, to)});
-  return {fromScene, toScene, cam, look, depSet, exitA, enterA, profile, stage, from, to};
+  const stage = createAreaTransition({fromScene, toScene, fromWave: from, toWave: to, depSet, enterA, localPts, profile, kind: transferKind(from, to)});
+  return {fromScene, toScene, cam, look, depSet, exitA, enterA, localPts, profile, stage, from, to};
 }
 
 function checkStage(pair, label) {
@@ -124,11 +128,16 @@ function checkStage(pair, label) {
     const hit = firstRailObstruction(stage.connector, inLink, doors);
     assert.equal(hit, null, `${label}: connector path blocked at ${hit && hit.point.toArray().map(n => n.toFixed(1))}`);
   }
-  // 6. Destination approach is clear of the destination's own walls.
-  const destHit = firstRailObstruction(toScene, stage.localPts, []);
+  // 6. Destination approach is clear of the destination's own walls (checked
+  // in host space now that the destination is parented under the rigid move).
+  const destHit = firstRailObstruction(toScene, stage.localPts.map(p => M.apply(p)), []);
   assert.equal(destHit, null, `${label}: destination approach blocked at ${destHit && destHit.point.toArray().map(n => n.toFixed(1))}`);
-  // 7. No black overlay: the shared stage is explicitly fade-free.
+  // 7. No black overlay: the shared stage is explicitly fade-free, and local
+  // lights keep full intensity for the whole walk so nothing dims mid-way.
   assert.equal(stage.fadeFree, true, `${label}: fade-free flag`);
+  const locals = stage.lights.filter(l => l.local);
+  stage.sample(0); stage.sample(0.5); stage.sample(0.95);
+  for (const l of locals) assert(Math.abs(l.light.intensity - l.base) < 1e-6, `${label}: local light dimmed mid-transition`);
   // 8. Activation hands the destination back pristine and disposes the connector.
   const toChildren = toScene.children.length;
   const toPos = toScene.position.clone();
@@ -147,7 +156,7 @@ function checkStage(pair, label) {
 }
 
 // --- Scenario transitions covering the physical designs ---------------------
-const scenarios = ['TROOFESCAPE', 'TUPSTAIRS', 'TEXITSTREET', 'TSTREETENTRY', 'TDISEMBARK', 'TELEVATOR', 'TCITY', 'TROOFSNIPER'];
+const scenarios = ['TROOFESCAPE', 'TUPSTAIRS', 'TEXITSTREET', 'TSTREETENTRY', 'TDISEMBARK', 'TBOARD', 'TELEVATOR', 'TCITY', 'TROOFSNIPER'];
 let checked = 0;
 const seenKinds = new Set();
 for (const code of scenarios) {
@@ -155,11 +164,10 @@ for (const code of scenarios) {
   const waves = contract.waves;
   for (let i = 0; i + 1 < waves.length; i++) {
     const from = waves[i], to = waves[i + 1];
-    if (from.mode === 'chase' || from.airborne) {
-      if (!(from.mode === 'chase' && to.mode === 'vcop')) continue;
-    }
-    if (to.mode === 'chase' || to.airborne || to.roofLanding || to.mechanicalEncounter || to.missionLayout) continue;
-    if (from.mechanicalEncounter || from.airborne) continue;
+    if (from.airborne) continue;
+    if (to.airborne || to.roofLanding || to.mechanicalEncounter || to.missionLayout) continue;
+    if (from.mechanicalEncounter) continue;
+    if (from.mode === 'chase' && transferKind(from, to) === 'car-continuation') continue;
     if (isContinuousClimb(from, to)) continue;
     const pair = buildPair(from, to);
     if (!pair || !pair.stage) continue;
@@ -169,7 +177,7 @@ for (const code of scenarios) {
   }
 }
 assert(checked >= 8, `expected at least 8 scenario transitions, checked ${checked}`);
-for (const need of ['doorway', 'exit-side-street', 'building-entry', 'stairs-up']) {
+for (const need of ['doorway', 'exit-side-street', 'building-entry', 'stairs-up', 'garage-exit']) {
   assert(seenKinds.has(need), `scenario coverage missing transition kind ${need} (saw ${[...seenKinds].join(', ')})`);
 }
 console.log(`Scenario transitions checked: ${checked} across ${[...seenKinds].join(', ')}`);

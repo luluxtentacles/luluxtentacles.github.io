@@ -126,6 +126,7 @@ export function destinationEntrance(wave) {
         pos: {x: door.x, y: r.floorY || 0, z: door.z},
         yaw: yawOf(-inward.x, -inward.z),
         floorY: r.floorY || 0,
+        eye: TRANSITION_EYE,
         width: 2.5, height: 2.8,
         inside: {x: inside.x, y: r.floorY || 0, z: inside.z},
         insideDir: inward,
@@ -133,16 +134,19 @@ export function destinationEntrance(wave) {
       };
     }
   }
-  // Sniper / overworld / mechanical arena: the doorway sits just behind the
-  // firing position on the line the camera is already facing, so the final
-  // stretch walks straight into the vantage without a swivel.
+  // Sniper / overworld / mechanical arena / chase seat: the doorway sits just
+  // behind the firing position on the line the camera is already facing, so
+  // the final stretch walks straight into the vantage without a swivel.
   const depth = 3.6;
-  const floorY = target.y - TRANSITION_EYE;
+  // Chase destinations are seated: the road stays at y=0 and the last step
+  // rises into the seat instead of sinking the connector below the asphalt.
+  const floorY = mode === 'chase' ? 0 : target.y - TRANSITION_EYE;
+  const eye = Math.max(0.9, Math.min(2.4, target.y - floorY));
   const pos = new THREE.Vector3(target.x - view.x * depth, floorY, target.z - view.z * depth);
   return {
     pos: {x: pos.x, y: floorY, z: pos.z},
     yaw: yawOf(-view.x, -view.z),
-    floorY,
+    floorY, eye,
     width: 2.3, height: 2.9,
     inside: {x: target.x - view.x * depth * 0.42, y: floorY, z: target.z - view.z * depth * 0.42},
     insideDir: view.clone(),
@@ -336,7 +340,7 @@ function buildConnector(profile, exitA, enterA, kind) {
 // eye height, using the destination's own navigation graph where it has one.
 export function destinationLocalPath(wave, enterA, toScene) {
   const target = V(wave.vantage.cam);
-  const eye = TRANSITION_EYE;
+  const eye = enterA.eye ?? TRANSITION_EYE;
   const inside = new THREE.Vector3(enterA.inside.x, (enterA.floorY || 0) + eye, enterA.inside.z);
   const layout = wave.arcadeLayout;
   if (wave.mode === 'vcop' && layout?.rooms?.length) {
@@ -379,7 +383,7 @@ function createSampler(stage) {
     t = clamp01(t);
     if (Math.abs(t - lastMix) < 0.0005) return;
     lastMix = t;
-    for (const l of lights) l.light.intensity = l.base * (l.side === 'from' ? (1 - t) : t);
+    for (const l of lights) l.light.intensity = l.local ? l.base : l.base * (l.side === 'from' ? (1 - t) : t);
     if (colorLerp) {
       colorLerp.copy(fromBg).lerp(toBg, t);
       host.background = colorLerp;
@@ -443,8 +447,8 @@ export function createAreaTransition(opts) {
   // parked position; the rail must begin at that same live camera.
   if (depSet.carStop?.start) push(depSet.carStop.start);
   for (const p of depSet.points) push(p);
-  const localPts = destinationLocalPath(toWave, enterA, toScene);
-  const thresholdLocal = new THREE.Vector3(enterA.pos.x, enterA.floorY + TRANSITION_EYE, enterA.pos.z);
+  const localPts = opts.localPts || destinationLocalPath(toWave, enterA, toScene);
+  const thresholdLocal = new THREE.Vector3(enterA.pos.x, enterA.floorY + (enterA.eye ?? TRANSITION_EYE), enterA.pos.z);
   const thresholdIdx = hostPts.length;
   push(M.apply(thresholdLocal));
   for (const p of localPts) push(M.apply(p));
@@ -506,13 +510,18 @@ export function createAreaTransition(opts) {
     if (backdrop) { o.visible = false; hiddenBackdrops.push(o); }
   });
 
-  // Lighting rigs of both scenes. Each rig fades in/out across the link so the
-  // destination is lit exactly as it will be after activation.
+  // Lighting rigs of both scenes. Global lights (hemisphere / directional /
+  // ambient) apply to every mesh in the host, so they morph between the two
+  // rigs; local point/spot lights stay at full strength because each only
+  // reaches its own room. That keeps both areas at their real brightness for
+  // the whole walk instead of dimming through the middle.
   const lights = [];
-  const collectLights = (scn, side) => scn.traverse(o => { if (o.isLight) lights.push({light: o, base: o.intensity, side}); });
+  const collectLights = (scn, side) => scn.traverse(o => {
+    if (o.isLight) lights.push({light: o, base: o.intensity, side, local: !!(o.isPointLight || o.isSpotLight || o.isRectAreaLight)});
+  });
   collectLights(fromScene, 'from');
   collectLights(toScene, 'to');
-  for (const l of lights) if (l.side === 'to') l.light.intensity = 0;
+  for (const l of lights) if (l.side === 'to' && !l.local) l.light.intensity = 0;
 
   const connector = buildConnector(profile, exitA, enterA, kind);
   host.add(connector.group);
