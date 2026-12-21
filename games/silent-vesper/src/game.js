@@ -11,6 +11,7 @@ import {rocketCanEnter,shelterRoute,hostageHeadOnly} from './npc-behaviour.js?v=
 import {ROCKET_TROOPER_HP} from './enemy-armour.js?v=sv107';
 // ---------- game state, audio, aiming, loop and entry point ----------
 import * as THREE from 'three';
+import {buildUpperPosts,stageTeam,postPeek,coverBias,signalEntry,stepSignal} from './upper-posts.js?v=sv123';
 import {
   WAVES_PER_STAGE, MAX_HP, MAG_SIZE, SNIPER_MAG_SIZE, magSizeForMode, RELOAD_TIME,
   BOSS_HP, BOSS_SHOOT_TIME, BOSS_POST_PEEK_AIM, BOSS_VCOP_POST_PEEK_AIM, BOSS_HEADSHOT_DAMAGE, BOSS_RUN_SPEED, VCOP_INITIAL_CREW,
@@ -346,6 +347,7 @@ function peekScreenCost(ch, x, z) {
 }
 
 export function chooseCoverPeek(ch) {
+  if(ch.upperPost)return postPeek(ch);
   const cx = Number.isFinite(ch.coverX) ? ch.coverX : ch.x;
   const cz = Number.isFinite(ch.coverZ) ? ch.coverZ : ch.z;
   const cam = S.wave?.airborne?CAM_V:playerViewPoint();
@@ -1112,6 +1114,7 @@ function ensureVcopScene(locId, layout, wave) {
   if (cur && cur.key && cur.scene && cur.key !== key) disposeSceneTree(cur.scene);
   const vsc = new THREE.Scene();
   const vref = buildVcopStage(vsc, locId, lay);
+  if(!wave?.mechanicalEncounter)buildUpperPosts(vsc,lay);
   // The player's cover is real stage furniture at every rail stop: baked into
   // the VCOP scene up front instead of popping in when the rail transition ends.
   const covers = [];
@@ -1141,6 +1144,10 @@ function ensureVcopScene(locId, layout, wave) {
       z: sc.cam.z + (fz / fl) * 2.15,
       rot: Math.atan2(fx / fl, fz / fl), hw: lay.train?.98:hb[0], hd: hb[1], y:sc.cam.y-1.62, vaultTop:cfg.kind==='lowbarricade'?.98:undefined,
     });
+  }
+  for(const post of vsc.userData.upperPosts||[]){
+    if(!post)continue;
+    for(const b of post.boxes)if(b.h>2.3)navObstacles.push(b);
   }
   vsc.userData.vcopPlayerCovers = covers;
   vsc.userData.vcopNavObstacles = navObstacles;
@@ -1662,6 +1669,7 @@ function removeMedkit(dispose) {
 function clearAreaProps() {
   clearIncomingRockets();
   if (scene) {
+    for(const c of S.chars||[])if(c.signal)stepSignal(c,1);
     if (S.crowdGroup) scene.remove(S.crowdGroup);
     if (S.bombGroup) scene.remove(S.bombGroup);
   }
@@ -1706,6 +1714,7 @@ function buildSniperExitProps(locId){
 function loadWave(wave, opts) {
   if (!scene) scene = new THREE.Scene();
   clearEnemyTracers();clearIncomingRockets();
+  for(const c of S.chars||[])if(c.signal)stepSignal(c,1);
   const losBoxes = []; // cover-prop boxes that block bullets / line of sight
   const keepClock = !!(opts && opts.keepClock);
   const areaMode = wave.mode || 'sniper';
@@ -1947,6 +1956,7 @@ function loadWave(wave, opts) {
         if(crew.length>2)crew.splice(1,0,crew.pop());
         const fixed=aimTargets.filter(c=>c.roadGroup===crew[0].roadGroup&&!crew.includes(c)).length;
         const startAt = Math.min(crew.length,Math.max(0,4-fixed-(wave.bossBattle&&!crew.some(c=>c.role==='boss')&&crew[0].roadGroup>0?1:0)),2+Math.floor(Math.random()*3));
+        stageTeam(crew,scene.userData.upperPosts?.[crew[0].roadGroup],startAt,view);
         let activeIdx = 0;
         crew.forEach((ch, i) => {
           ch.vcopReserve = i >= startAt;
@@ -2088,6 +2098,7 @@ function loadWave(wave, opts) {
       losBoxes.push({ x: c.x, y: c.y || 0, z: c.z, rot: c.rot || 0, ...(VCOP_COVER_BOX[c.kind] || VCOP_COVER_BOX.crates) });
     }
   }
+  if(areaMode==='vcop')for(const post of scene.userData.upperPosts||[])if(post)losBoxes.push(...post.boxes);
   losBoxes.push(...streetSightScreens(wave.arcadeLayout));
   losBoxes.push(...roofShell(wave.missionLayout||wave.arcadeLayout));
   S.losBoxes = losBoxes;
@@ -2554,7 +2565,7 @@ function assignAimSlots(dt) {
     else if(isRocketActor(c)){c.rocketLockSpan=mode==='chase'?chasePeekFuse(c):rocketLockSeconds(c,mode);c.aimT=c.aimAgain=c.rocketLockSpan;}
     else if(c.shotgunner) c.aimT=Math.max(0.5,Number.isFinite(c.aimT)?c.aimT:SHOTGUN_COOLDOWN);
     else if(mode==='vcop'&&!aimPriority(c)){
-      c.aimT=VCOP_SHOOT_TIME;
+      c.aimT=c.tactic==='marksman'?3.45:c.tactic==='flanker'?3.7:VCOP_SHOOT_TIME;
       // New simultaneous raiders receive slightly staggered full tells.
       // Avoid a cluster of damaging shots on the same frame.
       for(let i=0;i<holders.length;i++){
@@ -2666,10 +2677,12 @@ function vcopBackupEntry(ch, lay, sceneIdx) {
       const nextEnt = entries.find((e) => e.kind === 'next-area');
       const doorEnt = entries.find((e) => e.kind === 'service');
       let pick;
-      if (indoor) pick = (order % 2 === 0 && nextEnt) ? nextEnt : (doorEnt && behindScore(doorEnt.x, doorEnt.z) > 0.35 ? doorEnt : (nextEnt || doorEnt));
+      if(ch.tactic==='flanker'&&doorEnt)pick=doorEnt;
+      else if(ch.tactic==='support'&&nextEnt)pick=nextEnt;
+      else if (indoor) pick = (order % 2 === 0 && nextEnt) ? nextEnt : (doorEnt && behindScore(doorEnt.x, doorEnt.z) > 0.35 ? doorEnt : (nextEnt || doorEnt));
       else pick = order%2 ? doorEnt||nextEnt : nextEnt||doorEnt;
       if (!pick) pick = entries[0];
-      if (behindScore(pick.x, pick.z) < -0.15) {
+      if (ch.tactic!=='flanker'&&behindScore(pick.x, pick.z) < -0.15) {
         const better = entries
           .filter((e) => e !== pick)
           .sort((a, b) => behindScore(b.x, b.z) - behindScore(a.x, a.z))[0];
@@ -2842,6 +2855,7 @@ function releaseVcopReserve(ch) {
       if(ch.entryFailures>=4){ch.escaped=true;if(ch.rig)ch.rig.root.visible=false;}
       return false; }
   }
+  signalEntry(scene,ch,S.wave.arcadeLayout);
   ch.runT = ch.runDur;
   ch.faceY = Math.atan2(ch.coverX-ch.x,ch.coverZ-ch.z);
   if (ch.rig && ch.rig.root) {
@@ -3014,6 +3028,7 @@ function stepAreaMode(dt) {
   if(vcop&&!preparing&&S.clock>=(S.reserveCheckAfter||0)){S.reserveCheckAfter=S.clock+.2;tryReleaseVcopReserves(roadIdx);}
   
   for (const ch of S.chars) {
+    if(ch.signal)stepSignal(ch,dt);
     if(ch.mechanicalBoss||ch.vcopReserve&&!ch.vcopReleased)continue;
     if(vcop&&!preparing&&ch.roadGroup===roadIdx&&ch.sceneReady&&!ch.down&&!ch.escaped){
       if(ch.rival&&!ch.bossRetreating&&!ch.bossMove&&!ch.bossWaitingClear&&!ch.aimSlot&&ch.popUp&&S.clock>=(ch.tacticAt||0)){
@@ -3053,21 +3068,24 @@ function stepAreaMode(dt) {
       ch.faceY = facePlayerY(ch);
       ch.runT = Math.max(0, ch.runT - dt);
       const k = 1 - ch.runT / Math.max(0.01, ch.runDur);
-      if (ch.runPath) stepAlongPath(ch, ch.runPath, k);
-      else {
-        ch.x = ch.runFromX + (ch.coverX - ch.runFromX) * k;
-        ch.z = ch.runFromZ + (ch.coverZ - ch.runFromZ) * k;
-        ch.y = ch.runFromY + (ch.coverY - ch.runFromY) * k;
+      if(ch.runPath){
+        const dir=stepAlongPath(ch,ch.runPath,k);
+        if(dir&&k<.87)ch.faceY=Math.atan2(dir.dx,dir.dz);
+      }else{
+        ch.x=ch.runFromX+(ch.coverX-ch.runFromX)*k;
+        ch.z=ch.runFromZ+(ch.coverZ-ch.runFromZ)*k;
+        ch.y=ch.runFromY+(ch.coverY-ch.runFromY)*k;
       }
-      ch.hidden = false;
-      ch.popUp = true;
-      ch.coverK = 0;
-      if (ch.runT <= 0) {
+      ch.hidden=false;ch.popUp=true;ch.coverK=0;
+      if(ch.runT<=0){
         ch.vcopEntering = false;
         ch.sceneReady = true;
         ch.x = ch.coverX; ch.z = ch.coverZ; ch.y = ch.coverY || 0; ch.runPath = null;
         setCoverMeta(ch);
-        duckIntoCover(ch, 0.16 + Math.random() * 0.2);
+        duckIntoCover(ch,ch.tactic==='flanker'?.09:.38);
+        ch.relocateT=ch.tactic==='flanker'?2.3:6.5;
+        const watch=S.chars.find(o=>o.upperPost&&o.roadGroup===roadIdx&&!o.down&&o.hidden);
+        if(watch)watch.popT=Math.min(watch.popT,.22);
       }
       continue;
     }
@@ -3081,7 +3099,10 @@ function stepAreaMode(dt) {
     if (ch.runT > 0) {
       ch.runT = Math.max(0, ch.runT - dt);
       const k = 1 - ch.runT / Math.max(0.01, ch.runDur);
-      if (ch.runPath) stepAlongPath(ch, ch.runPath, k);
+      if (ch.runPath) {
+        const dir=stepAlongPath(ch,ch.runPath,k);
+        if(vcop&&dir&&k<.87)ch.faceY=Math.atan2(dir.dx,dir.dz);
+      }
       else {
         ch.x = ch.runFromX + (ch.coverX - ch.runFromX) * k;
         ch.z = ch.runFromZ + (ch.coverZ - ch.runFromZ) * k;
@@ -3189,6 +3210,11 @@ export function startCoverRun(ch, x, y, z, speed) {
 }
 
 function beginCoverMove(ch, vcop, roadIdx) {
+  if(ch.upperPost){
+    ch.reactT=0;
+    if(ch.popUp&&!ch.coverMotion&&!enemyMidAim(ch))duckIntoCover(ch,.42);
+    return;
+  }
   if (vcop) {
     const curScene = typeof ch.arcadeScene === 'number' ? ch.arcadeScene : 0;
     if (ch.roadGroup !== roadIdx) { ch.reactT = 0; return; }
@@ -3209,11 +3235,11 @@ function beginCoverMove(ch, vcop, roadIdx) {
     });
     const pool = visible;
     if (pool.length) {
-      const score=p=>Math.hypot(p.x-ch.x,p.z-ch.z)+(ch.lastCover&&Math.hypot(p.x-ch.lastCover.x,p.z-ch.lastCover.z)<.9?6:0)+peekScreenCost(ch,p.peekX??p.x,p.peekZ??p.z)*2;
+      const score=p=>coverBias(ch,p,playerViewPoint())+Math.hypot(p.x-ch.x,p.z-ch.z)+(ch.lastCover&&Math.hypot(p.x-ch.lastCover.x,p.z-ch.lastCover.z)<.9?6:0)+peekScreenCost(ch,p.peekX??p.x,p.peekZ??p.z)*2;
       const ranked=pool.slice().sort((a,b)=>score(a)-score(b));
       for(const pick of ranked){
       const py = Number.isFinite(pick.y) ? pick.y : (Number.isFinite(ch.coverY) ? ch.coverY : (ch.y || 0));
-      if (startCoverRun(ch, pick.x, py, pick.z, 3.9)) {
+      if (startCoverRun(ch, pick.x, py, pick.z, ch.tactic==='flanker'?5.4:3.9)) {
         ch.coverGroup = pick.group;
         ch.peekX = Number.isFinite(pick.peekX) ? pick.peekX : pick.x;
         ch.peekZ = Number.isFinite(pick.peekZ) ? pick.peekZ : pick.z;
@@ -3605,6 +3631,7 @@ function activateRoadGroup(g,opts={}) {
     }
     ch.reactT = 0;
     ch.runT = 0;
+    if(ch.entryBeat!=null)ch.popT=ch.entryBeat+Math.random()*.15;
     ch.aimWait = 0;
     resetVcopAim(ch);
     if (ch.rig && ch.rig.root) {
@@ -3946,6 +3973,16 @@ function stepRoadCamera(dt) {
         cam.y + Math.sin(vaultPitch) * 12,
         cam.z + Math.sin(ang) * 12 * cp
       );
+      // Glance toward the upper approach, returning to the authored aim on arrival.
+      const landing=scene.userData.upperPosts?.[r.toIdx];
+      if(landing&&!REDUCED&&e>.64){
+        const targetPost=landing.lanes[0];
+        const v=new THREE.Vector3(targetPost.x,targetPost.y+1.3,targetPost.z).sub(cam);
+        if(v.dot(look.clone().sub(cam))>0){
+          const lead=Math.sin(Math.PI*(e-.64)/.36);
+          look.lerp(v.setLength(12).add(cam),.32*lead*lead);
+        }
+      }
       const turn=sampleHeading(r.heading,Math.min(1,e+.055)).yaw-sampleHeading(r.heading,Math.max(0,e-.055)).yaw;
       roll=REDUCED?0:clamp(-turn*.037,-.038,.038)*Math.sin(k*Math.PI);
     } else {
@@ -4510,7 +4547,11 @@ function stepSuppressFire(dt) {
     if (!aiming) { ch.fireT = 0; ch.burstLeft = 0; continue; }
     ch.fireT = (ch.fireT || 0) - dt;
     if (ch.fireT > 0) continue;
-    if(ch.mountedGunner||ch.mechanicalBoss||ch.rival==='guard'){enemySuppressShot(ch);ch.fireT=.13+Math.random()*.05;}
+    if(ch.tactic==='support'&&mode!=='semi'){
+      if(!ch.burstLeft)ch.burstLeft=3;
+      enemySuppressShot(ch);
+      ch.burstLeft--;ch.fireT=ch.burstLeft ? .12 : .86;
+    }else if(ch.mountedGunner||ch.mechanicalBoss||ch.rival==='guard'){enemySuppressShot(ch);ch.fireT=.13+Math.random()*.05;}
     else if (mode === 'semi') {
       enemySuppressShot(ch);
       ch.fireT = 0.30 + Math.random() * 0.18;
@@ -4970,7 +5011,8 @@ function takeCoverFromFire(ch, chance) {
   if (vcop && (ch.vcopEntering || !ch.sceneReady || typeof ch.roadGroup !== 'number'
       || ch.roadGroup !== (S.road ? S.road.idx : 0))) return false;
   ch.reactT = 0;
-  if(vcop&&Math.random()<.65){ch.relocateT=0;beginCoverMove(ch,true,S.road?.idx??0);return true;}
+  if(vcop&&!ch.upperPost&&Math.random()<.65){ch.relocateT=0;beginCoverMove(ch,true,S.road?.idx??0);return true;}
+  if(ch.upperPost){duckIntoCover(ch,.34);return true;}
   const dist=Math.hypot(ch.x-ch.coverX,ch.z-ch.coverZ);
   if(dist<1.5) duckIntoCover(ch,0.12+Math.random()*0.16);
   else if(!startCoverRun(ch,ch.coverX,ch.coverY,ch.coverZ,5.3)) duckIntoCover(ch,0.15);
