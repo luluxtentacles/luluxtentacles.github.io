@@ -22,7 +22,7 @@ for (const seed of SEEDS) {
   for (let si = 0; si < STAGES; si++) {
     const c = makeStageContract(seedNum, si, 'a');
     const tag = `${seed}/stage${si + 1}`;
-    ok(c.waves.length === ([2,6].includes(si)?6:[3,4,5,7,8,9].includes(si)?5:4), `${tag} has expected areas`);
+    ok(c.waves.filter(w=>!w.roofExtraction&&!w.airExitRappel).length === ([2,6].includes(si)?6:[3,4,5,7,8,9].includes(si)?5:4), `${tag} has expected areas`);
     ok(new Set(c.modes).size >= 3 && c.modes.includes('vcop') && c.modes.includes('sniper') && c.modes.includes('chase'),
       `${tag} includes vcop, sniper and chase (${c.modes.join(',')})`);
     const bossWave = c.waves[c.waves.length - 1];

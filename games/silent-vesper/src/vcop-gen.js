@@ -137,7 +137,7 @@ export function generateVcopLayout(opts = {}) {
   const mix = Math.imul(seed ^ Math.imul(stageIndex + 1, 0x9e3779b1) ^ Math.imul(waveIndex + 7, 0x85ebca6b), 0x27d4eb2d);
   const rs = ((mix ^ (routeB ? 0x5bd1e995 : 0x1b873593)) >>> 0) || 1;
   const rand = mulberry32(rs);
-  const rooftop=!!opts.rooftop;
+  const rooftop=!!opts.rooftop, roofIndex=opts.roofExtraction?2:0;
   const indoor = rooftop || (style ? style === 'rooms' : (rand() < 0.5));
   const locId = opts.locId || 'avenue';
   let rooms = null;
@@ -173,7 +173,10 @@ export function generateVcopLayout(opts = {}) {
     : [[0, 1.8, 1.8], [0, 1.8, 0], [0, 0, 1.8], [0, 1.7, 0], [0, 0, 1.7], [0, 0, 0], [1.8, 0, 0]];
   const floorYs = floorPats[Math.floor(rand() * floorPats.length)].slice();
   if (underground) floorYs.splice(0,3,4.4,2.2,0);
-  if(rooftop)floorYs.splice(0,3,18,13.8,9.6);
+  if(rooftop){
+    floorYs.splice(0,3,...(opts.roofExtraction?[0,4.2,8.4]:[18,13.8,9.6]));
+    if(opts.roofExtraction){areaNames.reverse();areaThemes.reverse();}
+  }
   if(opts.connectorStyle==='escalator')floorYs.splice(0,3,0,2.2,4.4);
   const boundaries = indoor ? [14, -7] : [11.6, -6.2];
   const flatBands = [
@@ -254,7 +257,7 @@ export function generateVcopLayout(opts = {}) {
     const sc = scenes[s];
     const area = areas[s];
     const fy = floorYs[s];
-    const kinds = shuffleWith(rooftop&&s===0?['crates','barrier','planter','crates','barrier','adstand']:area.theme === 'parking' ? PARKING_KINDS : area.theme === 'subway' ? METRO_KINDS : coverPool, rand);
+    const kinds = shuffleWith(rooftop&&s===roofIndex?['crates','barrier','planter','crates','barrier','adstand']:area.theme === 'parking' ? PARKING_KINDS : area.theme === 'subway' ? METRO_KINDS : coverPool, rand);
     const lanePick = shuffleWith(lanes, rand).slice(0, area.count).sort((a, b) => a - b);
     const sceneCovers = [];
     const sceneEnemies = [];
@@ -681,6 +684,7 @@ export function generateVcopLayout(opts = {}) {
     } else if (dy > 0.3) kind = 'pedestrian-bridge';
     else if (dy < -0.3) kind = 'stairs-down';
     else kind = straight ? (rand() < 0.5 ? 'alley' : 'side-street') : (rand() < 0.55 ? 'alley' : 'side-street');
+    if(opts.roofExtraction&&dy>.3)kind='stairs-up';
     if(opts.connectorStyle==='escalator'&&enclosed&&Math.abs(dy)>.3)kind=dy>0?'escalator-up':'escalator-down';
     label = transLabels[kind] || 'ADVANCING';
     const halfW = enclosed ? 2.15 : (kind === 'alley' ? 2.25 : 2.8);
@@ -734,12 +738,12 @@ export function generateVcopLayout(opts = {}) {
     const insideBack = xf(s, 0, lb1 - 1.15);
     const exitDoor = s < 2 ? corridors[s].exit : localPoint(s, 0, -ch.halfD);
     const entryDoor = s > 0 ? corridors[s - 1].entry : localPoint(s, 0, ch.halfD);
-    const enclosed=(indoor||(mixed&&s>0))&&!(rooftop&&s===0);
+    const enclosed=(indoor||(mixed&&s>0))&&!(rooftop&&s===roofIndex);
     const localTheme=areaThemes[s%areaThemes.length];
     const portalSide=localTheme==='subway'?-1:(s%2?1:-1);
     const portalX=(enclosed?walkHalfW:sidewalkEdge);
     const lp=(x,z)=>localPoint(s,x,z);
-    const portal=rooftop&&s===0?null:{id:'service-'+s,scene:s,side:portalSide,kind:enclosed?'service door':'alley',
+    const portal=rooftop&&s===roofIndex?null:{id:'service-'+s,scene:s,side:portalSide,kind:enclosed?'service door':'alley',
       inside:{...lp(portalSide*(portalX-.85),0),y:floorYs[s]},
       threshold:{...lp(portalSide*portalX,0),y:floorYs[s]},
       end:{...lp(portalSide*(portalX+1.63),0),y:floorYs[s]},width:3,depth:2.1};
@@ -748,7 +752,7 @@ export function generateVcopLayout(opts = {}) {
       scene: s, center: ch.center, yaw: ch.yaw, dir: ch.dir, dirVec: ch.dirVec,
       halfW: ch.halfW, walkHalfW, halfD: ch.halfD, geoHalfW,
       x0: ch.aabb.x0, x1: ch.aabb.x1, z0: ch.aabb.z0, z1: ch.aabb.z1,
-      enclosed: (indoor || (mixed && s > 0))&&!(rooftop&&s===0), theme: areaThemes[s % areaThemes.length],
+      enclosed: (indoor || (mixed && s > 0))&&!(rooftop&&s===roofIndex), theme: areaThemes[s % areaThemes.length],
       floorY: floorYs[s], portal, exitDoor, entryDoor, exitInside: insideFront, entryInside: insideBack,
       fleeLeft: xf(s, -(sidewalkEdge - 0.65), fleeZ), fleeRight: xf(s, (sidewalkEdge - 0.65), fleeZ),
     };
@@ -763,7 +767,7 @@ export function generateVcopLayout(opts = {}) {
   const bounds = { xMin: r2(bx0 - 2), xMax: r2(bx1 + 2), zMin: r2(bz0 - 2), zMax: r2(bz1 + 2) };
 
   return {
-    id, name, kind: indoor ? 'rooms' : 'street', rooftop, roofTheme:opts.roofTheme||null, theme, seed: rs, fov: VCOP_FOV,
+    id, name, kind: indoor ? 'rooms' : 'street', rooftop, roofIndex, roofExtraction:!!opts.roofExtraction, roofTheme:opts.roofTheme||null, theme, seed: rs, fov: VCOP_FOV,
     chain: true, lateralRooms: indoor,
     dirs: dirNames.slice(), shapes: shapes.slice(), legDirs: dirNames.slice(0, 2),
     roomDx: centers.map((c) => c.x), roomDz: centers.map((c) => c.z), doorZ: 0, yaw: 0,

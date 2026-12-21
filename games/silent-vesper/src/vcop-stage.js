@@ -407,13 +407,13 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
         }
         return;
       }
-      if(layout.rooftop&&idx===0){
+      if(layout.rooftop&&idx===(layout.roofIndex??0)){
         const rw=rm.walkHalfW||defaultRh;
         const roofMat=new THREE.MeshStandardMaterial({color:0x53626c,roughness:.83,metalness:.15});
         addBox(g,rw*2,.20,hd*2,0,fy-.10,0,roofMat);
         // Rear landing pad, illuminated safety markings, perimeter parapets,
         // service access portal through to the genuine downstairs connector.
-        const padZ=hd-4.3,paint=new THREE.MeshStandardMaterial({color:0xe7d3a6,roughness:.75});
+        const padZ=layout.roofExtraction?-hd+3.2:hd-4.3,paint=new THREE.MeshStandardMaterial({color:0xe7d3a6,roughness:.75});
         for(const x of [-3.15,3.15])addBox(g,.16,.018,6.3,x,fy+.012,padZ,paint);
         for(const z of [padZ-3.15,padZ+3.15])addBox(g,6.3,.018,.16,0,fy+.012,z,paint);
         for(const x of [-.8,.8])addBox(g,.24,.021,2.25,x,fy+.016,padZ,paint);
@@ -424,7 +424,11 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
           for(const z of [-hd+1.5,0,hd-1.5])addBox(g,.20,.12,.23,sx*(rw-.17),fy+.94,z,glowPick(0xffa85d));
           addBox(g,rw-2.25,.86,.25,sx*(rw+2.25)/2,fy+.43,-hd,concreteMat);
         }
-        addBox(g,rw*2,.75,.25,0,fy+.375,hd,concreteMat);
+        if(layout.roofExtraction){
+          for(const sx of [-1,1])addBox(g,rw-2.25,.75,.25,sx*(rw+2.25)/2,fy+.375,hd,concreteMat);
+          addBox(g,4.6,.2,.45,0,fy+2.8,hd,trimMat);
+        }else addBox(g,rw*2,.75,.25,0,fy+.375,hd,concreteMat);
+        if(!layout.roofExtraction){
         // Roof-access vestibule has an opaque roof and side walls. Reinforcements
         // begin under its roof then walk out through the front doorway.
         for(const sx of [-1,1]){addBox(g,.22,2.9,3.6,sx*2.37,fy+1.45,-hd+1.8,concreteMat);addBox(g,1.34,2.9,.24,sx*1.72,fy+1.45,-hd+3.6,concreteMat);}
@@ -435,6 +439,7 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
         for(const sx of [-1,1])addBox(g,.20,2.7,.45,sx*2.27,fy+1.35,-hd,trimMat);
         addBox(g,4.75,.23,.45,0,fy+2.72,-hd,trimMat);
         signAt('STAIR ACCESS',0,fy+2.63,-hd+.25,3.2,.36,0xc1e9ff,0,g);
+        }
         for(const sx of [-1,1]){
           const hv=ventilationUnit(1.15,.55,.5);hv.position.set(sx*(rw-1.05),fy+.01,-hd+1.6);g.add(hv);
         }
@@ -740,7 +745,7 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
           }
         }
       }
-      if(!enclosed&&rm.portal&&!(layout.rooftop&&idx===0)){
+      if(!enclosed&&rm.portal&&!(layout.rooftop&&idx===(layout.roofIndex??0))){
         const side=rm.portal.side,px=edge+1.12;
         addBox(g,2.32,.18,3.1,side*px,-.08,0,sidewalkMat);
         for(const z of [-1.57,1.57])addBox(g,2.8,3.25,.18,side*px,1.62,z,concreteMat);

@@ -8,7 +8,7 @@ for(let seed=1;seed<=32;seed++){
   firstFlights.add(events[0]);
   const run=events.map((event,i)=>{
     const waves=makeStageContract(seed,i,'a').waves;
-    if(i===0)assert(waves[1].airborne);
+    if(i===0){assert(waves[1].roofExtraction);assert(waves[2].airborne); }
     assert(waves.at(-1).bossBattle);
     if(event?.startsWith('roof')){
       const at=waves.findIndex(w=>w.linkedRoof);
@@ -23,7 +23,7 @@ for(let seed=1;seed<=32;seed++){
   for(const [route,mode] of Object.entries({intercept:'chase',escape:'chase',sweep:'vcop',overwatch:'sniper'})){
     const w=makeStageContract(seed,0,route,'insane').waves;
     assert.equal(w[0].mode,mode);
-    assert(w[1].airborne);
+    assert(w[1].roofExtraction);assert(w[2].airborne);
   }
 }
 assert.equal(firstFlights.size,4);

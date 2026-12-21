@@ -3,7 +3,7 @@ import {tileMaterial,finishEnvironment,cargoCrate,ventilationUnit} from './scene
 import {makeCityKit} from './city-kit.js?v=sv107';
 import {addUrbanGround} from './urban-ground.js?v=sv107';
 import {photoTexture} from './art-images.js?v=sv107';
-import {vehicleMesh} from './asset-models.js?v=sv107';
+import {vehicleMesh} from './asset-models.js?v=sv124';
 import {machinePose} from './mechanical-encounters.js?v=sv108';
 const standard=(color,r=.67,m=.34)=>new THREE.MeshStandardMaterial({color,roughness:r,metalness:m});
 const dark=standard(0x242d34,.82,.15),steel=tileMaterial(standard(0x78858a,.51,.55),'steel',2);

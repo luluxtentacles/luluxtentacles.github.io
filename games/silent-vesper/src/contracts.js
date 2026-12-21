@@ -11,7 +11,7 @@ import {hostagePairPose} from './npc-behaviour.js?v=sv107';
 import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv107';
 import { rooftopFlight, aerialPose } from './aerial-flight.js?v=sv108';
 import {metroLine} from './metro-line.js?v=sv107';
-import { generateVcopLayout } from './vcop-gen.js?v=sv107';
+import { generateVcopLayout } from './vcop-gen.js?v=sv124';
 import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv107';
 import { SHOTGUN_RUSHER_HP, SNIPER_HABITS, splitSniperPatrols } from './engagement.js?v=sv107';
 import {avenuePedestrianSpot} from './sniper-nav.js?v=sv107';
@@ -828,6 +828,29 @@ export function makeRoofOperation(seed,stageIndex,difficulty='normal'){
   return [air,ground];
 }
 
+// Ground-to-air journeys must clear a playable stair-and-roof route before boarding.
+export function makeExtractionWave(seed,difficulty='normal'){
+  const arc=generateVcopLayout({seed,stageIndex:5,waveIndex:9,style:'rooms',rooftop:true,roofExtraction:true,locId:'skyline',minCovers:12});
+  const loc={...LOCATIONS.skyline,spots:arc.enemySpots,pairs:[],routes:[]};
+  const vp={name:'service stairs and extraction roof',...arc.scenes[0],arcade:true,arcadeLayout:arc,road:true,roadStops:arc.scenes.map(s=>s.cam),roadLooks:arc.scenes.map(s=>s.look),roadCtrl:arc.railCtrl,roadTransitions:arc.transitions,roadAreas:arc.areas,roadFloors:arc.floors,floorY:arc.floors[0],spots:arc.enemySpots.map(s=>s.id),armedSpots:arc.enemySpots.map(s=>s.id),civSpots:[],pairs:[],routes:[],labels:arc.labels};
+  const w=makeWave(STAGES[0],loc,'skyline',5,9,{gunmen:5,civilians:0,scenario:'assault',time:120},mulberry32(seed),vp,'vcop',difficulty);
+  return Object.assign(w,{arcade:true,arcadeLayout:arc,location:'skyline',locationTitle:'Glassline extraction',vantageOrderIndex:0,roofExtraction:true,modeLabel:'ROOF EXTRACTION',scenarioLabel:'secure the helipad',objectiveShort:'Clear the stair landings and rooftop before boarding',weather:'clear',weatherLabel:'Clear',weatherRain:false,rangeMin:3,rangeMax:60});
+}
+export function routeAirTransfers(waves,seed,difficulty){
+  for(let i=1;i<waves.length;i++){
+    const from=waves[i-1],to=waves[i];
+    if(to.airborne&&!from.airborne&&!from.roofExtraction){
+      const roof=makeExtractionWave((seed^Math.imul(i+1,0x74c5a31))>>>0,difficulty);
+      waves.splice(i++,0,roof);
+    }else if(from.airborne&&!to.airborne&&!to.roofLanding){
+      const ground=makeRoofOperation((seed^Math.imul(i+1,0x51e9))>>>0,3,difficulty)[1];
+      ground.airExitRappel=true;
+      waves.splice(i++,0,ground);
+    }
+  }
+  return waves;
+}
+
 function makeLineWave(seed,difficulty){
   const arc=metroLine(seed),locId='metro',loc={...LOCATIONS.metro,spots:arc.spots,pairs:[],routes:[]};
   const vp={name:arc.name,...arc.scenes[0],arcade:true,arcadeLayout:arc,road:true,roadStops:arc.scenes.map(s=>s.cam),roadLooks:arc.scenes.map(s=>s.look),roadCtrl:arc.railCtrl,roadTransitions:arc.transitions,roadAreas:arc.areas,roadFloors:arc.floors,floorY:0,spots:arc.spots.map(s=>s.id),armedSpots:arc.enemySpots.map(s=>s.id),civSpots:arc.civSpots.map(s=>s.id),pairs:[],routes:[],labels:arc.labels};
@@ -1009,6 +1032,9 @@ export function makeStageContract(seed, index, route, difficulty = 'normal') {
     waves.splice(insertAt,0,extra);
     waves[0].time+=extra.time;
   }
+  const beforeAirRouting=waves.length;
+  routeAirTransfers(waves,seed,difficulty);
+  waves[0].time+=(waves.length-beforeAirRouting)*120;
   waves.forEach((w,i)=>w.stageAreaLabel='area '+(i+1));
   let rmin = Infinity, rmax = 0;
   for (const w of waves) {
@@ -1064,7 +1090,7 @@ const TEST_SCENARIOS = {
   TEXITSTREET:{label:'Test: building to side street',sequence:['TOFFICE','TVCOPO'],locId:'avenue'},
   TSTREETENTRY:{label:'Test: street to office',sequence:['TVCOPO','TOFFICE'],locId:'tower'},
   TUPSTAIRS:{label:'Test: office to rooftop overwatch',sequence:['TOFFICE','TCONTRR'],locId:'tower'},
-  TROOFESCAPE:{label:'Test: rooftop helicopter extraction',sequence:['TCONTRR','TROOF'],locId:'skyline'},
+  TROOFESCAPE:{label:'Test: office to rooftop helicopter extraction',sequence:['TOFFICE','THELICHASE'],locId:'skyline'},
   THELICAR:{label:'Test: helicopter to getaway car',sequence:['TROOF','TCHASER'],locId:'avenue'},
   TELEVATOR:{label:'Test: elevator insertion',sequence:['TCONTR','TOFFICE'],locId:'tower'},
   TBOARD:{label:'Test: board pursuit car',sequence:['TOFFICE','TCHASEF'],locId:'tower'},
@@ -1124,7 +1150,7 @@ export function makeTestContract(seedStr, route, difficulty = 'normal') {
   }
   if(sc.sequence){
     const parts=sc.sequence.map(seed=>makeTestContract(seed,route,difficulty)),a=parts[0];
-    const waves=parts.map(p=>p.waves[0]);waves[0].time=90*waves.length;if(code==='TELEVATOR')waves[1].arrivalKind='elevator';
+    const waves=parts.flatMap(p=>p.waves);routeAirTransfers(waves,seed,difficulty);waves[0].time=120*waves.length;if(code==='TELEVATOR')waves[1].arrivalKind='elevator';
     waves.forEach((w,i)=>w.stageAreaLabel='area '+(i+1));
     return {...a,id:'test-'+code.toLowerCase(),title:sc.label,waves,routeVantageOrder:waves.map(()=>0),routeLocations:waves.map(w=>w.location),routeTitles:waves.map(w=>w.locationTitle),routeVantages:waves.map(w=>w.vantage.name),modeOrder:waves.map(w=>w.mode),modes:waves.map(w=>w.mode),testCode:code};
   }

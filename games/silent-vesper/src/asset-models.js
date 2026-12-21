@@ -26,8 +26,13 @@ export function vehicleMesh(name,color,open=false){
   if(!o.isMesh)return;
   const copy=m=>{
    const n=m.clone();
-   if(/^(paint_body|skin|paint_navy)$/.test(m.name)){n.color.set(color);if(n.map)n.map=null;n.roughness=.56;}
-   if(/glass/.test(m.name)){n.transparent=true;n.opacity=.23;n.depthWrite=false;n.transmission=0;}
+   if(/^(paint_body|skin|paint_navy)$/.test(m.name)){n.color.set(color);if(n.map&&name!=='light-helicopter')n.map=null;n.roughness=.56;}
+   if(name==='light-helicopter')n.side=THREE.DoubleSide;
+   if(/glass/.test(m.name)){
+    if(name==='light-helicopter'){n.transparent=false;n.opacity=1;n.depthWrite=true;n.color.set(0x304653);n.roughness=.22;}
+    else{n.transparent=true;n.opacity=.23;n.depthWrite=false;}
+    n.transmission=0;
+   }
    return n;
   };
   o.material=Array.isArray(o.material)?o.material.map(copy):copy(o.material);o.castShadow=true;o.receiveShadow=true;

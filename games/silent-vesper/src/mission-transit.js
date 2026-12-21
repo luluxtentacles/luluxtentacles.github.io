@@ -11,7 +11,7 @@ export function transferEndpoint(w,exit=false){
  if(w?.mode==='vcop'){
    const rooms=w.arcadeLayout?.rooms||[];
    const room=exit?rooms.at(-1):rooms[0];
-   if(!exit&&w.roofLanding)return 'roof';
+   if((!exit&&w.roofLanding)||(exit&&w.roofExtraction))return 'roof';
    return room?.enclosed===false?'street':'inside';
  }
  return 'roof';
@@ -31,7 +31,7 @@ export function transferKind(from,to){
  return 'doorway';
 }
 const labels={
- 'linked-roof-landing':['ROOFTOP LANDING','Touch down at the cleared helipad'],
+ 'linked-roof-landing':['ROOFTOP LANDING','Rappel onto the cleared rooftop'],
  'car-heli':['AIR EXTRACTION','Leave the pursuit car and transfer to the helicopter'],
  'air-reposition':['CHANGE OF ORBIT','Reposition to the next building'],
  'street-heli':['AIRLIFT','Reach the extraction pad'],

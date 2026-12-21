@@ -1,6 +1,7 @@
 // Rear-wall galleries leave the floor grid, centre exit and player rail free.
 // Coordinates are room-local. +Z points back toward the approaching player.
 import * as T from 'three';
+import {sightGeometry,sightClear,groundSightlines} from './vcop-visibility.js?v=sv124';
 
 export function buildUpperPosts(scene,layout){
   const posts=[];
@@ -18,6 +19,7 @@ export function buildUpperPosts(scene,layout){
     ray.near=.2;ray.far=d.length()-.08;ray.set(a,d.normalize());
     return !ray.intersectObjects(solids,false).length;
   }
+  const baseGeometry=sightGeometry(scene);
   for(const [i,r] of (layout.rooms||[]).entries()){
     const sc=layout.scenes[i];
     if(!sc||!r.center||r.halfD<6)continue;
@@ -28,6 +30,7 @@ export function buildUpperPosts(scene,layout){
     const style=((layout.seed>>>3)+i)%3;
     const rise=inside?2.18:[2.85,3.45,3.1][style];
     const pref=((layout.seed+i)&1)?1:-1;
+    const groundLines=groundSightlines(layout,i,baseGeometry);
     for(const side of [pref,-pref]){
       const group=new T.Group();
       group.name=inside?'Operations gallery':style===1?'Signal bridge':'Fire escape';
@@ -86,6 +89,12 @@ export function buildUpperPosts(scene,layout){
         for(let j=0;j<7;j++)part(metal,-.73+j*.24,1,-.875,.12,1.81,.05);
       }
       scene.add(group);
+      const geometry=sightGeometry(group);
+      // Do not sacrifice any previously exposed ground-level firing lane.
+      if(groundLines.some(([a,b])=>!sightClear(geometry,a,b))||
+         lanes.some(p=>!sightClear(geometry,cam,p.clone().add(new T.Vector3(0,1.48,0))))){
+        group.removeFromParent();group.traverse(o=>{o.geometry?.dispose();});continue;
+      }
       (scene.userData.impactCovers??=[]).push(...panels);
       posts[i]={lanes,boxes,side,style,group};
       break;
