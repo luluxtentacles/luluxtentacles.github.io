@@ -655,7 +655,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
   // One seeded trooper per ground encounter; helicopter airstrike waves keep
   // the rocket commander as their only launcher.
   const rocketPool=chars.filter(c=>c.role==='enemy'&&c.isTarget&&!c.captor&&!c.shotgunner&&!c.mountedGunner);
-  if(rocketPool.length&&wcfg.scenario!=='airstrike'&&(!isChase||!chars.some(c=>c.rocketChaseBoss))){
+  if(areaMode!=='vcop'&&rocketPool.length&&wcfg.scenario!=='airstrike'&&(!isChase||!chars.some(c=>c.rocketChaseBoss))){
     const snipers=areaMode==='sniper'?rocketPool.filter(c=>c.weapon==='rifle_tactical'):[];
     const reserves=rocketPool.filter(c=>!c.chaseReserve);
     const base=snipers.length?snipers:reserves.length?reserves:rocketPool;
