@@ -23,7 +23,7 @@ import {
 } from './config.js?v=sv116';
 import { difficultyRules, normalizeDifficulty, routeChoices } from './difficulty.js?v=sv107';
 import { aimPriority, eligibleAim, selectAimSlots, releaseAimSlot, chaseAimSeconds, aimHandoffDelay, stepAimHandoff, recordAimHandoff, arcadeThreatVisual } from './aim-budget.js?v=sv116';
-import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv119';
+import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv122';
 import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=sv107';
 import { rushViews, rushInFrame, rushDestinations, rushArrived, addHitStagger, markProximity, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv107';
 import { rocketCommander, isRocketActor, rocketLockSeconds, chasePeekFuse } from './aim-budget.js?v=sv116';
