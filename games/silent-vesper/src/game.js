@@ -1385,6 +1385,7 @@ function* streamWave(contract, index) {
   // own independent WebGL contexts. Temporary rigs never touch the active scene.
   for (const [renderer,cam] of [[rendererW,wideCam], ...(wave.mode==='sniper'?[[rendererL,scopeCam]]:[])]) {
     if (!renderer?.compileAsync || !cam || dest===scene) continue;
+    while (S.phase !== 'resolved' && S.phase !== 'route' && S.phase !== 'rail') yield;
     yield;
     const cast = new THREE.Group();
     for (const rig of rigs) if (rig) cast.add(rig.root);
@@ -1416,11 +1417,11 @@ function pumpAreaStream(frameStarted) {
   if (S.phase==='paused' || S.phase==='over') return;
   // A small post-render budget, with only one atomic step if the frame is
   // already busy. Individual geometry builders cannot be preempted mid-call.
-  const end=Math.min(frameStarted+14,performance.now()+2);
+  const end=Math.min(frameStarted+12,performance.now()+1);
+  if (performance.now() >= end) return;
   try {
     let steps=0;
-    do { if (job.work.next().done) { job.done=true; break; } }
-    while(++steps<4&&performance.now()<end);
+    while(steps++<2 && performance.now()<end) { if (job.work.next().done) { job.done=true; break; } }
   } catch(e) { console.warn('Area stream failed; using normal load',e); job.done=true; }
 }
 function applyLocation(locId, wave) {
