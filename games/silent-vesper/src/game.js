@@ -23,7 +23,7 @@ import {
 } from './config.js?v=sv112';
 import { difficultyRules, normalizeDifficulty, routeChoices } from './difficulty.js?v=sv107';
 import { aimPriority, eligibleAim, selectAimSlots, releaseAimSlot, chaseAimSeconds, aimHandoffDelay, stepAimHandoff, recordAimHandoff, arcadeThreatVisual } from './aim-budget.js?v=sv112';
-import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv111';
+import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv114';
 import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=sv107';
 import { rushViews, rushInFrame, rushDestinations, rushArrived, addHitStagger, markProximity, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv107';
 import { rocketCommander, isRocketActor, rocketLockSeconds, chasePeekFuse } from './aim-budget.js?v=sv112';
@@ -1894,7 +1894,7 @@ function loadWave(wave, opts) {
       }
       for (const crew of crewByGroup.values()) {
         // Keep an established cover team in every section, including rooftop landings.
-        const startAt = Math.min(crew.length,vcopCrewLimit(wave.difficulty));
+        const startAt = Math.min(crew.length,(3+Math.floor(Math.random()*2)));
         let activeIdx = 0;
         crew.forEach((ch, i) => {
           ch.vcopReserve = i >= startAt;
@@ -2779,16 +2779,15 @@ function releaseVcopReserve(ch) {
 }
 
 // Replace a casualty even when the casualty was itself a reinforcement.
-function vcopCrewLimit(difficulty){return ({easy:2,normal:3,hard:4,insane:4})[difficulty]||3;}
 function tryReleaseVcopReserves(roadIdx){
   if(S.wave?.mode!=='vcop'||S.road?.moving||S.rail||S.clock<(S.nextEntryAt||0))return 0;
   const crew=S.chars.filter(c=>c.isTarget&&c.roadGroup===roadIdx&&!c.down&&!c.escaped);
   const active=crew.filter(c=>!c.vcopReserve||c.vcopReleased);
-  const capacity=vcopCrewLimit(S.wave.difficulty)+1-active.length;
+  const capacity=9-active.length;
   if(capacity<=0)return 0;
   let released=0;
   for(const c of crew.filter(c=>c.vcopReserve&&!c.vcopReleased).sort((a,b)=>a.vcopReserveOrder-b.vcopReserveOrder)){
-    if(released>=Math.min(3,capacity))break;
+    if(released>=Math.min(5,capacity))break;
     if(releaseVcopReserve(c))released++;
   }
   if(released)S.nextEntryAt=S.clock+.25;
