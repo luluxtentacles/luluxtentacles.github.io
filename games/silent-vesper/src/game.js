@@ -5,7 +5,7 @@ import {crewLimit,roofShell,outsideAccess,nextActivity,phaseGuard} from './conti
 import {restoreStairwellVolume} from './stairwell.js?v=sv127';
 import {roundTransferPath, transferKind} from './mission-transit.js?v=sv124';
 import {firstRailObstruction,stopShortOf} from './rail-clearance.js?v=sv126';
-import {createAreaTransition, destinationEntrance, destinationLocalPath, connectorSurfaceTexture, disposeSceneTree, preservedResources, vcopSceneKey} from './area-streaming.js?v=sv134';
+import {createAreaTransition, destinationEntrance, destinationLocalPath, connectorSurfaceTexture, disposeSceneTree, preservedResources, vcopSceneKey} from './area-streaming.js?v=sv135';
 import {desktopAim} from './desktop-aim.js?v=sv107';
 import {loadVehicleArt} from './asset-models.js?v=sv124';
 import {barragePattern,makeRocket,stepRocket,rocketHit,damageRocket,launcherDamage,machineAttackPlan} from './rocket-projectiles.js?v=sv108';
@@ -696,6 +696,8 @@ const S = {
   markKind: 'good',
   transition: 0,
   transitionAction: null,
+  resolveGate: false,
+  resolveWait: 0,
   pausedFrom: null,
   muted: false,
   best: 0,
@@ -1421,7 +1423,9 @@ function pumpAreaStream(frameStarted) {
   if (S.phase==='paused' || S.phase==='over') return;
   // A small post-render budget, with only one atomic step if the frame is
   // already busy. Individual geometry builders cannot be preempted mid-call.
-  const end=Math.min(frameStarted+12,performance.now()+1);
+  // End-of-level pauses have no combat frame to protect; stream harder there.
+  const budget = S.phase === 'resolved' ? 30 : 12;
+  const end=Math.min(frameStarted+budget,performance.now()+1);
   if (performance.now() >= end) return;
   try {
     let steps=0;
@@ -4379,6 +4383,7 @@ function beginRun(seedStr, startAt) {
   S.medkitGroup = null;
   S.popups = [];
   S.transition = 0; S.transitionAction = null;
+  S.resolveGate = false; S.resolveWait = 0;
   for (const el of ui.seedShows) el.textContent = S.seedStr;
   try { history.replaceState(null, '', `?seed=${S.seedStr}`); } catch (e) { /* ignore */ }
   startStage(clamp(startAt || 0, 0, STAGE_COUNT - 1));
@@ -4455,6 +4460,7 @@ function resetWave(title, sub) {
   S.banner = { text: title, sub, t: 0, life: 1.7, kind: 'bad' };
   S.transition = 1.6;
   S.transitionAction = 'retry';
+  S.resolveGate = false;
   setPhase('resolved');
   updateHud();
 }
@@ -4462,6 +4468,8 @@ function resetWave(title, sub) {
 function advanceAfterResolve() {
   const act = S.transitionAction;
   S.transitionAction = null;
+  S.resolveGate = false;
+  S.resolveWait = 0;
   if (act === 'retry') {
     if (S.strikes >= MAX_HP) { endRun(); return; }
     loadWave(S.contract.waves[S.waveIdx], { keepClock: true });
@@ -4472,7 +4480,7 @@ function advanceAfterResolve() {
   }
   if (act === 'wave') {
     queueNextEnvironment();
-    if(streamJob && !streamJob.done){S.transitionAction='wave';S.transition=.08;return;}
+    if(streamJob && !streamJob.done){S.transitionAction='wave';S.resolveGate=true;S.resolveWait=0.8;return;}
     const nextIdx = S.waveIdx + 1;
     if (nextIdx >= S.contract.waves.length) { endRun(); return; }
     startRail(nextIdx);
@@ -4485,6 +4493,17 @@ function advanceAfterResolve() {
     S.pendingStage = next;
     openRouteChoice();
   }
+}
+
+// Click on the end-of-level stats card: advance into the next rail only once
+// the next area has finished streaming; otherwise keep holding with a hint.
+function advanceResolvedOnInput() {
+  if (S.phase !== 'resolved' || !S.resolveGate || S.rail) return;
+  if (S.transitionAction === 'wave' && streamJob && !streamJob.done) {
+    S.resolveWait = 0.9;
+    return;
+  }
+  advanceAfterResolve();
 }
 
 function startRail(nextIdx, opts) {
@@ -4799,6 +4818,7 @@ function returnToMenu() {
   S.routeContracts = null;
   S.transition = 0;
   S.transitionAction = null;
+  S.resolveGate = false; S.resolveWait = 0;
   S.mouseAim = null;
   clearAreaProps();
   S.peekVis = 0;
@@ -5325,12 +5345,17 @@ function finishWaveIfClear() {
   if (S.wave.bomb && !S.bombDone) return false;
   S.roundCallout = null;
   const lastWave = S.waveIdx + 1 >= S.contract.waves.length;
+  // Level clears are click-gated: the stats card holds the screen while the
+  // next area streams in underneath, and the click starts the rail once it
+  // is ready. TIME UP retries keep the timed auto-advance instead.
+  S.transition = 0;
+  S.resolveGate = true;
   if (!lastWave) {
-    S.transition = 1.4;
+    queueNextEnvironment(); // start loading now, under the stats card
     S.transitionAction = 'wave';
     S.banner = {
       text: `LEVEL ${S.waveIdx + 1} CLEAR`,
-      sub: `${S.score} pts \u00b7 moving to the next area`,
+      sub: `${S.score} pts \u00b7 click to move to the next area`,
       t: 0, life: 1.4, kind: 'good',
     };
   } else {
@@ -5338,11 +5363,10 @@ function finishWaveIfClear() {
     const tb = Math.round(Math.max(0, S.timeLeft) * STAGE_TIME_BONUS * S.routeMult);
     S.score += tb;
     S.timeBonus = (S.timeBonus || 0) + tb;
-    S.transition = 1.7;
     S.transitionAction = 'stage';
     S.banner = {
       text: `${S.contract.tag} CLEAR`,
-      sub: `+${tb} time bonus \u00b7 ${S.score} pts \u00b7 ${Math.max(0, Math.ceil(S.timeLeft))}s left`,
+      sub: `+${tb} time bonus \u00b7 ${S.score} pts \u00b7 click to choose the route`,
       t: 0, life: 1.7, kind: 'good',
     };
   }
@@ -6245,7 +6269,13 @@ function bindEvents() {
     } else if (!S.touchStick.active && document.pointerLockElement!==stageEl && !interactiveTarget(e)) point(e);
   });
   stageEl.addEventListener('pointerdown', (e) => {
-    if (interactiveTarget(e) || S.phase !== 'playing') return;
+    if (interactiveTarget(e)) return;
+    if (S.phase === 'resolved' && S.resolveGate) {
+      e.preventDefault();
+      advanceResolvedOnInput();
+      return;
+    }
+    if (S.phase !== 'playing') return;
     if (canvasEl && canvasEl.focus) canvasEl.focus({preventScroll:true});
     if (isTouchPointer(e)) {
       enableTouch();
@@ -7530,8 +7560,13 @@ function update(dt) {
     }
   } else if (S.phase === 'resolved') {
     if (!S.rail) {
-      S.transition -= dt;
-      if (S.transition <= 0) advanceAfterResolve();
+      if (S.resolveWait) S.resolveWait = Math.max(0, S.resolveWait - dt);
+      // Click-gated clears hold the stats card until the player advances;
+      // timed actions (the TIME UP retry) keep the auto-countdown.
+      if (!S.resolveGate) {
+        S.transition -= dt;
+        if (S.transition <= 0) advanceAfterResolve();
+      }
     }
   }
 }
@@ -7805,6 +7840,60 @@ function drawRoundCallout(g, w, h) {
   g.restore();
 }
 
+// End-of-level stats card: holds the screen while the next area streams in.
+// Shown only for click-gated level clears; a click (advanceResolvedOnInput)
+// starts the transition once the load is ready.
+function drawResolveCard(g, w, h) {
+  const loadPending = S.transitionAction === 'wave' && streamJob && !streamJob.done;
+  const waitFlash = (S.resolveWait || 0) > 0 && Math.floor(S.resolveWait * 6) % 2 === 0;
+  const stageClear = S.transitionAction === 'stage';
+  const acc = S.shots ? Math.max(0, Math.min(100, Math.round((S.hits / S.shots) * 100))) : 0;
+  const rows = [
+    ['score', String(S.score)],
+    ['accuracy', `${acc}%  (${S.hits}/${S.shots})`],
+    ['headshots', String(S.heads || 0)],
+    ['hostages', String(S.rescues || 0)],
+    ['streak', String(S.streak || 0)],
+  ];
+  if (stageClear) {
+    rows.splice(2, 0, ['time bonus', String(S.timeBonus || 0)]);
+    rows.push(['strikes', `${S.strikes} / ${MAX_HP}`]);
+  }
+  const title = stageClear ? `${S.contract?.tag || 'STAGE'} CLEAR` : `LEVEL ${S.waveIdx + 1} CLEAR`;
+  const foot = loadPending ? (waitFlash ? 'NEXT AREA LOADING\u2026' : 'next area loading\u2026') : 'CLICK TO CONTINUE';
+  const fs = Math.min(w * 0.030, 26);
+  const lh = fs * 1.55;
+  const cardW = Math.min(w * 0.46, fs * 16);
+  const cardH = rows.length * lh + fs * 3.6;
+  const cx = w / 2, top = h * 0.40 - cardH / 2;
+  g.save();
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = 'rgba(6,10,17,0.86)';
+  g.strokeStyle = 'rgba(157,214,235,0.35)';
+  g.lineWidth = 1.5;
+  g.beginPath();
+  if (g.roundRect) g.roundRect(cx - cardW / 2, top, cardW, cardH, 10); else g.rect(cx - cardW / 2, top, cardW, cardH);
+  g.fill(); g.stroke();
+  g.font = `800 ${Math.round(fs * 0.95)}px ui-monospace, monospace`;
+  g.fillStyle = '#9fe8ff';
+  g.fillText(title, cx, top + fs * 1.15);
+  g.strokeStyle = 'rgba(157,214,235,0.25)';
+  g.beginPath(); g.moveTo(cx - cardW / 2 + 14, top + fs * 1.8); g.lineTo(cx + cardW / 2 - 14, top + fs * 1.8); g.stroke();
+  g.font = `600 ${Math.round(fs * 0.8)}px ui-monospace, monospace`;
+  const colL = cx - cardW * 0.36, colR = cx + cardW * 0.36;
+  rows.forEach(([label, val], i) => {
+    const y = top + fs * 2.5 + i * lh;
+    g.textAlign = 'left'; g.fillStyle = '#b3c6cd'; g.fillText(label.toUpperCase(), colL, y);
+    g.textAlign = 'right'; g.fillStyle = '#ffe9b8'; g.fillText(val, colR, y);
+  });
+  g.textAlign = 'center';
+  g.font = `700 ${Math.round(fs * 0.78)}px ui-monospace, monospace`;
+  g.fillStyle = loadPending ? 'rgba(179,198,205,0.75)' : '#ffd166';
+  g.fillText(foot, cx, top + cardH - fs * 0.85);
+  g.restore();
+}
+
 function drawFx() {
   if (!fx) return;
   const w = S.cssW, h = S.cssH;
@@ -7823,6 +7912,7 @@ function drawFx() {
     }
     g.restore();
   }
+  if (S.resolveGate && S.phase === 'resolved' && !S.rail) drawResolveCard(g, w, h);
   if(S.rail){
     const r=S.rail,fade=clamp(r.fade||0,0,1);
     if(r.previousFrame&&fade>0){g.save();g.globalAlpha=fade;g.drawImage(r.previousFrame,0,0,w,h);g.restore();}

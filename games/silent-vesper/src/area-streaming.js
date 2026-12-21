@@ -413,7 +413,9 @@ function createSampler(stage) {
       colorLerp.copy(fromBg).lerp(toBg, t);
       host.background = colorLerp;
     } else {
-      host.background = t < 0.85 ? fromBg : toBg;
+      // Never fall through to null: a destination whose sky is a hidden
+      // backdrop mesh would render the whole sky black for the last stretch.
+      host.background = (t < 0.85 ? fromBg : toBg) ?? fromBg ?? toBg;
     }
     if (fromFog && toFog) {
       if (!host.fog) host.fog = new THREE.Fog(0x000000, 1, 100);
@@ -421,10 +423,15 @@ function createSampler(stage) {
       host.fog.color.copy(fogColor);
       host.fog.near = fromFog.near + (toFog.near - fromFog.near) * t;
       host.fog.far = fromFog.far + (toFog.far - fromFog.far) * t;
-    } else if (fromFog && !host.fog) {
-      host.fog = new THREE.Fog(fromFog.color.clone(), fromFog.near, fromFog.far);
+    } else if (fromFog || toFog) {
+      // One-sided fog must not follow the camera into the environment that
+      // does not own it: the fogged world keeps its haze, the other gets
+      // clean air instead of inheriting the wrong weather.
+      host.fog = (t < 0.5 ? fromFog : toFog) || null;
     }
-    host.environment = t < 0.5 ? fromScene.environment : toScene.environment;
+    // An environment map owned by only one side must keep lighting both:
+    // dropping it blanks the PBR materials of the other half.
+    host.environment = (t < 0.5 ? fromScene.environment : toScene.environment) ?? fromScene.environment ?? toScene.environment;
     host.environmentIntensity = (fromScene.environmentIntensity??1)*(1-t)+(toScene.environmentIntensity??1)*t;
     host.backgroundIntensity = (fromScene.backgroundIntensity??1)*(1-t)+(toScene.backgroundIntensity??1)*t;
   }
