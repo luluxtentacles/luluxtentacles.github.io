@@ -1077,7 +1077,7 @@ const TEST_SCENARIOS = {
   TMEET:{label:'Test: contract meeting',mode:'sniper',locId:'avenue',contract:true,contractStyle:'meeting'},
   TDUAL:{label:'Test: two contracts',mode:'sniper',locId:'avenue',contract:true,contractStyle:'dual'},
   TROOF:{label:'Test: helicopter insertion and tower descent',mode:'sniper',locId:'skyline',roof:true},
-  TAIRROAD:{label:'Test: sniper over convoy',mode:'chase',locId:'avenue',forward:true,rockets:true,duel:'air'},
+  TAIRROAD:{label:'Test: helicopter over convoy',mode:'chase',locId:'avenue',forward:true,rockets:true,duel:'air'},
   TCARSKY:{label:'Test: gunship on our tail',mode:'chase',locId:'avenue',forward:false,duel:'road'},
   TPAIR:{label:'Test: Double Six',mode:'vcop',style:'rooms',locId:'tower',boss:true,rival:1},
   TGUARD:{label:'Test: Ironwall',mode:'vcop',style:'street',locId:'avenue',boss:true,rival:2},
@@ -1239,11 +1239,11 @@ export function stepAims(chars, dt) {
 
 function highwayDuel(w,type,difficulty){
  if(type==='air'){
-  w.airSniper=true;
+  w.airConvoy=true;
   w.airborne={kind:'convoy',center:{x:0,y:1,z:-6}};
   w.vantage.cam={x:5,y:13,z:29};w.vantage.look={...w.airborne.center};
   w.modeLabel='AIR INTERCEPT';w.time=200;
-  w.objectiveShort='Snipe the rocket convoy · intercept every green salvo';
+  w.objectiveShort='Helicopter assault · destroy the rocket convoy and intercept every green salvo';
   w.chars.forEach(c=>{if(c.car)c.chaseZ-=6;});
  }else{
   const flight=makeMachineWave('heliv',difficulty),boss=flight.chars[0];
