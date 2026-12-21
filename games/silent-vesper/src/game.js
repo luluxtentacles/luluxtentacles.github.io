@@ -20,13 +20,13 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, CAST, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, CONTRACT_LEAVE_TIME, enemyWeaponKind, enemyFireMode, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv112';
+} from './config.js?v=sv116';
 import { difficultyRules, normalizeDifficulty, routeChoices } from './difficulty.js?v=sv107';
-import { aimPriority, eligibleAim, selectAimSlots, releaseAimSlot, chaseAimSeconds, aimHandoffDelay, stepAimHandoff, recordAimHandoff, arcadeThreatVisual } from './aim-budget.js?v=sv112';
+import { aimPriority, eligibleAim, selectAimSlots, releaseAimSlot, chaseAimSeconds, aimHandoffDelay, stepAimHandoff, recordAimHandoff, arcadeThreatVisual } from './aim-budget.js?v=sv116';
 import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv114';
 import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=sv107';
 import { rushViews, rushInFrame, rushDestinations, rushArrived, addHitStagger, markProximity, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv107';
-import { rocketCommander, isRocketActor, rocketLockSeconds, chasePeekFuse } from './aim-budget.js?v=sv112';
+import { rocketCommander, isRocketActor, rocketLockSeconds, chasePeekFuse } from './aim-budget.js?v=sv116';
 import { buildDestinationArrival, buildDeparture, arrivalPose, buildInsertionHelicopter } from './destination-arrival.js?v=sv108';
 import { aerialPose } from './aerial-flight.js?v=sv108';
 import { avenueWalkable, avenueStairPath, bridgeEscape, onAvenueBridge, sniperNavPath, sniperExitPortals, sniperExitPath } from './sniper-nav.js?v=sv107';
@@ -435,7 +435,7 @@ export function popFromCover(ch) {
     if(sniperBoss)ch.aimWait = ch.rpgBoss?.25:nextAimDelay(ch);
     ch.vcopAimOn = false;
   } else if (S.wave?.mode !== 'vcop') {
-    ch.aimWait = nextAimDelay(ch);
+    ch.aimWait = S.wave?.mode==='sniper'&&S.sniperAwake?.15+Math.random()*.35:nextAimDelay(ch);
   }
   // A pop-out always buys the player at least one full second of aim tell,
   // resetting a near-empty fuse up to 1.0s rather than stacking time onto it.
@@ -3021,7 +3021,7 @@ function stepAreaMode(dt) {
       if (w.mode === 'sniper' && !S.waveShot) continue;
       ch.popT = (ch.popT || 0) - dt;
       if (ch.popT <= 0) {
-        if (enemyMidAim(ch) || ((ch.aimQueueTime||0)>.05 && ch.aimWait<=0 && enemySeesPlayer(ch) && (ch.aimQueueTime||0)<3.8)) { ch.popT = 0.2; continue; }
+        if (enemyMidAim(ch) || ((w.mode==='sniper'||(ch.aimQueueTime||0)>.05) && ch.aimWait<=0 && enemySeesPlayer(ch) && (w.mode==='sniper'||(ch.aimQueueTime||0)<3.8))) { ch.popT = 0.2; continue; }
         const base = habit?habitTime(habit.hide):vcop ? 0.32 + Math.random() * 0.38 : 0.55 + Math.random() * 0.65;
         if(ch.walk&&Math.hypot(ch.x-ch.coverX,ch.z-ch.coverZ)>.42){beginCoverMove(ch,false,roadIdx);continue;}
         duckIntoCover(ch, base);
@@ -3036,7 +3036,7 @@ function stepAreaMode(dt) {
     ch.popT = (ch.popT || 0) - dt;
     if (ch.popT <= 0) {
       if (ch.popUp) {
-        if (enemyMidAim(ch) || ((ch.aimQueueTime||0)>.05 && ch.aimWait<=0 && enemySeesPlayer(ch) && (ch.aimQueueTime||0)<3.8)) { ch.popT = 0.2; continue; }
+        if (enemyMidAim(ch) || ((w.mode==='sniper'||(ch.aimQueueTime||0)>.05) && ch.aimWait<=0 && enemySeesPlayer(ch) && (w.mode==='sniper'||(ch.aimQueueTime||0)<3.8))) { ch.popT = 0.2; continue; }
         const base = habit?habitTime(habit.hide):vcop ? 0.32 + Math.random() * 0.38 : 0.55 + Math.random() * 0.65;
         duckIntoCover(ch, base);
       } else {
@@ -3299,26 +3299,26 @@ function startCombatPanic() {
 }
 
 // Contract targets seek cover only once the player fires. Escape attempts
-// happen 30 seconds after that shot, not 30 seconds after mission arrival.
-function shelterContract(ch){
+// happen 20 seconds after that shot, not after mission arrival.
+function shelterContract(ch,relocate=false){
   ch.walk=null;ch.off=0;ch.pose=null;ch.socialPartner=null;ch.activity=null;ch.stairPatrol=null;ch.loiterGoal=null;
   const start={x:ch.x,y:ch.y||0,z:ch.z};
   const allowed=p=>S.wave.location!=='avenue'||start.y>.55||(avenueWalkable(p)&&Math.sign(p.x)===Math.sign(start.x));
-  const occupied=p=>S.chars.some(c=>c!==ch&&!c.down&&Math.hypot(c.x-p.x,c.z-p.z)<.62&&Math.abs((c.y||0)-p.y)<.7);
+  const occupied=p=>(relocate&&Math.hypot(p.x-start.x,p.z-start.z)<1.8)||S.chars.some(c=>c!==ch&&!c.down&&Math.hypot(c.x-p.x,c.z-p.z)<.62&&Math.abs((c.y||0)-p.y)<.7);
   const result=shelterRoute(start,CAM_V,S.losBoxes||[],allowed,(a,b)=>sniperNavPath(S.wave.location,a,b),occupied);
   const route=result?.path;
-  ch.contractShelter={move:route?pathMove(route,1):null,crouch:0,protected:!!route};
+  ch.contractShelter={move:route?pathMove(route,1):null,crouch:0,protected:!!route,beat:0};
   if(ch.contractShelter.move){const m=ch.contractShelter.move;m.dur=Math.max(.3,m.len/3.4);}
 }
 function stepContractShelter(ch,dt){
   const h=ch.contractShelter;if(!h||ch.contractRun)return;
   if(h.move){const m=h.move;m.t+=dt;const dir=stepAlongPath(ch,m,clamp(m.t/m.dur,0,1));if(dir)ch.faceY=Math.atan2(dir.dx,dir.dz);if(m.t>=m.dur)h.move=null;}
-  else {h.crouch=Math.min(1,h.crouch+dt*4.5);if(!h.protected){h.retry=(h.retry||0)+dt;if(h.retry>2){shelterContract(ch);ch.contractShelter.crouch=1;}}}
+  else {h.beat=(h.beat||0)+dt;const peek=h.beat>1.1&&h.beat<2.1;h.crouch=clamp(h.crouch+(peek?-1:1)*dt*4.5,0,1);if(h.beat>3.2){shelterContract(ch,true);}}
 }
 function startContractFlee(ch) {
   if (!ch || ch.role !== 'contract' || ch.down || ch.escaped || ch.contractRun) return false;
   const plan=civilianEscapePlan(ch,CAM_V.x,CAM_V.z);
-  if(plan.mode==='platform'||!plan.path||plan.path.length<2)return false;
+  if(plan.mode==='platform'||!plan.path||plan.path.length<2)return despawnContractRunner(ch);
   ch.contractShelter=null;ch.pose=null;
   ch.contractRun = true;
   ch.contractRunT = 0;
@@ -3369,7 +3369,7 @@ function beginWaveGunfire() {
   for (const ch of S.chars) {
     if (!ch.isTarget || ch.down || ch.escaped || ch.role === 'contract' || ch.role === 'boss') continue;
     const habit=sniperHabit(ch);
-    if(habit)ch.popT=habitTime(habit.show);
+    ch.popT=ch.hidden?.15+Math.random()*.35:Math.max(5,habit?habitTime(habit.show):5);
     if (ch.role === 'sniper') {
       // Marksmen begin lining up their single shot at once, and never spray:
       // the only round that leaves the rifle is the one fired at aimT 0.
@@ -3378,7 +3378,7 @@ function beginWaveGunfire() {
     } else {
       // Other gunmen take 1-5s to notice the shooter before aiming; from then
       // on they spray cosmetic suppress fire until the aim clock hits zero.
-      ch.aimWait = 1 + Math.random() * 4;
+      ch.aimWait = .15 + Math.random() * .65;
       ch.aimT = ch.aimAgain = DANGER_LEAD;
     }
     ch.inDanger = false;
