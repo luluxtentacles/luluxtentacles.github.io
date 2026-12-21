@@ -3829,6 +3829,15 @@ function arriveVcopBossPhase(sceneIdx) {
 }
 
 // Shared rail-transition starter used by the auto road sweep and a boss retreat.
+// Weighted distance keeps ordinary running at 10.2 m/s, even on mixed routes.
+function playerRailDistance(a,b,kind=''){
+  const d=a.distanceTo(b);
+  const vault=a.vault!=null&&b.vault!=null&&b.vault>a.vault&&b.vault-a.vault<=.11;
+  if(vault)return d*1.85;
+  const grade=Math.abs(b.y-a.y)/Math.max(.01,d);
+  return d*(kind.includes('escalator')?10.2/4.6:1+Math.min(1,grade*2)*.67);
+}
+function playerRailDuration(length){return Math.max(.22,length/(10.2*.84));}
 function beginRoadMove(r, next, opts) {
   if (!r || r.moving || !Number.isFinite(next) || next <= r.idx || next >= r.stops.length) return false;
   r.moving = true; r.t = 0; r.toIdx = next; r.readyT = 0;
@@ -3861,7 +3870,7 @@ function beginRoadMove(r, next, opts) {
     const nav = layout && planVcopRailPath(layout,
       {x:from.x,y:tr.y0||0,z:from.z},{x:to.x,y:tr.y1||0,z:to.z},tr,vcopNavExtras(),true);
     if (nav && nav.length >= 2) {
-      for (const wp of nav.slice(1,-1)) {const v=new THREE.Vector3(wp.x,wp.y+eye0,wp.z);v.vault=wp.vault;pts.push(v);}
+      for (const wp of nav.slice(1,-1)) {const v=new THREE.Vector3(wp.x,wp.y+eye0,wp.z);v.vault=wp.vault;v.plant=wp.plant;pts.push(v);}
     } else if (Array.isArray(tr.route) && tr.route.length) {
       for (const wp of tr.route) pts.push(new THREE.Vector3(wp.x, wp.y || 0, wp.z));
     } else {
@@ -3876,15 +3885,15 @@ function beginRoadMove(r, next, opts) {
     }
     r.pathPts = pts;
     const cum = [0];
-    for (let pi = 1; pi < pts.length; pi++) cum.push(cum[pi - 1] + pts[pi].distanceTo(pts[pi - 1])*(pts[pi].vault!=null&&pts[pi-1].vault!=null&&pts[pi].vault>pts[pi-1].vault&&pts[pi].vault-pts[pi-1].vault<=.11?2.15:1));
+    for (let pi = 1; pi < pts.length; pi++) cum.push(cum[pi - 1] + playerRailDistance(pts[pi-1],pts[pi],tr.kind));
     r.pathCum = cum;
     r.pathLen = cum[cum.length - 1];
     const toL=r.looks[next]||r.fromLook;
     r.heading=railHeading(pts,cum,r.fromLook.clone().sub(actualFrom),new THREE.Vector3(toL.x-to.x,toL.y-to.y,toL.z-to.z));
     const climb = Math.abs((tr.y1 || 0) - (tr.y0 || 0)) > 0.25;
-    r.dur = railTravelDuration(r.pathLen,tr.kind,climb);
+    r.dur = playerRailDuration(r.pathLen);
     const retreat = S.chars.find(c => c.bossRetreatMove);
-    if (retreat) r.dur = Math.max(r.dur,retreat.bossRetreatMove.dur-retreat.bossRetreatMove.t+0.12);
+    // Boss movement has its own clock; do not stretch the player rail.
   } else {
     r.pathPts = [];
     r.p0.copy(actualFrom);
@@ -3896,13 +3905,13 @@ function beginRoadMove(r, next, opts) {
     r.dur = clamp(seg / 11.0, 1.25, 2.15);
     const L=S.wave?.arcadeLayout;
     const nav=L&&planVcopVaultPath(L,{x:from.x,y:from.y-1.62,z:from.z},{x:to.x,y:to.y-1.62,z:to.z},vcopNavExtras());
-    const pts=nav?.length>=2?[actualFrom,...nav.slice(1,-1).map(p=>{const v=new THREE.Vector3(p.x,p.y+1.62,p.z);v.vault=p.vault;return v;}),r.p2.clone()]:Array.from({length:17},(_,i)=>{const t=i/16,u=1-t;return r.p0.clone().multiplyScalar(u*u).addScaledVector(r.p1,2*u*t).addScaledVector(r.p2,t*t);});
-    const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+pts[i].distanceTo(pts[i-1])*(pts[i].vault!=null&&pts[i-1].vault!=null&&pts[i].vault>pts[i-1].vault&&pts[i].vault-pts[i-1].vault<=.11?2.15:1));
-    r.pathPts=pts;r.pathCum=cum;r.pathLen=cum.at(-1);r.dur=railTravelDuration(r.pathLen);
+    const pts=nav?.length>=2?[actualFrom,...nav.slice(1,-1).map(p=>{const v=new THREE.Vector3(p.x,p.y+1.62,p.z);v.vault=p.vault;v.plant=p.plant;return v;}),r.p2.clone()]:Array.from({length:17},(_,i)=>{const t=i/16,u=1-t;return r.p0.clone().multiplyScalar(u*u).addScaledVector(r.p1,2*u*t).addScaledVector(r.p2,t*t);});
+    const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+playerRailDistance(pts[i-1],pts[i]));
+    r.pathPts=pts;r.pathCum=cum;r.pathLen=cum.at(-1);r.dur=playerRailDuration(r.pathLen);
     const toL=r.looks[next]||r.fromLook;r.heading=railHeading(pts,cum,r.fromLook.clone().sub(actualFrom),new THREE.Vector3(toL.x-to.x,toL.y-to.y,toL.z-to.z));
   }
   r.obstructed=!!firstRailObstruction(scene,r.pathPts,[S.crowdGroup,S.playerCover]);
-  if(r.obstructed)r.dur=Math.min(r.dur,1.25);
+  // Keep the original travel clock even when using the obstruction fallback.
   return true;
 }
 
@@ -3958,7 +3967,11 @@ function stepRoadCamera(dt) {
       const f = clamp((target - r.pathCum[seg]) / segLen, 0, 1);
       cam = _roadCam.copy(a).lerp(b, f);
       const vault=a.vault!=null&&b.vault!=null&&b.vault>a.vault&&b.vault-a.vault<=.11?a.vault+(b.vault-a.vault)*f:null;
-      if(vault!=null&&!REDUCED)cam.y-=.10*Math.sin(Math.PI*vault);
+      if(vault!=null){
+        // Tuck the torso over the planted hand rather than standing on top.
+        const tuck=Math.sin(Math.PI*vault)**2;
+        cam.y-=.62*tuck;
+      }
       const climbing = !!tr && Math.abs((tr.y1 || 0) - (tr.y0 || 0)) > 0.25
         && Math.abs((b.y || 0) - (a.y || 0)) > 0.05;
       if (climbing && tr.kind !== 'escalator-up' && tr.kind !== 'escalator-down') {
@@ -3966,7 +3979,7 @@ function stepRoadCamera(dt) {
         if(!REDUCED)cam.y+=.018*Math.sin(target*TAU/1.48)*Math.sin(k*Math.PI);
       }
       const {yaw:ang,pitch}=sampleHeading(r.heading,e);
-      const vaultPitch=pitch-(vault!=null&&!REDUCED?.14*Math.sin(Math.PI*vault):0);
+      const vaultPitch=vault!=null&&!REDUCED?pitch*.35-.24*Math.sin(Math.PI*vault):pitch;
       const cp = Math.cos(vaultPitch);
       look = _roadLook.set(
         cam.x + Math.cos(ang) * 12 * cp,
@@ -3985,6 +3998,11 @@ function stepRoadCamera(dt) {
       }
       const turn=sampleHeading(r.heading,Math.min(1,e+.055)).yaw-sampleHeading(r.heading,Math.max(0,e-.055)).yaw;
       roll=REDUCED?0:clamp(-turn*.037,-.038,.038)*Math.sin(k*Math.PI);
+      if(vault!=null&&!REDUCED){
+        const plant=a.plant;
+        const side=plant?Math.sign((plant.x-cam.x)*Math.sin(ang)-(plant.z-cam.z)*Math.cos(ang))||1:1;
+        roll+=side*.19*Math.sin(Math.PI*vault)**2;
+      }
     } else {
       cam = _roadCam.set(
         u * u * r.p0.x + 2 * u * e * r.p1.x + e * e * r.p2.x,
