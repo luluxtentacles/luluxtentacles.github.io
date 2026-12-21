@@ -100,6 +100,12 @@ const COVER_R = {
   car: 1.05, crates: 0.86, barrier: 1.16, dumpster: 1.0, desk: 1.05, counter: 1.2,
   sofa: 1.05, shelf: 0.9, pillar: 0.66, adstand: 0.84, planter: 0.95, foundation: 0.7,
 };
+// Conservative rotated footprint clearance, not centre distance alone.
+function coverGap(c,kind,x,z){
+  const dims={car:[1.02,2.35],crates:[1.22,.55],barrier:[1.18,.28],dumpster:[1.05,.58],pillar:[.7,.58],adstand:[.75,.32],planter:[.86,.45],foundation:[.75,.58],desk:[1.06,.5],counter:[1.24,.42],sofa:[1.06,.5],shelf:[.92,.3]};
+  const [a,b]=dims[c.kind]||dims.crates,[u,v]=dims[kind]||dims.crates;
+  return Math.abs(c.x-x)>=a+u+.14*(b+v)+1.0 || Math.abs(c.z-z)>=b+v+.14*(a+u)+1.0;
+}
 function coverClear(cam, covers, x, z, pad) {
   const vx = x - cam.x, vz = z - cam.z;
   const vl = Math.hypot(vx, vz) || 1;
@@ -285,7 +291,7 @@ export function generateVcopLayout(opts = {}) {
         }
         x: {
           if(kind==='car'&&(z<flatBands[s][0]+2.75||z>flatBands[s][1]-2.75))break x;
-          if (sceneCovers.some((c) => Math.hypot(c.x - x, c.z - z) < 2.15)) break x;
+          if (sceneCovers.some(c=>!coverGap(c,kind,x,z))) break x;
           if (sceneCovers.some((c) => Math.abs(c.x - x) < 1.75 && Math.abs(c.z - z) < 1.55)) break x;
           if (!screenOk(sc.cam, sc.look, ex, ez, fy + 1.3, 0.86)) break x;
           if (!lineClear(sc.cam, sceneCovers, ex, ez, 0.78)) break x;
@@ -332,17 +338,17 @@ export function generateVcopLayout(opts = {}) {
     // every fallback spot with the same framing/sightline checks as primary.
     let guard = 0;
     const fallbackKinds = indoor ? ['crates', 'barrier', 'shelf', 'adstand'] : ['barrier', 'crates', 'planter', 'adstand'];
-    while (sceneCovers.length < (opts.minCovers || 6) && guard++ < 60) {
+    while (sceneCovers.length < Math.min(7,opts.minCovers || 6) && guard++ < 60) {
       const k = sceneCovers.length;
       const kind = fallbackKinds[k % fallbackKinds.length];
       const back = BACK_OF[kind], group = GROUP_OF[kind];
-      const spacing = guard > 36 ? 0.85 : (guard > 18 ? 1.2 : 1.6);
+      // Never relax physical clearance to meet a prop quota.
       let placed = null;
       for (let zi = 0; zi < 16 && !placed; zi++) {
         for (let xi = 0; xi < lanes.length && !placed; xi++) {
           const x = clampN(lanes[(k + xi) % lanes.length] + ((zi % 3) - 1) * 0.25, -4.35, 4.35);
           const z = r2(area.zMin + 0.15 + ((zi + (k % 3) * 0.37) / 15) * (area.zMax - area.zMin - 0.3));
-          if (sceneCovers.some((c) => Math.hypot(c.x - x, c.z - z) < spacing)) continue;
+          if (sceneCovers.some(c=>!coverGap(c,kind,x,z))) continue;
           let ez, ex = x;
           if (indoor) { ez = Math.max(rooms[s].z0 + 0.7, z - back); }
           else {
