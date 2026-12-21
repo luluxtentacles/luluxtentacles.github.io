@@ -87,7 +87,7 @@ export const VCOP_AIM_MULT = 1.5;
 export const VCOP_SHOOT_TIME = 4.0;
 // Sniper sections: the contract target leaves 20 seconds after the
 // "CONTRACT KILL" round callout appears.
-export const CONTRACT_LEAVE_TIME = 30;
+export const CONTRACT_LEAVE_TIME = 20;
 // ---------- scope recoil ----------
 // Every shot kicks the scope off the pointer. Quick follow-up shots land before
 // the spring settles, so the offset accumulates and the shooter has to steer
