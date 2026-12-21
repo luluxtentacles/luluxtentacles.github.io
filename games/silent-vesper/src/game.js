@@ -678,6 +678,20 @@ const S = {
   wind: 0,
   touchMode: false,
   zoom: ZOOM_DEFAULT,
+  // Silent Scope breath & heartbeat: the scope trembles with the pulse, Shift
+  // holds the breath, and a drained breath costs a gasp spike + lockout.
+  breath: 1,
+  breathHold: false,
+  breathLock: false,
+  steadyT: 0,
+  hbPhase: 0,
+  hbRate: 1,
+  swayY: 0,
+  swayP: 0,
+  gasp: 0,
+  scopeSwayOn: false,
+  dangerSoon: 99,
+  holdHintDone: false,
   pointer: { x: 0, y: 0 },
   touchStick: { active: false, primaryId: null },
   touchScopeOffset: TOUCH_OFFSET_DEFAULT,
@@ -1075,6 +1089,163 @@ function aimDepth() {
     if (sg && sg < 130) return sg;
   }
   return 40;
+}
+
+// --- Silent Scope breath & heartbeat: the scope trembles with your pulse ---
+// Hold Shift to steady the reticle; the air runs out, the heart pounds under
+// threat and with zoom depth, and the sway follows it. Only sway/breath state
+// mutates here.
+function scopeSwayActive() {
+  return !!(S.wave && S.wave.mode === 'sniper' && !S.arcadeView
+    && S.phase === 'playing' && !S.rail && !REDUCED);
+}
+function stepBreath(dt) {
+  S.scopeSwayOn = scopeSwayActive();
+  if (!S.scopeSwayOn) {
+    S.breath = 1; S.breathHold = false; S.swayY = 0; S.swayP = 0; S.gasp = 0; S.steadyT = 0;
+    return;
+  }
+  const zoomF = 1 + Math.max(0, S.zoom - 1) * 0.09;
+  const dangerF = S.danger ? (S.dangerSoon < 1.1 ? 1.55 : 1.25) : 1;
+  const recoilF = 1 + (S.recoilHeat || 0) * 0.5;
+  S.hbRate = Math.min(2.3, 0.95 * zoomF * dangerF * recoilF);
+  S.hbPhase = (S.hbPhase + S.hbRate * dt * TAU) % (TAU * 1000);
+  if (S.gasp > 0) S.gasp = Math.max(0, S.gasp - dt / 1.15);
+  if (S.breathLock && S.breath >= 0.45) S.breathLock = false;
+  if (S.breathHold && !S.breathLock) {
+    S.breath = Math.max(0, S.breath - dt / 3.6);
+    if (S.breath <= 0) { S.breathHold = false; S.breathLock = true; S.gasp = 1; }
+  } else {
+    S.breath = Math.min(1, S.breath + dt / 4.4);
+  }
+  // Holding the breath eases the sway toward a fraction of its rest amplitude;
+  // the gasp after a drained breath roughly doubles it for a moment.
+  S.steadyT = S.breathHold && !S.breathLock ? Math.min(1, S.steadyT + dt / 0.35) : 0;
+  const steady = 1 - S.steadyT * 0.82;
+  const tremor = (S.danger ? 0.4 : 0) + (S.dangerSoon < 1.1 ? 0.5 : 0)
+    + S.gasp * 2.1 + (S.recoilHeat || 0) * 0.45;
+  const amp = 0.0034 * zoomF * steady * (1 + tremor * (1 - S.steadyT * 0.55));
+  S.swayY = (Math.sin(S.hbPhase * 0.53) * 0.7 + Math.sin(S.hbPhase) * 0.3) * amp;
+  S.swayP = (Math.cos(S.hbPhase * 0.41) * 0.65 + Math.sin(S.hbPhase * 0.87 + 1.3) * 0.35) * amp;
+}
+// Bend an aim direction by the current sway: the reticle stays put and the
+// world - and the bullet - wobble under it, exactly like the real scope.
+const _swayQ = new THREE.Quaternion();
+const _swayR = new THREE.Vector3();
+function applyScopeSway(v) {
+  if (!S.scopeSwayOn || (!S.swayY && !S.swayP)) return v;
+  _swayQ.setFromAxisAngle(UP_V, S.swayY);
+  v.applyQuaternion(_swayQ);
+  _swayR.crossVectors(v, UP_V);
+  if (_swayR.lengthSq() > 0.5) {
+    _swayR.normalize();
+    _swayQ.setFromAxisAngle(_swayR, S.swayP);
+    v.applyQuaternion(_swayQ);
+  }
+  return v;
+}
+// Silent Scope scope furniture on the fx canvas: green segment timer, distance
+// readout, breath meter with heart, threat warning box and the target inset.
+function drawSniperScopeHud(g, w, h, lx, ly, R) {
+  const mono = 'ui-monospace, "Courier New", monospace';
+  g.save();
+  g.textAlign = 'center';
+  // segment timer: small white label, big green digits, SS-style
+  g.font = `700 ${Math.round(Math.min(15, w * 0.016))}px ${mono}`;
+  g.fillStyle = 'rgba(238,244,250,0.85)';
+  g.fillText('TIME', lx, ly - R - Math.min(46, h * 0.055));
+  g.font = `800 ${Math.round(Math.min(30, w * 0.032))}px ${mono}`;
+  g.fillStyle = S.timeLeft < 10 ? '#ff7a5a' : '#8ff0a0';
+  g.shadowColor = 'rgba(10,20,12,0.9)'; g.shadowBlur = 6;
+  g.fillText(Math.max(0, S.timeLeft).toFixed(1).padStart(5, '0'), lx, ly - R - Math.min(24, h * 0.028));
+  // distance readout, same green digital voice
+  if (S.rangeNow) {
+    g.fillText(S.rangeNow.toFixed(1).padStart(5, '0'), lx, ly - R + Math.min(40, h * 0.045));
+    g.shadowBlur = 0;
+    g.font = `700 ${Math.round(Math.min(12, w * 0.013))}px ${mono}`;
+    g.fillStyle = 'rgba(238,244,250,0.7)';
+    g.fillText('DIST m', lx, ly - R + Math.min(54, h * 0.06));
+  }
+  g.restore();
+  // breath meter right of the lens + heart glyph at the pulse rate
+  const mx = lx + R + Math.min(26, w * 0.024);
+  const mh = Math.min(h * 0.22, R * 0.9);
+  const my = ly - mh / 2;
+  g.save();
+  g.fillStyle = 'rgba(6,10,17,0.72)';
+  g.fillRect(mx, my, 10, mh);
+  g.fillStyle = S.breath > 0.45 ? '#7fe0ff' : S.breath > 0.2 ? '#ffcf6a' : '#ff6a5a';
+  g.fillRect(mx + 1.5, my + mh * (1 - S.breath) + 1.5, 7, Math.max(2, mh * S.breath - 3));
+  g.strokeStyle = S.breathHold && !S.breathLock ? 'rgba(160,236,255,0.9)' : 'rgba(150,170,200,0.4)';
+  g.lineWidth = 1.5;
+  g.strokeRect(mx, my, 10, mh);
+  const beat = 0.5 + 0.5 * Math.sin(S.hbPhase * 2);
+  g.font = `${Math.round(Math.min(16, w * 0.018) * (0.85 + 0.3 * beat))}px system-ui, sans-serif`;
+  g.fillStyle = `rgba(255,${Math.round(120 - 70 * beat)},${Math.round(140 - 60 * beat)},${0.55 + 0.4 * beat})`;
+  g.fillText('\u2764', mx + 5, my + mh + Math.min(20, h * 0.026));
+  g.font = `700 ${Math.round(Math.min(12, w * 0.013))}px ${mono}`;
+  if (S.breathLock) {
+    g.fillStyle = `rgba(255,106,90,${0.5 + 0.5 * Math.sin(S.clock * 12)})`;
+    g.fillText('GASP', mx + 5, my - Math.min(14, h * 0.02));
+  } else if (!S.breathHold && !S.holdHintDone) {
+    g.fillStyle = 'rgba(238,244,250,0.75)';
+    g.fillText('HOLD SHIFT', mx + 5, my - Math.min(14, h * 0.02));
+  }
+  g.restore();
+  // threat warning box, SS-style, flashing faster as the shot nears
+  if (S.danger && S.dangerSoon < 1.15) {
+    const urg = clamp(1 - (S.dangerSoon - 0.15) / 1.0, 0, 1);
+    const alpha = 0.55 + 0.45 * Math.sin(S.clock * (6 + urg * 10));
+    const bw = Math.min(w * 0.52, 460), bh = Math.min(34, h * 0.055);
+    const bx = w / 2 - bw / 2, by = h - Math.min(74, h * 0.1);
+    g.save();
+    g.textAlign = 'center';
+    g.fillStyle = `rgba(8,10,14,${0.78 + 0.2 * urg})`;
+    g.beginPath();
+    if (g.roundRect) g.roundRect(bx, by, bw, bh, 8); else g.rect(bx, by, bw, bh);
+    g.fill();
+    g.font = `800 ${Math.round(Math.min(15, w * 0.017))}px ${mono}`;
+    g.fillStyle = `rgba(255,110,90,${alpha})`;
+    g.fillText('WATCH OUT! THE ENEMY IS GOING TO SHOOT!', w / 2, by + bh / 2);
+    g.restore();
+  }
+  // target inset: blue silhouette + red dot when the reticle is on a target
+  let tgt = null, tgtDist = 0;
+  for (const c of S.chars) {
+    if (!c.isTarget || c.down || c.escaped || c.hidden) continue;
+    const dx = c.x - CAM_V.x, dy = (c.y || 0) + (c.height || 1.8) * 0.55 - CAM_V.y, dz = c.z - CAM_V.z;
+    const s = dx * S.dir.x + dy * S.dir.y + dz * S.dir.z;
+    if (s < 2) continue;
+    _v.set(dx, dy, dz).addScaledVector(S.dir, -s);
+    if (_v.length() < (c.height || 1.8) * 0.75 && (!tgt || s < tgtDist)) { tgt = c; tgtDist = s; }
+  }
+  if (tgt) {
+    const pw = Math.min(78, w * 0.085), ph = Math.min(64, h * 0.078);
+    const px = Math.min(16, w * 0.018), py = Math.min(64, h * 0.085);
+    g.save();
+    g.fillStyle = 'rgba(6,10,17,0.82)';
+    g.strokeStyle = 'rgba(150,190,220,0.45)';
+    g.lineWidth = 1.5;
+    g.beginPath();
+    if (g.roundRect) g.roundRect(px, py, pw, ph, 7); else g.rect(px, py, pw, ph);
+    g.fill(); g.stroke();
+    const cxp = px + pw / 2, cyp = py + ph * 0.62, sc = ph * 0.055;
+    g.fillStyle = 'rgba(110,170,255,0.85)';
+    g.beginPath(); g.arc(cxp, cyp - sc * 3.4, sc * 1.15, 0, TAU); g.fill();
+    g.fillRect(cxp - sc * 1.5, cyp - sc * 2.2, sc * 3, sc * 4.4);
+    g.fillRect(cxp - sc * 1.3, cyp + sc * 2.2, sc * 1.1, sc * 2.6);
+    g.fillRect(cxp + sc * 0.2, cyp + sc * 2.2, sc * 1.1, sc * 2.6);
+    g.fillStyle = '#ff4d4d';
+    g.beginPath(); g.arc(px + pw - 10, py + 10, 3.2, 0, TAU); g.fill();
+    g.textAlign = 'center';
+    g.font = `700 ${Math.round(Math.min(11, w * 0.012))}px ${mono}`;
+    g.fillStyle = '#e8f2fa';
+    g.fillText('TARGET', cxp, py + ph - 6);
+    g.font = `700 ${Math.round(Math.min(12, w * 0.013))}px ${mono}`;
+    g.fillStyle = '#8ff0a0';
+    g.fillText(tgtDist.toFixed(1) + 'm', cxp, py + 14);
+    g.restore();
+  }
 }
 
 // Keep the full 16:9 horizontal field on narrower viewports by widening the
@@ -5375,6 +5546,7 @@ function fire() {
   S.fireCooldown=(S.wave.airSniper ? .24 : spec.interval)+((weapon==='smg'||weapon==='machinegun')&&S.autoFire?Math.min(0,S.fireCooldown):0);
   S.shots++;
   const dir = aimDir().clone();
+  applyScopeSway(dir); // the bullet follows the reticle through the tremor
   const right = new THREE.Vector3().crossVectors(dir, UP_V).normalize();
   const depth = aimDepth();
   const travel = clamp(depth / SHOT_SPEED, 0.07, 1.0);
@@ -6472,11 +6644,20 @@ function bindEvents() {
       if (S.phase === 'playing' || S.phase === 'paused') { togglePause(); e.preventDefault(); }
       return;
     }
+    if (k === 'Shift') {
+      if (S.phase === 'playing' && S.wave?.mode === 'sniper' && !S.arcadeView && !S.breathLock) {
+        S.breathHold = true;
+        S.holdHintDone = true;
+        ensureAudio();
+      }
+      return;
+    }
     if (k === 'm' || k === 'M') { ensureAudio(); toggleMute(); }
   });
   window.addEventListener('keyup', (e) => {
     if(['Enter','f','F'].includes(e.key))endTrigger('key');
     if (S.keys[e.key] !== undefined) S.keys[e.key] = false;
+    if (e.key === 'Shift') S.breathHold = false;
     if (e.key === ' ' || e.key === 'Spacebar' || e.code === 'Space') {
       if (!isTypingTarget(e)) e.preventDefault();
       S.peekKey = false;
@@ -6485,6 +6666,7 @@ function bindEvents() {
   });
   window.addEventListener('blur', () => {
     S.keys = Object.create(null);
+    S.breathHold = false;
     releasePeekInputs();
   });
   document.addEventListener('visibilitychange', () => {
@@ -7012,7 +7194,9 @@ function update(dt) {
     S.recoil.x *= f; S.recoil.y *= f;
     S.recoil.vx *= 0.4; S.recoil.vy *= 0.4;
   }
+  stepBreath(dt);
   S.dir.copy(aimDir()).normalize();
+  applyScopeSway(S.dir);
   S.right.crossVectors(S.dir, UP_V).normalize();
   updateContractMarkDwell(dt);
   syncScopeCamera();
@@ -7631,13 +7815,15 @@ function update(dt) {
     if (S.phase === 'playing') {
       let dangerKey = '';
       let anyDanger = false;
+      let dangerSoon = 99;
       for (const c of S.chars) {
         if (!c.isTarget || c.down || c.escaped || c.hidden || c.role === 'contract') { c.inDanger = false; continue; }
         const d = isAimingAtPlayer(c);
         c.inDanger = d;
-        if (d) { anyDanger = true; dangerKey += c.tag + ','; }
+        if (d) { anyDanger = true; dangerKey += c.tag + ','; dangerSoon = Math.min(dangerSoon, c.aimT == null ? 99 : c.aimT); }
       }
       S.danger = anyDanger;
+      S.dangerSoon = dangerSoon;
       if (dangerKey !== S.dangerKey) { S.dangerKey = dangerKey; renderTargets(); }
       S.timeLeft -= dt;
       updateTimeBar();
@@ -8107,6 +8293,7 @@ function drawFx() {
     g.lineWidth = 1.5;
     g.strokeStyle = 'rgba(255,255,255,0.10)';
     g.beginPath(); g.arc(lx, ly, R - 3, Math.PI * 1.05, Math.PI * 1.55); g.stroke();
+    if (S.wave?.mode === 'sniper' && S.phase === 'playing') drawSniperScopeHud(g, w, h, lx, ly, R);
   }
 
   // Scope arrows point to threats outside the lens.
