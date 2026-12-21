@@ -452,7 +452,8 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
   // boss / sub-boss: sometimes hold a posted spot, sometimes roam the lanes
   // (always posted behind a cover spot in a Virtua Cop area)
   let bossCast = null;
-  const rival=rivals[(vp.rivalIndex??castSeed)%rivals.length];
+  const rivalPool=areaMode==='vcop'?rivals:rivals.filter(r=>r.style!=='ricochet');
+  const rival=rivalPool[(vp.rivalIndex??castSeed)%rivalPool.length];
   if (wcfg.boss) {
     const bossRng=mulberry32(castSeed^0x61f891d3);
     const female=bossRng()<.5;const pool=BOSS_CASTS.filter(c=>/female/i.test(c.model)===female);bossCast=pool[Math.floor(bossRng()*pool.length)];
@@ -1121,6 +1122,7 @@ const TEST_SCENARIOS = {
   TCARSKY:{label:'Test: gunship on our tail',mode:'chase',locId:'avenue',forward:false,duel:'road'},
   TPAIR:{label:'Test: Double Six',mode:'vcop',style:'rooms',locId:'tower',boss:true,rival:1},
   TGUARD:{label:'Test: Ironwall',mode:'vcop',style:'street',locId:'avenue',boss:true,rival:2},
+  TRICOCHET:{label:'Test: Ricochet',mode:'vcop',style:'rooms',locId:'tower',boss:true,rival:3},
   TFLANK:{label:'Test: Switchback',mode:'vcop',style:'rooms',locId:'tower',boss:true,rival:0},
   TFRPG:{label:'Test: hunt rocket truck',mode:'chase',locId:'avenue',forward:true,rockets:true},
   TRGUN:{label:'Test: escape gun truck',mode:'chase',locId:'avenue',forward:false,rockets:false},
