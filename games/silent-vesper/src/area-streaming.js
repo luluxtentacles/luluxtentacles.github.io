@@ -406,6 +406,9 @@ function createSampler(stage) {
   let lastMix = -1, sourceOpen=0;
   function setMix(t) {
     t = clamp01(t);
+    // A non-finite mix (degenerate path data, division by zero) must never
+    // reach the lights: NaN intensity renders the whole host black.
+    if (!Number.isFinite(t)) return;
     if (Math.abs(t - lastMix) < 0.0005) return;
     lastMix = t;
     for (const l of lights) l.light.intensity = l.local ? l.base : l.base * (l.side === 'from' ? (1 - t) : t);
@@ -441,7 +444,8 @@ function createSampler(stage) {
     const posHost = V(sampleTransfer(hostPts.map(p => p.toArray()), p));
     const head = sampleHeading(heading, p);
     const leg = t < kHandoff ? 'host' : 'destination';
-    const mix = clamp01(p / Math.max(0.0001, handoffFrac));
+    const mix = clamp01(p / Math.max(0.0001, handoffFrac || handoffDist / Math.max(1, total)));
+    if (!Number.isFinite(mix)) return { cam: posHost, look: posHost.clone().add(lookDir(head.yaw, head.pitch)), yaw: head.yaw, pitch: head.pitch, leg, mix: lastMix >= 0 ? lastMix : 0, posHost };
     if (!stage.activated) {
       setMix(mix);
       if(stage.sourceGate){
@@ -608,7 +612,7 @@ export function createAreaTransition(opts) {
 
   const stage = {
     kind, profile, host, fromScene, toScene, fromRoot, toRoot, toInner, M, exitA, enterA,
-    hostPts: usePts, cum, total, heading, kHandoff, handoffDist, localPts,
+    hostPts: usePts, cum, total, heading, kHandoff, handoffDist, handoffFrac, localPts,
     connector: connector.group, connectorOwned: connector.owned, doors: connector.doors,
     gatePos, lights, hiddenBackdrops, fromBg: fromScene.background,
     sourceGate: depSet.root?.userData?.gate ? V(depSet.root.userData.gate) : null,

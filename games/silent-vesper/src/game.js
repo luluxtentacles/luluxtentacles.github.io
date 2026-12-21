@@ -5,7 +5,7 @@ import {crewLimit,roofShell,outsideAccess,nextActivity,phaseGuard} from './conti
 import {restoreStairwellVolume} from './stairwell.js?v=sv127';
 import {roundTransferPath, transferKind} from './mission-transit.js?v=sv124';
 import {firstRailObstruction,stopShortOf} from './rail-clearance.js?v=sv126';
-import {createAreaTransition, destinationEntrance, destinationLocalPath, connectorSurfaceTexture, disposeSceneTree, preservedResources, vcopSceneKey} from './area-streaming.js?v=sv135';
+import {createAreaTransition, destinationEntrance, destinationLocalPath, connectorSurfaceTexture, disposeSceneTree, preservedResources, vcopSceneKey} from './area-streaming.js?v=sv136';
 import {desktopAim} from './desktop-aim.js?v=sv107';
 import {loadVehicleArt} from './asset-models.js?v=sv124';
 import {barragePattern,makeRocket,stepRocket,rocketHit,damageRocket,launcherDamage,machineAttackPlan} from './rocket-projectiles.js?v=sv108';
@@ -1347,9 +1347,13 @@ function makeWaveRig(ch) {
   const armed = ['enemy','boss','subboss','sniper'].includes(ch.role);
   return createPersonRig(ch.cast, ch.height, {armed, weapon:ch.weapon, armourClass:ch.armourClass});
 }
-function* streamWave(contract, index) {
+function* streamWave(contract, index, job = null) {
   const wave = contract.waves[index], locId = wave.location || contract.location;
   const arcade = !wave.airSniper && (wave.mode === 'vcop' || wave.arcade || wave.vantage?.arcade);
+  // Coarse monotone progress for the end-of-level loading bar: scene .45,
+  // character rigs .20, texture warmup .20, shader compile .15.
+  const prog = { scene: 0, rigs: 0, tex: 0, comp: 0 };
+  const bump = () => { if (job) job.progress = Math.min(.999, .45 * prog.scene + .20 * prog.rigs + .20 * prog.tex + .15 * prog.comp); };
   let entry;
   if (!wave.mechanicalEncounter && wave.mode !== 'chase' && (wave.missionLayout || arcade)) {
     entry = yield* ensureVcopSceneSteps(locId, wave.missionLayout || wave.arcadeLayout || VCOP_LAYOUT, wave, true, index);
@@ -1361,10 +1365,13 @@ function* streamWave(contract, index) {
     yield;
     entry = prepareWaveEntry(contract, index);
   }
+  prog.scene = 1; bump();
   const rigs = [];
+  const charTotal = (wave.chars || []).length;
   for (const ch of wave.chars || []) {
     yield;
     rigs.push(makeWaveRig(ch));
+    prog.rigs = rigs.length / Math.max(1, charTotal); bump();
   }
   preparedRigs.set(wave, rigs);
   if (!entry?.scene) return;
@@ -1381,16 +1388,23 @@ function* streamWave(contract, index) {
   scan(dest); for (const rig of rigs) if (rig) scan(rig.root);
   if (dest.background?.isTexture) textures.add(dest.background);
   if (dest.environment?.isTexture) textures.add(dest.environment);
+  const texTotal = textures.size;
+  let texDone = 0;
   for (const tex of textures) {
     for (const renderer of [rendererW, ...(wave.mode==='sniper' ? [rendererL] : [])]) {
       yield;
       try { renderer?.initTexture?.(tex); } catch (e) { console.warn('Texture warmup skipped',e); }
     }
+    texDone++;
+    prog.tex = texDone / Math.max(1, texTotal); bump();
   }
+  if (!texTotal) { prog.tex = 1; bump(); }
   // Shader compilation uses the real environment's lighting; the renderers
   // own independent WebGL contexts. Temporary rigs never touch the active scene.
-  for (const [renderer,cam] of [[rendererW,wideCam], ...(wave.mode==='sniper'?[[rendererL,scopeCam]]:[])]) {
-    if (!renderer?.compileAsync || !cam || dest===scene) continue;
+  const compJobs = [[rendererW,wideCam], ...(wave.mode==='sniper'?[[rendererL,scopeCam]]:[])]
+    .filter(([renderer,cam]) => renderer?.compileAsync && cam && dest !== scene);
+  let compDone = 0;
+  for (const [renderer,cam] of compJobs) {
     while (S.phase !== 'resolved' && S.phase !== 'route' && S.phase !== 'rail') yield;
     yield;
     const cast = new THREE.Group();
@@ -1403,17 +1417,21 @@ function* streamWave(contract, index) {
     finally { cast.removeFromParent(); cast.clear(); }
     const deadline=performance.now()+3000;
     while (!done && performance.now()<deadline) yield;
+    compDone++;
+    prog.comp = compDone / Math.max(1, compJobs.length); bump();
   }
+  if (!compJobs.length) { prog.comp = 1; bump(); }
 }
 function queueNextEnvironment() {
   const contract = S.contract, index = S.waveIdx + 1;
   if (!contract?.waves[index]) { streamJob=null; return; }
   if (streamJob?.contract===contract && streamJob.index===index) return;
   releasePreparedOutside(contract, [index]);
-  streamJob = {contract,index,work:streamWave(contract,index),done:false};
+  streamJob = {contract,index,done:false,progress:0};
+  streamJob.work = streamWave(contract,index,streamJob);
 }
 function pumpAreaStream(frameStarted) {
-  if(S.phase==='route') {
+  if(S.phase==='route' || (S.phase==='resolved' && S.resolveGate && S.transitionAction==='stage')) {
     pumpRouteStream(frameStarted);
     return;
   }
@@ -1429,7 +1447,7 @@ function pumpAreaStream(frameStarted) {
   if (performance.now() >= end) return;
   try {
     let steps=0;
-    while(steps++<2 && performance.now()<end) { if (job.work.next().done) { job.done=true; break; } }
+    while(steps++<2 && performance.now()<end) { if (job.work.next().done) { job.done=true; job.progress=1; break; } }
   } catch(e) { console.warn('Area stream failed; using normal load',e); job.done=true; }
 }
 function applyLocation(locId, wave) {
@@ -4415,9 +4433,11 @@ function openRouteChoice() {
 // likely first environments for each offered route prepare in the background.
 function queueRoutePreloads() {
   if (testScenarioForSeed(S.seedStr)) return;
-  S.routeContracts = {};
   S.routePending = null;
-  // Generate each contract lazily in the post-render pump, not in the click handler.
+  // Keep jobs already streaming for this stage (the stats card starts them
+  // before the click); pumpRouteStream rebuilds any that mismatch the stage.
+  if (S.routeContracts) return;
+  S.routeContracts = {};
 }
 function pumpRouteStream(frameStarted){
   const stage=S.pendingStage, options=S.routeOptions||[];
@@ -4428,11 +4448,12 @@ function pumpRouteStream(frameStarted){
   try {
     if(!job || job.stage!==stage){
       const contract=makeStageContract(S.seed,stage,route,S.difficulty);
-      job=S.routeContracts[route]={stage,contract,work:streamWave(contract,0),done:false};
+      job=S.routeContracts[route]={stage,contract,done:false,progress:0};
+      job.work=streamWave(contract,0,job);
       return;
     }
     const end=Math.min(frameStarted+14,performance.now()+2);
-    if(!job.done)do {if(job.work.next().done){job.done=true;break;}}while(performance.now()<end);
+    if(!job.done)do {if(job.work.next().done){job.done=true;job.progress=1;break;}}while(performance.now()<end);
   }catch(e){console.warn('Route preload skipped',e);if(job)job.done=true;else return;}
   if(S.routePending===route&&job.done)chooseRoute(route);
 }
@@ -4502,6 +4523,15 @@ function advanceResolvedOnInput() {
   if (S.transitionAction === 'wave' && streamJob && !streamJob.done) {
     S.resolveWait = 0.9;
     return;
+  }
+  if (S.transitionAction === 'stage') {
+    // The next area depends on the chosen route: hold the click until every
+    // offered route's first area has finished streaming.
+    const opts = S.routeOptions || [];
+    if (opts.length && !opts.every((r) => S.routeContracts?.[r]?.done)) {
+      S.resolveWait = 0.9;
+      return;
+    }
   }
   advanceAfterResolve();
 }
@@ -5364,6 +5394,11 @@ function finishWaveIfClear() {
     S.score += tb;
     S.timeBonus = (S.timeBonus || 0) + tb;
     S.transitionAction = 'stage';
+    // Preload every offered route's first area under the stats card so the
+    // click-to-continue gate can wait for a fully loaded next stage.
+    S.pendingStage = S.contractIdx + 1;
+    S.routeOptions = routeChoices(S.seed, S.pendingStage, S.wave?.mode);
+    queueRoutePreloads();
     S.banner = {
       text: `${S.contract.tag} CLEAR`,
       sub: `+${tb} time bonus \u00b7 ${S.score} pts \u00b7 click to choose the route`,
@@ -7844,9 +7879,16 @@ function drawRoundCallout(g, w, h) {
 // Shown only for click-gated level clears; a click (advanceResolvedOnInput)
 // starts the transition once the load is ready.
 function drawResolveCard(g, w, h) {
-  const loadPending = S.transitionAction === 'wave' && streamJob && !streamJob.done;
-  const waitFlash = (S.resolveWait || 0) > 0 && Math.floor(S.resolveWait * 6) % 2 === 0;
   const stageClear = S.transitionAction === 'stage';
+  const opts = S.routeOptions || [];
+  const routeJobs = S.routeContracts || {};
+  const loadPending = stageClear
+    ? (opts.length > 0 && !opts.every((r) => routeJobs[r]?.done))
+    : !!(streamJob && !streamJob.done);
+  const loadPct = stageClear
+    ? (opts.length ? opts.reduce((a, r) => a + (routeJobs[r]?.done ? 1 : (routeJobs[r]?.progress || 0)), 0) / opts.length : 1)
+    : (streamJob?.progress || 0);
+  const waitFlash = (S.resolveWait || 0) > 0 && Math.floor(S.resolveWait * 6) % 2 === 0;
   const acc = S.shots ? Math.max(0, Math.min(100, Math.round((S.hits / S.shots) * 100))) : 0;
   const rows = [
     ['score', String(S.score)],
@@ -7860,7 +7902,11 @@ function drawResolveCard(g, w, h) {
     rows.push(['strikes', `${S.strikes} / ${MAX_HP}`]);
   }
   const title = stageClear ? `${S.contract?.tag || 'STAGE'} CLEAR` : `LEVEL ${S.waveIdx + 1} CLEAR`;
-  const foot = loadPending ? (waitFlash ? 'NEXT AREA LOADING\u2026' : 'next area loading\u2026') : 'CLICK TO CONTINUE';
+  const foot = loadPending
+    ? (waitFlash
+        ? `${Math.round(loadPct * 100)}% \u00b7 LOADING\u2026`
+        : `${Math.round(loadPct * 100)}% \u00b7 ${stageClear ? 'preparing routes' : 'next area'} loading\u2026`)
+    : 'CLICK TO CONTINUE';
   const fs = Math.min(w * 0.030, 26);
   const lh = fs * 1.55;
   const cardW = Math.min(w * 0.46, fs * 16);
@@ -7887,6 +7933,14 @@ function drawResolveCard(g, w, h) {
     g.textAlign = 'left'; g.fillStyle = '#b3c6cd'; g.fillText(label.toUpperCase(), colL, y);
     g.textAlign = 'right'; g.fillStyle = '#ffe9b8'; g.fillText(val, colR, y);
   });
+  // loading bar sits between the last stat row and the footer
+  if (loadPending) {
+    const bw = cardW * 0.72, bx = cx - bw / 2, by = top + cardH - fs * 1.9;
+    g.fillStyle = 'rgba(157,214,235,0.16)';
+    g.fillRect(bx, by, bw, fs * 0.4);
+    g.fillStyle = '#86dceb';
+    g.fillRect(bx, by, bw * Math.max(0.02, Math.min(1, loadPct)), fs * 0.4);
+  }
   g.textAlign = 'center';
   g.font = `700 ${Math.round(fs * 0.78)}px ui-monospace, monospace`;
   g.fillStyle = loadPending ? 'rgba(179,198,205,0.75)' : '#ffd166';
