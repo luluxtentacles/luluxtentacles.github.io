@@ -541,6 +541,45 @@ export function createAreaTransition(opts) {
     if (backdrop) { o.visible = false; hiddenBackdrops.push(o); }
   });
 
+  // Partition the two independently generated worlds at their doorway planes.
+  // Without this, large city blocks and floors extend across the connector
+  // and intersect the other environment. Planes are in host/world space.
+  const axis = forwardOf(exitA.yaw);
+  const sourcePlane = new THREE.Plane().setFromNormalAndCoplanarPoint(
+    axis.clone().negate(), V(exitA.pos).addScaledVector(axis, 0.04));
+  const destinationPlane = new THREE.Plane().setFromNormalAndCoplanarPoint(
+    axis.clone(), M.placedPoint.clone().addScaledVector(axis, -0.04));
+  const clippedMeshes = [], clippedMaterials = [];
+  function partition(root, plane) {
+    const copies = new Map();
+    const copy = material => {
+      if (!material) return material;
+      if (!copies.has(material)) {
+        const m = material.clone();
+        m.clippingPlanes = [...(material.clippingPlanes || []), plane];
+        m.clipIntersection = false;
+        copies.set(material, m);
+        clippedMaterials.push(m);
+      }
+      return copies.get(material);
+    };
+    root.traverse(o => {
+      if (!o.isMesh || !o.material || !o.visible) return;
+      if (o.name === '360-degree-background' || o.name === 'flight-sky' ||
+          (o.userData?.keepBackdrop && o.name !== 'continuous-city-foundation')) return;
+      const original = o.material;
+      clippedMeshes.push({o, original});
+      o.material = Array.isArray(original) ? original.map(copy) : copy(original);
+    });
+  }
+  partition(fromScene, sourcePlane);
+  partition(toScene, destinationPlane);
+  function restorePartitions() {
+    for (const {o, original} of clippedMeshes) o.material = original;
+    for (const m of clippedMaterials) m.dispose();
+    clippedMeshes.length = clippedMaterials.length = 0;
+  }
+
   // Lighting rigs of both scenes. Global lights (hemisphere / directional /
   // ambient) apply to every mesh in the host, so they morph between the two
   // rigs; local point/spot lights stay at full strength because each only
@@ -585,6 +624,7 @@ export function createAreaTransition(opts) {
     if (stage.activated) return toScene;
     stage.activated = true;
     stage.sourceLeaves.forEach(({leaf,axis='x'},i)=>leaf.position[axis]=sourceDoorPositions[i]);
+    restorePartitions();
     for (const o of hiddenBackdrops) o.visible = true;
     for (const l of lights) l.light.intensity = l.base;
     fromRoot.remove(fromScene);
@@ -603,7 +643,8 @@ export function createAreaTransition(opts) {
     if (!stage.activated) {
       stage.activated = true;
       stage.sourceLeaves.forEach(({leaf,axis='x'},i)=>leaf.position[axis]=sourceDoorPositions[i]);
-      for (const o of hiddenBackdrops) o.visible = true;
+      restorePartitions();
+    for (const o of hiddenBackdrops) o.visible = true;
       for (const l of lights) l.light.intensity = l.base;
       if (fromScene.parent === fromRoot) fromRoot.remove(fromScene);
       if (toScene.parent === toInner) toInner.remove(toScene);
