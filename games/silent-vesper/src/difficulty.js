@@ -11,13 +11,9 @@ export const ENTRY_ROUTES = Object.freeze(['intercept','escape','overwatch','swe
 export const entryMode = route => route==='intercept'||route==='escape'?'chase':route==='overwatch'?'sniper':route==='sweep'?'vcop':null;
 export function reorderForEntry(waves,route){
   const mode=entryMode(route);
-  const first=mode || waves.find(w=>!w.bossBattle)?.mode;
-  const cycle=['chase','vcop','sniper'];
-  const offset=cycle.indexOf(first);
-  if(offset>=0){
-    const opening=cycle.map((_,i)=>cycle[(i+offset)%cycle.length]);
-    waves.sort((a,b)=>(a.bossBattle?3:opening.indexOf(a.mode))-(b.bossBattle?3:opening.indexOf(b.mode)));
-  }
+  // Only pin the selected opening. Keep the seeded order of the rest.
+  const at=waves.findIndex(w=>!w.bossBattle && w.mode===mode);
+  if(at>0) waves.unshift(waves.splice(at,1)[0]);
   waves.forEach((w,i)=>w.stageAreaLabel='area '+(i+1));
   return waves;
 }
