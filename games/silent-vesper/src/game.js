@@ -2463,7 +2463,7 @@ function aimContext() {
     mode:S.wave?.mode, section:S.road?.idx??0, difficulty:S.difficulty, handoffWait:S.aimHandoff||0,
     transition: S.phase!=='playing'||!!S.rail||!!S.road?.moving||
       (S.wave?.mode==='vcop'&&(S.road?.aimHold||0)>0),
-    awake: S.wave?.mode!=='sniper'||!!S.sniperAwake,
+    awake: S.wave?.mode!=='sniper'||(!!S.sniperAwake&&S.clock>=(S.sniperRetaliateAt||0)),
     dangerLead:DANGER_LEAD, canSee:enemySeesPlayer
   };
 }
@@ -3365,6 +3365,7 @@ function despawnContractRunner(ch) {
 function beginWaveGunfire() {
   if (!S.wave || S.wave.mode !== 'sniper') return;
   S.sniperAwake = true;
+  S.sniperRetaliateAt=S.clock+3+Math.random()*2;
   if(S.chars.some(c=>c.role==='contract'&&!c.down&&!c.escaped)){S.contractLeaveT=CONTRACT_LEAVE_TIME;for(const c of S.chars)if(c.role==='contract'&&!c.down&&!c.escaped)shelterContract(c);}
   for (const ch of S.chars) {
     if (!ch.isTarget || ch.down || ch.escaped || ch.role === 'contract' || ch.role === 'boss') continue;
@@ -4365,6 +4366,7 @@ function spawnMuzzleFlash(point,critical=false) {
 // hurts still lands from enemyShoot() when the timer reaches zero.
 function enemySuppressShot(ch) {
   const { muzzle, endpoint, blocked } = enemyShotGeometry(ch);
+  panicCiviliansAt(muzzle.x,muzzle.z,9.5);
   addEnemyTracer(muzzle, endpoint, blocked);
   spawnMuzzleFlash(muzzle);
   ch.kick = Math.max(ch.kick || 0, 0.8);
@@ -4457,7 +4459,7 @@ function enemyShoot(ch) {
   if(rocketAim(ch))return launchIncomingRocket(ch);
   startCombatPanic();
   const rp = charHitXZ(ch);
-  if (!(S.wave && S.wave.mode === 'sniper')) panicCiviliansAt(rp.x, rp.z, 9.5);
+  panicCiviliansAt(rp.x, rp.z, 9.5);
   ch.kick = 1;
   sfxEnemyShot(ch.shotgunner ? 'shotgun' : enemyWeaponKind(enemyWeaponSpec(ch)));
   const { muzzle, endpoint, blocked } = enemyShotGeometry(ch);
@@ -4857,6 +4859,15 @@ function alertNearMiss(shot, exclude, maxT = Infinity) {
   const covered = [];
   const alerted = [];
   const prox = 3.0;
+  const origin=shot.cam||CAM_V;
+  const limit=Math.min(maxT,95);
+  for(const c of S.chars){
+    if(c.role!=='civilian'||c.down||c.escaped||c.escaping||c.panicKind)continue;
+    const cy=(c.y||0)+(c.height||1.8)*.55;
+    const t=clamp((c.x-origin.x)*shot.dir.x+(cy-origin.y)*shot.dir.y+(c.z-origin.z)*shot.dir.z,0,limit);
+    const p=bulletAt(origin,shot.dir,shot.right,t,S.wind);
+    if(Math.hypot(c.x-p.x,cy-p.y,c.z-p.z)<=3)startCivilianFlee(c,p.x,p.z,4);
+  }
   for (const ch of S.chars) {
     if (!ch.isTarget || ch.down || ch.escaped || ch.hidden || ch.role === 'contract' || ch.car) continue;
     if (rocketCommander(ch)||exclude && exclude.has(ch)) continue;
@@ -5003,7 +5014,7 @@ function resolveShot(){
     if(!hits.length&&(med||bomb||props.size)){updateHud();return;}
   }else if(shot.damage!=null)hits.forEach(h=>h.damage=projectileDamage(shot.damage,h.head&&!h.p.car));
   const hitSet = new Set(hits.map((h) => h.p));
-  alertNearMiss(shot, hitSet, blockT);
+  alertNearMiss(shot, hitSet, Math.min(blockT,hits[0]?.s??Infinity));
   let medT = shot.rays?null:medkitHitDistance(shot);
   let bombT = shot.rays?null:bombHitDistance(shot);
   let barrelHit = shot.rays?null:nearestBarrelShot(shot);
