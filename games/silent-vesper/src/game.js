@@ -1894,7 +1894,8 @@ function loadWave(wave, opts) {
       }
       for (const crew of crewByGroup.values()) {
         // Keep an established cover team in every section, including rooftop landings.
-        const startAt = Math.min(crew.length,(3+Math.floor(Math.random()*2)));
+        const fixed=aimTargets.filter(c=>c.roadGroup===crew[0].roadGroup&&!crew.includes(c)).length;
+        const startAt = Math.min(crew.length,Math.max(0,5-fixed),3+Math.floor(Math.random()*2));
         let activeIdx = 0;
         crew.forEach((ch, i) => {
           ch.vcopReserve = i >= startAt;
@@ -2783,7 +2784,10 @@ function tryReleaseVcopReserves(roadIdx){
   if(S.wave?.mode!=='vcop'||S.road?.moving||S.rail||S.clock<(S.nextEntryAt||0))return 0;
   const crew=S.chars.filter(c=>c.isTarget&&c.roadGroup===roadIdx&&!c.down&&!c.escaped);
   const active=crew.filter(c=>!c.vcopReserve||c.vcopReleased);
-  const capacity=9-active.length;
+  // Each casualty earns one replacement; no opening reinforcement flood.
+  const casualties=S.chars.filter(c=>c.isTarget&&c.roadGroup===roadIdx&&(c.down||c.escaped)&&(!c.vcopReserve||c.vcopReleased)).length;
+  const alreadyReleased=S.chars.filter(c=>c.isTarget&&c.roadGroup===roadIdx&&c.vcopReserve&&c.vcopReleased).length;
+  const capacity=Math.min(5-active.length,casualties-alreadyReleased);
   if(capacity<=0)return 0;
   let released=0;
   for(const c of crew.filter(c=>c.vcopReserve&&!c.vcopReleased).sort((a,b)=>a.vcopReserveOrder-b.vcopReserveOrder)){
