@@ -5165,7 +5165,8 @@ function charHitXZ(ch) { return { x: ch.x, z: ch.z }; }
 export function captureHitVolumes(p) {
   const rig=p.rig,b=rig?.bones;
   if(!b?.head||!b?.pelvis)return null;
-  if(p.openingHidden||!rig.root.visible||p.pendingChase||p.pendingRoof||p.escaped||p.vcopReserve&&!p.vcopReleased||p.shotgunner&&!p.sceneReady||p.carGunner&&p.hidden)return [];
+  // Opening hold suppresses AI, not hit detection. Actual cover meshes block shots.
+  if(!rig.root.visible||p.pendingChase||p.pendingRoof||p.escaped||p.vcopReserve&&!p.vcopReleased||p.shotgunner&&!p.sceneReady||p.carGunner&&p.hidden)return [];
   rig.root.updateMatrixWorld(true);
   const h=p.height||1.8,points=new Map(),volumes=[];
   const at=(n)=>{if(!b[n])return null;if(!points.has(n))points.set(n,b[n].getWorldPosition(new THREE.Vector3()));return points.get(n);};
