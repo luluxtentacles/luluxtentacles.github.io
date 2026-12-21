@@ -5,7 +5,7 @@ import {crewLimit,roofShell,outsideAccess,nextActivity,phaseGuard} from './conti
 import {restoreStairwellVolume} from './stairwell.js?v=sv127';
 import {roundTransferPath, transferKind} from './mission-transit.js?v=sv124';
 import {firstRailObstruction,stopShortOf} from './rail-clearance.js?v=sv126';
-import {createAreaTransition, destinationEntrance, destinationLocalPath, connectorSurfaceTexture, disposeSceneTree, preservedResources, vcopSceneKey} from './area-streaming.js?v=sv133';
+import {createAreaTransition, destinationEntrance, destinationLocalPath, connectorSurfaceTexture, disposeSceneTree, preservedResources, vcopSceneKey} from './area-streaming.js?v=sv134';
 import {desktopAim} from './desktop-aim.js?v=sv107';
 import {loadVehicleArt} from './asset-models.js?v=sv124';
 import {barragePattern,makeRocket,stepRocket,rocketHit,damageRocket,launcherDamage,machineAttackPlan} from './rocket-projectiles.js?v=sv108';
@@ -8426,6 +8426,7 @@ async function init() {
   try {
     const worldCanvas = document.getElementById('world');
     rendererW = new THREE.WebGLRenderer({ canvas: worldCanvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+    rendererW.localClippingEnabled = true;
     rendererW.toneMapping = THREE.ACESFilmicToneMapping;
     rendererW.toneMappingExposure = 1.1;
     rendererW.outputColorSpace = THREE.SRGBColorSpace;
@@ -8433,6 +8434,7 @@ async function init() {
     rendererW.shadowMap.type = THREE.PCFSoftShadowMap;
 
     rendererL = new THREE.WebGLRenderer({ canvas: lensEl, antialias: true, alpha: false, powerPreference: 'high-performance' });
+    rendererL.localClippingEnabled = true;
     rendererL.toneMapping = THREE.ACESFilmicToneMapping;
     rendererL.toneMappingExposure = 1.1;
     rendererL.outputColorSpace = THREE.SRGBColorSpace;
