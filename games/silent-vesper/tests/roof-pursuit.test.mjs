@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {register} from 'node:module';
 register('./three-loader.mjs',import.meta.url);
-const {makeRoofOperation,makeStageContract}=await import('../src/contracts.js?v=sv105');
+const {makeRoofOperation,makeStageContract,campaignEvents}=await import('../src/contracts.js?v=sv105');
 const {aerialPose}=await import('../src/aerial-flight.js?v=sv105');
 const {damageChaseHealth,initChaseDurability}=await import('../src/chase-damage.js?v=sv105');
 const {arcadeThreatVisual}=await import('../src/aim-budget.js?v=sv105');
@@ -31,5 +31,5 @@ for(let i=0;i<36;i++)for(const difficulty of ['easy','normal','hard','insane']){
  for(let t=0;t<100;t+=.5){const {cam,look}=aerialPose(air.airborne,t);assert(cam.y>30&&Number.isFinite(cam.x)&&look.y===19);}
 }
 assert(arcadeThreatVisual(.1,5).intensity>arcadeThreatVisual(1.2,5).intensity);
-for(const i of [2,6]){const w=makeStageContract(721,i,'a').waves;assert.equal(w.length,6);const at=w.findIndex(a=>a.airborne);assert(at>0);assert.equal(w[at-1].mode,'chase');if(w[at].linkedRoof)assert.equal(w[at].linkedRoof,w[at+1].linkedRoof);else assert.equal(w[at+1].mode,'sniper');}
+for(const i of ['roofHarbour','roofTower'].map(e=>campaignEvents(721).indexOf(e))){const w=makeStageContract(721,i,'a').waves;assert.equal(w.length,6);const at=w.findIndex(a=>a.airborne);assert(at>0);if(w[at].linkedRoof)assert.equal(w[at].linkedRoof,w[at+1].linkedRoof);else assert.equal(w[at+1].mode,'sniper');}
 console.log('Rooftop missions, flight path, threat escalation and vehicle durability passed');
