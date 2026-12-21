@@ -1,4 +1,4 @@
-import {rivals,rivalAction,warningRGB} from './battle.js?v=sv108';
+import {rivals,rivalAction,warningRGB} from './battle.js?v=sv112';
 import {battlePhase} from './mechanical-encounters.js?v=sv108';
 import {crewLimit,roofShell,outsideAccess,nextActivity,phaseGuard} from './continuity.js?v=sv107';
 import {roundTransferPath} from './mission-transit.js?v=sv108';
@@ -20,13 +20,13 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, CAST, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, CONTRACT_LEAVE_TIME, enemyWeaponKind, enemyFireMode, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv107';
+} from './config.js?v=sv112';
 import { difficultyRules, normalizeDifficulty, routeChoices } from './difficulty.js?v=sv107';
-import { aimPriority, eligibleAim, selectAimSlots, releaseAimSlot, chaseAimSeconds, aimHandoffDelay, stepAimHandoff, recordAimHandoff, arcadeThreatVisual } from './aim-budget.js?v=sv107';
+import { aimPriority, eligibleAim, selectAimSlots, releaseAimSlot, chaseAimSeconds, aimHandoffDelay, stepAimHandoff, recordAimHandoff, arcadeThreatVisual } from './aim-budget.js?v=sv112';
 import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv111';
 import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=sv107';
 import { rushViews, rushInFrame, rushDestinations, rushArrived, addHitStagger, markProximity, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv107';
-import { rocketCommander, isRocketActor, rocketLockSeconds, chasePeekFuse } from './aim-budget.js?v=sv107';
+import { rocketCommander, isRocketActor, rocketLockSeconds, chasePeekFuse } from './aim-budget.js?v=sv112';
 import { buildDestinationArrival, buildDeparture, arrivalPose, buildInsertionHelicopter } from './destination-arrival.js?v=sv108';
 import { aerialPose } from './aerial-flight.js?v=sv108';
 import { avenueWalkable, avenueStairPath, bridgeEscape, onAvenueBridge, sniperNavPath, sniperExitPortals, sniperExitPath } from './sniper-nav.js?v=sv107';
@@ -6957,7 +6957,7 @@ function drawArcadeThreat(g,ch,w,h){
 function drawThreatAt(g,ch,x,y,h){
   const {urgent,intensity,pulse}=arcadeThreatVisual(ch.aimT,aimDisplaySpan(ch));
   const scale=Math.max(.82,Math.min(1.4,h/700));
-  const r=(urgent?14+intensity*8:8+6*clamp(1-(ch.aimT-.5)/Math.max(.01,aimDisplaySpan(ch)-.5),0,1))*scale,flash=REDUCED?.9:.38+.62*pulse;
+  const r=(urgent?14+intensity*8:8+6*clamp(1-(ch.aimT-1)/Math.max(.01,aimDisplaySpan(ch)-1),0,1))*scale,flash=REDUCED?.9:.38+.62*pulse;
   const color=warningRGB(ch.aimT,aimDisplaySpan(ch),rocketAim(ch));
   g.save();g.translate(x,y);
   g.shadowColor='rgba('+color+',.9)';g.shadowBlur=urgent?15+intensity*10:5;
