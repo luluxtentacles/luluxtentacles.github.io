@@ -23,7 +23,7 @@ import {
 } from './config.js?v=sv116';
 import { difficultyRules, normalizeDifficulty, routeChoices } from './difficulty.js?v=sv107';
 import { aimPriority, eligibleAim, selectAimSlots, releaseAimSlot, chaseAimSeconds, aimHandoffDelay, stepAimHandoff, recordAimHandoff, arcadeThreatVisual } from './aim-budget.js?v=sv116';
-import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv118';
+import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv119';
 import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=sv107';
 import { rushViews, rushInFrame, rushDestinations, rushArrived, addHitStagger, markProximity, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv107';
 import { rocketCommander, isRocketActor, rocketLockSeconds, chasePeekFuse } from './aim-budget.js?v=sv116';
@@ -4406,7 +4406,7 @@ function rocketAim(ch){return isRocketActor(ch)||(ch.mechanicalBoss&&ch.machineA
 function launchIncomingRocket(ch){
  const muzzle=ch.machineLauncher?.hp>0&&ch.machineAttack==='rocket'?ch.machineLauncher.muzzle.getWorldPosition(new THREE.Vector3()):enemyShotGeometry(ch).muzzle;
  const target=wideCam.position.clone().addScaledVector(wideCam.getWorldDirection(new THREE.Vector3()),1.2);
- if(!rocketCommander(ch)&&!ch.mechanicalBoss&&!(S.wave?.mode==='sniper'&&ch.rocketTrooper)){
+ if(!rocketCommander(ch)&&!ch.mechanicalBoss&&!(ch.rocketTrooper&&['sniper','chase'].includes(S.wave?.mode))){
    spawnMuzzleFlash(muzzle,true);addEnemyTracer(muzzle,target,false,true);startCombatPanic();
    rocketImpact(target);return true;
  }
