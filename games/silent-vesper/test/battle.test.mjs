@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {register} from 'node:module';
 register('./real-three-loader.mjs',import.meta.url);
 const THREE=await import('three');
-const {makeTestContract,makeStageContract,makeRoofOperation}=await import('../src/contracts.js');
+const {makeTestContract,makeStageContract,campaignEvents,makeRoofOperation}=await import('../src/contracts.js');
 const {battlePhase,machinePose}=await import('../src/mechanical-encounters.js');
 const {warningRGB,rivalAction}=await import('../src/battle.js');
 const {buildMachine,updateMachine}=await import('../src/machine-art.js');
@@ -28,10 +28,11 @@ for(const [id,forward,rocket] of [['TCHASEF',true,false],['TCHASER',false,true],
  assert.equal(w.chars.some(c=>c.rocketChaseBoss),rocket);
  assert.equal(w.chars.some(c=>c.mountedGunner),!rocket);
 }
-for(const [stage,key] of [[5,'airSniper'],[8,'roadGunship']]){
+for(const key of ['airConvoy','roadGunship']){
+ const stage=campaignEvents(19).indexOf(key);
  const w=makeStageContract(19,stage,'a').waves.find(w=>w[key]);
  assert(w);
- if(w.airSniper)assert(aerialPose(w.airborne,2).cam.y>10);
+ if(w.airConvoy)assert(aerialPose(w.airborne,2).cam.y>10);
  else assert.equal(w.chars.length,1);
 }
 for(const seed of ['TIFV','THELIV','TCARSKY','THELICHASE','TAIRTAIL']){
