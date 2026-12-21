@@ -488,7 +488,10 @@ export function vaultSegment(layout,boxes,a,b){
     // with a shorter approach; starting inside the collision box is forbidden.
     if(hit.lo*len<.34||(1-hit.hi)*len<.34)return null;
     const start=Math.max(0,hit.lo-.72/len),end=Math.min(1,hit.hi+.72/len);
-    spans.push({...hit,start,end,top:o.vaultTop+.12});
+    const t=(hit.lo+hit.hi)/2,c=Math.cos(o.rot||0),s=Math.sin(o.rot||0);
+    const x=a.x+(b.x-a.x)*t-o.x,z=a.z+(b.z-a.z)*t-o.z;
+    const u=Math.max(-o.hw+.18,Math.min(o.hw-.18,x*c-z*s+.25*Math.sign((b.z-a.z)*c+(b.x-a.x)*s)));
+    spans.push({...hit,start,end,top:o.vaultTop+.12,plant:{x:o.x+c*u,y:y+o.vaultTop,z:o.z-s*u}});
   }
   if(!spans.length)return null;
   spans.sort((a,b)=>a.start-b.start);
@@ -508,7 +511,7 @@ export function vaultSegment(layout,boxes,a,b){
     ts.sort((a,b)=>a-b);
     for(const t of ts){
       const p=at(t), lift=t<v.lo?smooth((t-v.start)/(v.lo-v.start)):t>v.hi?smooth((v.end-t)/(v.end-v.hi)):1;
-      p.y+=v.top*lift;
+      p.plant=v.plant;p.y+=v.top*lift;
       p.vault=(t-v.start)/(v.end-v.start);
       if(!out.length||Math.hypot(p.x-out.at(-1).x,p.z-out.at(-1).z)>.00001)out.push(p);
       else if(out.length===1)out[0]=p;
