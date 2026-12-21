@@ -761,12 +761,19 @@ export function makeRoofOperation(seed,stageIndex,difficulty='normal'){
   // of actors with the same physical cover and keep every anchor outdoors.
   // Keep every firing position ahead of the stairwell's front plane,
   // including the lateral limits of the helicopter orbit.
-  const bays=[[-5.35,-2.5],[5.35,-2.5],[-2.15,-1.7],[2.15,-1.7],[-5.25,1.1],[5.25,1.1],[-5.25,4.6],[5.25,4.6]];
+  // Frame the entire rooftop from the landing-side edge, in room-local coordinates.
+  const rc=Math.cos(room.yaw),rs=Math.sin(room.yaw);
+  const roofPoint=(x,z)=>({x:room.center.x+x*rc+z*rs,z:room.center.z-x*rs+z*rc});
+  const landing=layout.scenes[0];
+  Object.assign(landing.cam,roofPoint(0,room.halfD-0.85));
+  Object.assign(landing.look,roofPoint(0,-1.8));
+  const bays=[[-4.2,-2.5],[4.2,-2.5],[-1.65,-1.7],[1.65,-1.7],[-4.0,0.1],[4.0,0.1],[-2.0,2.1],[2.0,2.1]];
   const props=layout.covers.filter(s=>s.scene===0);
   layout.enemySpots.filter(s=>s.scene===0).forEach((spot,i)=>{
-    const [x,z]=bays[i],cv=props[i];
-    Object.assign(cv,{x,z,rot:0,kind:'crates'});
-    Object.assign(spot,{x,z:z-1.22,peekX:x,peekZ:z-1.22,peekSide:-Math.sign(x),group:cv.group});
+    const [x,z]=bays[i%bays.length],cv=props[i];
+    const cover=roofPoint(x,z),enemy=roofPoint(x,z-1.22);
+    Object.assign(cv,{...cover,rot:room.yaw,kind:'crates'});
+    Object.assign(spot,{...enemy,peekX:enemy.x,peekZ:enemy.z,peekSide:-Math.sign(x),group:cv.group,faceY:Math.atan2(landing.cam.x-enemy.x,landing.cam.z-enemy.z)});
   });
   layout.spots=layout.enemySpots.concat(layout.civSpots);
   const roofSpots=layout.enemySpots.filter(s=>s.scene===0).map(s=>({...s,place:'on the rooftop'}));
