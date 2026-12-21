@@ -12,6 +12,10 @@ const KIND_BOX = {
   counter: [1.24, 0.42], sofa: [1.06, 0.5], shelf: [0.92, 0.3],
 };
 
+// Heights match the rendered low props in vcop-stage.js. Unknown or tall
+// geometry remains a solid obstacle; no vaults over cars, pillars or walls.
+const VAULT_TOP = {barrier:.92,crates:.92,desk:.78,counter:1.02,sofa:.91,dumpster:1.0,planter:1.02};
+
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 // Layout geometry (rooms, floorBands, transitions) is authored in the local
@@ -47,12 +51,13 @@ export function vcopObstacleBoxes(layout, extra) {
     if (!Number.isFinite(c.x) || !Number.isFinite(c.z)) continue;
     const wing=wingBox(c);if(wing)out.push(wing);
     const hb = halfBox(c.kind);
-    out.push({ x: c.x, z: c.z, rot: c.rot || 0, hw: hb.hw, hd: hb.hd });
+    out.push({ x: c.x, z: c.z, rot: c.rot || 0, hw: hb.hw, hd: hb.hd, y:c.y||0, vaultTop:VAULT_TOP[c.kind] });
   }
   for (const e of extra || []) {
     if (!e || !Number.isFinite(e.x) || !Number.isFinite(e.z)) continue;
     out.push({
       x: e.x, z: e.z, rot: e.rot || 0,
+      y:e.y||0, vaultTop:e.vaultTop,
       hw: Number.isFinite(e.hw) ? e.hw : 0.78,
       hd: Number.isFinite(e.hd) ? e.hd : 0.36,
     });
@@ -453,18 +458,103 @@ export function planVcopPath(layout, start, goal, extraObstacles) {
 }
 
 
+// Intersect the segment with an oriented obstacle, expanded by body radius.
+function crossing(o,a,b,r){
+  const c=Math.cos(o.rot||0),s=Math.sin(o.rot||0);
+  const x=a.x-o.x,z=a.z-o.z,dx=b.x-a.x,dz=b.z-a.z;
+  let lo=0,hi=1;
+  for(const [p,d,h] of [[x*c-z*s,dx*c-dz*s,o.hw+r],[x*s+z*c,dx*s+dz*c,o.hd+r]]){
+    if(Math.abs(d)<1e-8){if(Math.abs(p)>h)return null;continue;}
+    const u=(-h-p)/d,v=(h-p)/d;
+    lo=Math.max(lo,Math.min(u,v));hi=Math.min(hi,Math.max(u,v));
+    if(lo>hi)return null;
+  }
+  return {lo,hi};
+}
+const smooth=t=>{t=clamp01(t);return t*t*(3-2*t);};
+// Vault edges explicitly clear the entire collision envelope. The takeoff
+// and landing must be free, on the same floor, and away from other props.
+export function vaultSegment(layout,boxes,a,b){
+  const len=Math.hypot(b.x-a.x,b.z-a.z);
+  if(len<1.5||Math.abs((a.y||0)-(b.y||0))>.08)return null;
+  const y=a.y||0,r=.28,spans=[];
+  for(const o of boxes){
+    const hit=crossing(o,a,b,r);
+    if(!hit)continue;
+    if(!o.vaultTop||o.vaultTop>1.05||Math.abs((o.y||0)-y)>.12)return null;
+    // Crossing the short side is a vault; running along a counter is not.
+    if((hit.hi-hit.lo)*len>1.85)return null;
+    // A soldier already tucked near a barrier can plant and launch
+    // with a shorter approach; starting inside the collision box is forbidden.
+    if(hit.lo*len<.34||(1-hit.hi)*len<.34)return null;
+    const start=Math.max(0,hit.lo-.72/len),end=Math.min(1,hit.hi+.72/len);
+    spans.push({...hit,start,end,top:o.vaultTop+.12});
+  }
+  if(!spans.length)return null;
+  spans.sort((a,b)=>a.start-b.start);
+  if(spans.some((v,i)=>i&&v.start<spans[i-1].end+.22/len))return null;
+  // Check the whole shortcut against doors, floor boundaries and stairs.
+  const f0=vcopFloorAt(layout,a.x,a.z,r);
+  if(!f0||f0.transition)return null;
+  const at=t=>({x:a.x+(b.x-a.x)*t,y,z:a.z+(b.z-a.z)*t});
+  for(let i=0,n=Math.ceil(len/.075);i<=n;i++){
+    const p=at(i/n),f=vcopFloorAt(layout,p.x,p.z,r);
+    if(!f||f.transition||f.zone!==f0.zone||Math.abs(f.y-y)>.08)return null;
+  }
+  const out=[{...a}];
+  for(const v of spans){
+    const ts=[v.start,v.lo,v.hi,v.end];
+    for(let i=1;i<20;i++)ts.push(v.start+(v.end-v.start)*i/20);
+    ts.sort((a,b)=>a-b);
+    for(const t of ts){
+      const p=at(t), lift=t<v.lo?smooth((t-v.start)/(v.lo-v.start)):t>v.hi?smooth((v.end-t)/(v.end-v.hi)):1;
+      p.y+=v.top*lift;
+      p.vault=(t-v.start)/(v.end-v.start);
+      if(!out.length||Math.hypot(p.x-out.at(-1).x,p.z-out.at(-1).z)>.00001)out.push(p);
+      else if(out.length===1)out[0]=p;
+    }
+  }
+  if(Math.hypot(b.x-out.at(-1).x,b.z-out.at(-1).z)>.00001)out.push({...b});
+  return out;
+}
+export function planVcopVaultPath(layout,start,goal,extra=[]){
+  const boxes=vcopObstacleBoxes(layout,extra);
+  const direct=vaultSegment(layout,boxes,start,goal);
+  if(direct)return direct;
+  const walk=planVcopPath(layout,start,goal,extra);
+  if(!walk||walk.length<3)return walk;
+  // Preserve the ordinary path through doors. Replace only same-room detours
+  // with collision-checked vaults, and only when they save some distance.
+  const result=[walk[0]];
+  for(let i=0;i<walk.length-1;){
+    let shortcut=null,jump=i+1;
+    let distance=0;
+    const lengths=[];
+    for(let j=i+1;j<walk.length;j++){distance+=Math.hypot(walk[j].x-walk[j-1].x,walk[j].z-walk[j-1].z);lengths[j]=distance;}
+    for(let j=Math.min(walk.length-1,i+12);j>i+1;j--){
+      const d=Math.hypot(walk[j].x-walk[i].x,walk[j].z-walk[i].z);
+      if(d+.35>=lengths[j]||d>16)continue;
+      shortcut=vaultSegment(layout,boxes,walk[i],walk[j]);
+      if(shortcut){jump=j;break;}
+    }
+    result.push(...(shortcut?shortcut.slice(1):[walk[jump]]));i=jump;
+  }
+  return result;
+}
+
 // Camera navigation follows the actual current connector even when another
 // block happens to be within the A* search bounds. The floor and obstacle
 // checks still apply to the combat areas on either side.
-export function planVcopRailPath(layout,start,goal,tr,extras=[]){
-  if(!tr?.exit||!tr?.corner||!tr?.entry)return planVcopPath(layout,start,goal,extras);
+export function planVcopRailPath(layout,start,goal,tr,extras=[],allowVault=false){
+  const plan=allowVault?planVcopVaultPath:planVcopPath;
+  if(!tr?.exit||!tr?.corner||!tr?.entry)return plan(layout,start,goal,extras);
   const y0=tr.y0||0,y1=tr.y1||0;
   const yC=y0+(y1-y0)*(tr.armA||0)/Math.max(.001,(tr.armA||0)+(tr.armB||0));
   const anchors=[start,{...tr.exit,y:y0},...(!tr.straight?[{...tr.corner,y:yC}]:[]),{...tr.entry,y:y1},goal];
   const path=[];
   for(let i=1;i<anchors.length;i++){
-    const leg=planVcopPath(layout,anchors[i-1],anchors[i],extras);
-    if(!leg||leg.length<2)return planVcopPath(layout,start,goal,extras);
+    const leg=plan(layout,anchors[i-1],anchors[i],extras);
+    if(!leg||leg.length<2)return plan(layout,start,goal,extras);
     path.push(...(i===1?leg:leg.slice(1)));
   }
   return path;
