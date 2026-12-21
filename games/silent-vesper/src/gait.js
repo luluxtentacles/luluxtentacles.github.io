@@ -170,6 +170,32 @@ export function buildGaitClips(root,idle) {
     tr.push(new THREE.VectorKeyframeTrack('pelvis.position',ts,pp));
     clips[name]=new THREE.AnimationClip(name,duration,tr);
   }
+  // A non-looping speed-vault pose sampled by navigation progress.
+  // One knee leads, the trailing leg tucks and the torso folds forward;
+  // legs extend before landing. Root elevation comes from the obstacle path.
+  {
+    const names=Object.keys(b),qs=Object.fromEntries(names.map(n=>[n,[]])),pp=[],ts=[];
+    for(let i=0;i<=40;i++){
+      const t=i/40,tuck=Math.pow(Math.sin(Math.PI*t),.85);
+      ts.push(t);
+      for(const n of names){b[n].position.copy(base[n].p);b[n].quaternion.copy(base[n].q);}
+      copy.updateMatrixWorld(true);
+      const P=pelvis0.clone().add(v(0,-length*.24*tuck,length*.07*tuck));
+      b.pelvis.position.copy(b.pelvis.parent.worldToLocal(P));b.pelvis.updateMatrixWorld(true);
+      rotateWorld(b.spine_01,v(1,0,0),.48*tuck);
+      rotateWorld(b.head,v(1,0,0),-.22*tuck);
+      for(const l of legs){
+        const lead=l.side==='l';
+        const target=l.foot.clone().add(v(0,length*(lead?.43:.30)*tuck,length*(lead?.40:-.20)*tuck));
+        legIK(l.hip,l.knee,l.ankle,target,l.footQ,l.L1,l.L2);
+        rotateWorld(b['upperarm_'+l.side],v(1,0,0),-(lead?.65:.35)*tuck);
+        rotateWorld(b['lowerarm_'+l.side],v(1,0,0),-.65*tuck);
+      }
+      for(const n of names)qs[n].push(...b[n].quaternion.toArray());
+      pp.push(...b.pelvis.position.toArray());
+    }
+    clips.Vault=new THREE.AnimationClip('Vault',1,[...names.map(n=>new THREE.QuaternionKeyframeTrack(n+'.quaternion',ts,qs[n])),new THREE.VectorKeyframeTrack('pelvis.position',ts,pp)]);
+  }
   // Grounded crouch: the hips sit back and down, knee IK maintains planted
   // feet and the chest tips forward to keep weight over the feet.
   const crouch=[];
