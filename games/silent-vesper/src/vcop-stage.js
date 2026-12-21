@@ -313,6 +313,20 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
       const enclosed = rm.enclosed ?? indoors, rh = enclosed ? rm.walkHalfW || defaultRh : defaultRh;
       const localTheme = rm.theme || theme;
       const palette = ROOM_PALETTES[localTheme] || roomPal;
+      // Frame active service lanes with a projecting canopy, recessed ribs
+      // and floor markings. Leave the complete three metre opening clear.
+      if(rm.portal&&!layout.train){
+        const side=rm.portal.side,x=side*(enclosed?rh:edge);
+        const signal=glowPick([0x51ede7,0xffad50,0xff6478][idx%3]);
+        const steel=new THREE.MeshStandardMaterial({color:0x253346,metalness:.55,roughness:.45});
+        addBox(g,1.35,.16,3.72,x,fy+2.97,0,steel);
+        addBox(g,.08,.095,3.48,x-side*.67,fy+2.92,0,signal);
+        for(const sign of [-1,1]){
+          addBox(g,.28,2.92,.18,x,fy+1.46,sign*1.63,steel);
+          for(let j=0;j<3;j++)addBox(g,.07,.21,.12,x-side*.15,fy+1.8+j*.31,sign*1.63,signal);
+          for(let j=0;j<5;j++)addBox(g,.31,.014,.08,x-side*(.35+j*.49),fy+.017,sign*1.31,signal);
+        }
+      }
       yOff = 0;
       if(layout.rooftop){
         // Structural foundation reaches street level, with paneled exterior
