@@ -27,7 +27,7 @@ import {
 } from './config.js?v=sv116';
 import { difficultyRules, normalizeDifficulty, routeChoices } from './difficulty.js?v=sv107';
 import { aimPriority, eligibleAim, selectAimSlots, releaseAimSlot, chaseAimSeconds, aimHandoffDelay, stepAimHandoff, recordAimHandoff, arcadeThreatVisual } from './aim-budget.js?v=sv116';
-import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv124';
+import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv131';
 import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=sv107';
 import { rushViews, rushInFrame, rushDestinations, rushArrived, addHitStagger, markProximity, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv107';
 import { rocketCommander, isRocketActor, rocketLockSeconds, chasePeekFuse } from './aim-budget.js?v=sv116';
@@ -362,7 +362,7 @@ export function chooseCoverPeek(ch) {
   const add = (side, style, bias, wider=false) => {
     // Edge peeks move the hips only a little; the spine bends around the
     // remaining distance. Feet and most of the legs stay behind the prop.
-    const off = style === 'lean' ? (tall ? (wider?.96:.70) : Math.min(wider?.68:.43,coverPeekSide(ch)*(wider?.52:.31))) : 0;
+    const off = style === 'lean' ? (tall ? (wider ? 1.06 : 0.88) : Math.min(wider?.68:.43,coverPeekSide(ch)*(wider?.52:.31))) : 0;
     const x = cx + rx * side * off, z = cz + rz * side * off;
     const layout = S.wave && (S.wave.arcadeLayout||S.wave.missionLayout);
     if (layout && side) {

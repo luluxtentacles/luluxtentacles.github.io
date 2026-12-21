@@ -95,6 +95,106 @@ function lineClear(cam, p, x, z, margin) {
   return true;
 }
 
+// The staged player cover leans the eye sideways while peeking (game.js:
+// barricade shift 1.35 m * (1 - 0.32) at full lean). Enemy exposures are also
+// validated from both leaned-out eyes so no pillar, foundation panel or
+// parked car can slide in front of an enemy while the player peeks.
+const PEEK_EYE_LATERAL = 1.35 * (1 - 0.32);
+const PEEK_BLOCK_R = { pillar: 0.72, foundation: 0.74, car: 1.3 };
+const PEEK_LEAN = 0.86;
+const PEEK_WIDE_LEAN = 0.68;
+function peekEyeSpots(sc) {
+  const fx = sc.look.x - sc.cam.x, fz = sc.look.z - sc.cam.z;
+  const fl = Math.hypot(fx, fz) || 1;
+  const rx = -fz / fl, rz = fx / fl;
+  return [-1, 1].map((side) => ({ x: sc.cam.x + rx * side * PEEK_EYE_LATERAL, z: sc.cam.z + rz * side * PEEK_EYE_LATERAL }));
+}
+// Only tall props can swallow a standing/leaning torso; low covers are cleared
+// by popping over the top, so they stay out of the peek-eye test.
+function peekSightClear(eye, covers, x, z) {
+  const vx = x - eye.x, vz = z - eye.z;
+  const vl = Math.hypot(vx, vz) || 1;
+  const ux = vx / vl, uz = vz / vl;
+  for (const c of covers) {
+    const r = PEEK_BLOCK_R[c.kind];
+    if (!r) continue;
+    const cx = c.x - eye.x, cz = c.z - eye.z;
+    const along = cx * ux + cz * uz;
+    if (along < 0.7 || along > vl - 0.35) continue;
+    if (Math.abs(cx * uz - cz * ux) < r) return false;
+  }
+  return true;
+}
+function peekEyesClear(eyes, covers, x, z) {
+  return eyes.every((eye) => peekSightClear(eye, covers, x, z));
+}
+// Poses the runtime actually exposes for an enemy behind this cover.
+function exposurePoints(sc, c, e) {
+  const fx = c.x - sc.cam.x, fz = c.z - sc.cam.z;
+  const fl = Math.hypot(fx, fz) || 1;
+  const rx = -fz / fl, rz = fx / fl;
+  const out = [];
+  if (isPillarKind(c.kind)) {
+    for (const side of [-1, 1]) out.push({ x: c.x + rx * side * PEEK_LEAN, z: c.z + rz * side * PEEK_LEAN });
+    if (e && Number.isFinite(e.peekX)) out.push({ x: e.peekX, z: e.peekZ });
+  } else {
+    out.push({ x: c.x, z: c.z });
+    for (const side of [-1, 1]) out.push({ x: c.x + rx * side * PEEK_WIDE_LEAN, z: c.z + rz * side * PEEK_WIDE_LEAN });
+  }
+  return out;
+}
+// One lean side must stay exposed from the resting camera and both peek eyes;
+// the designated peek point (boss covers, initial exposure) must stay clear too.
+function exposureSetClear(eyes, covers, sc, x, z, kind, peek) {
+  const all = covers.concat([{ x, z, kind }]);
+  const fx = x - sc.cam.x, fz = z - sc.cam.z, fl = Math.hypot(fx, fz) || 1;
+  const rx = -fz / fl, rz = fx / fl;
+  const clear = (px, pz) => peekEyesClear(eyes, all, px, pz);
+  if (isPillarKind(kind)) {
+    if (peek && Number.isFinite(peek.x) && !clear(peek.x, peek.z)) return false;
+    return [-1, 1].some((side) => clear(x + rx * side * PEEK_LEAN, z + rz * side * PEEK_LEAN));
+  }
+  if (!clear(x, z)) return false;
+  return [-1, 1].some((side) => clear(x + rx * side * PEEK_WIDE_LEAN, z + rz * side * PEEK_WIDE_LEAN));
+}
+function coverExposuresClear(eyes, covers, sc, x, z, kind, peek) {
+  return exposureSetClear(eyes, covers, sc, x, z, kind, peek);
+}
+// Existing enemies must stay exposed from the resting camera and both peek eyes.
+function enemiesStayVisible(eyes, sc, enemies, covers, extra) {
+  const all = extra ? covers.concat([extra]) : covers;
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i], c = covers[i];
+    if (!c) continue;
+    const pts = exposurePoints(sc, c, e);
+    if (isPillarKind(c.kind)) {
+      const genOk = !Number.isFinite(e.peekX) || peekEyesClear(eyes, all, e.peekX, e.peekZ);
+      const sideOk = pts.slice(0, 2).some((p) => peekEyesClear(eyes, all, p.x, p.z));
+      if (!genOk || !sideOk) return false;
+    } else {
+      if (!peekEyesClear(eyes, all, pts[0].x, pts[0].z)) return false;
+      if (!pts.slice(1).some((p) => peekEyesClear(eyes, all, p.x, p.z))) return false;
+    }
+  }
+  return true;
+}
+// Slab test: does the sightline a->b cross the wall rectangle (x0..x1, z±pad)?
+function sightHitsWall(ax, az, bx, bz, x0, x1, wz, pad = 0.24) {
+  const xa = Math.min(x0, x1), xb = Math.max(x0, x1);
+  const dx = bx - ax, dz = bz - az;
+  let t0 = 0, t1 = 1;
+  for (const [o, d, lo, hi] of [[ax, dx, xa, xb], [az, dz, wz - pad, wz + pad]]) {
+    if (Math.abs(d) < 1e-9) { if (o < lo || o > hi) return false; }
+    else {
+      let ta = (lo - o) / d, tb = (hi - o) / d;
+      if (ta > tb) { const s = ta; ta = tb; tb = s; }
+      t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
+      if (t0 > t1) return false;
+    }
+  }
+  return true;
+}
+
 // Rough exposed half-widths of each cover kind, used when a pair of flanking
 // captors has to see past a prop.
 const COVER_R = {
@@ -268,6 +368,7 @@ export function generateVcopLayout(opts = {}) {
     const lanePick = shuffleWith(lanes, rand).slice(0, area.count).sort((a, b) => a - b);
     const sceneCovers = [];
     const sceneEnemies = [];
+    const eyes = [sc.cam, ...peekEyeSpots(sc)];
     for (let k = 0; k < area.count; k++) {
       const kind = k===0&&!rooftop?'pillar':kinds[k % kinds.length];
       const group = GROUP_OF[kind];
@@ -296,8 +397,10 @@ export function generateVcopLayout(opts = {}) {
           if (sceneCovers.some((c) => Math.abs(c.x - x) < 1.75 && Math.abs(c.z - z) < 1.55)) break x;
           if (!screenOk(sc.cam, sc.look, ex, ez, fy + 1.3, 0.86)) break x;
           if (!lineClear(sc.cam, sceneCovers, ex, ez, 0.78)) break x;
+          if (!coverExposuresClear(eyes, sceneCovers, sc, x, z, kind, null)) break x;
           if (isPillarKind(kind) && scenes.some((o, oi) => oi !== s && Math.hypot(x - o.cam.x, z - o.cam.z) < 4.0)) break x;
           if (!sceneEnemies.every((e) => lineClear(sc.cam, [{ x, z }], Number.isFinite(e.peekX) ? e.peekX : e.x, Number.isFinite(e.peekZ) ? e.peekZ : e.z, isPillarKind(kind) ? 1.0 : 0.68))) break x;
+          if (!enemiesStayVisible(eyes, sc, sceneEnemies, sceneCovers, { x, z, kind })) break x;
           if (indoor && (ez <= rooms[s].z0 + 0.55 || Math.abs(ex) > roomHalf - 0.85)) break x;
           let peek = null;
           if (isPillarKind(kind)) {
@@ -309,6 +412,7 @@ export function generateVcopLayout(opts = {}) {
               if (!screenOk(sc.cam, sc.look, px, pz, fy + 1.25, 0.86)) continue;
               if (!lineClear(sc.cam, sceneCovers, px, pz, 0.72)) continue;
               if (!sceneEnemies.every((e) => lineClear(sc.cam, [{ x: px, z: pz }], e.x, e.z, 0.62))) continue;
+              if (!coverExposuresClear(eyes, sceneCovers, sc, x, z, kind, { x: px, z: pz })) continue;
               peek = { side, x: r2(px), z: r2(pz) };
               break;
             }
@@ -358,7 +462,9 @@ export function generateVcopLayout(opts = {}) {
           }
           if (!screenOk(sc.cam, sc.look, ex, ez, fy + 1.3, 0.86)) continue;
           if (!lineClear(sc.cam, sceneCovers, ex, ez, 0.78)) continue;
+          if (!coverExposuresClear(eyes, sceneCovers, sc, x, z, kind, null)) continue;
           if (!sceneEnemies.every((e) => lineClear(sc.cam, [{ x, z }], Number.isFinite(e.peekX) ? e.peekX : e.x, Number.isFinite(e.peekZ) ? e.peekZ : e.z, 0.68))) continue;
+          if (!enemiesStayVisible(eyes, sc, sceneEnemies, sceneCovers, { x, z, kind })) continue;
           if (indoor && (ez <= rooms[s].z0 + 0.55 || Math.abs(ex) > roomHalf - 0.85 || Math.abs(x) > roomHalf - 0.85)) continue;
           placed = { scene: s, kind, x: r2(x), z, y: r2(fy), rot: 0.05, group, peekX: r2(ex), peekZ: r2(ez), peekSide: 1 };
         }
@@ -380,7 +486,16 @@ export function generateVcopLayout(opts = {}) {
       const side=Math.sign(c.x),edge=indoor?roomHalf:sidewalkEdge;
       if(Math.abs(c.z-(flatBands[s][0]+flatBands[s][1])/2)<2.65)continue;
       if(sceneCovers.some(o=>o!==c&&side*o.x>Math.abs(c.x)-1.2&&Math.abs(o.z-c.z)<(o.kind==='car'?3.1:1.55)))continue;
-      c.rot=0;c.wallSide=side;c.wallLength=edge-Math.abs(c.x)-.54;
+      const wallLen=edge-Math.abs(c.x)-.54;
+      const wx0=c.x+side*.54,wx1=c.x+side*(.54+wallLen);
+      const blocks=sceneEnemies.some((e,i)=>{
+        const cv=sceneCovers[i]; if(!cv)return false;
+        return exposurePoints(sc,cv,e).some((p)=>eyes.some((ey)=>sightHitsWall(ey.x,ey.z,p.x,p.z,wx0,wx1,c.z)));
+      });
+      // A long jamb that would hide an exposed enemy from the resting camera
+      // or either peek eye is not built; leave the doorway open instead.
+      if(blocks)continue;
+      c.rot=0;c.wallSide=side;c.wallLength=wallLen;
       break;
     }
     covers.push(...sceneCovers);
