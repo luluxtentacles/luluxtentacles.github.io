@@ -18,7 +18,7 @@ import {avenuePedestrianSpot} from './sniper-nav.js?v=sv107';
 import { vcopFloorAt } from './vcop-nav.js?v=sv107';
 
 import {chaseDurability,convoyGroup} from './chase-damage.js?v=sv107';
-import {difficultyRules, normalizeDifficulty, ENTRY_ROUTES, reorderForEntry} from './difficulty.js?v=sv107';
+import {difficultyRules, normalizeDifficulty, ENTRY_ROUTES, reorderForEntry} from './difficulty.js?v=sv119';
 
 // Balance each encounter rather than exhausting an all-male prefix of the
 // cast list. The first gender and the actors are seeded independently of
@@ -753,7 +753,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
 // actual downstairs corridors into the lower wings.
 export function makeRoofOperation(seed,stageIndex,difficulty='normal'){
   const roofTheme=stageIndex%2?'harbour':'communications',locId='skyline';
-  const layout=generateVcopLayout({seed,stageIndex,waveIndex:7,style:'rooms',rooftop:true,roofTheme,locId,minCovers:12});
+  const layout=generateVcopLayout({seed,stageIndex,waveIndex:7,style:'rooms',rooftop:true,roofTheme,locId,minCovers:8});
   const flight=rooftopFlight(layout),initial=aerialPose(flight,0),room=layout.rooms[0];
   const rng=mulberry32((seed^0x4189d32f^Math.imul(stageIndex+1,97))>>>0);
   const def={...STAGES[0],title:roofTheme==='harbour'?'Harbour relay insertion':'Glassline tower insertion',location:locId};
@@ -827,6 +827,16 @@ function makeLineWave(seed,difficulty){
   const w=makeWave(STAGES[0],loc,locId,4,1,{gunmen:5,civilians:8,scenario:'assault',time:100},mulberry32(seed),vp,'vcop',difficulty);
   return Object.assign(w,{arcade:true,arcadeLayout:arc,location:locId,locationTitle:'Night Line',vantageOrderIndex:0,weather:'clear',weatherLabel:'Clear',weatherRain:false,rangeMin:3,rangeMax:66});
 }
+// Independent stream so route choices and difficulty never reroll the events.
+// Space flights out and keep Night Line paired with the station approach.
+export function campaignEvents(seed){
+  const rng=mulberry32((seed^0x782a55bd)>>>0);
+  const flights=shuffle(['roofHarbour','roofTower','airConvoy','pursuit'],rng);
+  const ground=shuffle(['ifv','heliv','roadGunship',null,null],rng);
+  return [flights[0],ground[0],flights[1],ground[1],'metro',
+          flights[2],ground[2],ground[3],flights[3],ground[4]];
+}
+
 export function makeStageContract(seed, index, route, difficulty = 'normal') {
   const rules = difficultyRules(difficulty);
   const si = clamp(index, 0, STAGE_COUNT - 1);
@@ -967,25 +977,12 @@ export function makeStageContract(seed, index, route, difficulty = 'normal') {
   });
 
   reorderForEntry(waves,route);
-  if(si===2||si===6){
-    const pair=makeRoofOperation(seed,si===2?3:6,difficulty);
-    const chaseAt=waves.findIndex(w=>w.mode==='chase');
-    if(si===2)waves.splice(chaseAt+1,0,...pair);
-    else {
-      const sniper=waves.find((w,i)=>w.mode==='sniper'&&i>0&&i<waves.length-1);
-      if(!sniper)waves.splice(chaseAt+1,0,...pair);
-      else {
-        // Preserve the chosen entry encounter, while permitting a flight to
-        // redeploy to overwatch before the subsequent tower fight.
-        const air=pair[0];air.linkedRoof=null;
-        waves.splice(chaseAt+1,0,air);
-        waves.splice(waves.indexOf(sniper),1);
-        waves.splice(waves.indexOf(air)+1,0,sniper);
-        waves.splice(waves.length-1,0,pair[1]);
-      }
-    }
-    waves.forEach((w,i)=>w.stageAreaLabel='area '+(i+1));
-    // Longer connected episode gets a time allowance regardless of chosen entry.
+  const event=campaignEvents(seed)[si];
+  // Let the player see the first flight immediately after the opening level.
+  const insertAt=si===0?1:1+Math.floor(r()*3);
+  if(event==='roofHarbour'||event==='roofTower'){
+    const pair=makeRoofOperation(seed,event==='roofHarbour'?3:6,difficulty);
+    waves.splice(insertAt,0,...pair);
     waves.forEach(w=>w.time+=95);
   }
   // Night Line is a fixed mid-campaign detour after the station approach.
@@ -998,15 +995,14 @@ export function makeStageContract(seed, index, route, difficulty = 'normal') {
       waves.forEach((w,i)=>w.stageAreaLabel='area '+(i+1));
     }
   }
-  // Introduce three original mechanical encounters across a full campaign;
-  // keep the original human finale and the chosen entry route intact.
-  if(si===5||si===8){
-    const extra=makeTestContract(si===5?'TAIRROAD':'TCARSKY','a',difficulty).waves[0];
-    waves.splice(waves.length-1,0,extra);waves[0].time+=extra.time;
-    waves.forEach((w,i)=>w.stageAreaLabel='area '+(i+1));
+  const highway={airConvoy:'TAIRROAD',roadGunship:'TCARSKY'}[event];
+  if(highway || ['ifv','heliv','pursuit'].includes(event)){
+    const extra=highway ? makeTestContract(highway,'a',difficulty).waves[0]
+      : makeMachineWave(event,normalizeDifficulty(difficulty),!!(seed&1));
+    waves.splice(insertAt,0,extra);
+    waves[0].time+=extra.time;
   }
-  const machineKind=({3:'ifv',7:'heliv',9:'pursuit'})[si];
-  if(machineKind){const extra=makeMachineWave(machineKind,normalizeDifficulty(difficulty),!!(seed&1));waves.splice(waves.length-1,0,extra);waves[0].time+=extra.time;waves.forEach((w,i)=>w.stageAreaLabel='area '+(i+1));}
+  waves.forEach((w,i)=>w.stageAreaLabel='area '+(i+1));
   let rmin = Infinity, rmax = 0;
   for (const w of waves) {
     rmin = Math.min(rmin, w.rangeMin);
