@@ -1,7 +1,7 @@
 // V5 modular cast service: preloads the fitted character/weapon templates in
 // loadModels(), then spawns clones synchronously from createPersonRig().
 import * as THREE from 'three';
-import { buildGaitClips } from './gait.js?v=sv107';
+import { buildGaitClips } from './gait.js?v=sv120';
 import { ROLES, ARMED_ROLES, lookFor, fittedLook } from './cast-looks.js?v=sv107';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import { CHAR_SCALE, clamp } from './config.js?v=sv107';
@@ -197,7 +197,7 @@ export function createPersonRig(cast, height, opts = {}) {
   if(opts.armourClass)applySoldierArmour(model,bones,tpl.look.body,opts.armourClass);
   const mixer = new THREE.AnimationMixer(model);
   const actions = {};
-  for (const nm of ['Idle', 'IdleLook', 'IdleTalk', 'IdleCheck', 'Walk', 'Run', 'StrafeL', 'StrafeR', 'Alert', 'Death', 'SitDown']) {
+  for (const nm of ['Idle', 'IdleLook', 'IdleTalk', 'IdleCheck', 'Walk', 'Run', 'StrafeL', 'StrafeR', 'Vault', 'Alert', 'Death', 'SitDown']) {
     if (tpl.clips[nm]) actions[nm] = mixer.clipAction(tpl.clips[nm]);
   }
   const rig = { root, model, bones, mixer, actions, gait: tpl.gait, crouch:tpl.crouch, modelScale: height / tpl.height * (opts.charScale ?? CHAR_SCALE), animName: null, weaponRig: null, rifle: null };
