@@ -436,7 +436,7 @@ export function popFromCover(ch) {
   ch.kick = 0;
   ch.inDanger = false;
   ch.reactT = 0;
-  if(elevatedVcopGuard(ch)) ch.upperExposeUntil = S.clock + 7 + Math.random()*2;
+  if(elevatedVcopGuard(ch)) ch.upperExposeUntil = S.clock + 4;
   if (ch.role === 'boss' && (ch.bossBattle||ch.rpgBoss)) {
     const sniperBoss = !!(S.wave && S.wave.mode === 'sniper');
     const wait = ch.rpgBoss?rocketLockSeconds(ch,'sniper'):sniperBoss ? BOSS_POST_PEEK_AIM : VCOP_BOSS_AIM;
