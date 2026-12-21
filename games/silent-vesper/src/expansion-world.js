@@ -1,4 +1,4 @@
-import {createPersonRig,updateLocomotion} from './characters.js?v=sv108';
+import {createPersonRig,updateLocomotion} from './characters.js?v=sv120';
 import {CAST} from './config.js?v=sv107';
 import {frontage} from './city-blocks.js?v=sv107';
 import * as THREE from 'three';
