@@ -1762,7 +1762,7 @@ function loadWave(wave, opts) {
   }
 
   S.chars = wave.chars.map((ch,actorIndex) => {
-    const vest=wave.mode==='vcop'&&ch.shotgunner&&ch.arcadeScene===1;
+    const vest=false; // explosive runners retired; retain armed shotgun role
     const armed = ch.role === 'enemy' || ch.role === 'boss' || ch.role === 'subboss' || ch.role === 'sniper';
     const modelH = ch.height;
     const car = ch.role === 'car';
@@ -2942,11 +2942,35 @@ function stepShotgunRusher(ch,dt){
   const frame=rushViews(cam,look,S.peekSide||1,S.peekKind==='pillar'?PEEK_PILLAR_SHIFT:PEEK_BARRICADE_SHIFT,S.peekKind==='pillar'?.22:.32,wideCam?.fov||VCOP_FOV,wideCam?.aspect||16/9);
   const visible=(p)=>rushInFrame(frame,p)&&frame.views.every(v=>!boxesBlockSegment(S.losBoxes||[],{x:p.x,y:(p.y||0)+1.5,z:p.z},v));
   const ready=()=>!ch.vest&&rushArrived(ch,ch.rushGoal)&&visible(ch);
+  // Keep the shotgun aimed while moving laterally between clear positions.
+  if(ch.strafePath){
+    const m=ch.strafePath;m.t+=dt;const k=clamp(m.t/m.dur,0,1);
+    stepAlongPath(ch,m,k);ch.faceY=facePlayerY(ch);ch.rushClose=visible(ch);
+    if(k>=1){ch.strafePath=null;ch.rushGoal={x:ch.x,y:ch.y,z:ch.z};ch.strafeWait=.15+Math.random()*.25;}
+    return;
+  }
   ch.rushClose=ready();
   if(ch.rushClose){
     ch.rushPath=null;ch.faceY=facePlayerY(ch);
     // The shared aim budget now owns the rusher's countdown and trigger.
     if(!Number.isFinite(ch.aimT))ch.aimT=SHOTGUN_COOLDOWN;
+    ch.strafeWait=(ch.strafeWait??0)-dt;
+    if(ch.strafeWait<=0&&layout){
+      const dx=ch.x-cam.x,dz=ch.z-cam.z,len=Math.hypot(dx,dz)||1;
+      const side=ch.strafeSide||1;
+      const extras=vcopNavExtras(),boxes=vcopObstacleBoxes(layout,extras);
+      for(const sign of [side,-side])for(const dist of [2.1,1.3,.8]){
+        if(ch.strafePath)continue;
+        const goal={x:ch.x-dz/len*sign*dist,y:ch.y,z:ch.z+dx/len*sign*dist,height:ch.height};
+        const f=vcopFloorAt(layout,goal.x,goal.z,.3);
+        if(!f||f.zone!==ch.roadGroup||Math.abs(f.y-ch.y)>.2||vcopPointBlocked(layout,goal.x,goal.z,boxes,.38)||!visible(goal))continue;
+        const route=planVcopPath(layout,ch,goal,extras);
+        if(!route||route.length<2||route.some(p=>!visible({...p,height:ch.height})))continue;
+        const m=pathMove(route,1);if(m.len>dist*1.35)continue;
+        m.dur=Math.max(.25,m.len/2.8);ch.strafePath=m;ch.strafeSide=-sign;
+      }
+      ch.strafeWait=.4;
+    }
     return;
   }
   ch.aimT=SHOTGUN_COOLDOWN;
@@ -2959,7 +2983,7 @@ function stepShotgunRusher(ch,dt){
       if(layout&&(!f||(S.road&&f.zone!==S.road.idx)||vcopPointBlocked(layout,p.x,p.z,boxes,.26)))continue;
       const goal={...p,y:f?f.y:ch.y||0,height:ch.height};
       if(ch.vest?Math.hypot(goal.x-cam.x,goal.z-cam.z)>3.4:!visible(goal)||Math.abs(goal.y-(cam.y-1.62))>1.4)continue;
-      pts=layout?planVcopVaultPath(layout,{x:ch.x,y:ch.y||0,z:ch.z},goal,vcopNavExtras()):[{x:ch.x,y:ch.y||0,z:ch.z},goal];
+      pts=layout?planVcopPath(layout,{x:ch.x,y:ch.y||0,z:ch.z},goal,vcopNavExtras()):[{x:ch.x,y:ch.y||0,z:ch.z},goal];
       if(pts&&pts.length>=2&&Math.hypot(pts.at(-1).x-goal.x,pts.at(-1).z-goal.z)<.16){ch.rushGoal=goal;break;}
       pts=null;
     }
@@ -3157,7 +3181,7 @@ function stepAreaMode(dt) {
       ch.relocateT=(ch.relocateT??(2.5+Math.random()*4.5))-dt;
       const otherMoving=S.chars.some(o=>o!==ch&&o.roadGroup===roadIdx&&o.runT>0&&!o.vcopEntering);
       if(ch.relocateT<=0&&!otherMoving&&!enemyMidAim(ch)&&(!playerPeeking()||ch.hidden)){
-        ch.relocateT=5+Math.random()*5;
+        ch.relocateT=9+Math.random()*6;
         beginCoverMove(ch,vcop,roadIdx);
         if(ch.runT>0)continue;
       }
@@ -3204,7 +3228,7 @@ export function startCoverRun(ch, x, y, z, speed) {
   ch.runFromX = ch.x; ch.runFromY = ch.y || 0; ch.runFromZ = ch.z;
   const layout = S.wave && S.wave.arcadeLayout;
   const from = {x:ch.x,y:ch.y||0,z:ch.z}, to = {x,y:y||0,z};
-  const route = layout ? planVcopVaultPath(layout,from,to,vcopNavExtras()) : sniperNavPath(S.wave?.location,from,to);
+  const route = layout ? planVcopPath(layout,from,to,vcopNavExtras()) : sniperNavPath(S.wave?.location,from,to);
   if (!route || route.length < 2) {
     duckIntoCover(ch,0.25); return false;
   }
@@ -3227,6 +3251,7 @@ export function startCoverRun(ch, x, y, z, speed) {
 }
 
 function beginCoverMove(ch, vcop, roadIdx) {
+  if(vcop&&S.waveT-(ch.coverSwitchT??-20)<6){duckIntoCover(ch,.45);return;}
   if(ch.upperPost){
     ch.reactT=0;
     if(ch.popUp&&!ch.coverMotion&&!enemyMidAim(ch))duckIntoCover(ch,.42);
@@ -3239,7 +3264,7 @@ function beginCoverMove(ch, vcop, roadIdx) {
       .filter((c) => c !== ch && c.isTarget && !c.down && !c.escaped && c.hasCover && !c.captor && c.arcadeScene === curScene)
       .map((c) => ({ x: c.coverX, z: c.coverZ }));
     const arcLayout = (S.wave && S.wave.arcadeLayout) || VCOP_LAYOUT;
-    const spots = arcLayout.enemySpots.filter((s) => s.scene === curScene && Math.hypot(s.x - ch.coverX, s.z - ch.coverZ) > 0.6);
+    const spots = arcLayout.enemySpots.filter((s) => s.scene === curScene && Math.hypot(s.x - ch.coverX, s.z - ch.coverZ) > 2.0);
     const bossReserved=S.chars.filter(c=>c.role==='boss'&&c.bossBattle&&!c.down).flatMap(c=>c.bossPhaseSets?.[curScene]||c.bossCovers||[]);
     const free = spots.filter(s=>!occupied.concat(bossReserved).some(o=>Math.hypot(o.x-s.x,o.z-s.z)<.9));
     // Prefer a free spot whose peek point can actually see the player; if none
