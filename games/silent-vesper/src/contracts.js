@@ -839,9 +839,19 @@ export function makeExtractionWave(seed,difficulty='normal'){
 export function routeAirTransfers(waves,seed,difficulty){
   for(let i=1;i<waves.length;i++){
     const from=waves[i-1],to=waves[i];
-    if(to.airborne&&!from.airborne&&!from.roofExtraction){
+    if(to.airborne&&!from.airborne&&!from.roofExtraction&&!from.roofOverwatch){
       const roof=makeExtractionWave((seed^Math.imul(i+1,0x74c5a31))>>>0,difficulty);
       waves.splice(i++,0,roof);
+      // Seeded alternate: secure the roof, then take a sniper overwatch
+      // position before the scheduled flight. No second stair sweep.
+      const overwatch=seed===((hashSeed('TROOFSNIPER')^0x7e57c0de)>>>0) || mulberry32((seed^Math.imul(i+1,0x51c3a7))>>>0)()<.5;
+      if(overwatch){
+        const sniper=makeTestContract('TCONTRR','a',difficulty).waves[0];
+        sniper.roofOverwatch=true;
+        sniper.modeLabel='ROOFTOP SNIPER';
+        sniper.objectiveShort='Clear the distant targets before helicopter pickup';
+        waves.splice(i++,0,sniper);
+      }
     }else if(from.airborne&&!to.airborne&&!to.roofLanding){
       const ground=makeRoofOperation((seed^Math.imul(i+1,0x51e9))>>>0,3,difficulty)[1];
       ground.airExitRappel=true;
@@ -1090,6 +1100,7 @@ const TEST_SCENARIOS = {
   TEXITSTREET:{label:'Test: building to side street',sequence:['TOFFICE','TVCOPO'],locId:'avenue'},
   TSTREETENTRY:{label:'Test: street to office',sequence:['TVCOPO','TOFFICE'],locId:'tower'},
   TUPSTAIRS:{label:'Test: office to rooftop overwatch',sequence:['TOFFICE','TCONTRR'],locId:'tower'},
+  TROOFSNIPER:{label:'Test: rooftop sniper to helicopter',sequence:['TOFFICE','THELICHASE'],locId:'skyline'},
   TROOFESCAPE:{label:'Test: office to rooftop helicopter extraction',sequence:['TOFFICE','THELICHASE'],locId:'skyline'},
   THELICAR:{label:'Test: helicopter to getaway car',sequence:['TROOF','TCHASER'],locId:'avenue'},
   TELEVATOR:{label:'Test: elevator insertion',sequence:['TCONTR','TOFFICE'],locId:'tower'},
