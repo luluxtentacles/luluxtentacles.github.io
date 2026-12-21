@@ -12,6 +12,5 @@ export function rivalAction(c){
 }
 export function warningRGB(seconds,span,rocket){
  if(rocket)return '48,255,121';
- const k=Math.max(0,Math.min(1,(seconds-.5)/Math.max(.01,span-.5)));
- return '255,'+Math.round(35+178*k)+','+Math.round(54+13*k);
+ return seconds<=1 ? '255,35,54' : '255,220,0';
 }
