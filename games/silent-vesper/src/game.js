@@ -1108,12 +1108,20 @@ function disposeSceneTree(scn) {
 const PLAYER_COVER_BOX = {
   lowbarricade: [2.35, 0.34], car: [0.85, 1.1],
 };
-function ensureVcopScene(locId, layout, wave) {
+const preparedVcop = new WeakMap();
+function ensureVcopScene(locId, layout, wave, prepareOnly=false, waveIndex=S.waveIdx) {
   const lay = layout || VCOP_LAYOUT;
   const key = lay.id || 'vcop-static';
   const cur = VCOP_SCENES[locId];
   if (cur && cur.key === key) return cur;
-  if (cur && cur.key && cur.scene && cur.key !== key) disposeSceneTree(cur.scene);
+  const prepared=wave&&preparedVcop.get(wave);
+  if(prepared){
+    if(prepareOnly)return prepared;
+    preparedVcop.delete(wave);
+    if(cur?.scene&&cur.scene!==prepared.scene)disposeSceneTree(cur.scene);
+    VCOP_SCENES[locId]=prepared;return prepared;
+  }
+  if (!prepareOnly && cur && cur.key && cur.scene && cur.key !== key) disposeSceneTree(cur.scene);
   const vsc = new THREE.Scene();
   const vref = buildVcopStage(vsc, locId, lay);
   if(!wave?.mechanicalEncounter)buildUpperPosts(vsc,lay);
@@ -1127,7 +1135,7 @@ function ensureVcopScene(locId, layout, wave) {
     const sc = scenes[si];
     if (!sc || !sc.cam || !sc.look) continue;
     const cfgBase = choosePlayerCoverConfig(wave || { mode: 'vcop', location: locId, arcadeLayout: lay }, 'vcop', si);
-    const side = ((S.waveIdx + S.contractIdx + si) % 2) ? 1 : -1;
+    const side = ((waveIndex + S.contractIdx + si) % 2) ? 1 : -1;
     const cfg = Object.assign({}, cfgBase, { side });
     const hb = PLAYER_COVER_BOX[cfg.kind] || PLAYER_COVER_BOX.lowbarricade;
     const g = buildPlayerCoverGroup(cfg);
@@ -1155,6 +1163,7 @@ function ensureVcopScene(locId, layout, wave) {
   vsc.userData.vcopPlayerCovers = covers;
   vsc.userData.vcopNavObstacles = navObstacles;
   const entry = { scene: vsc, decor: vref.decor || [], updaters: vref.updaters || [], rain: vref.rain || null, key };
+  if(prepareOnly){preparedVcop.set(wave,entry);return entry;}
   VCOP_SCENES[locId] = entry;
   return entry;
 }
@@ -1202,6 +1211,26 @@ function applyFlightSky(scene){
       }`
   }));
   dome.frustumCulled=false;dome.renderOrder=-1000;scene.add(dome);
+}
+// Prepare static destination geometry without changing the active scene or camera.
+function prepareNextEnvironment(contract,index){
+  const wave=contract?.waves[index];if(!wave)return;
+  const locId=wave.location||contract.location;
+  if(wave.mechanicalEncounter){
+    const key='machine-'+wave.mechanicalEncounter;
+    if(!WORLD_SCENES[key]){const sc=new THREE.Scene(),ref=buildMachineArena(sc,wave.mechanicalEncounter);WORLD_SCENES[key]={scene:sc,...ref};}
+  }else if(wave.mode==='chase'){
+    const active=CHASE_SCENE;ensureChaseScene(!!wave.forwardChase);CHASE_SCENE=active;
+  }else if(wave.missionLayout||(!wave.airSniper&&(wave.mode==='vcop'||wave.arcade||wave.vantage?.arcade))){
+    ensureVcopScene(locId,wave.missionLayout||wave.arcadeLayout||VCOP_LAYOUT,wave,true,index);
+  }else ensureWorldScene(locId);
+}
+function queueNextEnvironment(){
+  const contract=S.contract,index=S.waveIdx+1;
+  if(!contract?.waves[index])return;
+  const prepare=()=>{if(S.contract!==contract||S.waveIdx>=index)return;try{prepareNextEnvironment(contract,index);}catch(e){console.warn('Destination preparation failed; will build on entry',e);}};
+  if(typeof requestIdleCallback==='function')requestIdleCallback(prepare,{timeout:1500});
+  else setTimeout(prepare,100);
 }
 function applyLocation(locId, wave) {
   const L = LOCATIONS[locId] || LOCATIONS.avenue;
@@ -4308,6 +4337,7 @@ function finishRail() {
   const ni = r.nextIdx;
   S.waveIdx = ni;
   const nextWave = S.contract.waves[ni];
+  queueNextEnvironment();
   // settle the camera exactly on the vantage so the held view starts clean
   if (nextWave && nextWave.vantage) {
     S.baseCam = { x: nextWave.vantage.cam.x, y: nextWave.vantage.cam.y, z: nextWave.vantage.cam.z };
