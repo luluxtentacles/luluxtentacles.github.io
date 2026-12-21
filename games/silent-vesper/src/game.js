@@ -23,7 +23,7 @@ import {
 } from './config.js?v=sv116';
 import { difficultyRules, normalizeDifficulty, routeChoices } from './difficulty.js?v=sv107';
 import { aimPriority, eligibleAim, selectAimSlots, releaseAimSlot, chaseAimSeconds, aimHandoffDelay, stepAimHandoff, recordAimHandoff, arcadeThreatVisual } from './aim-budget.js?v=sv116';
-import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv114';
+import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv118';
 import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=sv107';
 import { rushViews, rushInFrame, rushDestinations, rushArrived, addHitStagger, markProximity, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv107';
 import { rocketCommander, isRocketActor, rocketLockSeconds, chasePeekFuse } from './aim-budget.js?v=sv116';
@@ -1327,7 +1327,7 @@ function playerCoverIndoors(wave, areaMode) {
 }
 function choosePlayerCoverConfig(wave, areaMode, sectionIdx) {
   if(wave?.mountedGun)return {kind:'door-gun',label:'helicopter door gun',cameraKind:'barricade',perch:false};
-  if (wave?.airborne && (wave.airSniper||areaMode==='sniper')) return {kind:'helicopter',label:'helicopter cabin sill',cameraKind:'barricade',perch:false};
+  if (wave?.airborne && (wave.airSniper||wave.airConvoy||areaMode==='sniper')) return {kind:'helicopter',label:'helicopter cabin sill',cameraKind:'barricade',perch:false};
   if (areaMode === 'chase') return { kind: 'car', label: 'back-seat window', cameraKind: 'car', perch: false };
   const indoor = playerCoverIndoors(wave, areaMode);
   // Indoor sections use a low room barrier baked in at the camera stop - no
@@ -5909,8 +5909,8 @@ function bindEvents() {
 function renderTargets() {
   if (!ui.contractLine || !S.wave) return;
   const wave = S.wave;
-  if(wave.airSniper||wave.roadGunship||wave.mechanicalEncounter){
-    ui.contractLine.textContent=wave.airSniper?'AIR INTERCEPT · RIFLE':wave.roadGunship?'TAIL GUNSHIP':wave.bossName;
+  if(wave.airConvoy||wave.airSniper||wave.roadGunship||wave.mechanicalEncounter){
+    ui.contractLine.textContent=wave.airConvoy?'AIR INTERCEPT · CONVOY':wave.airSniper?'AIR INTERCEPT · RIFLE':wave.roadGunship?'TAIL GUNSHIP':wave.bossName;
     if(!wave.airSniper){
       const machine=S.chars.find(c=>c.mechanicalBoss&&!c.machineSlot);
       if(machine&&!machine.down)ui.contractLine.textContent+=' · '+(battlePhase(machine)+1)+'/3 · '+machine.hp+' HP';
@@ -6059,7 +6059,7 @@ function updateTimeBar() {
     }
     if (S.wave.mode && S.wave.mode !== 'sniper') {
       const rival=S.chars.find(c=>c.rival&&!c.down);
-      const hint = S.wave.airSniper||S.wave.roadGunship?S.wave.objectiveShort:rival?S.wave.bossName+' · '+rivals.find(r=>r.style===rival.rival).tell:S.wave.mountedGun?(S.wave.airborne.reverse?'AIR ESCAPE':'AIR PURSUIT')+' · HOLD FIRE · RELOAD IN COVER':S.wave.mechanicalEncounter?'TAP EDGES TO MOVE · CYAN ×2 · BREAK RED PODS':`VIRTUA COP \u00b7 section ${(S.road ? S.road.idx : 0) + 1}/${S.road ? S.road.stops.length : 3} \u00b7 crosshair \u00b7 close calls x1.5`;
+      const hint = S.wave.airConvoy||S.wave.airSniper||S.wave.roadGunship?S.wave.objectiveShort:rival?S.wave.bossName+' · '+rivals.find(r=>r.style===rival.rival).tell:S.wave.mountedGun?(S.wave.airborne.reverse?'AIR ESCAPE':'AIR PURSUIT')+' · HOLD FIRE · RELOAD IN COVER':S.wave.mechanicalEncounter?'TAP EDGES TO MOVE · CYAN ×2 · BREAK RED PODS':`VIRTUA COP \u00b7 section ${(S.road ? S.road.idx : 0) + 1}/${S.road ? S.road.stops.length : 3} \u00b7 crosshair \u00b7 close calls x1.5`;
       obj = obj ? hint + ' \u00b7 ' + obj : hint;
     }
     ui.objectiveLine.textContent = obj;
@@ -6239,7 +6239,7 @@ function update(dt) {
   if (Math.abs(peekTarget - S.peekVis) < 0.002) S.peekVis = peekTarget;
   const coverShown = !!(S.wave && !S.rail && !(S.road && S.road.moving)
     && (S.phase === 'playing' || S.phase === 'resolved'));
-  if(coverShown && S.wave.mode==='chase'&&!S.wave.airSniper){
+  if(coverShown && S.wave.mode==='chase'&&!S.wave.airSniper&&!S.wave.airConvoy){
     CAM_V.x+=(S.wave.roadGunship?1.08:.77)*S.peekVis;CAM_V.y+=.14*S.peekVis;
     LOOK_V.x+=.22*S.peekVis;LOOK_V.y+=.10*S.peekVis;
     if(wideCam){wideCam.position.copy(CAM_V);wideCam.lookAt(LOOK_V);wideCam.updateMatrixWorld(true);}
