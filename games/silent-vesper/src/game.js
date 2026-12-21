@@ -2573,19 +2573,17 @@ function assignAimSlots(dt) {
   return selectAimSlots(S.chars,aimContext(),dt,(c,holders)=>{
     const minTell=mode==='chase'?chaseAimSeconds(1):1;
     // Never let a waiting/replaced enemy restart with a nearly empty fuse.
-    if(mode==='vcop'&&c.role==='boss'&&c.bossBattle&&!c.mechanicalBoss&&!c.rpgBoss)c.aimT=c.aimAgain=VCOP_BOSS_AIM;
+    if(mode==='vcop'&&c.role==='boss'&&c.bossBattle&&!c.mechanicalBoss&&!c.rpgBoss)c.aimT=c.aimAgain=2+Math.random()*.5;
     else if(c.rival&&c.bossBattle)c.aimT=Math.max(1.1,Math.min(c.aimT||c.bossShootTime,c.bossShootTime-.2*(c.bossPhaseIndex||0)));
     else if(c.mechanicalBoss){const plan=machineAttackPlan(c);c.machineAttack=plan.kind;c.machineLauncher=plan.launcher;c.machineAimSpan=plan.span;c.aimT=c.aimAgain=plan.span;}
     else if(isRocketActor(c)){c.rocketLockSpan=mode==='chase'?chasePeekFuse(c):rocketLockSeconds(c,mode);c.aimT=c.aimAgain=c.rocketLockSpan;}
-    else if(c.shotgunner) c.aimT=Math.max(0.5,Number.isFinite(c.aimT)?c.aimT:SHOTGUN_COOLDOWN);
-    else if(mode==='vcop'&&!aimPriority(c)){
-      c.aimT=c.tactic==='marksman'?3.45:c.tactic==='flanker'?3.7:VCOP_SHOOT_TIME;
-      // New simultaneous raiders receive slightly staggered full tells.
-      // Avoid a cluster of damaging shots on the same frame.
-      for(let i=0;i<holders.length;i++){
-        const conflict=holders.some(o=>o!==c&&Number.isFinite(o.aimT)&&Math.abs(o.aimT-c.aimT)<.4);
-        if(!conflict)break;
-        c.aimT+=.45;
+    else if(c.shotgunner&&mode!=='vcop') c.aimT=Math.max(0.5,Number.isFinite(c.aimT)?c.aimT:SHOTGUN_COOLDOWN);
+    else if(mode==='vcop'&&(!aimPriority(c)||c.shotgunner)){
+      c.aimT=3+Math.random();
+      // Pick a different full tell within the allowed range if possible.
+      for(let i=0;i<5;i++){
+        if(!holders.some(o=>o!==c&&Number.isFinite(o.aimT)&&Math.abs(o.aimT-c.aimT)<.25))break;
+        c.aimT=3+Math.random();
       }
       c.aimAgain=VCOP_SHOOT_TIME;
     } else c.aimT=Math.max(minTell,Number.isFinite(c.aimT)?c.aimT:(c.aimAgain||AIM_AGAIN));
@@ -7053,7 +7051,7 @@ function update(dt) {
     const aimChars = assignAimSlots(dt);
     if(S.wave?.mode==='vcop'&&aimChars.length)startCombatPanic();
     for(const c of aimChars){
-      if(c.rival!=='flank'&&c.feintReady&&c.aimT>1&&c.aimT<c.bossShootTime-.38){
+      if(c.feintReady&&c.aimT>1&&c.aimT<(c.warningSpan||c.bossShootTime)-.38){
         c.feintReady=false;
         if(beginBossCoverShift(c))releaseAimSlot(c);
       }
@@ -7082,7 +7080,7 @@ function update(dt) {
           resetBossAim(ch);
           if(shotFired&&ch.rival){
             ch.salvos++;
-            const action=ch.rival==='flank'&&S.wave?.mode==='vcop'?'shift':rivalAction(ch);
+            const action=rivalAction(ch);
             if(ch.rival==='guard'&&ch.salvos%3===0&&ch.plate<=0&&!ch.replated){
               ch.plate=2;ch.replated=true;duckIntoCover(ch,1.25);continue;
             }
