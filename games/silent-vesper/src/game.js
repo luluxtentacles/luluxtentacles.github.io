@@ -36,16 +36,16 @@ import { reportSamples, reportWav } from './player-report.js?v=sv107';
 import { touchAimPoint, touchPress, touchRelease, touchOffset, TOUCH_OFFSET_DEFAULT } from './touch-controls.js?v=sv107';
 import { poseRappelGrip, poseHostageGrip } from './weapons.js?v=sv108';
 import { describeAppearance } from './appearance.js?v=sv107';
-import { loadModels, createPersonRig, setAnim, poseArmedArms, updateLocomotion } from './characters.js?v=sv108';
+import { loadModels, createPersonRig, setAnim, poseArmedArms, updateLocomotion } from './characters.js?v=sv120';
 import {loadEnvironmentArt,applyPhotoSky} from './art-images.js?v=sv107';
-import { buildLocation } from './world-builders.js?v=sv108';
+import { buildLocation } from './world-builders.js?v=sv120';
 import { buildVcopStage } from './vcop-stage.js?v=sv108';
 import { buildChaseStage, chaseRoadPose } from './chase-stage.js?v=sv107';
 import { createUrbanVehicle } from './vehicle-art.js?v=sv108';
 import { chaseDurability, initChaseDurability, damageChaseHealth, canRetreatConvoy, CONVOY_PHASES } from './chase-damage.js?v=sv107';
-import { seatDriver, loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart, beginConvoyRetreat } from './chase.js?v=sv108';
+import { seatDriver, loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart, beginConvoyRetreat } from './chase.js?v=sv120';
 import {streetSightScreens} from './vcop-connectors.js?v=sv107';
-import { wingBox, planVcopPath, planVcopRailPath, vcopFloorAt, vcopLocalToWorld, vcopObstacleBoxes, vcopPointBlocked } from './vcop-nav.js?v=sv107';
+import { wingBox, planVcopPath, planVcopVaultPath, planVcopRailPath, vcopFloorAt, vcopLocalToWorld, vcopObstacleBoxes, vcopPointBlocked } from './vcop-nav.js?v=sv120';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -471,12 +471,12 @@ export function duckIntoCover(ch, baseDelay) {
 // Polyline move used by bosses: waypoints with cumulative lengths so the boss
 // can run a nav-planned route around cover and through stair corridors.
 function pathMove(pts, dur) {
-  const list = (Array.isArray(pts) && pts.length >= 2) ? pts.map((p) => ({ x: p.x, y: p.y || 0, z: p.z })) : null;
+  const list = (Array.isArray(pts) && pts.length >= 2) ? pts.map((p) => ({ x: p.x, y: p.y || 0, z: p.z, vault:p.vault })) : null;
   if (!list) return null;
   const cum = [0];
   for (let i = 1; i < list.length; i++) {
     const a = list[i - 1], b = list[i];
-    cum.push(cum[i - 1] + Math.hypot(b.x - a.x, (b.y || 0) - (a.y || 0), b.z - a.z));
+    cum.push(cum[i - 1] + Math.hypot(b.x - a.x, (b.y || 0) - (a.y || 0), b.z - a.z)*(a.vault!=null&&b.vault!=null&&b.vault>a.vault&&b.vault-a.vault<=.11?1.65:1));
   }
   const a = list[0], b = list[list.length - 1];
   return {
@@ -497,6 +497,8 @@ export function stepAlongPath(p, mv, ease) {
   p.x = a.x + (b.x - a.x) * f;
   p.y = (a.y || 0) + ((b.y || 0) - (a.y || 0)) * f;
   p.z = a.z + (b.z - a.z) * f;
+  p.vaultPhase=ease<1&&a.vault!=null&&b.vault!=null&&b.vault>a.vault&&b.vault-a.vault<=.11?a.vault+(b.vault-a.vault)*f:null;
+  if(p.vaultPhase!=null)p.vaultYaw=Math.atan2(b.x-a.x,b.z-a.z);
   return { dx: b.x - a.x, dz: b.z - a.z };
 }
 function vcopNavExtras() {
@@ -505,7 +507,7 @@ function vcopNavExtras() {
 }
 function bossRoutePoints(fromX, fromY, fromZ, toX, toY, toZ) {
   if (S.wave && (S.wave.arcadeLayout||S.wave.missionLayout)) {
-    const pts = planVcopPath(S.wave.arcadeLayout||S.wave.missionLayout,
+    const pts = (S.wave.mode==='vcop'?planVcopVaultPath:planVcopPath)(S.wave.arcadeLayout||S.wave.missionLayout,
       { x: fromX, y: fromY || 0, z: fromZ }, { x: toX, y: toY || 0, z: toZ }, vcopNavExtras());
     if (pts && pts.length >= 2) return pts;
     return null;
@@ -546,6 +548,7 @@ function beginBossCoverShift(ch) {
     runDist += Math.hypot(route[i].x - route[i - 1].x, (route[i].y || 0) - (route[i - 1].y || 0), route[i].z - route[i - 1].z);
   }
   ch.bossMove = pathMove(route, Math.max(0.75, runDist / runSpeed));
+  if(route.some(p=>p.vault!=null))ch.bossMove.dur=Math.max(.75,ch.bossMove.len/runSpeed);
   ch.bossMove.delay=.24;
   ch.coverX = next.x; ch.coverY = ny; ch.coverZ = next.z;
   ch.coverGroup = next.group || ch.coverGroup;
@@ -1101,7 +1104,7 @@ function ensureVcopScene(locId, layout, wave) {
     navObstacles.push({
       x: sc.cam.x + (fx / fl) * 2.15,
       z: sc.cam.z + (fz / fl) * 2.15,
-      rot: Math.atan2(fx / fl, fz / fl), hw: lay.train?.98:hb[0], hd: hb[1],
+      rot: Math.atan2(fx / fl, fz / fl), hw: lay.train?.98:hb[0], hd: hb[1], y:sc.cam.y-1.62, vaultTop:cfg.kind==='lowbarricade'?.98:undefined,
     });
   }
   vsc.userData.vcopPlayerCovers = covers;
@@ -2394,11 +2397,23 @@ export function animateCharacterMotion(p, dt) {
   const dx = p.x-previous.x, dz = p.z-previous.z;
   const speed = Math.hypot(dx,dz)/Math.max(0.001,dt);
   p.motionPos = {x:p.x,z:p.z};
+  if(p.vaultPhase!=null&&!p.down){
+    p.faceY=p.vaultYaw;
+    if(p.rig.actions.Vault){
+      setAnim(p.rig,'Vault');
+      const a=p.rig.actions.Vault;a.paused=true;a.time=Math.min(.999,p.vaultPhase);
+      p.rig.mixer.update(dt);
+    }else{
+      setAnim(p.rig,'Idle');p.rig.mixer.update(dt);
+      applyCoverCrouch(p,Math.pow(Math.sin(Math.PI*p.vaultPhase),.75)*.88);
+    }
+    return true;
+  }
   const moving = !p.carGunner && speed > 0.06 && speed < 16 && !p.down && !p.coverMotion && !(p.coverState === 'cover' && p.peekStyle);
   // Only cover-to-cover sprints strafe: the chest stays on the player while the
   // legs side-step. Patrol lane walkers and the boss's retreat run keep facing
   // their travel direction like a normal walk.
-  const strafeCover = moving && p.isTarget && p.hasCover && p.role !== 'contract' && !p.bossRetreatMove
+  const strafeCover = S.wave?.mode!=='vcop' && moving && p.isTarget && p.hasCover && p.role !== 'contract' && !p.bossRetreatMove
     && !p.vcopEntering && (p.coverState === 'run' || p.runT > 0 || p.bossMove);
   let strafe = null;
   if (strafeCover) {
@@ -2409,7 +2424,7 @@ export function animateCharacterMotion(p, dt) {
     p.faceY = Math.atan2(dx,dz);
   } else if (p.coverMotion || (p.coverState === 'cover' && p.peekStyle)) {
     p.faceY = facePlayerY(p);
-  } else if (['Walk','Run','StrafeL','StrafeR'].includes(p.rig.animName)) {
+  } else if (['Walk','Run','StrafeL','StrafeR','Vault'].includes(p.rig.animName)) {
     setAnim(p.rig,idleAnimName(p),{rate:sniperHabit(p)?.rate||1});
   }
   updateLocomotion(p.rig,speed,dt,moving,strafe);
@@ -2468,6 +2483,7 @@ function aimContext() {
   };
 }
 function isAimingAtPlayer(c) {
+  if(c?.vaultPhase!=null)return false;
   return !(c?.staggerT>0)&&!!c?.aimSlot && eligibleAim(c,aimContext());
 }
 function aimDisplaySpan(ch) {
@@ -2749,15 +2765,15 @@ function releaseVcopReserve(ch) {
     let route=null;
     if(backF&&!backF.transition){
       const bp={x:backPt.x,y:backF.y,z:backPt.z};
-      route=planVcopPath(L,{x:ch.x,y:ch.y,z:ch.z},bp,extras);
+      route=planVcopVaultPath(L,{x:ch.x,y:ch.y,z:ch.z},bp,extras);
       if(route&&route.length>=2){
-        const tail=planVcopPath(L,bp,end,extras);
+        const tail=planVcopVaultPath(L,bp,end,extras);
         route=tail&&tail.length>=2?route.concat(tail.slice(1)):null;
       } else route=null;
     }
-    if(!route)route=planVcopPath(L,{x:ch.x,y:ch.y,z:ch.z},end,extras);
+    if(!route)route=planVcopVaultPath(L,{x:ch.x,y:ch.y,z:ch.z},end,extras);
 
-    if(!route){const r=L.rooms?.[ch.roadGroup],start=r?.entryInside;if(start){const a={...start,y:r.floorY};route=planVcopPath(L,a,end,extras);if(route){ch.x=a.x;ch.y=a.y;ch.z=a.z;}}}
+    if(!route){const r=L.rooms?.[ch.roadGroup],start=r?.entryInside;if(start){const a={...start,y:r.floorY};route=planVcopVaultPath(L,a,end,extras);if(route){ch.x=a.x;ch.y=a.y;ch.z=a.z;}}}
     if (route && route.length>=2) { ch.runPath=pathMove(route,1); ch.runDur=Math.max(.5,ch.runPath.len/6.5); }
     else { ch.vcopReleased=false;ch.vcopEntering=false;ch.hidden=true;ch.popUp=false;ch.coverState='cover';ch.coverK=1;ch.entryRetry=S.clock+.3;return false; }
   }
@@ -2837,7 +2853,7 @@ function stepShotgunRusher(ch,dt){
       if(layout&&(!f||(S.road&&f.zone!==S.road.idx)||vcopPointBlocked(layout,p.x,p.z,boxes,.26)))continue;
       const goal={...p,y:f?f.y:ch.y||0,height:ch.height};
       if(!visible(goal)||Math.abs(goal.y-(cam.y-1.62))>1.4)continue;
-      pts=layout?planVcopPath(layout,{x:ch.x,y:ch.y||0,z:ch.z},goal,vcopNavExtras()):[{x:ch.x,y:ch.y||0,z:ch.z},goal];
+      pts=layout?planVcopVaultPath(layout,{x:ch.x,y:ch.y||0,z:ch.z},goal,vcopNavExtras()):[{x:ch.x,y:ch.y||0,z:ch.z},goal];
       if(pts&&pts.length>=2&&Math.hypot(pts.at(-1).x-goal.x,pts.at(-1).z-goal.z)<.16){ch.rushGoal=goal;break;}
       pts=null;
     }
@@ -2913,7 +2929,7 @@ function stepAreaMode(dt) {
   for (const ch of S.chars) {
     if(ch.mechanicalBoss)continue;
     if (ch.role === 'boss' && ch.bossBattle && (ch.bossWaitingClear || ch.bossRetreating)) continue;
-    if(ch.pendingRoof||ch.roofEntering||ch.staggerT>0)continue;
+    if(ch.pendingRoof||ch.roofEntering||ch.staggerT>0&&ch.vaultPhase==null)continue;
     if(!preparing&&vcop&&ch.role==='boss'&&ch.bossBattle&&!ch.hidden&&!ch.bossMove&&ch.popUp&&!enemySeesPlayer(ch)){ch.blockedBossT=(ch.blockedBossT||0)+dt;if(ch.blockedBossT>1){beginBossCoverShift(ch);ch.blockedBossT=0;}}else if(!ch.rpgBoss)ch.blockedBossT=0;
     if(ch.shotgunner){if(!preparing&&!ch.down&&!ch.escaped&&ch.sceneReady&&ch.roadGroup===roadIdx)stepShotgunRusher(ch,dt);continue;}
     if (!ch.isTarget || ch.down || ch.escaped || !ch.hasCover || ch.captor) continue;
@@ -3051,7 +3067,7 @@ export function startCoverRun(ch, x, y, z, speed) {
   ch.runFromX = ch.x; ch.runFromY = ch.y || 0; ch.runFromZ = ch.z;
   const layout = S.wave && S.wave.arcadeLayout;
   const from = {x:ch.x,y:ch.y||0,z:ch.z}, to = {x,y:y||0,z};
-  const route = layout ? planVcopPath(layout,from,to,vcopNavExtras()) : sniperNavPath(S.wave?.location,from,to);
+  const route = layout ? planVcopVaultPath(layout,from,to,vcopNavExtras()) : sniperNavPath(S.wave?.location,from,to);
   if (!route || route.length < 2) {
     duckIntoCover(ch,0.25); return false;
   }
@@ -3596,7 +3612,7 @@ function startVcopBossRetreat(ch) {
       const cx = c.x;
       const cz = c.z;
       const cy = Number.isFinite(c.y) ? c.y : (ch.y || 0);
-      const p = planVcopPath(lay, { x: ch.x, y: ch.y || 0, z: ch.z }, { x: cx, y: cy, z: cz }, extra);
+      const p = planVcopVaultPath(lay, { x: ch.x, y: ch.y || 0, z: ch.z }, { x: cx, y: cy, z: cz }, extra);
       if (p && p.length >= 2) { cv = c; pts = p; cvIdx = i; break; }
     }
   }
@@ -3626,6 +3642,7 @@ function startVcopBossRetreat(ch) {
   ch.coverLean=0;ch.peekStyle=null;ch.peekHit=null;
   ch.coverState='run';ch.popUp=true;ch.hidden=false;ch.coverK=0;
   ch.bossRetreatMove = pathMove(pts, Math.max(0.55,runLen / Math.max(9.0,ch.bossRunSpeed || BOSS_RUN_SPEED)));
+  if(pts.some(p=>p.vault!=null))ch.bossRetreatMove.dur=Math.max(.55,ch.bossRetreatMove.len/Math.max(9.0,ch.bossRunSpeed||BOSS_RUN_SPEED));
   ch.coverX=cv.x;ch.coverY=ty;ch.coverZ=cv.z;ch.coverMotion=null;
   ch.aimT = 1e9;
   ch.aimAgain = 1e9;
@@ -3715,9 +3732,9 @@ function beginRoadMove(r, next, opts) {
     const pts = [actualFrom];
     const layout = S.wave && S.wave.arcadeLayout;
     const nav = layout && planVcopRailPath(layout,
-      {x:from.x,y:tr.y0||0,z:from.z},{x:to.x,y:tr.y1||0,z:to.z},tr,vcopNavExtras());
+      {x:from.x,y:tr.y0||0,z:from.z},{x:to.x,y:tr.y1||0,z:to.z},tr,vcopNavExtras(),true);
     if (nav && nav.length >= 2) {
-      for (const wp of nav.slice(1,-1)) pts.push(new THREE.Vector3(wp.x,wp.y+eye0,wp.z));
+      for (const wp of nav.slice(1,-1)) {const v=new THREE.Vector3(wp.x,wp.y+eye0,wp.z);v.vault=wp.vault;pts.push(v);}
     } else if (Array.isArray(tr.route) && tr.route.length) {
       for (const wp of tr.route) pts.push(new THREE.Vector3(wp.x, wp.y || 0, wp.z));
     } else {
@@ -3726,13 +3743,13 @@ function beginRoadMove(r, next, opts) {
     }
     pts.push(new THREE.Vector3(to.x, to.y, to.z));
     // Bank into a bend only when the entire rounded path clears the wall.
-    if(pts.length>2){
+    if(pts.length>2&&!pts.some(p=>p.vault!=null)){
       const curved=roundTransferPath(pts.map(p=>p.toArray()),1.25).map(p=>new THREE.Vector3(...p));
       if(!firstRailObstruction(scene,curved,[S.crowdGroup,S.playerCover]))pts.splice(0,pts.length,...curved);
     }
     r.pathPts = pts;
     const cum = [0];
-    for (let pi = 1; pi < pts.length; pi++) cum.push(cum[pi - 1] + pts[pi].distanceTo(pts[pi - 1]));
+    for (let pi = 1; pi < pts.length; pi++) cum.push(cum[pi - 1] + pts[pi].distanceTo(pts[pi - 1])*(pts[pi].vault!=null&&pts[pi-1].vault!=null&&pts[pi].vault>pts[pi-1].vault&&pts[pi].vault-pts[pi-1].vault<=.11?2.15:1));
     r.pathCum = cum;
     r.pathLen = cum[cum.length - 1];
     const toL=r.looks[next]||r.fromLook;
@@ -3750,8 +3767,10 @@ function beginRoadMove(r, next, opts) {
     else r.p1.set((from.x + to.x) * 0.5, Math.max(from.y, to.y) + 0.2, (from.z + to.z) * 0.5);
     const seg = Math.hypot(to.x - from.x, to.z - from.z);
     r.dur = clamp(seg / 11.0, 1.25, 2.15);
-    const pts=Array.from({length:17},(_,i)=>{const t=i/16,u=1-t;return r.p0.clone().multiplyScalar(u*u).addScaledVector(r.p1,2*u*t).addScaledVector(r.p2,t*t);});
-    const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+pts[i].distanceTo(pts[i-1]));
+    const L=S.wave?.arcadeLayout;
+    const nav=L&&planVcopVaultPath(L,{x:from.x,y:from.y-1.62,z:from.z},{x:to.x,y:to.y-1.62,z:to.z},vcopNavExtras());
+    const pts=nav?.length>=2?[actualFrom,...nav.slice(1,-1).map(p=>{const v=new THREE.Vector3(p.x,p.y+1.62,p.z);v.vault=p.vault;return v;}),r.p2.clone()]:Array.from({length:17},(_,i)=>{const t=i/16,u=1-t;return r.p0.clone().multiplyScalar(u*u).addScaledVector(r.p1,2*u*t).addScaledVector(r.p2,t*t);});
+    const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+pts[i].distanceTo(pts[i-1])*(pts[i].vault!=null&&pts[i-1].vault!=null&&pts[i].vault>pts[i-1].vault&&pts[i].vault-pts[i-1].vault<=.11?2.15:1));
     r.pathPts=pts;r.pathCum=cum;r.pathLen=cum.at(-1);r.dur=railTravelDuration(r.pathLen);
     const toL=r.looks[next]||r.fromLook;r.heading=railHeading(pts,cum,r.fromLook.clone().sub(actualFrom),new THREE.Vector3(toL.x-to.x,toL.y-to.y,toL.z-to.z));
   }
@@ -3811,6 +3830,8 @@ function stepRoadCamera(dt) {
       const segLen = Math.max(1e-4, r.pathCum[seg + 1] - r.pathCum[seg]);
       const f = clamp((target - r.pathCum[seg]) / segLen, 0, 1);
       cam = _roadCam.copy(a).lerp(b, f);
+      const vault=a.vault!=null&&b.vault!=null&&b.vault>a.vault&&b.vault-a.vault<=.11?a.vault+(b.vault-a.vault)*f:null;
+      if(vault!=null&&!REDUCED)cam.y-=.10*Math.sin(Math.PI*vault);
       const climbing = !!tr && Math.abs((tr.y1 || 0) - (tr.y0 || 0)) > 0.25
         && Math.abs((b.y || 0) - (a.y || 0)) > 0.05;
       if (climbing && tr.kind !== 'escalator-up' && tr.kind !== 'escalator-down') {
@@ -3818,10 +3839,11 @@ function stepRoadCamera(dt) {
         if(!REDUCED)cam.y+=.018*Math.sin(target*TAU/1.48)*Math.sin(k*Math.PI);
       }
       const {yaw:ang,pitch}=sampleHeading(r.heading,e);
-      const cp = Math.cos(pitch);
+      const vaultPitch=pitch-(vault!=null&&!REDUCED?.14*Math.sin(Math.PI*vault):0);
+      const cp = Math.cos(vaultPitch);
       look = _roadLook.set(
         cam.x + Math.cos(ang) * 12 * cp,
-        cam.y + Math.sin(pitch) * 12,
+        cam.y + Math.sin(vaultPitch) * 12,
         cam.z + Math.sin(ang) * 12 * cp
       );
       const turn=sampleHeading(r.heading,Math.min(1,e+.055)).yaw-sampleHeading(r.heading,Math.max(0,e-.055)).yaw;
@@ -4830,7 +4852,7 @@ function defuseBomb() {
 }
 
 function takeCoverFromFire(ch, chance) {
-  if (rocketCommander(ch)||ch?.shotgunner||ch?.mechanicalBoss||ch?.shieldId) return false;
+  if (rocketCommander(ch)||ch?.shotgunner||ch?.mechanicalBoss||ch?.shieldId||ch?.vaultPhase!=null) return false;
   if (!ch || ch.down || ch.escaped || ch.role === 'contract' || ch.role === 'car') return false;
   if (ch.carGunner) {
     if(ch.mountedGunner)return false;
@@ -6443,6 +6465,14 @@ function update(dt) {
       }
     }
     if (p.down) {
+      if(p.vaultPhase!=null){
+        const L=S.wave?.arcadeLayout, floor=L&&vcopFloorAt(L,p.x,p.z,0);
+        p.vaultFallY=floor?.y??0;
+        const box=L&&vcopObstacleBoxes(L,vcopNavExtras()).find(o=>o.vaultTop&&Math.abs(o.y-p.vaultFallY)<.15&&Math.abs((p.x-o.x)*Math.cos(o.rot||0)-(p.z-o.z)*Math.sin(o.rot||0))<o.hw&&Math.abs((p.x-o.x)*Math.sin(o.rot||0)+(p.z-o.z)*Math.cos(o.rot||0))<o.hd);
+        if(box)p.vaultFallY+=box.vaultTop;
+        p.vaultPhase=null;
+      }
+      if(p.vaultFallY!=null)p.y=Math.max(p.vaultFallY,p.y-5*dt);
       if(S.wave?.mode==='chase'&&p.carGunner&&p.detached){
         if(p.corpseRoadZ==null){p.corpseRoadZ=Number.isFinite(p.deathRoadZ)?p.deathRoadZ:p.z;p.corpseLane=Number.isFinite(p.deathLane)?p.deathLane:p.x;p.corpseAge=0;}
         p.corpseAge+=dt;p.corpseRoadZ+=(S.wave.forwardChase?1:-1)*27.5*dt;
