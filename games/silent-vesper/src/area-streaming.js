@@ -394,6 +394,76 @@ export function destinationLocalPath(wave, enterA, toScene) {
   return pts;
 }
 
+// Blend scene backgrounds inside the shared host instead of swapping a
+// room colour for a photo sky at one arbitrary point along the walk.
+function createTransitionBackground(host, fromBg, toBg, fromIntensity = 1, toIntensity = 1) {
+  const fromMap = fromBg?.isTexture ? fromBg : null;
+  const toMap = toBg?.isTexture ? toBg : null;
+  if ((!fromMap && !toMap) || fromBg === toBg) return null;
+
+  const fallback = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+  fallback.colorSpace = THREE.SRGBColorSpace;
+  fallback.needsUpdate = true;
+  const material = new THREE.ShaderMaterial({
+    uniforms: {
+      fromMap: {value: fromMap || fallback},
+      toMap: {value: toMap || fallback},
+      useFromMap: {value: !!fromMap},
+      useToMap: {value: !!toMap},
+      fromColor: {value: fromBg?.isColor ? fromBg.clone() : new THREE.Color(0x000000)},
+      toColor: {value: toBg?.isColor ? toBg.clone() : new THREE.Color(0x000000)},
+      fromIntensity: {value: Number.isFinite(fromIntensity) ? fromIntensity : 1},
+      toIntensity: {value: Number.isFinite(toIntensity) ? toIntensity : 1},
+      mixFactor: {value: 0},
+    },
+    vertexShader: `varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `uniform sampler2D fromMap;
+      uniform sampler2D toMap;
+      uniform bool useFromMap;
+      uniform bool useToMap;
+      uniform vec3 fromColor;
+      uniform vec3 toColor;
+      uniform float fromIntensity;
+      uniform float toIntensity;
+      uniform float mixFactor;
+      varying vec2 vUv;
+      #include <colorspace_pars_fragment>
+      void main() {
+        vec3 a = useFromMap ? texture2D(fromMap, vUv).rgb : fromColor;
+        vec3 b = useToMap ? texture2D(toMap, vUv).rgb : toColor;
+        gl_FragColor = vec4(mix(a * fromIntensity, b * toIntensity, clamp(mixFactor, 0.0, 1.0)), 1.0);
+        #include <colorspace_fragment>
+      }`,
+    side: THREE.BackSide,
+    depthTest: false,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const geometry = new THREE.SphereGeometry(900, 40, 24);
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = 'transition-background-blend';
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -10000;
+  host.background = null;
+  host.add(mesh);
+  return {
+    mesh,
+    uniforms: material.uniforms,
+    setMix(t) { material.uniforms.mixFactor.value = clamp01(t); },
+    adopt(scene) { mesh.removeFromParent(); scene.add(mesh); },
+    dispose() {
+      mesh.removeFromParent();
+      geometry.dispose();
+      material.dispose();
+      fallback.dispose();
+    },
+  };
+}
+
 // Continuous camera pose over the whole transition. `p` is the eased distance
 // fraction along the host path; the leg flips at the destination doorway and
 // the eye is converted back into destination-local coordinates there.
@@ -401,6 +471,7 @@ function createSampler(stage) {
   const {hostPts, cum, total, heading, M, kHandoff, handoffFrac, doors, gatePos, lights, fromScene, toScene, host, fromRoot, toRoot} = stage;
   const fromBg = fromScene.background, toBg = toScene.background;
   const colorLerp = (fromBg?.isColor && toBg?.isColor) ? new THREE.Color() : null;
+  const backgroundBlend = stage.backgroundBlend;
   const fromFog = fromScene.fog, toFog = toScene.fog;
   const fogColor = new THREE.Color();
   let lastMix = -1, sourceOpen=0;
@@ -412,31 +483,58 @@ function createSampler(stage) {
     if (Math.abs(t - lastMix) < 0.0005) return;
     lastMix = t;
     for (const l of lights) l.light.intensity = l.local ? l.base : l.base * (l.side === 'from' ? (1 - t) : t);
-    if (colorLerp) {
+    if (backgroundBlend) {
+      // This also covers the colour-to-equirectangular-sky case; the blend is
+      // continuous in the same shader all the way to the handoff.
+      backgroundBlend.setMix(t);
+      host.background = null;
+    } else if (colorLerp) {
       colorLerp.copy(fromBg).lerp(toBg, t);
       host.background = colorLerp;
     } else {
-      // Never fall through to null: a destination whose sky is a hidden
-      // backdrop mesh would render the whole sky black for the last stretch.
-      host.background = (t < 0.85 ? fromBg : toBg) ?? fromBg ?? toBg;
+      host.background = fromBg ?? toBg ?? null;
     }
-    if (fromFog && toFog) {
-      if (!host.fog) host.fog = new THREE.Fog(0x000000, 1, 100);
-      fogColor.copy(fromFog.color).lerp(toFog.color, t);
+
+    // Fade one-sided fog into/out of clear air instead of cutting it at 50%.
+    if (fromFog || toFog) {
+      if (!host.fog) host.fog = new THREE.Fog(0x000000, 1, 100000);
+      const nearFrom = fromFog?.near ?? 0;
+      const nearTo = toFog?.near ?? 0;
+      const farFrom = fromFog?.far ?? 100000;
+      const farTo = toFog?.far ?? 100000;
+      fogColor.copy(fromFog?.color || toFog.color).lerp(toFog?.color || fromFog.color, t);
       host.fog.color.copy(fogColor);
-      host.fog.near = fromFog.near + (toFog.near - fromFog.near) * t;
-      host.fog.far = fromFog.far + (toFog.far - fromFog.far) * t;
-    } else if (fromFog || toFog) {
-      // One-sided fog must not follow the camera into the environment that
-      // does not own it: the fogged world keeps its haze, the other gets
-      // clean air instead of inheriting the wrong weather.
-      host.fog = (t < 0.5 ? fromFog : toFog) || null;
+      host.fog.near = nearFrom + (nearTo - nearFrom) * t;
+      host.fog.far = farFrom + (farTo - farFrom) * t;
+    } else {
+      host.fog = null;
     }
-    // An environment map owned by only one side must keep lighting both:
-    // dropping it blanks the PBR materials of the other half.
-    host.environment = (t < 0.5 ? fromScene.environment : toScene.environment) ?? fromScene.environment ?? toScene.environment;
-    host.environmentIntensity = (fromScene.environmentIntensity??1)*(1-t)+(toScene.environmentIntensity??1)*t;
-    host.backgroundIntensity = (fromScene.backgroundIntensity??1)*(1-t)+(toScene.backgroundIntensity??1)*t;
+
+    // If both areas own different reflection maps, fade the old contribution
+    // down near the destination doorway, switch maps at zero intensity, then
+    // fade the new map in. Mid-corridor swaps make every reflective surface pop.
+    const fromEnv = fromScene.environment, toEnv = toScene.environment;
+    const fromEnvI = fromScene.environmentIntensity ?? 1;
+    const toEnvI = toScene.environmentIntensity ?? 1;
+    if (fromEnv && toEnv && fromEnv !== toEnv) {
+      const switchAt = 0.90;
+      if (t < switchAt) {
+        const fade = smooth(clamp01((t - 0.78) / (switchAt - 0.78)));
+        host.environment = fromEnv;
+        host.environmentIntensity = fromEnvI * (1 - fade);
+      } else {
+        const fade = smooth(clamp01((t - switchAt) / (0.99 - switchAt)));
+        host.environment = toEnv;
+        host.environmentIntensity = toEnvI * fade;
+      }
+    } else {
+      host.environment = fromEnv || toEnv || null;
+      const fromI = fromEnv ? fromEnvI : 0;
+      const toI = toEnv ? toEnvI : 0;
+      host.environmentIntensity = fromI + (toI - fromI) * smooth(t);
+    }
+    host.backgroundIntensity = backgroundBlend ? 1
+      : (fromScene.backgroundIntensity ?? 1) * (1 - t) + (toScene.backgroundIntensity ?? 1) * t;
   }
   function sample(k) {
     const t = clamp01(k);
@@ -644,6 +742,10 @@ export function createAreaTransition(opts) {
   for (const l of lights) if (l.side === 'to' && !l.local) l.light.intensity = 0;
 
   host.add(connector.group);
+  const backgroundBlend = createTransitionBackground(
+    host, fromScene.background, toScene.background,
+    fromScene.backgroundIntensity ?? 1, toScene.backgroundIntensity ?? 1,
+  );
   const gateLocal = new THREE.Vector3(0, TRANSITION_EYE, profile.gap - 0.32);
   const gatePos = gateLocal.applyAxisAngle(new THREE.Vector3(0, 1, 0), exitA.yaw)
     .add(new THREE.Vector3(exitA.pos.x, exitA.floorY, exitA.pos.z));
@@ -652,7 +754,7 @@ export function createAreaTransition(opts) {
     kind, profile, host, fromScene, toScene, fromRoot, toRoot, toInner, M, exitA, enterA,
     hostPts: usePts, cum, total, heading, kHandoff, handoffDist, handoffFrac, localPts,
     connector: connector.group, connectorOwned: connector.owned, doors: connector.doors,
-    gatePos, lights, hiddenBackdrops, fromBg: fromScene.background,
+    gatePos, lights, hiddenBackdrops, backgroundBlend, fromBg: fromScene.background,
     sourceGate: depSet.root?.userData?.gate ? V(depSet.root.userData.gate) : null,
     sourceLeaves: depSet.root?.userData?.exitLeaves || [],
     dur: Math.max(1.15, total / 7.0),
@@ -686,6 +788,7 @@ export function createAreaTransition(opts) {
     toScene.rotation.set(0, 0, 0);
     toScene.scale.set(1, 1, 1);
     toScene.updateMatrixWorld(true);
+    if (backgroundBlend) backgroundBlend.adopt(toScene);
     return toScene;
   };
   stage.release = () => {
@@ -701,6 +804,7 @@ export function createAreaTransition(opts) {
       for (const owned of connector.owned) { if (owned?.dispose) owned.dispose(); }
       toScene.position.set(0, 0, 0); toScene.rotation.set(0, 0, 0); toScene.scale.set(1, 1, 1);
     }
+    if (backgroundBlend) backgroundBlend.dispose();
     host.environment = null;
   };
   return stage;

@@ -111,6 +111,13 @@ never fired there.
 - Route preparation is lazy: only the selected destination is streamed, avoiding four competing procedural builds during the stage-clear/route screens.
 - Final-stage clear prompt now explicitly says click/Enter to continue; Enter and Space also advance the resolved interstitial.
 
+## sv146 — TEXITSTREET clear prompt and texture continuity
+
+- Fixed the wave-clear card readiness predicate: a completed `railPrep` is ready whether it contains a shared-transition descriptor or selects the legacy fallback. The old predicate left successful descriptors stuck at 100% with no continue prompt.
+- Added a continuous colour/photo-sky blend for shared transitions. The destination background is blended through the corridor and remains mounted until the rail finishes, avoiding the abrupt sky/material context change at the doorway.
+- Reflection maps now switch only near the destination doorway, with their contribution faded to zero at the switch; one-sided fog fades in/out instead of cutting at the midpoint.
+- Added regressions for the TEXITSTREET colour-to-photo transition and completed-descriptor readiness.
+
 ## Rules to keep
 
 - Bump the `?v=svNN` cache-buster on every JS change.

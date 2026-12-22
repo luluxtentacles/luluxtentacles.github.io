@@ -5,7 +5,7 @@ import {crewLimit,roofShell,outsideAccess,nextActivity,phaseGuard} from './conti
 import {restoreStairwellVolume} from './stairwell.js?v=sv127';
 import {roundTransferPath, transferKind} from './mission-transit.js?v=sv124';
 import {firstRailObstruction,stopShortOf} from './rail-clearance.js?v=sv126';
-import {createAreaTransition, destinationEntrance, destinationLocalPath, connectorSurfaceTexture, disposeSceneTree, preservedResources, vcopSceneKey} from './area-streaming.js?v=sv145';
+import {createAreaTransition, destinationEntrance, destinationLocalPath, connectorSurfaceTexture, disposeSceneTree, preservedResources, vcopSceneKey} from './area-streaming.js?v=sv146';
 import {desktopAim} from './desktop-aim.js?v=sv107';
 import {loadVehicleArt} from './asset-models.js?v=sv124';
 import {barragePattern,makeRocket,stepRocket,rocketHit,damageRocket,launcherDamage,machineAttackPlan} from './rocket-projectiles.js?v=sv108';
@@ -8071,7 +8071,7 @@ function drawResolveCard(g, w, h) {
   const routePreloadActive = stageClear && !!S.routePending && opts.length > 0;
   const routeLoadPending = routePreloadActive && !routeJobs[S.routePending]?.done;
   const loadPending = stageClear ? routeLoadPending
-    : !!((streamJob && !streamJob.done) || (S.railPrep && !(S.railPrep.done && S.railPrep.desc === null)));
+    : !!((streamJob && !streamJob.done) || (S.railPrep && !S.railPrep.done));
   const waveLoadPct = () => {
     if (streamJob && !streamJob.done) return (streamJob.progress || 0) * 0.7;
     const rp = S.railPrep;

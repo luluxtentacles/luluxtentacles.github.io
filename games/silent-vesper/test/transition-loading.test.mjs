@@ -13,4 +13,6 @@ const game = readFileSync(new URL('../src/game.js', import.meta.url), 'utf8');
 assert.match(game, /const pending = S\.routePending \? \[S\.routePending\] : \[\]/);
 assert.match(game, /CLICK \/ ENTER TO CONTINUE/);
 assert.match(game, /S\.phase === 'resolved' && S\.resolveGate && \(k === 'Enter' \|\| space\)/);
-console.log('Tunnel clipping, selected-route loading and ending input regressions passed.');
+assert.match(game, /S\.railPrep && !S\.railPrep\.done/, 'completed rail descriptors must release the continue prompt');
+assert.doesNotMatch(game, /S\.railPrep && !\(S\.railPrep\.done && S\.railPrep\.desc === null\)/, 'a successful descriptor must not be treated as still loading');
+console.log('Tunnel clipping, selected-route loading, descriptor readiness and ending input regressions passed.');

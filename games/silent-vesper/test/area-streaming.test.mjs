@@ -22,7 +22,7 @@ const {transferKind} = await import('../src/mission-transit.js?v=sv124');
 const {
   createAreaTransition, destinationEntrance, alignEntrance, sourceExitAnchor, connectorProfile,
   destinationLocalPath, disposeSceneTree, preservedResources, vcopSceneKey,
-} = await import('../src/area-streaming.js?v=sv133');
+} = await import('../src/area-streaming.js?v=sv146');
 
 const V = p => new THREE.Vector3(p.x ?? p[0], p.y ?? p[1], p.z ?? p[2]);
 const forward = yaw => new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
@@ -47,9 +47,10 @@ function sourceCam(wave) {
   return {cam: V(wave.vantage.cam), look: V(wave.vantage.look)};
 }
 
-function buildPair(from, to) {
+function buildPair(from, to, decorateScenes = null) {
   const fromScene = from.mode === 'chase' ? new THREE.Scene() : buildWaveScene(from);
   const toScene = buildWaveScene(to);
+  decorateScenes?.(fromScene, toScene);
   const {cam, look} = sourceCam(from);
   const depSet = buildDeparture(fromScene, from, to, cam, look, []);
   if (!depSet || depSet.continuous || depSet.parkedHeli || depSet.flightCabin) return null;
@@ -242,7 +243,37 @@ assert.notEqual(vcopSceneKey('tower', {...lay, id: lay.id + '-b'}), vcopSceneKey
   assert(keep.has(sharedGeo) && keep.has(sharedMat));
 }
 
+
+// --- Mixed colour/photo backgrounds remain continuous through handoff ------
+{
+  const from = makeTestContract('TEXITSTREET', 'a').waves[0];
+  const to = makeTestContract('TEXITSTREET', 'a').waves[1];
+  let sky;
+  const pair = buildPair(from, to, (fromScene, toScene) => {
+    fromScene.background = new THREE.Color(0x12091f);
+    sky = new THREE.DataTexture(new Uint8Array([110, 135, 160, 255]), 1, 1);
+    sky.mapping = THREE.EquirectangularReflectionMapping;
+    sky.colorSpace = THREE.SRGBColorSpace;
+    sky.needsUpdate = true;
+    toScene.background = sky;
+  });
+  assert(pair?.stage?.backgroundBlend, 'colour-to-photo sky transition gets a blend layer');
+  const blend = pair.stage.backgroundBlend;
+  blend.setMix(0);
+  assert.equal(blend.uniforms.mixFactor.value, 0);
+  blend.setMix(0.5);
+  assert.equal(blend.uniforms.mixFactor.value, 0.5);
+  blend.setMix(1);
+  assert.equal(blend.uniforms.mixFactor.value, 1);
+  const destination = pair.stage.activate();
+  assert.equal(blend.mesh.parent, destination, 'blend remains mounted after destination activation');
+  pair.stage.release();
+  assert.equal(blend.mesh.parent, null, 'temporary background is released with the rail');
+  sky.dispose();
+}
+
 // --- Repeated transitions do not accumulate state ---------------------------
+
 {
   const from = makeTestContract('TEXITSTREET', 'a').waves[0];
   const to = makeTestContract('TEXITSTREET', 'a').waves[1];
