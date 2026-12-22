@@ -22,7 +22,7 @@ const {transferKind} = await import('../src/mission-transit.js?v=sv124');
 const {
   createAreaTransition, destinationEntrance, alignEntrance, sourceExitAnchor, connectorProfile,
   destinationLocalPath, disposeSceneTree, preservedResources, vcopSceneKey,
-} = await import('../src/area-streaming.js?v=sv146');
+} = await import('../src/area-streaming.js?v=sv148');
 
 const V = p => new THREE.Vector3(p.x ?? p[0], p.y ?? p[1], p.z ?? p[2]);
 const forward = yaw => new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));

@@ -5,7 +5,7 @@ import {crewLimit,roofShell,outsideAccess,nextActivity,phaseGuard} from './conti
 import {restoreStairwellVolume} from './stairwell.js?v=sv127';
 import {roundTransferPath, transferKind} from './mission-transit.js?v=sv124';
 import {firstRailObstruction,stopShortOf} from './rail-clearance.js?v=sv126';
-import {createAreaTransition, destinationEntrance, destinationLocalPath, connectorSurfaceTexture, disposeSceneTree, preservedResources, vcopSceneKey} from './area-streaming.js?v=sv146';
+import {createAreaTransition, destinationEntrance, destinationLocalPath, connectorSurfaceTexture, disposeSceneTree, preservedResources, vcopSceneKey} from './area-streaming.js?v=sv148';
 import {desktopAim} from './desktop-aim.js?v=sv107';
 import {loadVehicleArt} from './asset-models.js?v=sv124';
 import {barragePattern,makeRocket,stepRocket,rocketHit,damageRocket,launcherDamage,machineAttackPlan} from './rocket-projectiles.js?v=sv108';
@@ -44,7 +44,7 @@ import { describeAppearance } from './appearance.js?v=sv107';
 import { loadModels, createPersonRig, setAnim, poseArmedArms, updateLocomotion } from './characters.js?v=sv120';
 import {loadEnvironmentArt,applyPhotoSky} from './art-images.js?v=sv107';
 import { buildLocationSteps } from './world-builders.js?v=sv133';
-import { buildVcopStageSteps } from './vcop-stage.js?v=sv133';
+import { buildVcopStageSteps } from './vcop-stage.js?v=sv148';
 import { buildChaseStageSteps, chaseRoadPose } from './chase-stage.js?v=sv133';
 import { createUrbanVehicle } from './vehicle-art.js?v=sv108';
 import { chaseDurability, initChaseDurability, damageChaseHealth, canRetreatConvoy, CONVOY_PHASES } from './chase-damage.js?v=sv107';
@@ -4713,9 +4713,8 @@ function* buildRailSteps(nextIdx, opts) {
   try { desc = buildSharedTransition(nextIdx,opts,fromWave,nextWave,oldCam,oldLook,set,linkedRoof); }
   catch (e) { console.warn('Rail prep: shared transition failed; legacy walk will be used', e); desc = null; }
   if (desc?.stage && rendererW?.compileAsync) {
-    const cast = new THREE.Group();
-    for (const rig of preparedRigs.get(nextWave) || []) if (rig) cast.add(rig.root);
-    if (cast.children.length) desc.stage.toScene.add(cast);
+    // The destination preview already contains its prepared civilian rigs;
+    // streamWave has warmed the complete cast. Keep those roots in place here.
     let warmupFailed = false;
     const warmers = [[rendererW, wideCam], [rendererL, scopeCam]];
     for (const [renderer, cam] of warmers) {
@@ -4732,7 +4731,6 @@ function* buildRailSteps(nextIdx, opts) {
       while (!done && performance.now() < deadline) yield;
       if (!done || !ok) { warmupFailed = true; break; }
     }
-    cast.removeFromParent(); cast.clear();
     if (warmupFailed) {
       // A device that cannot compile the joined scene should use the legacy
       // fade/arrival path, not compile many clipped materials on click.

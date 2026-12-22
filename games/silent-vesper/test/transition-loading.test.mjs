@@ -17,6 +17,8 @@ assert.match(game, /S\.railPrep && !S\.railPrep\.done/, 'completed rail descript
 assert.doesNotMatch(game, /S\.railPrep && !\(S\.railPrep\.done && S\.railPrep\.desc === null\)/, 'a successful descriptor must not be treated as still loading');
 assert.match(game, /hasNextWave && \(!S\.railPrep \|\| !S\.railPrep\.done\)/, 'continue stays gated until rail preparation completes');
 assert.match(game, /renderer\.compileAsync\(desc\.stage\.host, cam\)/, 'shared-scene shaders compile before the click gate opens');
+const warmup = game.slice(game.indexOf('if (desc?.stage && rendererW?.compileAsync)'), game.indexOf('return {nextIdx,opts,fromWave,nextWave', game.indexOf('if (desc?.stage && rendererW?.compileAsync)')));
+assert.doesNotMatch(warmup, /cast\.add\(rig\.root\)/, 'shader warmup does not detach rigs from the destination preview');
 assert.match(game, /commitSafeRailFallback\(nextIdx\)/, 'failed preparation never triggers a synchronous rebuild on click');
 const advance = game.slice(game.indexOf('function advanceAfterResolve'), game.indexOf('function advanceResolvedOnInput'));
 assert.doesNotMatch(advance, /startRail\(nextIdx\)/, 'click handler never rebuilds the whole rail synchronously');

@@ -126,6 +126,11 @@ never fired there.
 - The connector floor is matte/untextured, and all rooms in one indoor chain share one floor finish to avoid a tiled material/color pop mid-walk.
 - Added TEXITSTREET regressions for door opening, floor continuity, shader warmup and safe fallback.
 
+## sv148 — preserve destination preview during shader warmup
+
+- Keep prepared civilian rigs in their destination preview while the joined scene is warmed. Enemy/cast materials have already been warmed by the destination stream, so transition compilation does not reparent shared rig roots.
+- Corrected the direct game.js module cache-busters for the updated streaming and VCOP stage modules, plus the page and test entry points.
+
 ## Rules to keep
 
 - Bump the `?v=svNN` cache-buster on every JS change.
