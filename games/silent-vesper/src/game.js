@@ -2542,6 +2542,10 @@ function loadWave(wave, opts) {
     S.pointer.x = S.cssW * 0.5;
     S.pointer.y = S.cssH * 0.52;
   }
+  // Combat time is build time: the next area streams while the player is
+  // fighting, not only after the previous rail hands over — which the first
+  // wave of a stage never had, so its clear gate used to wait on a cold build.
+  queueNextEnvironment();
   updateHud();
 }
 
@@ -4527,21 +4531,28 @@ function queueRoutePreloads() {
 }
 function pumpRouteStream(frameStarted){
   const stage=S.pendingStage, options=S.routeOptions||[];
-  const route=S.routePending || options.find(r=>!S.routeContracts?.[r]?.done);
-  if(!route)return;
   S.routeContracts ??= {};
-  let job=S.routeContracts[route];
-  try {
-    if(!job || job.stage!==stage){
-      const contract=makeStageContract(S.seed,stage,route,S.difficulty);
-      job=S.routeContracts[route]={stage,contract,done:false,progress:0};
-      job.work=streamWave(contract,0,job);
-      return;
-    }
-    const end=Math.min(frameStarted+14,performance.now()+2);
-    if(!job.done)do {if(job.work.next().done){job.done=true;job.progress=1;break;}}while(performance.now()<end);
-  }catch(e){console.warn('Route preload skipped',e);if(job)job.done=true;else return;}
-  if(S.routePending===route&&job.done)chooseRoute(route);
+  // Round-robin every pending route inside one frame budget instead of
+  // finishing them one at a time, so the route the player picks is likely
+  // already built while the menu is still on screen.
+  const pending = S.routePending
+    ? [S.routePending, ...options.filter(r => r !== S.routePending)]
+    : options.filter(r => !S.routeContracts?.[r]?.done);
+  if (!pending.length) return;
+  const end=Math.min(frameStarted+14,performance.now()+2);
+  for (const route of pending) {
+    let job=S.routeContracts[route];
+    try {
+      if(!job || job.stage!==stage){
+        const contract=makeStageContract(S.seed,stage,route,S.difficulty);
+        job=S.routeContracts[route]={stage,contract,done:false,progress:0};
+        job.work=streamWave(contract,0,job);
+      } else if(!job.done) {
+        do {if(job.work.next().done){job.done=true;job.progress=1;break;}}while(performance.now()<end);
+      }
+    }catch(e){console.warn('Route preload skipped',e);if(job)job.done=true;else return;}
+    if(S.routePending===route&&job.done)chooseRoute(route);
+  }
 }
 function chooseRoute(route) {
   if (S.phase !== 'route') return;
@@ -4618,13 +4629,12 @@ function advanceResolvedOnInput() {
     return;
   }
   if (S.transitionAction === 'stage') {
-    // The next area depends on the chosen route: hold the click until every
-    // offered route's first area has finished streaming.
-    const opts = S.routeOptions || [];
-    if (opts.length && !opts.every((r) => S.routeContracts?.[r]?.done)) {
-      S.resolveWait = 0.9;
-      return;
-    }
+    // Stage clears hand over to the route choice immediately: the menu is its
+    // own gate (chooseRoute waits for the picked route), and holding the click
+    // until all offered routes had fully streamed made the end-of-level pause
+    // far longer than it ever was before the stats card existed.
+    advanceAfterResolve();
+    return;
   }
   advanceAfterResolve();
 }
@@ -8009,8 +8019,7 @@ function drawResolveCard(g, w, h) {
   const stageClear = S.transitionAction === 'stage';
   const opts = S.routeOptions || [];
   const routeJobs = S.routeContracts || {};
-  const loadPending = stageClear
-    ? (opts.length > 0 && !opts.every((r) => routeJobs[r]?.done))
+  const loadPending = stageClear ? false
     : !!((streamJob && !streamJob.done) || (S.railPrep && !(S.railPrep.done && S.railPrep.desc === null)));
   const waveLoadPct = () => {
     if (streamJob && !streamJob.done) return (streamJob.progress || 0) * 0.7;
@@ -8066,8 +8075,9 @@ function drawResolveCard(g, w, h) {
     g.textAlign = 'left'; g.fillStyle = '#b3c6cd'; g.fillText(label.toUpperCase(), colL, y);
     g.textAlign = 'right'; g.fillStyle = '#ffe9b8'; g.fillText(val, colR, y);
   });
-  // loading bar sits between the last stat row and the footer
-  if (loadPending) {
+  // loading bar sits between the last stat row and the footer; on stage
+  // clears it is informational only — the click is ready immediately
+  if (loadPending || (stageClear && loadPct < 1)) {
     const bw = cardW * 0.72, bx = cx - bw / 2, by = top + cardH - fs * 1.9;
     g.fillStyle = 'rgba(157,214,235,0.16)';
     g.fillRect(bx, by, bw, fs * 0.4);
