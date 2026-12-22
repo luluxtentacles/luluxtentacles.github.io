@@ -90,6 +90,21 @@ never fired there.
   gain through the master bus, so it cuts through gunfire from the first
   yellow-mark frame through the final double-beep.
 
+## sv144 — from Nana
+
+- **Transition handoff:** route preloading now stops its queue immediately when
+  the selected route commits. Previously `chooseRoute()` cleared
+  `S.routeContracts` while the round-robin loader continued iterating, so the
+  next iteration could throw in the render loop and interrupt the incoming
+  transition.
+- **End-of-chapter loading:** the results card reports route-preload progress
+  while remaining clickable; the route picker reports readiness and the
+  selected route's live progress. The final chapter and test contracts no
+  longer queue a nonexistent next chapter.
+- **Sniper scope:** the scope render layer and reticle are hidden outside
+  stationary active sniper play, including transitions, route screens and
+  chapter-clear reports.
+
 ## Rules to keep
 
 - Bump the `?v=svNN` cache-buster on every JS change.

@@ -4518,19 +4518,47 @@ function openRouteChoice() {
   updateHud();
   setPhase('route');
   queueRoutePreloads();
+  updateRouteLoadingStatus();
 }
 // While the player picks a route the current 3D area stays on screen; the
 // likely first environments for each offered route prepare in the background.
 function queueRoutePreloads() {
-  if (testScenarioForSeed(S.seedStr)) return;
+  if (testScenarioForSeed(S.seedStr)
+      || !Number.isInteger(S.pendingStage)
+      || S.pendingStage < 0 || S.pendingStage >= STAGE_COUNT) return;
   S.routePending = null;
   // Keep jobs already streaming for this stage (the stats card starts them
   // before the click); pumpRouteStream rebuilds any that mismatch the stage.
   if (S.routeContracts) return;
   S.routeContracts = {};
 }
+function updateRouteLoadingStatus() {
+  if (S.phase !== 'route' || !ui.routeLine) return;
+  const options = S.routeOptions || [];
+  if (!options.length) return;
+  const jobs = S.routeContracts || {};
+  const ready = options.filter(route => jobs[route]?.done).length;
+  const progress = options.reduce((sum, route) => {
+    const job = jobs[route];
+    return sum + (job?.done ? 1 : clamp(job?.progress || 0, 0, 1));
+  }, 0) / options.length;
+  if (S.routePending) {
+    const route = S.routePending;
+    const button = [...document.querySelectorAll('[data-entry-route]')]
+      .find(el => el.dataset.entryRoute === route);
+    const label = button?.querySelector('span')?.textContent.trim() || route;
+    const job = jobs[route];
+    const pct = Math.round((job?.done ? 1 : job?.progress || 0) * 100);
+    ui.routeLine.textContent = `Preparing ${label} · ${pct}% · this choice starts automatically when ready.`;
+  } else {
+    ui.routeLine.textContent = ready === options.length
+      ? `All ${ready} entrances prepared. Choose where to go.`
+      : `${ready}/${options.length} entrances ready · ${Math.round(progress * 100)}% prepared. Choose any route; it will wait until ready.`;
+  }
+}
 function pumpRouteStream(frameStarted){
   const stage=S.pendingStage, options=S.routeOptions||[];
+  if (!Number.isInteger(stage) || stage < 0 || stage >= STAGE_COUNT || !options.length) return;
   S.routeContracts ??= {};
   // Round-robin every pending route inside one frame budget instead of
   // finishing them one at a time, so the route the player picks is likely
@@ -4538,28 +4566,40 @@ function pumpRouteStream(frameStarted){
   const pending = S.routePending
     ? [S.routePending, ...options.filter(r => r !== S.routePending)]
     : options.filter(r => !S.routeContracts?.[r]?.done);
-  if (!pending.length) return;
+  if (!pending.length) { updateRouteLoadingStatus(); return; }
   const end=Math.min(frameStarted+14,performance.now()+2);
   for (const route of pending) {
-    let job=S.routeContracts[route];
+    // chooseRoute() can start the new stage and clear routeContracts from
+    // inside this loop. Stop before touching the cleared queue on the next route.
+    const jobs = S.routeContracts;
+    if (!jobs) break;
+    let job=jobs[route];
     try {
       if(!job || job.stage!==stage){
         const contract=makeStageContract(S.seed,stage,route,S.difficulty);
-        job=S.routeContracts[route]={stage,contract,done:false,progress:0};
+        job=jobs[route]={stage,contract,done:false,progress:0};
         job.work=streamWave(contract,0,job);
       } else if(!job.done) {
         do {if(job.work.next().done){job.done=true;job.progress=1;break;}}while(performance.now()<end);
       }
-    }catch(e){console.warn('Route preload skipped',e);if(job)job.done=true;else return;}
-    if(S.routePending===route&&job.done)chooseRoute(route);
+    }catch(e){console.warn('Route preload skipped',e);if(job){job.done=true;job.progress=1;job.failed=true;}else return;}
+    if(S.routePending===route&&job.done) {
+      chooseRoute(route);
+      break;
+    }
   }
+  updateRouteLoadingStatus();
 }
 function chooseRoute(route) {
   if (S.phase !== 'route') return;
   ensureAudio();
   if(!S.routeOptions?.includes(route))return;
   const job=S.routeContracts?.[route];
-  if(!job?.done&&!testScenarioForSeed(S.seedStr)){S.routePending=route;return;}
+  if(!job?.done&&!testScenarioForSeed(S.seedStr)){
+    S.routePending=route;
+    updateRouteLoadingStatus();
+    return;
+  }
   S.routePending=null;
   if(job)releasePreparedOutside(job.contract,[0]);
   S.route = route;
@@ -5532,8 +5572,12 @@ function finishWaveIfClear() {
     // Preload every offered route's first area under the stats card so the
     // click-to-continue gate can wait for a fully loaded next stage.
     S.pendingStage = S.contractIdx + 1;
-    S.routeOptions = routeChoices(S.seed, S.pendingStage, S.wave?.mode);
-    queueRoutePreloads();
+    const hasNextStage = !S.contract?.testMode && S.pendingStage < STAGE_COUNT;
+    S.routeOptions = hasNextStage
+      ? routeChoices(S.seed, S.pendingStage, S.wave?.mode)
+      : [];
+    if (hasNextStage) queueRoutePreloads();
+    else { S.routeContracts = null; S.routePending = null; }
     S.banner = {
       text: `${S.contract.tag} CLEAR`,
       sub: `+${tb} time bonus \u00b7 ${S.score} pts \u00b7 click to choose the route`,
@@ -8019,7 +8063,9 @@ function drawResolveCard(g, w, h) {
   const stageClear = S.transitionAction === 'stage';
   const opts = S.routeOptions || [];
   const routeJobs = S.routeContracts || {};
-  const loadPending = stageClear ? false
+  const routePreloadActive = stageClear && opts.length > 0;
+  const routeLoadPending = routePreloadActive && opts.some(route => !routeJobs[route]?.done);
+  const loadPending = stageClear ? routeLoadPending
     : !!((streamJob && !streamJob.done) || (S.railPrep && !(S.railPrep.done && S.railPrep.desc === null)));
   const waveLoadPct = () => {
     if (streamJob && !streamJob.done) return (streamJob.progress || 0) * 0.7;
@@ -8028,7 +8074,7 @@ function drawResolveCard(g, w, h) {
     return 1;
   };
   const loadPct = stageClear
-    ? (opts.length ? opts.reduce((a, r) => a + (routeJobs[r]?.done ? 1 : (routeJobs[r]?.progress || 0)), 0) / opts.length : 1)
+    ? (routePreloadActive ? opts.reduce((a, r) => a + (routeJobs[r]?.done ? 1 : (routeJobs[r]?.progress || 0)), 0) / opts.length : 1)
     : waveLoadPct();
   const waitFlash = (S.resolveWait || 0) > 0 && Math.floor(S.resolveWait * 6) % 2 === 0;
   const acc = S.shots ? Math.max(0, Math.min(100, Math.round((S.hits / S.shots) * 100))) : 0;
@@ -8044,11 +8090,17 @@ function drawResolveCard(g, w, h) {
     rows.push(['strikes', `${S.strikes} / ${MAX_HP}`]);
   }
   const title = stageClear ? `${S.contract?.tag || 'STAGE'} CLEAR` : `LEVEL ${S.waveIdx + 1} CLEAR`;
-  const foot = loadPending
-    ? (waitFlash
-        ? `${Math.round(loadPct * 100)}% \u00b7 LOADING\u2026`
-        : `${Math.round(loadPct * 100)}% \u00b7 ${stageClear ? 'preparing routes' : 'next area'} loading\u2026`)
-    : 'CLICK TO CONTINUE';
+  const foot = stageClear
+    ? (routePreloadActive
+        ? (routeLoadPending
+            ? `${Math.round(loadPct * 100)}% · ROUTES PREPARING · CLICK TO CHOOSE`
+            : 'ROUTES READY · CLICK TO CHOOSE')
+        : 'CLICK TO FINISH WATCH')
+    : loadPending
+      ? (waitFlash
+          ? `${Math.round(loadPct * 100)}% · LOADING…`
+          : `${Math.round(loadPct * 100)}% · NEXT AREA LOADING…`)
+      : 'CLICK TO CONTINUE';
   const fs = Math.min(w * 0.030, 26);
   const lh = fs * 1.55;
   const cardW = Math.min(w * 0.46, fs * 16);
@@ -8077,7 +8129,7 @@ function drawResolveCard(g, w, h) {
   });
   // loading bar sits between the last stat row and the footer; on stage
   // clears it is informational only — the click is ready immediately
-  if (loadPending || (stageClear && loadPct < 1)) {
+  if (loadPending || (routePreloadActive && loadPct < 1)) {
     const bw = cardW * 0.72, bx = cx - bw / 2, by = top + cardH - fs * 1.9;
     g.fillStyle = 'rgba(157,214,235,0.16)';
     g.fillRect(bx, by, bw, fs * 0.4);
@@ -8086,7 +8138,7 @@ function drawResolveCard(g, w, h) {
   }
   g.textAlign = 'center';
   g.font = `700 ${Math.round(fs * 0.78)}px ui-monospace, monospace`;
-  g.fillStyle = loadPending ? 'rgba(179,198,205,0.75)' : '#ffd166';
+  g.fillStyle = loadPending && !stageClear ? 'rgba(179,198,205,0.75)' : '#ffd166';
   g.fillText(foot, cx, top + cardH - fs * 0.85);
   g.restore();
 }
@@ -8109,7 +8161,11 @@ function drawFx() {
     }
     g.restore();
   }
-  if (S.resolveGate && S.phase === 'resolved' && !S.rail) drawResolveCard(g, w, h);
+  if (S.resolveGate && S.phase === 'resolved' && !S.rail) {
+    drawResolveCard(g, w, h);
+    // A chapter-clear report is a clean interstitial, not a sniper view.
+    if (S.transitionAction === 'stage') return;
+  }
   if(S.rail){
     const r=S.rail,fade=clamp(r.fade||0,0,1);
     if(r.previousFrame&&fade>0){g.save();g.globalAlpha=fade;g.drawImage(r.previousFrame,0,0,w,h);g.restore();}
@@ -8514,6 +8570,8 @@ function drawFx() {
 
 // ---------- render loop ----------
 function render() {
+  const showScope = S.phase === 'playing' && !S.rail && !S.arcadeView;
+  if (lensEl) lensEl.style.display = showScope ? '' : 'none';
   if (rendererW && scene) {
     if (composerW) composerW.render();
     else rendererW.render(scene, wideCam);
@@ -8527,14 +8585,14 @@ function render() {
       rail.outgoing=canvas;
     }
   }
-  if (!S.arcadeView && rendererL && scene) {
+  if (showScope && rendererL && scene) {
     // Exclude the near-camera laser endpoint from the magnified view.
     for(const l of sniperLasers.values())l.mesh.visible=l.dot.visible=false;
     if (composerL) composerL.render();
     else rendererL.render(scene, scopeCam);
     for(const l of sniperLasers.values())l.mesh.visible=l.dot.visible=true;
   }
-  if (lensEl && !S.arcadeView) {
+  if (showScope && lensEl) {
     const R = S.lensR;
     const a = aimPoint();
     lensEl.style.transform = `translate3d(${(a.x - R).toFixed(1)}px, ${(a.y - R).toFixed(1)}px, 0)`;
