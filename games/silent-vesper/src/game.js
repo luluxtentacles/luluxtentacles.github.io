@@ -5,7 +5,7 @@ import {crewLimit,roofShell,outsideAccess,nextActivity,phaseGuard} from './conti
 import {restoreStairwellVolume} from './stairwell.js?v=sv127';
 import {roundTransferPath, transferKind} from './mission-transit.js?v=sv124';
 import {firstRailObstruction,stopShortOf} from './rail-clearance.js?v=sv126';
-import {createAreaTransition, destinationEntrance, destinationLocalPath, connectorSurfaceTexture, vcopSceneKey} from './area-streaming.js?v=sv150';
+import {createAreaTransition, destinationEntrance, destinationLocalPath, connectorSurfaceTexture, vcopSceneKey} from './area-streaming.js?v=sv151';
 import {desktopAim} from './desktop-aim.js?v=sv107';
 import {loadVehicleArt} from './asset-models.js?v=sv124';
 import {barragePattern,makeRocket,stepRocket,rocketHit,damageRocket,launcherDamage,machineAttackPlan} from './rocket-projectiles.js?v=sv108';
@@ -1516,10 +1516,13 @@ function queueNextEnvironment() {
 }
 function pumpAreaStream(frameStarted) {
   pumpSceneDisposals(frameStarted);
-  if(S.phase==='route' || (S.phase==='resolved' && S.resolveGate && S.transitionAction==='stage')) {pumpRouteStream(frameStarted);pumpSceneDisposals(frameStarted);return;}
-  if(S.phase==='resolved'&&S.resolveGate&&S.transitionAction==='wave'&&!streamJob)queueNextEnvironment();
+  // The last kill's death animation is still playing on the clear screen:
+  // give it clean frames before any loader work steals the frame budget.
+  const settling = S.phase==='resolved' && S.resolveGate && S.chars.some(c=>c.dying);
+  if(S.phase==='route' || (S.phase==='resolved' && S.resolveGate && S.transitionAction==='stage' && !settling)) {pumpRouteStream(frameStarted);pumpSceneDisposals(frameStarted);return;}
+  if(S.phase==='resolved'&&S.resolveGate&&S.transitionAction==='wave'&&!streamJob&&!settling)queueNextEnvironment();
   const job=streamJob;
-  if (job && !job.done) {
+  if (job && !job.done && !settling) {
     if (job.contract!==S.contract || S.waveIdx>=job.index) { streamJob=null; }
     else if (S.phase==='paused' || S.phase==='over') { /* hold */ }
     else {
@@ -1539,7 +1542,7 @@ function pumpAreaStream(frameStarted) {
   // Wave-clear gate: once the next area has streamed, build the actual rail
   // (departure geometry + shared host) under the stats card so the click
   // commits instantly instead of stalling one giant frame.
-  if (S.phase==='resolved' && S.resolveGate && S.transitionAction==='wave' && !S.rail
+  if (S.phase==='resolved' && S.resolveGate && S.transitionAction==='wave' && !S.rail && !settling
       && (!streamJob || streamJob.done)) {
     if (!S.railPrep && S.contract?.waves[S.waveIdx+1]) {
       S.railPrep = {contract:S.contract, nextIdx:S.waveIdx+1, done:false, steps:0, desc:null};
@@ -4683,6 +4686,9 @@ function advanceAfterResolve() {
 function advanceResolvedOnInput() {
   if (S.phase !== 'resolved' || !S.resolveGate || S.rail) return;
   if (S.transitionAction === 'wave') {
+    // The death animation owns the screen until the bodies settle; a click
+    // during the fall would start loading mid-animation and lag it.
+    if (S.chars.some(c=>c.dying)) { S.resolveWait = 0.9; return; }
     if (streamJob && !streamJob.done) { S.resolveWait = 0.9; return; }
     // The click must be instant: hold until the rail itself is prebuilt.
     const rp = S.railPrep;
@@ -8139,10 +8145,12 @@ function drawResolveCard(g, w, h) {
   const routeJobs = S.routeContracts || {};
   const routePreloadActive = stageClear && !!S.routePending && opts.length > 0;
   const routeLoadPending = routePreloadActive && !routeJobs[S.routePending]?.done;
+  const settling = !stageClear && !!(S.chars && S.chars.some(c => c.dying));
   const hasNextWave = !!S.contract?.waves[S.waveIdx + 1];
   const loadPending = stageClear ? routeLoadPending
-    : !!((streamJob && !streamJob.done) || (hasNextWave && (!S.railPrep || !S.railPrep.done)));
+    : !!(settling || (streamJob && !streamJob.done) || (hasNextWave && (!S.railPrep || !S.railPrep.done)));
   const waveLoadPct = () => {
+    if (settling) return 0;
     if (streamJob && !streamJob.done) return (streamJob.progress || 0) * 0.7;
     const rp = S.railPrep;
     if (rp && !rp.done) return 0.7 + 0.3 * Math.min(1, (rp.steps || 0) / 3);
