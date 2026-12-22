@@ -170,6 +170,21 @@ never fired there.
   `stage-preload`, and `stage-layout` probes pass; the full suite stays on the
   11 known pre-existing failures. Not browser-rendered yet.
 
+## sv155 — transition gallery timing and biome labels
+
+- The `TTRANS` loop now waits for the whole area to play: VCOP areas ride
+  every road stop to the final view and settle 0.9 s; non-road areas dwell
+  3.2 s (4.5 s for a moving chase) before the handoff. The clear card then
+  holds 1.0 s before the next transition.
+- The gallery HUD now labels the current biome, area/venue, and next
+  transition kind; during a rail it shows the active transition as
+  `FROM BIOME → TO BIOME`. The clear card says `AUTO ADVANCE · AREA x / y`.
+- `scenario-line` is unhidden only for the gallery and styled as a legible
+  badge; normal runs keep it hidden.
+- Verified: syntax check; `door-portal`, `transition-gallery`, `stage-preload`,
+  and `stage-layout` probes pass; full suite remains at the same 11 known
+  failures.
+
 ## Rules to keep
 
 - Bump the `?v=svNN` cache-buster on every JS change.

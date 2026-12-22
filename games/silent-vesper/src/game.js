@@ -5751,9 +5751,16 @@ function finishWaveIfClear() {
   if (!S.wave || S.phase !== 'playing') return false;
   if (S.rail) return false;
   if (S.contract?.gallery) {
-    // The transition gallery is a tour, not a fight: each area holds briefly
-    // for the camera to settle, then advances without targets or a click.
-    if ((S.waveT || 0) < 0.55) return false;
+    // Let the whole area play before handing off: VCOP areas traverse every
+    // road stop to the last view and settle there; other modes hold a readable
+    // dwell (longer for a moving chase).
+    if (S.road) {
+      const lastStop = Math.max(0, S.road.stops.length - 1);
+      if (S.road.moving || S.road.idx < lastStop || (S.road.readyT || 0) < 0.9) return false;
+    } else {
+      const dwell = S.wave?.mode === 'chase' ? 4.5 : 3.2;
+      if ((S.waveT || 0) < dwell) return false;
+    }
   } else {
     // A staged VCOP backup is released once its section's starters have fallen,
     // even if a kill path missed the usual trigger.
@@ -5778,7 +5785,7 @@ function finishWaveIfClear() {
     S.transitionAction = 'wave';
     S.banner = {
       text: `LEVEL ${S.waveIdx + 1} CLEAR`,
-      sub: `${S.score} pts \u00b7 click to move to the next area`,
+      sub: S.contract?.gallery ? `${S.score} pts \u00b7 next area` : `${S.score} pts \u00b7 click to move to the next area`,
       t: 0, life: 1.4, kind: 'good',
     };
   } else {
@@ -5798,7 +5805,7 @@ function finishWaveIfClear() {
     else { S.routeContracts = null; S.routePending = null; }
     S.banner = {
       text: `${S.contract.tag} CLEAR`,
-      sub: `+${tb} time bonus \u00b7 ${S.score} pts \u00b7 click to choose the route`,
+      sub: S.contract?.gallery ? `+${tb} time bonus \u00b7 ${S.score} pts \u00b7 gallery loop` : `+${tb} time bonus \u00b7 ${S.score} pts \u00b7 click to choose the route`,
       t: 0, life: 1.7, kind: 'good',
     };
   }
@@ -7038,19 +7045,48 @@ function syncStageSelect(seed, keepIdx) {
   previewStage(idx);
 }
 
+function galleryHudLine() {
+  const c = S.contract;
+  if (!c?.gallery || !c.waves?.length) return '';
+  const railIdx = S.rail && Number.isInteger(S.rail.nextIdx) ? S.rail.nextIdx : null;
+  const idx = clamp(railIdx != null ? railIdx : S.waveIdx, 0, c.waves.length - 1);
+  const wave = c.waves[idx];
+  const biome = String(wave?.locationTitle || wave?.location || 'area').toUpperCase();
+  const place = String(wave?.vantage?.name || '').toUpperCase();
+  if (S.rail?.fromWave && railIdx != null) {
+    const fromBiome = String(S.rail.fromWave.locationTitle || S.rail.fromWave.location || 'area').toUpperCase();
+    let line = `TRANSITION \u00b7 ${String(transferKind(S.rail.fromWave, wave)).toUpperCase()} \u00b7 ${fromBiome} \u2192 ${biome}`;
+    if (place) line += ` \u00b7 ${place}`;
+    return line;
+  }
+  let line = `GALLERY \u00b7 ${biome}`;
+  if (place) line += ` \u00b7 ${place}`;
+  const nextWave = c.waves[idx + 1];
+  line += nextWave ? ` \u00b7 NEXT ${String(transferKind(wave, nextWave)).toUpperCase()}` : ' \u00b7 LOOP';
+  return line;
+}
+
 function updateHud() {
   if (!ui.score) return;
   const c = S.contract;
   const waves = c ? c.waves.length : WAVES_PER_STAGE;
   const w = S.wave;
+  const gallery = !!c?.gallery;
+  const atIdx = clamp(S.rail && Number.isInteger(S.rail.nextIdx) ? S.rail.nextIdx : S.waveIdx, 0, Math.max(0, waves - 1));
   const vantage = w && w.vantage ? w.vantage.name : S.vantageName;
   const rng = w && w.rangeMin != null ? `${w.rangeMin}-${w.rangeMax}` : (c ? `${c.rangeMin}-${c.rangeMax}` : '');
   const modeW = S.rail && c ? c.waves[S.rail.nextIdx] : w;
   const modeTag = modeW && modeW.modeShort ? ` \u00b7 ${modeW.modeShort}` : '';
-  ui.contractNum.textContent = c
-    ? `chapter ${S.contractIdx + 1} / ${STAGE_COUNT} \u00b7 level ${(S.rail ? S.rail.nextIdx : S.waveIdx) + 1} / ${waves}${modeTag}`
-    : `chapter 1 / ${STAGE_COUNT}`;
-  if (ui.scenarioLine) ui.scenarioLine.textContent = c ? `${c.title}${w ? ' \u00b7 ' + w.vantage.name : ''} \u00b7 ${rng} m` : '';
+  ui.contractNum.textContent = gallery
+    ? `transition gallery \u00b7 area ${atIdx + 1} / ${waves}`
+    : c
+      ? `chapter ${S.contractIdx + 1} / ${STAGE_COUNT} \u00b7 level ${(S.rail ? S.rail.nextIdx : S.waveIdx) + 1} / ${waves}${modeTag}`
+      : `chapter 1 / ${STAGE_COUNT}`;
+  if (ui.scenarioLine) {
+    ui.scenarioLine.hidden = !gallery;
+    ui.scenarioLine.textContent = gallery ? galleryHudLine()
+      : (c ? `${c.title}${w ? ' \u00b7 ' + w.vantage.name : ''} \u00b7 ${rng} m` : '');
+  }
   renderTargets();
   if (ui.scenarioNote) {
     const note = S.wave ? S.wave.note : '';
@@ -8330,7 +8366,7 @@ function drawResolveCard(g, w, h) {
     rows.push(['strikes', `${S.strikes} / ${MAX_HP}`]);
   }
   const title = stageClear ? `${S.contract?.tag || 'STAGE'} CLEAR` : `LEVEL ${S.waveIdx + 1} CLEAR`;
-  const foot = stageClear
+  let foot = stageClear
     ? (routePreloadActive
         ? (routeLoadPending
             ? `${Math.round(loadPct * 100)}% · ROUTES PREPARING · CLICK TO CHOOSE`
@@ -8341,6 +8377,10 @@ function drawResolveCard(g, w, h) {
           ? `${Math.round(loadPct * 100)}% · LOADING…`
           : `${Math.round(loadPct * 100)}% · NEXT AREA LOADING…`)
       : 'CLICK TO CONTINUE';
+  if (S.contract?.gallery) {
+    const total = S.contract.waves?.length || 1;
+    foot = stageClear ? 'GALLERY LOOPING…' : `AUTO ADVANCE \u00b7 AREA ${Math.min(total, S.waveIdx + 1)} / ${total}`;
+  }
   const fs = Math.min(w * 0.030, 26);
   const lh = fs * 1.55;
   const cardW = Math.min(w * 0.46, fs * 16);

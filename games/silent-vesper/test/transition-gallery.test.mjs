@@ -18,9 +18,11 @@ for (const need of ['doorway', 'exit-side-street', 'building-entry', 'stairs-up'
 }
 
 const src = readFileSync(new URL('../src/game.js', import.meta.url), 'utf8');
-assert.match(src, /if \(S\.contract\?\.gallery\) \{[\s\S]{0,220}waveT/);
+assert.match(src, /if \(S\.contract\?\.gallery\) \{[\s\S]{0,420}S\.road\.idx < lastStop[\s\S]{0,240}waveT/);
 assert.match(src, /galleryHold \+= dt;[\s\S]{0,500}beginRun\(S\.seedStr, 0\)/);
 assert.match(src, /if \(contract\.gallery\) \{[\s\S]{0,260}beginRun\(S\.seedStr, stageIndex, contract\)/);
+assert.match(src, /function galleryHudLine\(\)/);
+assert.match(src, /ui\.scenarioLine\.hidden = !gallery/);
 assert.match(src, /function previewStage|function syncStageSelect/); // keep startup path intact
 const bench = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
 assert.match(bench, /data-test-seed="TTRANS"/, 'gallery is a test-bench button');
