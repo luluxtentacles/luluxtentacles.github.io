@@ -284,6 +284,7 @@ function reconstruct(came, idx, nz, xMin, zMin, step) {
 }
 
 const navGrids=new WeakMap();
+const MAX_NAV_CELLS = 24000;
 function findPathWith(layout, boxes, start, goal, r, step) {
   let xMin, xMax, zMin, zMax;
   if (layout && layout.bounds) {
@@ -299,6 +300,8 @@ function findPathWith(layout, boxes, start, goal, r, step) {
     zMin = Math.min(start.z, goal.z, ...roomZs) - pad;
     zMax = Math.max(start.z, goal.z, ...roomZs) + pad;
   }
+  const area = Math.max(1, (xMax - xMin) * (zMax - zMin));
+  step = Math.max(step, Math.sqrt(area / MAX_NAV_CELLS));
   const nx = Math.max(2, Math.floor((xMax - xMin) / step) + 1);
   const nz = Math.max(2, Math.floor((zMax - zMin) / step) + 1);
   const total = nx * nz;
@@ -340,7 +343,10 @@ function findPathWith(layout, boxes, start, goal, r, step) {
   };
   const sIdx = nearestFree(start, start.y || 0), gIdx = nearestFree(goal, goal.y || 0);
   if (sIdx < 0 || gIdx < 0) return null;
-  if (sIdx === gIdx) return [{ x: xMin+Math.floor(sIdx/nz)*step, z: zMin+(sIdx%nz)*step }];
+  if (sIdx === gIdx) {
+    if (!segmentClear(layout, boxes, start, goal, r)) return null;
+    return [{x:xMin+Math.floor(sIdx/nz)*step,z:zMin+(sIdx%nz)*step}];
+  }
 
   const gScore = new Float32Array(total).fill(Infinity);
   const came = new Int32Array(total).fill(-1);
@@ -412,8 +418,8 @@ export function planVcopPath(layout, start, goal, extraObstacles) {
   if (![start.x, start.z, goal.x, goal.z].every(Number.isFinite)) return null;
   const boxes = vcopObstacleBoxes(layout, extraObstacles);
   if (segmentClear(layout,boxes,start,goal,0.28)) return [{...start},{...goal}];
-  let cells = null, usedR = 0.4;
-  for (const [r, step] of [[0.4, 0.3], [0.3, 0.25], [0.2, 0.22], [0.12, 0.2], [0.05, 0.18], [0.0, 0.16]]) {
+  let cells = null, usedR = 0.32;
+  for (const [r, step] of [[0.32, 0.48], [0.16, 0.34]]) {
     cells = findPathWith(layout, boxes, start, goal, r, step);
     if (cells) { usedR = r; break; }
   }
@@ -432,7 +438,7 @@ export function planVcopPath(layout, start, goal, extraObstacles) {
     const last = dedup[dedup.length - 1];
     if (!last || Math.hypot(p.x - last.x, p.z - last.z) > 0.04) dedup.push(p);
   }
-  if (dedup.length < 2) return dedup;
+  if (dedup.length < 2) return null;
   // Smooth the interior A* chain; the raw endpoint legs are allowed to sit
   // inside their own cover's clearance ring (that is where the boss stands).
   const inner = dedup.length > 2 ? dedup.slice(1, -1) : [];
@@ -453,8 +459,13 @@ export function planVcopPath(layout, start, goal, extraObstacles) {
       i = j;
     }
   }
-  if (!smoothInner.length) return [dedup[0], dedup[dedup.length - 1]];
-  return [dedup[0], ...smoothInner, dedup[dedup.length - 1]];
+  const result = !smoothInner.length ? [dedup[0], dedup[dedup.length - 1]]
+    : [dedup[0], ...smoothInner, dedup[dedup.length - 1]];
+  const endpointRadius = Math.min(0.16, usedR);
+  for (let i = 1; i < result.length; i++) {
+    if (!segmentClear(layout, boxes, result[i - 1], result[i], endpointRadius)) return null;
+  }
+  return result;
 }
 
 

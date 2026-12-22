@@ -9,7 +9,7 @@
 // identity transforms when the player crosses its doorway.
 import * as THREE from 'three';
 import {sampleTransfer, roundTransferPath} from './mission-transit.js?v=sv124';
-import {planVcopPath} from './vcop-nav.js?v=sv121';
+import {planVcopPath} from './vcop-nav.js?v=sv149';
 import {railProgress, sampleHeading, railHeading} from './rail-motion.js?v=sv108';
 
 export const TRANSITION_EYE = 1.62;

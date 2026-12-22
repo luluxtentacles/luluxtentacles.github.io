@@ -8,7 +8,7 @@ import {createUrbanVehicle} from './vehicle-art.js?v=sv108';
 import {finishEnvironment} from './scene-art.js?v=sv107';
 import {sampleTransfer,transferKind,transferLabel,transferEndpoint,roundTransferPath} from './mission-transit.js?v=sv124';
 import {railProgress,railTravelDuration,carStopProgress,pullAway} from './rail-motion.js?v=sv108';
-import {planVcopPath} from './vcop-nav.js?v=sv107';
+import {planVcopPath} from './vcop-nav.js?v=sv149';
 import {STAIR,buildStairwell,isContinuousClimb,clearStairwellVolume} from './stairwell.js?v=sv127';
 const arr=p=>[p.x,p.y,p.z];
 const V=p=>new THREE.Vector3(...p);
@@ -276,11 +276,15 @@ export function buildDeparture(scene,from,to,oldCam,oldLook,obstacles=[]){
  const lamp=new THREE.MeshBasicMaterial({color:0xf0ce95});
  const box=(w,h,d,x,y,z,m)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);root.add(o);return o;};
  let points,heli=null,heliStart=null,heliEnd=null,flightCabin=null,parkedHeli=null,carStop=null,dur=2.4;
+ const blockedDeparture=()=>{
+   root.removeFromParent();metal.dispose();floor.dispose();lamp.dispose();
+   return {root:null,points:[a,a],target:a,look:arr(oldLook),oldLook:arr(oldLook),departure:true,kind,title,sub,dur:.85,routeBlocked:true};
+ };
  if(isContinuousClimb(from,to)){
    const r=from.arcadeLayout.rooms.at(-1),side=r.portal&&!r.enclosed;
    const exit=r.exitInside,door=r.exitDoor,eye=oldCam.y-r.floorY;
    const path=planVcopPath(from.arcadeLayout,{x:oldCam.x,y:r.floorY,z:oldCam.z},{...exit,y:r.floorY},obstacles);
-   if(path){
+   if(path&&path.length){
      root.position.set(door.x,r.floorY,door.z);root.rotation.y=r.yaw;root.updateMatrixWorld(true);
      root.add(buildStairwell().group);
      const local=(y,z)=>root.localToWorld(new THREE.Vector3(0,y,z)).toArray();
@@ -289,6 +293,7 @@ export function buildDeparture(scene,from,to,oldCam,oldLook,obstacles=[]){
      clearStairwellVolume(scene,root);
      return {root,points:roundTransferPath(points,.18),target:points.at(-1),look:V(points.at(-1)).add(f).toArray(),oldLook:arr(oldLook),departure:true,kind,title,sub,dur:pathLength(points)/3,continuous:true};
    }
+   return blockedDeparture();
  }
  if(from.roofExtraction&&to.airborne){
    const r=from.arcadeLayout.rooms.at(-1),eye=oldCam.y-r.floorY;
@@ -297,7 +302,8 @@ export function buildDeparture(scene,from,to,oldCam,oldLook,obstacles=[]){
    // The pad is on the far side of the combat roof. Find the walkable route.
    const pad=local(0,0,-r.halfD+3.2),start={x:oldCam.x,y:r.floorY,z:oldCam.z};
    const path=planVcopPath(from.arcadeLayout,start,pad,obstacles);
-   const end=path?.at(-1)||start,roofPoint=new THREE.Vector3(end.x,r.floorY,end.z);
+   if(!path||!path.length)return blockedDeparture();
+   const end=path.at(-1),roofPoint=new THREE.Vector3(end.x,r.floorY,end.z);
    const padLocal=root.worldToLocal(roofPoint.clone());
    points=[a,...(path||[start]).slice(1).map(p=>[p.x,(p.y??r.floorY)+eye,p.z]),[end.x,r.floorY+8.9,end.z]];
    parkedHeli=buildInsertionHelicopter();root.add(parkedHeli);
@@ -310,10 +316,10 @@ export function buildDeparture(scene,from,to,oldCam,oldLook,obstacles=[]){
    const exit=sidePortal?r.portal.inside:r.exitInside,door=sidePortal?r.portal.threshold:r.exitDoor,d=r.dirVec;
    const start={x:oldCam.x,y:r.floorY,z:oldCam.z};
    const path=planVcopPath(from.arcadeLayout,start,{...exit,y:r.floorY},obstacles);
+   if(!path||!path.length)return blockedDeparture();
    const eye=oldCam.y-r.floorY;
-   points=[a,...(path||[start]).slice(1).map(p=>[p.x,(p.y??r.floorY)+eye,p.z]),
+   points=[a,...path.slice(1).map(p=>[p.x,(p.y??r.floorY)+eye,p.z]),
      [door.x,r.floorY+eye,door.z],sidePortal?[door.x+(r.portal.end.x-door.x)*.65,r.floorY+eye,door.z+(r.portal.end.z-door.z)*.65]:[door.x+d.x*1.9,r.floorY+eye,door.z+d.z*1.9]];
-   if(!path)points=[a,a]; // Do not walk through a solid wall when navigation cannot connect.
    if(path&&(r.enclosed||sidePortal)){
      root.position.set(door.x,r.floorY,door.z);root.rotation.y=r.yaw-(sidePortal?r.portal.side*Math.PI/2:0);root.updateMatrixWorld(true);
      const at=(x,y,t)=>root.localToWorld(new THREE.Vector3(x,eye+y,-t)).toArray();

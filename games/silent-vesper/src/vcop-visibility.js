@@ -2,20 +2,22 @@ import * as T from 'three';
 
 // Static geometry snapshot: broad-phase bounds make the exact mesh ray cheap.
 // Never include actors, first-person cover (it fades during peeking) or effects.
-export function sightGeometry(root){
+export function* sightGeometrySteps(root){
   root.updateMatrixWorld(true);
-  const entries=[];
-  root.traverseVisible(o=>{
-    if(!o.isMesh||o.isSkinnedMesh||o.isInstancedMesh||!o.geometry||o.material?.transparent||
-      (Array.isArray(o.material)&&o.material.some(m=>m.transparent)))return;
-    for(let p=o;p;p=p.parent)if(p.userData.stagedCover||p.userData.sightIgnore)return;
-    if(o.material?.isMeshBasicMaterial)return;
-    const b=new T.Box3().setFromObject(o),s=b.getSize(new T.Vector3());
-    if(s.y<.08||Math.min(s.x,s.z)<.025||s.x+s.z<.14) return;
-    entries.push({mesh:o,b});
-  });
+  const entries=[],stack=[root];let visited=0;
+  while(stack.length){
+    const o=stack.pop();if(!o.visible)continue;
+    for(const child of o.children||[])stack.push(child);
+    if(o.isMesh&&!o.isSkinnedMesh&&!o.isInstancedMesh&&o.geometry&&!o.material?.transparent&&
+      !(Array.isArray(o.material)&&o.material.some(m=>m.transparent))){
+      let ignored=false;for(let p=o;p;p=p.parent)if(p.userData.stagedCover||p.userData.sightIgnore){ignored=true;break;}
+      if(!ignored&&!o.material?.isMeshBasicMaterial){const b=new T.Box3().setFromObject(o),s=b.getSize(new T.Vector3());if(s.y>=.08&&Math.min(s.x,s.z)>=.025&&s.x+s.z>=.14)entries.push({mesh:o,b});}
+    }
+    if(++visited%64===0)yield;
+  }
   return entries;
 }
+export function sightGeometry(root){const work=sightGeometrySteps(root);let n;do{n=work.next();}while(!n.done);return n.value;}
 export function sightClear(entries,from,to){
   const a=new T.Vector3().copy(from),d=new T.Vector3().copy(to).sub(a),len=d.length();
   if(len<.2)return true;

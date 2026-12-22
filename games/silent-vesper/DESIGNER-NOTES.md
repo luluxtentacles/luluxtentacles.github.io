@@ -131,6 +131,13 @@ never fired there.
 - Keep prepared civilian rigs in their destination preview while the joined scene is warmed. Enemy/cast materials have already been warmed by the destination stream, so transition compilation does not reparent shared rig roots.
 - Corrected the direct game.js module cache-busters for the updated streaming and VCOP stage modules, plus the page and test entry points.
 
+## sv149 — blocked exits, last-kill loading and post-load stutter
+
+- Navigation is capped at 24k cells, uses two coarse-to-fine attempts, validates same-cell snaps and checks output segments. A failed source route becomes a blocked departure and fades to the prepared destination rather than inventing a corridor.
+- Last-shot reserve triggers enqueue work; the post-render pump routes one reserve at a time. Roof reinforcements and rescued-hostage escape paths are queued out of the combat update too.
+- GPU scene disposal, destination texture inventory and VCOP sight snapshots yield across frames. Corpse mixers stop after their death animation, and animated scene/chase work pauses during the clear card.
+- Added regression checks for blocked exits, pathfinding bounds, deferred reserve work and streamed visibility snapshots.
+
 ## Rules to keep
 
 - Bump the `?v=svNN` cache-buster on every JS change.
