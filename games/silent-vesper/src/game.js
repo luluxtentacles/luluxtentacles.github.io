@@ -5,7 +5,7 @@ import {crewLimit,roofShell,outsideAccess,nextActivity,phaseGuard} from './conti
 import {restoreStairwellVolume} from './stairwell.js?v=sv127';
 import {roundTransferPath, transferKind} from './mission-transit.js?v=sv124';
 import {firstRailObstruction,stopShortOf} from './rail-clearance.js?v=sv126';
-import {createAreaTransition, destinationEntrance, destinationLocalPath, connectorSurfaceTexture, vcopSceneKey} from './area-streaming.js?v=sv149';
+import {createAreaTransition, destinationEntrance, destinationLocalPath, connectorSurfaceTexture, vcopSceneKey} from './area-streaming.js?v=sv150';
 import {desktopAim} from './desktop-aim.js?v=sv107';
 import {loadVehicleArt} from './asset-models.js?v=sv124';
 import {barragePattern,makeRocket,stepRocket,rocketHit,damageRocket,launcherDamage,machineAttackPlan} from './rocket-projectiles.js?v=sv108';
@@ -50,7 +50,7 @@ import { createUrbanVehicle } from './vehicle-art.js?v=sv108';
 import { chaseDurability, initChaseDurability, damageChaseHealth, canRetreatConvoy, CONVOY_PHASES } from './chase-damage.js?v=sv107';
 import { seatDriver, loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart, beginConvoyRetreat } from './chase.js?v=sv120';
 import {streetSightScreens} from './vcop-connectors.js?v=sv107';
-import { wingBox, planVcopPath, planVcopVaultPath, planVcopRailPath, vcopFloorAt, vcopLocalToWorld, vcopObstacleBoxes, vcopPointBlocked } from './vcop-nav.js?v=sv149';
+import { wingBox, planVcopPath, planVcopVaultPath, planVcopRailPath, vcopFloorAt, vcopLocalToWorld, vcopObstacleBoxes, vcopPointBlocked } from './vcop-nav.js?v=sv150';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -2555,10 +2555,9 @@ function loadWave(wave, opts) {
     S.pointer.x = S.cssW * 0.5;
     S.pointer.y = S.cssH * 0.52;
   }
-  // Combat time is build time: the next area streams while the player is
-  // fighting, not only after the previous rail hands over — which the first
-  // wave of a stage never had, so its clear gate used to wait on a cold build.
-  queueNextEnvironment();
+  // No area streaming during combat: the handoff measured 7.1s combat freezes
+  // from atomic builder steps on this path (0.4s without it). The stats card
+  // is the loading screen instead; the rolling preload after each rail stays.
   updateHud();
 }
 
@@ -4851,15 +4850,21 @@ function buildDestinationPreview(wave, destScene) {
 // returns null) only when the destination cannot be physically joined.
 // Pure: builds geometry and returns a descriptor without touching game state,
 // so the transition can be prepared during the end-of-level stats card.
+function logTransitionFallback(reason, expected = false) {
+  // Every drop to the legacy transfer is logged with replayable context so a
+  // bad seed/stage/wave pair can be reproduced without a debugger.
+  const line = `Shared transition fallback: ${reason} (seed ${S.seedStr}, stage ${S.contractIdx + 1}, wave ${S.waveIdx + 1})`;
+  if (expected) console.info(line); else console.warn(line);
+}
 function buildSharedTransition(nextIdx, opts, fromWave, nextWave, oldCam, oldLook, set, linkedRoof) {
-  if (linkedRoof || set.continuous || set.parkedHeli || set.flightCabin) return null;
-  if (nextWave.airborne || nextWave.roofLanding) return null;
-  if (fromWave.airborne || !scene) return null;
+  if (linkedRoof || set.continuous || set.parkedHeli || set.flightCabin) { logTransitionFallback('unjoinable pair (linked roof / heli / flight)', true); return null; }
+  if (nextWave.airborne || nextWave.roofLanding) { logTransitionFallback('destination airborne or roof landing', true); return null; }
+  if (fromWave.airborne || !scene) { logTransitionFallback('source airborne or no scene', true); return null; }
   const kind = transferKind(fromWave, nextWave);
-  if (kind === 'car-continuation') return null;
+  if (kind === 'car-continuation') { logTransitionFallback('car continuation', true); return null; }
   let destEntry = null;
-  try { destEntry = prepareWaveEntry(S.contract, nextIdx); } catch (e) { console.warn('Destination preparation failed; using legacy transfer', e); return null; }
-  if (!destEntry?.scene || destEntry.scene === scene) return null;
+  try { destEntry = prepareWaveEntry(S.contract, nextIdx); } catch (e) { console.warn('Destination preparation failed; using legacy transfer', e); logTransitionFallback('destination preparation threw'); return null; }
+  if (!destEntry?.scene || destEntry.scene === scene) { logTransitionFallback('no distinct destination scene'); return null; }
   // Validate the destination approach in destination-local space now, while
   // the scene still has identity transforms; once parented into the host its
   // world boxes live in host coordinates.
@@ -4867,9 +4872,9 @@ function buildSharedTransition(nextIdx, opts, fromWave, nextWave, oldCam, oldLoo
   try {
     enterA = destinationEntrance(nextWave);
     localPts = enterA ? destinationLocalPath(nextWave, enterA, destEntry.scene) : null;
-    if (!enterA) return null;
-    if (localPts && firstRailObstruction(destEntry.scene, localPts, destEntry.scene.userData.vcopPlayerCovers||[])) return null;
-  } catch (e) { console.warn('Destination approach unavailable; using legacy transfer', e); return null; }
+    if (!enterA) { logTransitionFallback('no destination entrance'); return null; }
+    if (localPts && firstRailObstruction(destEntry.scene, localPts, destEntry.scene.userData.vcopPlayerCovers||[])) { logTransitionFallback('destination approach obstructed'); return null; }
+  } catch (e) { console.warn('Destination approach unavailable; using legacy transfer', e); logTransitionFallback('destination approach threw'); return null; }
   let stage = null;
   try {
     stage = createAreaTransition({
@@ -4877,7 +4882,7 @@ function buildSharedTransition(nextIdx, opts, fromWave, nextWave, oldCam, oldLoo
       kind, enterA, localPts,
     });
   } catch (e) { console.warn('Shared transition unavailable; using legacy transfer', e); stage = null; }
-  if (!stage) return null;
+  if (!stage) { logTransitionFallback('host build returned null'); return null; }
   const toCam = new THREE.Vector3(nextWave.vantage.cam.x, nextWave.vantage.cam.y, nextWave.vantage.cam.z);
   const toLook = new THREE.Vector3(nextWave.vantage.look.x, nextWave.vantage.look.y, nextWave.vantage.look.z);
   const preview = buildDestinationPreview(nextWave, destEntry.scene);
@@ -7399,7 +7404,7 @@ function update(dt) {
       if (!p.dying && !p.deathFrozen) { p.dying = true; p.dyingT = DYING_WINDOW; }
       if (p.dying) {
         p.dyingT = Math.max(0, (p.dyingT || 0) - dt);
-        if (p.dyingT <= 0) { p.dying = false; p.deathFrozen = true; p.rig?.mixer?.stopAllAction?.(); }
+        if (p.dyingT <= 0) { p.dying = false; p.deathFrozen = true; }
       }
       if (p.rig && p.rig.root) {
         p.rig.root.position.set(p.x, p.y || 0, p.z);

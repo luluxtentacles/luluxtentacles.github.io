@@ -9,7 +9,8 @@
 // identity transforms when the player crosses its doorway.
 import * as THREE from 'three';
 import {sampleTransfer, roundTransferPath} from './mission-transit.js?v=sv124';
-import {planVcopPath} from './vcop-nav.js?v=sv149';
+import {planVcopPath} from './vcop-nav.js?v=sv150';
+import {firstRailObstruction} from './rail-clearance.js?v=sv126';
 import {railProgress, sampleHeading, railHeading} from './rail-motion.js?v=sv108';
 
 export const TRANSITION_EYE = 1.62;
@@ -384,17 +385,27 @@ export function destinationLocalPath(wave, enterA, toScene) {
         if (!pts.length || v.distanceTo(pts.at(-1)) > 0.08) pts.push(v);
       }
     }
-    if (!pts.length) pts.push(inside.clone());
+    if (!pts.length) {
+      // No planner route: the straight doorway-to-vantage line is only
+      // allowed when it is actually clear. A blocked approach must fail the
+      // shared transition (legacy transfer, logged) instead of walking the
+      // camera through a wall or a prop.
+      const line = [inside.clone(), target.clone()];
+      if (firstRailObstruction(toScene, line, toScene.userData.vcopPlayerCovers || [])) return null;
+      return line;
+    }
     const last = pts.at(-1);
     if (last.distanceTo(target) > 0.05) pts.push(target.clone());
     else pts[pts.length - 1] = target.clone();
     return pts;
   }
   // Straight approach on the firing line; the doorway was placed behind the
-  // vantage along that line by destinationEntrance().
+  // vantage along that line by destinationEntrance(). Same rule: an obstructed
+  // line is refused, never walked through.
   const pts = [inside.clone()];
   if (inside.distanceTo(target) > 0.05) pts.push(target.clone());
   else pts[0] = target.clone();
+  if (firstRailObstruction(toScene, pts, toScene.userData.vcopPlayerCovers || [])) return null;
   return pts;
 }
 
@@ -435,7 +446,6 @@ function createTransitionBackground(host, fromBg, toBg, fromIntensity = 1, toInt
       uniform float toIntensity;
       uniform float mixFactor;
       varying vec2 vUv;
-      #include <colorspace_pars_fragment>
       void main() {
         vec3 a = useFromMap ? texture2D(fromMap, vUv).rgb : fromColor;
         vec3 b = useToMap ? texture2D(toMap, vUv).rgb : toColor;
@@ -629,6 +639,7 @@ export function createAreaTransition(opts) {
   if (depSet.carStop?.start) push(depSet.carStop.start);
   for (const p of depSet.points) push(p);
   const localPts = opts.localPts || destinationLocalPath(toWave, enterA, toScene);
+  if (!localPts) return null; // no clear approach: caller keeps the legacy transfer
   const thresholdLocal = new THREE.Vector3(enterA.pos.x, enterA.floorY + (enterA.eye ?? TRANSITION_EYE), enterA.pos.z);
   const thresholdIdx = hostPts.length;
   push(M.apply(thresholdLocal));
