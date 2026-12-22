@@ -25,15 +25,17 @@ const {
 const V = p => new THREE.Vector3(p.x ?? p[0], p.y ?? p[1], p.z ?? p[2]);
 function sceneFor(w) {
   const s = new THREE.Scene();
+  const vcop = w.missionLayout || (w.mode === 'vcop' && w.arcadeLayout);
   if (w.mode === 'chase') buildChaseStage(s, {forward: !!w.forwardChase});
-  else if (w.mode === 'vcop' && w.arcadeLayout) buildVcopStage(s, w.location, w.arcadeLayout);
+  else if (vcop) buildVcopStage(s, w.location, w.missionLayout || w.arcadeLayout);
   else buildLocation(s, w.location);
   s.updateMatrixWorld(true);
   return s;
 }
 function camFor(w) {
-  if (w.mode === 'vcop' && w.arcadeLayout?.scenes?.length) {
-    const sc = w.arcadeLayout.scenes.at(-1);
+  const lay = w.missionLayout || w.arcadeLayout;
+  if ((w.mode === 'vcop' || w.missionLayout) && lay?.scenes?.length) {
+    const sc = lay.scenes.at(-1);
     return {cam: V(sc.cam), look: V(sc.look)};
   }
   return {cam: V(w.vantage.cam), look: V(w.vantage.look)};
@@ -81,8 +83,23 @@ for (let i = 0; i + 1 < gallery.waves.length; i++) {
   assert.ok(stage, `${kind}: shared geometry must build`);
   assert.ok(stage.connector, `${kind}: physical connector present`);
   assert.ok(stage.total > 0.5, `${kind}: camera rail has length`);
+  assert.ok(stage.mixEnd > stage.mixStart, `${kind}: light/sky mix has a connector window`);
+  assert.equal(stage.sample(0).mix, 0, `${kind}: source lighting stays full at departure start`);
+  assert.equal(stage.sample(1).mix, 1, `${kind}: destination lighting is full at arrival`);
   assert.ok(stage.clippedMeshes.length > 0, `${kind}: doorway partition clipping active`);
   culling[kind] = (culling[kind] || 0) + stage.culledMeshes.length;
+  if (i === 4) {
+    assert.ok(stage.toSky?.isTexture, 'roof-walk destination sky dome has a blendable map');
+    assert.ok(stage.backgroundBlend, 'roof-walk blends the destination dome map');
+  }
+  if (i === 12) {
+    const dome = fromScene.getObjectByName('360-degree-background');
+    assert.ok(dome && dome.visible === false, 'stairs-down hides the live source dome in host');
+    stage.suspend();
+    assert.equal(dome.visible, true, 'stairs-down suspend restores source dome for preview');
+    stage.resume();
+    assert.equal(dome.visible, false, 'stairs-down resume hides source dome again');
+  }
   assert.equal(typeof stage.suspend, 'function');
   assert.equal(typeof stage.resume, 'function');
 
@@ -138,5 +155,6 @@ assert.match(src, /warmSharedStage\(rendererW, desc\.stage/);
 assert.match(src, /desc\.stage\.suspend\?\.\(\)/);
 assert.match(src, /stage\.resume\?\.\(\)/);
 assert.match(src, /const airJoin = kind === 'roof-heli'/);
+assert.doesNotMatch(src, /if \(wave\.airborne \|\| wave\.roofLanding\) return null/);
 
 console.log(`Shared transitions: ${joins.length} real geometry joins + ${linked.length} linked-roof shared arrival passed.`);

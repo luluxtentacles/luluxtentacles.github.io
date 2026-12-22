@@ -210,6 +210,34 @@ never fired there.
   Not browser-rendered: the in-app browser blocks loopback origins and no
   external-browser run was authorized.
 
+## sv157 — black approach and dead-end seam fixes
+
+- The dark approach came from the shared-host mixer: lights, sky, fog and
+  environment were driven by `p / handoffFrac`, so source rigs faded across the
+  entire room-to-exit walk instead of across the connector. Outdoor VCOP rooms
+  only have global lights and went near-black before the doorway. The mix now
+  spans only source exit gate → destination threshold.
+- Skydomes: world scenes such as rooftop/avenue draw their sky with a
+  `360-degree-background` dome over a dark fallback colour. The host hid that
+  dome and blended the fallback to black. `sceneSky()` now captures the dome
+  map into the transition background blend, both source and destination sky
+  backdrops are hidden while the host owns the sky, and suspend/resume/activate
+  restore them correctly.
+- Dead-end feel: corridor/stairs/roof connectors were 3.44 m wide while VCOP
+  doorways are 4.5 m, and far doors were still closed when entering a 3.4–7.2 m
+  link. Connectors now match doorway width and flat links are shortened to
+  1.6–2.4 m (7.2 m kept only for real stair flights), so the far door is open
+  before stepping in. Stair `gatePos` now includes `profile.rise` so stair
+  doors open fully.
+- `prepareWaveEntry` no longer rejects airborne/roof-landing scenes; `roof-heli`
+  now reaches the shared host instead of falling back. `cancelRailPrep` now
+  cleans the nested shared descriptor (`rp.desc.desc`).
+- Verified: syntax checks; `shared-transition-joins` (14 real geometry joins +
+  linked-roof shared arrival, localized mix, sky-dome blend, suspend/resume);
+  scenario geometry checks pass until the known floor-finish assertion; full
+  suite failure set unchanged from sv156 (10 known pre-existing failures).
+  Geometry/ray-coverage probes pass; not browser-rendered.
+
 ## Rules to keep
 
 - Bump the `?v=svNN` cache-buster on every JS change.

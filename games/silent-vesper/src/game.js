@@ -5,7 +5,7 @@ import {crewLimit,roofShell,outsideAccess,nextActivity,phaseGuard} from './conti
 import {restoreStairwellVolume} from './stairwell.js?v=sv127';
 import {roundTransferPath, transferKind} from './mission-transit.js?v=sv124';
 import {firstRailObstruction,stopShortOf} from './rail-clearance.js?v=sv126';
-import {createAreaTransition, destinationEntrance, destinationLocalPath, connectorSurfaceTexture, vcopSceneKey, trimDepartureAtGate, warmSharedStage} from './area-streaming.js?v=sv156';
+import {createAreaTransition, destinationEntrance, destinationLocalPath, connectorSurfaceTexture, vcopSceneKey, trimDepartureAtGate, warmSharedStage} from './area-streaming.js?v=sv157';
 import {planStageLayout, applyStageLayout, STAGE_AREA_GAP} from './stage-layout.js?v=sv153';
 import {desktopAim} from './desktop-aim.js?v=sv107';
 import {loadVehicleArt} from './asset-models.js?v=sv124';
@@ -1419,7 +1419,6 @@ function prepareWaveEntry(contract, index) {
     CHASE_SCENE = active;
     return entry;
   }
-  if (wave.airborne || wave.roofLanding) return null;
   if (wave.missionLayout || (!wave.airSniper && (wave.mode === 'vcop' || wave.arcade || wave.vantage?.arcade))) {
     return ensureVcopScene(locId, wave.missionLayout || wave.arcadeLayout || VCOP_LAYOUT, wave, true, index);
   }
@@ -5040,12 +5039,16 @@ function cancelSharedStage() {
 function cancelRailPrep() {
   const rp = S.railPrep;
   S.railPrep = null;
-  if (!rp?.desc) return;
-  if (rp.desc.preview) rp.desc.preview.removeFromParent();
-  if (rp.desc.stage && !rp.desc.stage.activated) {
-    try { rp.desc.stage.release(); } catch (e) { console.warn('Prepared transition cleanup skipped', e); }
+  const outer = rp?.desc;
+  if (!outer) return;
+  const shared = outer.desc ?? (outer.stage ? outer : null);
+  if (shared) {
+    if (shared.preview) shared.preview.removeFromParent();
+    if (shared.stage && !shared.stage.activated) {
+      try { shared.stage.release(); } catch (e) { console.warn('Prepared transition cleanup skipped', e); }
+    }
+    if (outer.desc) outer.desc = null;
   }
-  rp.desc = null;
 }
 function beginArrival(nextIdx,opts,fromWave,oldCam,oldLook,toCam,toLook,fastHandoff=false,preparedArrival=null){
   restoreStairwellVolume(S.rail?.set?.root);

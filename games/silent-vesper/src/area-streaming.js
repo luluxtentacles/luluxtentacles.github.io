@@ -258,16 +258,16 @@ export function connectorProfile(kind) {
   if (kind === 'stairs-up') return {archetype: 'stairs', gap: 7.2, rise: 3.06};
   if (kind === 'stairs-down' || kind === 'roof-to-street') return {archetype: 'stairs', gap: 7.2, rise: -3.06};
   if (kind === 'building-entry' || kind === 'exit-side-street' || kind === 'heli-inside' || kind === 'arrival-building') {
-    return {archetype: 'vestibule', gap: 4.4, rise: 0};
+    return {archetype: 'vestibule', gap: 2.2, rise: 0};
   }
-  if (kind === 'alley-turn' || kind === 'arrival-street') return {archetype: 'alley', gap: 5.2, rise: 0};
+  if (kind === 'alley-turn' || kind === 'arrival-street') return {archetype: 'alley', gap: 2.4, rise: 0};
   if (kind === 'garage-exit' || kind === 'street-exit-car' || kind === 'car-heli' || kind === 'roof-escape') {
-    return {archetype: 'service', gap: 4.6, rise: 0};
+    return {archetype: 'service', gap: 2.2, rise: 0};
   }
   if (kind === 'roof-walk' || kind === 'heli-rooftop' || kind === 'roof-heli' || kind === 'street-heli') {
-    return {archetype: 'roof', gap: 4.2, rise: 0};
+    return {archetype: 'roof', gap: 1.8, rise: 0};
   }
-  return {archetype: 'corridor', gap: 3.4, rise: 0};
+  return {archetype: 'corridor', gap: 1.6, rise: 0};
 }
 
 // Connector geometry is built in a frame whose origin is the source exit
@@ -324,7 +324,7 @@ function buildConnector(profile, exitA, enterA, kind) {
   const trim = mat(0x7a8790), metal = mat(0x1d272f, {metalness: 0.55, roughness: 0.48});
   const lampCol = archetype === 'service' ? 0xffb45c : archetype === 'stairs' ? 0xf0ce95 : 0xbde8f3;
   const lamp = lit(lampCol), stripe = lit(archetype === 'service' ? 0xffb45c : 0x86dceb);
-  const half = archetype === 'alley' ? 2.0 : archetype === 'vestibule' ? 2.3 : archetype === 'service' ? 2.4 : 1.72;
+  const half = archetype === 'alley' ? 2.2 : archetype === 'vestibule' ? 2.3 : archetype === 'service' ? 2.4 : 2.35;
   const height = archetype === 'alley' ? 4.6 : archetype === 'vestibule' ? 3.7 : archetype === 'roof' ? 2.6 : 3.2;
   // The link climbs or descends by `rise`, so enclosing geometry spans the
   // whole elevation range instead of only the exit floor's storey.
@@ -474,12 +474,26 @@ export function destinationLocalPath(wave, enterA, toScene) {
   return pts;
 }
 
+// A scene may paint its sky with a 360-degree-background dome over a dark
+// fallback background colour. Blend the dome map when present; blending the
+// fallback colour turns the destination sky black during the host view.
+function sceneSky(scene) {
+  const bg = scene?.background;
+  if (bg?.isTexture) return bg;
+  let map = null;
+  scene?.traverse?.(o => {
+    if (map) return;
+    if (o.name === '360-degree-background' && o.material?.map?.isTexture) map = o.material.map;
+  });
+  return map || bg || null;
+}
+
 // Blend scene backgrounds inside the shared host instead of swapping a
 // room colour for a photo sky at one arbitrary point along the walk.
 function createTransitionBackground(host, fromBg, toBg, fromIntensity = 1, toIntensity = 1) {
   const fromMap = fromBg?.isTexture ? fromBg : null;
   const toMap = toBg?.isTexture ? toBg : null;
-  if ((!fromMap && !toMap) || fromBg === toBg) return null;
+  if (!fromMap && !toMap) return null;
 
   const fallback = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
   fallback.colorSpace = THREE.SRGBColorSpace;
@@ -548,8 +562,10 @@ function createTransitionBackground(host, fromBg, toBg, fromIntensity = 1, toInt
 // the eye is converted back into destination-local coordinates there.
 function createSampler(stage) {
   const {hostPts, cum, total, heading, M, kHandoff, handoffFrac, doors, gatePos, lights, fromScene, toScene, host, fromRoot, toRoot} = stage;
-  const fromBg = fromScene.background, toBg = toScene.background;
+  const fromBg = stage.fromSky ?? fromScene.background, toBg = stage.toSky ?? toScene.background;
   const colorLerp = (fromBg?.isColor && toBg?.isColor) ? new THREE.Color() : null;
+  const mixStart = Number.isFinite(stage.mixStart) ? stage.mixStart : 0;
+  const mixEnd = Number.isFinite(stage.mixEnd) && stage.mixEnd > mixStart ? stage.mixEnd : Math.max(mixStart + 1e-4, handoffFrac || 1);
   const backgroundBlend = stage.backgroundBlend;
   const fromFog = fromScene.fog, toFog = toScene.fog;
   const fogColor = new THREE.Color();
@@ -621,7 +637,9 @@ function createSampler(stage) {
     const posHost = V(sampleTransfer(hostPts.map(p => p.toArray()), p));
     const head = sampleHeading(heading, p);
     const leg = t < kHandoff ? 'host' : 'destination';
-    const mix = clamp01(p / Math.max(0.0001, handoffFrac || handoffDist / Math.max(1, total)));
+    // Crossfade only from the physical exit gate to the destination threshold;
+    // source lights/background stay at full strength during the whole room walk.
+    const mix = clamp01((p - mixStart) / Math.max(1e-5, mixEnd - mixStart));
     if (!Number.isFinite(mix)) return { cam: posHost, look: posHost.clone().add(lookDir(head.yaw, head.pitch)), yaw: head.yaw, pitch: head.pitch, leg, mix: lastMix >= 0 ? lastMix : 0, posHost };
     if (!stage.activated) {
       setMix(mix);
@@ -694,6 +712,17 @@ export function createAreaTransition(opts) {
   const handoffDist = Math.max(0, Math.min(total - Math.min(.1,total*.01), cum[handIdx] + 0.85));
   const handoffFrac = handoffDist / total;
   const kHandoff = timeForDistance(handoffFrac, 0.14);
+  // Locate the source exit gate on the same rounded rail. The lighting/sky
+  // crossfade belongs to the connector between gate and destination threshold,
+  // never to the room walk leading to the gate.
+  const gateHost = depSet.root?.userData?.gate ? V(depSet.root.userData.gate) : V(depSet.points.at(-1));
+  let gatePathIdx = 0, gateNear = Infinity;
+  for (let i = 0; i < usePts.length; i++) {
+    const d = usePts[i].distanceTo(gateHost);
+    if (d < gateNear) { gateNear = d; gatePathIdx = i; }
+  }
+  const mixStart = Math.max(0, Math.min(1, cum[gatePathIdx] / total));
+  const mixEnd = Math.min(1, Math.max(mixStart + 0.004, cum[handIdx] / total));
 
   const fromDir = V(depSet.oldLook || fromWave?.vantage?.look || usePts[0]).sub(usePts[0]);
   if (fromDir.lengthSq() < 1e-6) fromDir.set(0, 0, -1);
@@ -721,15 +750,22 @@ export function createAreaTransition(opts) {
   toRoot.add(toInner);
   host.updateMatrixWorld(true);
 
-  // Hide the destination's own sky backdrop while both environments render.
+  // Both worlds' sky domes are replaced by the shared blend layer. Hide both
+  // sets so the source dome cannot cover the destination sky through the
+  // connector, and keep each scene's actual dome map for the blend.
+  const fromSky = sceneSky(fromScene);
+  const toSky = sceneSky(toScene);
   const hiddenBackdrops = [];
-  toScene.traverse(o => {
+  const hiddenFromBackdrops = [];
+  const hideBackdrops = (scn, bucket = hiddenBackdrops) => scn.traverse(o => {
     if (!o.visible) return;
     const backdrop = (o.isMesh && o.userData?.keepBackdrop && o.name!=='continuous-city-foundation') || o.name === '360-degree-background' || o.name==='flight-sky'
       || (o.isMesh && o.material?.fog === false && o.material?.depthWrite === false && !o.material?.transparent
         && o.geometry?.parameters?.width >= 100);
-    if (backdrop) { o.visible = false; hiddenBackdrops.push(o); }
+    if (backdrop) { o.visible = false; hiddenBackdrops.push(o); bucket.push(o); }
   });
+  hideBackdrops(fromScene, hiddenFromBackdrops);
+  hideBackdrops(toScene);
 
   // Partition the two independently generated worlds at their doorway planes.
   // Without this, large city blocks and floors extend across the connector
@@ -813,18 +849,19 @@ export function createAreaTransition(opts) {
 
   host.add(connector.group);
   const backgroundBlend = createTransitionBackground(
-    host, fromScene.background, toScene.background,
+    host, fromSky, toSky,
     fromScene.backgroundIntensity ?? 1, toScene.backgroundIntensity ?? 1,
   );
-  const gateLocal = new THREE.Vector3(0, TRANSITION_EYE, profile.gap - 0.32);
+  const gateLocal = new THREE.Vector3(0, TRANSITION_EYE + (profile.rise || 0), profile.gap - 0.32);
   const gatePos = gateLocal.applyAxisAngle(new THREE.Vector3(0, 1, 0), exitA.yaw)
     .add(new THREE.Vector3(exitA.pos.x, exitA.floorY, exitA.pos.z));
 
   const stage = {
     kind, profile, host, fromScene, toScene, fromRoot, toRoot, toInner, M, exitA, enterA,
     hostPts: usePts, cum, total, heading, kHandoff, handoffDist, handoffFrac, localPts,
+    mixStart, mixEnd, fromSky, toSky,
     connector: connector.group, connectorOwned: connector.owned, doors: connector.doors,
-    gatePos, lights, hiddenBackdrops, backgroundBlend, fromBg: fromScene.background,
+    gatePos, lights, hiddenBackdrops, backgroundBlend, fromBg: fromSky,
     sourceGate: depSet.root?.userData?.gate ? V(depSet.root.userData.gate) : V(exitA.pos),
     sourceLeaves: Array.from(new Set([
       ...(fromScene.userData?.exitLeaves || []),
@@ -849,9 +886,13 @@ export function createAreaTransition(opts) {
   // Suspend the clip/cull while prebuilding; re-apply it when the host commits.
   stage.suspend = () => {
     suspendPartitions();
+    for (const o of hiddenFromBackdrops) o.visible = true;
     stage.sourceLeaves.forEach(({leaf,axis='x'},i)=>{ leaf.position[axis]=sourceDoorPositions[i]; });
   };
-  stage.resume = () => applyPartitions();
+  stage.resume = () => {
+    applyPartitions();
+    for (const o of hiddenFromBackdrops) o.visible = false;
+  };
   // Detach both environments and hand the destination back at identity.
   stage.activate = () => {
     if (stage.activated) return toScene;

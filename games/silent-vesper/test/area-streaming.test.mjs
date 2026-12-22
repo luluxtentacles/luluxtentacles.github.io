@@ -152,7 +152,7 @@ function checkStage(pair, label) {
   assert(stage.fromScene.parent === null, `${label}: source detached`);
   assert(stage.connector.parent === null, `${label}: connector detached`);
   assert.equal(stage.host.children.length, 0, `${label}: host emptied`);
-  assert.equal(toScene.children.length, toChildren, `${label}: destination geometry intact`);
+  assert.equal(toScene.children.length, toChildren + (stage.backgroundBlend ? 1 : 0), `${label}: destination geometry intact`);
   assert(toScene.position.distanceTo(toPos) < 1e-9 && Math.abs(toScene.rotation.y) < 1e-9, `${label}: destination transforms reset`);
   stage.lights.filter(l => l.side === 'from').forEach((l, i) => assert.equal(l.light.intensity, fromLightBase[i], `${label}: source lights restored`));
   assert.equal(stage.sample(stage.kHandoff + 0.01).leg, 'destination', `${label}: sampler keeps working after activation`);
