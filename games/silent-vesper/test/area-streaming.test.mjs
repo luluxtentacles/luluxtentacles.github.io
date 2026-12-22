@@ -259,6 +259,23 @@ assert.notEqual(vcopSceneKey('tower', {...lay, id: lay.id + '-b'}), vcopSceneKey
   });
   assert(pair?.stage?.backgroundBlend, 'colour-to-photo sky transition gets a blend layer');
   const blend = pair.stage.backgroundBlend;
+  const sourceLeaves = pair.fromScene.userData?.exitLeaves || [];
+  if (sourceLeaves.length) {
+    const before = sourceLeaves.map(({leaf,axis='x'}) => leaf.position[axis]);
+    for (let i=0;i<=100;i++) pair.stage.sample(i/100);
+    assert(sourceLeaves.some(({leaf,axis='x'},i) => Math.abs(leaf.position[axis]-before[i]) > 0.5), 'actual source-room exit panels open as the rail approaches');
+    pair.stage.activate();
+    sourceLeaves.forEach(({leaf,axis='x'},i) => assert.equal(leaf.position[axis], before[i], 'source panels restore after handoff'));
+  }
+  const connectorFloor = pair.stage.connector.children.find(o => o.material?.userData?.transitionFloor);
+  assert(connectorFloor, 'connector floor uses a dedicated material');
+  assert.equal(connectorFloor.material.map, null, 'connector floor is not covered by a contrasting tile texture');
+  const roomFloorColors = new Set();
+  pair.fromScene.traverse(o => {
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const mat of mats) if (mat?.userData?.silentVesperRoomFloor) roomFloorColors.add(mat.color.getHex());
+  });
+  assert(roomFloorColors.size <= 1, 'all rooms in one generated indoor area share one floor finish');
   blend.setMix(0);
   assert.equal(blend.uniforms.mixFactor.value, 0);
   blend.setMix(0.5);

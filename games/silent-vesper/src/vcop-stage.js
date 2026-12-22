@@ -307,10 +307,12 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
       color: new THREE.Color((ROOM_PALETTES[chunks[i].theme] || roomPal).wall).lerp(new THREE.Color(roomPal.trim), 0.12 + (i % 2) * 0.12).getHex(),
       roughness: 0.86, metalness: 0.08,
     }));
-    const roomFloorMats = chunks.map((_, i) => new THREE.MeshStandardMaterial({
-      color: new THREE.Color((ROOM_PALETTES[chunks[i].theme] || roomPal).floor).lerp(new THREE.Color(roomPal.trim), 0.14 + (i % 2) * 0.08).getHex(),
-      roughness: 0.74, metalness: 0.16,
-    }));
+    const roomFloorColor = new THREE.Color(roomPal.floor).lerp(new THREE.Color(roomPal.trim), 0.16).getHex();
+    const roomFloorMats = chunks.map(() => {
+      const material = new THREE.MeshStandardMaterial({color:roomFloorColor, roughness:0.78, metalness:0.10});
+      material.userData.silentVesperRoomFloor = true;
+      return material;
+    });
     const glowPick = (c) => new THREE.MeshBasicMaterial({ color: c != null ? c : pick(), toneMapped: false });
 
     for (const [idx, rm] of chunks.entries()) {

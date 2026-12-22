@@ -4643,8 +4643,15 @@ function advanceAfterResolve() {
     const nextIdx = S.waveIdx + 1;
     if (nextIdx >= S.contract.waves.length) { endRun(); return; }
     const rp = S.railPrep;
-    if (rp && rp.done && rp.desc) { S.railPrep = null; commitRailDescriptor(rp.desc); return; }
-    startRail(nextIdx);
+    S.railPrep = null;
+    if (rp && rp.contract === S.contract && rp.nextIdx === nextIdx && rp.done && rp.desc) {
+      commitRailDescriptor(rp.desc);
+      return;
+    }
+    // Never rebuild the entire rail synchronously in the click handler. A
+    // failed/unsupported prebuild takes a short fade into the already-streamed
+    // destination instead of freezing the main thread.
+    commitSafeRailFallback(nextIdx);
     return;
   }
   if (act === 'stage') {
@@ -4705,6 +4712,35 @@ function* buildRailSteps(nextIdx, opts) {
   let desc = null;
   try { desc = buildSharedTransition(nextIdx,opts,fromWave,nextWave,oldCam,oldLook,set,linkedRoof); }
   catch (e) { console.warn('Rail prep: shared transition failed; legacy walk will be used', e); desc = null; }
+  if (desc?.stage && rendererW?.compileAsync) {
+    const cast = new THREE.Group();
+    for (const rig of preparedRigs.get(nextWave) || []) if (rig) cast.add(rig.root);
+    if (cast.children.length) desc.stage.toScene.add(cast);
+    let warmupFailed = false;
+    const warmers = [[rendererW, wideCam], [rendererL, scopeCam]];
+    for (const [renderer, cam] of warmers) {
+      if (!renderer?.compileAsync || !cam) continue;
+      yield;
+      let done = false, ok = false;
+      try {
+        renderer.compileAsync(desc.stage.host, cam).then(
+          () => { done = true; ok = true; },
+          error => { console.warn('Shared transition shader warmup failed', error); done = true; },
+        );
+      } catch (error) { console.warn('Shared transition shader warmup unavailable', error); done = true; }
+      const deadline = performance.now() + 6500;
+      while (!done && performance.now() < deadline) yield;
+      if (!done || !ok) { warmupFailed = true; break; }
+    }
+    cast.removeFromParent(); cast.clear();
+    if (warmupFailed) {
+      // A device that cannot compile the joined scene should use the legacy
+      // fade/arrival path, not compile many clipped materials on click.
+      if (desc.preview) desc.preview.removeFromParent();
+      try { desc.stage.release(); } catch (error) { console.warn('Shared transition cleanup skipped', error); }
+      desc = null;
+    }
+  }
   return {nextIdx,opts,fromWave,nextWave,oldCam,oldLook,toCam,toLook,set,desc};
 }
 // Apply a prepared rail descriptor. The heavy geometry already exists, so the
@@ -4735,6 +4771,20 @@ function startRail(nextIdx, opts) {
     for (;;) { const r = it.next(); if (r.done) { d = r.value; break; } }
   } catch (e) { console.warn('Rail build failed', e); }
   if (d) commitRailDescriptor(d);
+}
+function commitSafeRailFallback(nextIdx, opts = {}) {
+  const nextWave = S.contract?.waves?.[nextIdx];
+  if (!nextWave) { endRun(); return; }
+  if (S.sharedStage) cancelSharedStage();
+  clearEnemyTracers();
+  clearAreaProps();
+  S.waveIdx = nextIdx;
+  loadWave(nextWave, {keepClock: opts.keepClock !== false});
+  const toCam = new THREE.Vector3(nextWave.vantage.cam.x, nextWave.vantage.cam.y, nextWave.vantage.cam.z);
+  const toLook = new THREE.Vector3(nextWave.vantage.look.x, nextWave.vantage.look.y, nextWave.vantage.look.z);
+  S.rail = {mode:'intro', t:0, dur:.85, nextIdx, toCam, toLook, swapped:true, fade:1};
+  S.transition = 0; S.banner = null; S.roundCallout = null;
+  setPhase('playing'); sfxRail(); updateHud();
 }
 // Inert stand-ins for the destination cast while the area is still a preview.
 // Built at the destination's own local coordinates; the real wave load takes
@@ -8070,8 +8120,9 @@ function drawResolveCard(g, w, h) {
   const routeJobs = S.routeContracts || {};
   const routePreloadActive = stageClear && !!S.routePending && opts.length > 0;
   const routeLoadPending = routePreloadActive && !routeJobs[S.routePending]?.done;
+  const hasNextWave = !!S.contract?.waves[S.waveIdx + 1];
   const loadPending = stageClear ? routeLoadPending
-    : !!((streamJob && !streamJob.done) || (S.railPrep && !S.railPrep.done));
+    : !!((streamJob && !streamJob.done) || (hasNextWave && (!S.railPrep || !S.railPrep.done)));
   const waveLoadPct = () => {
     if (streamJob && !streamJob.done) return (streamJob.progress || 0) * 0.7;
     const rp = S.railPrep;

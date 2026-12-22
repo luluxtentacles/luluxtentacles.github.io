@@ -118,6 +118,14 @@ never fired there.
 - Reflection maps now switch only near the destination doorway, with their contribution faded to zero at the switch; one-sided fog fades in/out instead of cutting at the midpoint.
 - Added regressions for the TEXITSTREET colour-to-photo transition and completed-descriptor readiness.
 
+## sv147 — transition hang, source doorway and floor continuity
+
+- Shared transition scenes warm their clipped shaders in both WebGL views before the continue prompt is enabled. If GPU warmup fails or times out, the click path uses a short fade into the already-streamed destination instead of synchronously rebuilding the rail.
+- Continue readiness waits until rail preparation has actually started and finished; a click can no longer race the first preparation frame.
+- Animate the source scene's actual exit leaves as well as temporary departure leaves, using the physical exit anchor when generated art has no gate marker. The room doorway now opens before the rail passes through it.
+- The connector floor is matte/untextured, and all rooms in one indoor chain share one floor finish to avoid a tiled material/color pop mid-walk.
+- Added TEXITSTREET regressions for door opening, floor continuity, shader warmup and safe fallback.
+
 ## Rules to keep
 
 - Bump the `?v=svNN` cache-buster on every JS change.

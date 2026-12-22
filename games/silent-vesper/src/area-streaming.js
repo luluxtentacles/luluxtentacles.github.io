@@ -251,7 +251,11 @@ function buildConnector(profile, exitA, enterA, kind) {
   const floorCol = archetype === 'alley' ? 0x363d44
     : archetype === 'service' ? 0x272d33
     : archetype === 'stairs' ? 0x4c565d : 0x4a5259;
-  const wall = mat(wallCol), floor = mat(floorCol), trim = mat(0x7a8790), metal = mat(0x1d272f, {metalness: 0.55, roughness: 0.48});
+  const wall = mat(wallCol);
+  const floor = new THREE.MeshStandardMaterial({color:floorCol, emissive:floorCol, emissiveIntensity:.22, roughness:.9, metalness:.06});
+  floor.userData.transitionFloor = true;
+  owned.push(floor);
+  const trim = mat(0x7a8790), metal = mat(0x1d272f, {metalness: 0.55, roughness: 0.48});
   const lampCol = archetype === 'service' ? 0xffb45c : archetype === 'stairs' ? 0xf0ce95 : 0xbde8f3;
   const lamp = lit(lampCol), stripe = lit(archetype === 'service' ? 0xffb45c : 0x86dceb);
   const half = archetype === 'alley' ? 2.0 : archetype === 'vestibule' ? 2.3 : archetype === 'service' ? 2.4 : 1.72;
@@ -755,8 +759,11 @@ export function createAreaTransition(opts) {
     hostPts: usePts, cum, total, heading, kHandoff, handoffDist, handoffFrac, localPts,
     connector: connector.group, connectorOwned: connector.owned, doors: connector.doors,
     gatePos, lights, hiddenBackdrops, backgroundBlend, fromBg: fromScene.background,
-    sourceGate: depSet.root?.userData?.gate ? V(depSet.root.userData.gate) : null,
-    sourceLeaves: depSet.root?.userData?.exitLeaves || [],
+    sourceGate: depSet.root?.userData?.gate ? V(depSet.root.userData.gate) : V(exitA.pos),
+    sourceLeaves: Array.from(new Set([
+      ...(fromScene.userData?.exitLeaves || []),
+      ...(depSet.root?.userData?.exitLeaves || []),
+    ])),
     dur: Math.max(1.15, total / 7.0),
     fadeFree: true,
     activated: false,
