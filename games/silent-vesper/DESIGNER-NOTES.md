@@ -155,6 +155,21 @@ never fired there.
   `node test/stage-layout.test.mjs`; the full suite remains at the 11 known
   pre-existing/stale failures (no new failures).
 
+## sv154 — TEXITSTREET doorway portal and transition gallery
+
+- `exit-side-street` transitions now build a doorway portal from the preloaded
+  destination: the departure rail stops 1.05 m before the real outer exit
+  leaves, a doorway plane at the leaves shows the destination arrival view,
+  and the handoff reuses that same arrival preview with no black fade.
+- New test seed `TTRANS` loops 16 pre-cleared areas covering 12 transition
+  kinds (doorway, exit-side-street, building-entry, stairs-up/down,
+  garage-exit, arrival-building, roof-walk, roof-heli, linked-roof-landing,
+  plus interim connectors). It auto-advances and restarts without input, and
+  is exposed as `all transitions · loop` on the test bench.
+- Verified: `node --check`; `door-portal`, `transition-gallery`,
+  `stage-preload`, and `stage-layout` probes pass; the full suite stays on the
+  11 known pre-existing failures. Not browser-rendered yet.
+
 ## Rules to keep
 
 - Bump the `?v=svNN` cache-buster on every JS change.

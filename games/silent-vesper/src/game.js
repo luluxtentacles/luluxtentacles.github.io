@@ -7,6 +7,7 @@ import {roundTransferPath, transferKind} from './mission-transit.js?v=sv124';
 import {firstRailObstruction,stopShortOf} from './rail-clearance.js?v=sv126';
 import {createAreaTransition, destinationEntrance, destinationLocalPath, connectorSurfaceTexture, vcopSceneKey} from './area-streaming.js?v=sv151';
 import {planStageLayout, applyStageLayout, STAGE_AREA_GAP} from './stage-layout.js?v=sv153';
+import {buildDoorPortal, renderDoorPortal, disposeDoorPortal, supportsDoorPortal} from './door-portal.js?v=sv154';
 import {desktopAim} from './desktop-aim.js?v=sv107';
 import {loadVehicleArt} from './asset-models.js?v=sv124';
 import {barragePattern,makeRocket,stepRocket,rocketHit,damageRocket,launcherDamage,machineAttackPlan} from './rocket-projectiles.js?v=sv108';
@@ -29,7 +30,7 @@ import {
 } from './config.js?v=sv116';
 import { difficultyRules, normalizeDifficulty, routeChoices } from './difficulty.js?v=sv107';
 import { aimPriority, eligibleAim, selectAimSlots, releaseAimSlot, chaseAimSeconds, aimHandoffDelay, stepAimHandoff, recordAimHandoff, arcadeThreatVisual } from './aim-budget.js?v=sv133';
-import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv131';
+import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv154';
 import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=sv107';
 import { rushViews, rushInFrame, rushDestinations, rushArrived, addHitStagger, markProximity, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv107';
 import { rocketCommander, isRocketActor, rocketLockSeconds, chasePeekFuse } from './aim-budget.js?v=sv133';
@@ -1524,6 +1525,7 @@ function* streamStage(contract, job = null) {
   if (job) job.progress = 1;
 }
 let stagePreload = null;
+let galleryHold = 0;
 function stagePreloaded(contract) {
   return !!(contract && stagePreload?.contract === contract && stagePreload.done);
 }
@@ -2128,6 +2130,18 @@ function clearAreaProps() {
   S.medkitActive = false; S.medkitDone = false;
 }
 
+function releaseArrivalRoot(root = S.arrivalRoot) {
+  if (!root) return;
+  if (root.userData?.doorPortal) {
+    disposeDoorPortal(root.userData.doorPortal);
+    root.userData.doorPortal = null;
+  }
+  restoreStairwellVolume(root);
+  root.removeFromParent();
+  disposeOwned(root);
+  if (S.arrivalRoot === root) S.arrivalRoot = null;
+}
+
 // Camera start offset for the walk-in half of a rail transfer: a small step
 // back and to the side of the vantage, easing to zero as the camera settles.
 function walkInPos(base, fwd, sign, amt) {
@@ -2165,7 +2179,7 @@ function loadWave(wave, opts) {
   const losBoxes = []; // cover-prop boxes that block bullets / line of sight
   const keepClock = !!(opts && opts.keepClock);
   const areaMode = wave.mode || 'sniper';
-  if(S.arrivalRoot){restoreStairwellVolume(S.arrivalRoot);S.arrivalRoot.removeFromParent();disposeOwned(S.arrivalRoot);S.arrivalRoot=null;}
+  if(S.arrivalRoot)releaseArrivalRoot(S.arrivalRoot);
   S.rail = null;
   S.road = null;
   S.flank=0;S.flankX=0;
@@ -4593,6 +4607,7 @@ function beginRun(seedStr, startAt, preparedContract = null) {
   S.rail = null;
   S.routeContracts = null;
   streamJob=null;
+  galleryHold=0;
   releasePreparedOutside(preparedContract);
   S.timeBonus = 0;
   clearEnemyTracers();
@@ -4829,6 +4844,22 @@ function* buildRailSteps(nextIdx, opts) {
     const block=firstRailObstruction(scene,set.points,[S.crowdGroup,S.playerCover,...doors]);
     if(block){const safe=stopShortOf(set.points,block);set.points=safe;if(safe.length<2){set.root?.removeFromParent();return {intro:true,nextIdx,toCam,toLook,opts,routeBlocked:true};}set.target=safe.at(-1);set.dur=Math.max(set.carStop?3.6:.8,railTravelDuration(safe.reduce((n,p,i)=>i?n+new THREE.Vector3(...p).distanceTo(new THREE.Vector3(...safe[i-1])):n,0),set.kind));}
   }
+  if (supportsDoorPortal(set.kind)) {
+    try {
+      const destEntry = prepareWaveEntry(S.contract, nextIdx);
+      const toScene = destEntry?.scene;
+      if (toScene && toScene !== scene) {
+        const portal = buildDoorPortal({
+          depSet: set, fromWave, toWave: nextWave, toScene,
+          oldCam, oldLook, fov: wideCam?.fov || 60,
+        });
+        if (portal) {
+          set.arrivalSet = portal.arrivalSet;
+          if (rendererW) renderDoorPortal(rendererW, portal);
+        }
+      }
+    } catch (e) { console.warn('Door portal skipped', e); }
+  }
   yield;
   let desc = null;
   try { desc = buildSharedTransition(nextIdx,opts,fromWave,nextWave,oldCam,oldLook,set,linkedRoof); }
@@ -4873,11 +4904,11 @@ function commitRailDescriptor(d) {
     return;
   }
   if (d.set) {
-    if(S.arrivalRoot){restoreStairwellVolume(S.arrivalRoot);S.arrivalRoot.removeFromParent();S.arrivalRoot.traverse(o=>o.geometry?.dispose());S.arrivalRoot=null;}
+    if(S.arrivalRoot)releaseArrivalRoot(S.arrivalRoot);
     S.arrivalRoot=d.set.root;releasePeekInputs();clearEnemyTracers();
     setArcadeView(true);
     if (d.desc) { commitSharedTransition(d.desc, d.nextIdx, d.opts, d.fromWave, d.nextWave, d.oldCam, d.oldLook, d.set, false); return; }
-    S.rail={mode:'departure',set:d.set,t:0,dur:d.set.dur,nextIdx:d.nextIdx,toCam:d.toCam,toLook:d.toLook,opts:d.opts,fromWave:d.fromWave,oldCam:d.oldCam,oldLook:d.oldLook,fade:0,title:d.set.title,sub:d.set.sub};
+    S.rail={mode:'departure',set:d.set,t:0,dur:d.set.dur,nextIdx:d.nextIdx,toCam:d.toCam,toLook:d.toLook,opts:d.opts,fromWave:d.fromWave,oldCam:d.oldCam,oldLook:d.oldLook,fade:0,title:d.set.title,sub:d.set.sub,arrivalSet:d.set.arrivalSet||null};
     S.transition=0;S.banner=null;S.roundCallout=null;
     setPhase('playing');sfxRail();updateHud();return;
   }
@@ -5050,9 +5081,9 @@ function cancelSharedStage() {
     S.rail = null;
   }
 }
-function beginArrival(nextIdx,opts,fromWave,oldCam,oldLook,toCam,toLook){
+function beginArrival(nextIdx,opts,fromWave,oldCam,oldLook,toCam,toLook,fastHandoff=false,preparedArrival=null){
   restoreStairwellVolume(S.rail?.set?.root);
-  const previousFrame=null; // dip through black; never cross-dissolve two places
+  const previousFrame=null; // a hard cut at the doorway; never cross-dissolve two places
   for(const {leaf,side,axis='x'} of S.rail?.set?.root?.userData?.exitLeaves||[])leaf.position[axis]=side*.58;
   const nextWave=S.contract.waves[nextIdx];
   const chaseContinuation=fromWave?.mode==='chase'&&nextWave.mode==='chase',chaseClock=S.chaseElapsed||0;
@@ -5063,7 +5094,7 @@ function beginArrival(nextIdx,opts,fromWave,oldCam,oldLook,toCam,toLook){
   if(chaseContinuation)S.chaseElapsed=chaseClock;
   const finalArcade=S.arcadeView;
   setArcadeView(true);
-  const set=buildDestinationArrival(scene,fromWave,nextWave,oldCam,oldLook);
+  const set=preparedArrival || buildDestinationArrival(scene,fromWave,nextWave,oldCam,oldLook);
   if(!set.continuous&&!set.shared&&!set.heli&&!set.lift&&!nextWave.airborne&&nextWave.mode!=='chase'){
     // Start on the destination side of any obstructed connector. Do not pan
     // through solid architecture; preserve the actual clear approach to cover.
@@ -5075,7 +5106,7 @@ function beginArrival(nextIdx,opts,fromWave,oldCam,oldLook,toCam,toLook){
   if(S.playerCover?.userData.isChaseCabin){
     S.playerCover.visible=true;S.playerCover.position.set(S.baseCam.x,0,S.baseCam.z);S.playerCover.rotation.y=Math.PI;
   }
-  S.rail={mode:'arrival',previousFrame,t:0,dur:set.dur,nextIdx,toCam,toLook,swapped:true,fade:set.shared||set.continuous?0:1,set,title:set.title,sub:set.sub,finalArcade};
+  S.rail={mode:'arrival',previousFrame,t:0,dur:set.dur,nextIdx,toCam,toLook,swapped:true,fade:set.shared||set.continuous||fastHandoff?0:1,fastHandoff,set,title:set.title,sub:set.sub,finalArcade};
   S.transition=0;S.banner=null;S.roundCallout=null;
   setPhase('playing');sfxRail();updateHud();
 }
@@ -5719,17 +5750,23 @@ function shotStillPlaying(first,reaction){return S.phase==='playing'&&(first||re
 function finishWaveIfClear() {
   if (!S.wave || S.phase !== 'playing') return false;
   if (S.rail) return false;
-  // A staged VCOP backup is released once its section's starters have fallen,
-  // even if a kill path missed the usual trigger.
-  if (S.wave.mode === 'vcop' && S.road && S.chars.some(c=>c.isTarget&&c.roadGroup===S.road.idx&&c.vcopReserve&&!c.vcopReleased&&!c.down&&!c.escaped)) queueVcopReserveRelease(S.road.idx);
-  // Every area clears the same way: wipe every armed target in the scene. Check
-  // the live board, not just the counter, so backup still due to arrive
-  // (VCOP reserves, chase reserves, roof reinforcements) can never be skipped.
-  if (S.chars.some((c) => c.isTarget && !c.down && !c.escaped)||S.rockets?.some(r=>!r.down)) return false;
-  // Escaped/unreachable reinforcements are resolved, not kills. The live board
-  // above is authoritative; never require a kill for an actor that has left.
-  if (S.road && (S.road.moving || S.road.idx < S.road.stops.length - 1)) return false;
-  if (S.wave.bomb && !S.bombDone) return false;
+  if (S.contract?.gallery) {
+    // The transition gallery is a tour, not a fight: each area holds briefly
+    // for the camera to settle, then advances without targets or a click.
+    if ((S.waveT || 0) < 0.55) return false;
+  } else {
+    // A staged VCOP backup is released once its section's starters have fallen,
+    // even if a kill path missed the usual trigger.
+    if (S.wave.mode === 'vcop' && S.road && S.chars.some(c=>c.isTarget&&c.roadGroup===S.road.idx&&c.vcopReserve&&!c.vcopReleased&&!c.down&&!c.escaped)) queueVcopReserveRelease(S.road.idx);
+    // Every area clears the same way: wipe every armed target in the scene. Check
+    // the live board, not just the counter, so backup still due to arrive
+    // (VCOP reserves, chase reserves, roof reinforcements) can never be skipped.
+    if (S.chars.some((c) => c.isTarget && !c.down && !c.escaped)||S.rockets?.some(r=>!r.down)) return false;
+    // Escaped/unreachable reinforcements are resolved, not kills. The live board
+    // above is authoritative; never require a kill for an actor that has left.
+    if (S.road && (S.road.moving || S.road.idx < S.road.stops.length - 1)) return false;
+    if (S.wave.bomb && !S.bombDone) return false;
+  }
   S.roundCallout = null;
   const lastWave = S.waveIdx + 1 >= S.contract.waves.length;
   // Level clears are click-gated: the stats card holds the screen while the
@@ -7196,7 +7233,7 @@ function update(dt) {
       const pose=arrivalPose(r.set,k);
       camPos=pose.cam;yawDir=pose.look.clone().sub(camPos);
       // Fade out while still walking, then fade in on the other side.
-      r.fade=r.set.shared||r.set.continuous?0:r.mode==='departure'?clamp((r.t-r.dur+.55)/.5,0,1):Math.max(0,1-r.t/.45);
+      r.fade=(r.set.shared||r.set.continuous||r.set.portal||r.fastHandoff)?0:r.mode==='departure'?clamp((r.t-r.dur+.55)/.5,0,1):Math.max(0,1-r.t/.45);
     }
     CAM_V.copy(camPos);
     LOOK_V.copy(CAM_V).add(yawDir);
@@ -7208,7 +7245,7 @@ function update(dt) {
       wideCam.updateMatrixWorld(true);
     }
     if(k>=1){
-      if(r.mode==='departure')beginArrival(r.nextIdx,r.opts,r.fromWave,r.oldCam,r.oldLook,r.toCam,r.toLook);
+      if(r.mode==='departure')beginArrival(r.nextIdx,r.opts,r.fromWave,r.oldCam,r.oldLook,r.toCam,r.toLook,!!r.set?.portal,r.arrivalSet||null);
       else if(r.mode==='stream'){if(!r.switched)activateSharedDestination(r);finishRail();}
       else finishRail();
     }
@@ -7961,6 +7998,22 @@ function update(dt) {
   } else if (S.phase === 'resolved') {
     if (!S.rail) {
       if (S.resolveWait) S.resolveWait = Math.max(0, S.resolveWait - dt);
+      if (S.contract?.gallery) {
+        galleryHold += dt;
+        if (galleryHold >= 1.0) {
+          if (S.transitionAction === 'stage') {
+            galleryHold = 0;
+            S.transitionAction = null; S.resolveGate = false;
+            beginRun(S.seedStr, 0);
+            return;
+          }
+          if ((!streamJob || streamJob.done) && S.railPrep && S.railPrep.done && !(S.chars && S.chars.some(c => c.dying))) {
+            galleryHold = 0;
+            advanceAfterResolve();
+            return;
+          }
+        }
+      }
       // Click-gated clears hold the stats card until the player advances;
       // timed actions (the TIME UP retry) keep the auto-countdown.
       if (!S.resolveGate) {
@@ -8757,6 +8810,8 @@ function drawFx() {
 
 // ---------- render loop ----------
 function render() {
+  const portal = S.rail?.mode === 'departure' ? S.rail.set?.root?.userData?.doorPortal : null;
+  if (portal && rendererW) renderDoorPortal(rendererW, portal);
   const showScope = S.phase === 'playing' && !S.rail && !S.arcadeView;
   if (lensEl) lensEl.style.display = showScope ? '' : 'none';
   if (rendererW && scene) {
@@ -8845,6 +8900,15 @@ function startSelectedStage(index) {
   const contract = testScenarioForSeed(S.seedStr)
     ? makeTestContract(S.seedStr, 'a', S.difficulty)
     : makeStageContract(S.seed, stageIndex, 'a', S.difficulty);
+  if (contract.gallery) {
+    try {
+      beginRun(S.seedStr, stageIndex, contract);
+      ui.startBtn.disabled = false;
+      ui.startBtn.textContent = 'begin the watch';
+      bootStatus('');
+    } catch (err) { showBootFailure('Could not prepare this area.', err); }
+    return;
+  }
   stagePreload = { index: stageIndex, contract, done: false, progress: 0, work: null };
 }
 async function init() {

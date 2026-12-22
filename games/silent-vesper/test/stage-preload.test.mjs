@@ -38,7 +38,7 @@ assert.match(beginRun, /startStage\(clamp\(startAt \|\| 0, 0, STAGE_COUNT - 1\),
 
 const startSelected = between('function startSelectedStage', 'async function init');
 assert.match(startSelected, /stagePreload = \{ index: stageIndex, contract, done: false, progress: 0, work: null \}/);
-assert.doesNotMatch(startSelected, /beginRun\(/);
+assert.match(startSelected, /if \(contract\.gallery\) \{[\s\S]*beginRun\(S\.seedStr, stageIndex, contract\)/);
 assert.match(startSelected, /makeStageContract\(S\.seed, stageIndex, 'a', S\.difficulty\)/);
 
 const frame = between('function frame(ts)', '// ---------- boot ----------');

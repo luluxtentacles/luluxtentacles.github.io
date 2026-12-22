@@ -1131,6 +1131,7 @@ const TEST_SCENARIOS = {
   TCANAL:{label:'Test: Aster Canal sniper',mode:'sniper',locId:'canal',contract:true},
   TIRON:{label:'Ironwake overlook',mode:'sniper',locId:'foundry'},
   TCITY:{label:'City to subway',sequence:['TVCOPO','TPLATFORM','TTRAIN','TOFFICE','TCHASER'],locId:'metro'},
+  TTRANS:{label:'Test: all transitions loop',sequence:['TLINEOUT','TCARHELI','TSTREETENTRY','TBOARD','TELEVATOR','TUPSTAIRS'],locId:'avenue'},
   TFOUNDRY:{label:'Test: Ironwake Foundry rooms',mode:'vcop',style:'rooms',locId:'foundry'},
   TDATAHUB:{label:'Test: Glasswire Exchange sniper',mode:'sniper',locId:'datahub',contract:true},
   TTERMINAL:{label:'Test: Northline Terminal rooms',mode:'vcop',style:'rooms',locId:'terminal'},
@@ -1164,8 +1165,17 @@ export function makeTestContract(seedStr, route, difficulty = 'normal') {
   if(sc.sequence){
     const parts=sc.sequence.map(seed=>makeTestContract(seed,route,difficulty)),a=parts[0];
     const waves=parts.flatMap(p=>p.waves);routeAirTransfers(waves,seed,difficulty);waves[0].time=120*waves.length;if(code==='TELEVATOR')waves[1].arrivalKind='elevator';
-    waves.forEach((w,i)=>w.stageAreaLabel='area '+(i+1));
-    return {...a,id:'test-'+code.toLowerCase(),title:sc.label,waves,routeVantageOrder:waves.map(()=>0),routeLocations:waves.map(w=>w.location),routeTitles:waves.map(w=>w.locationTitle),routeVantages:waves.map(w=>w.vantage.name),modeOrder:waves.map(w=>w.mode),modes:waves.map(w=>w.mode),testCode:code};
+    const gallery = code === 'TTRANS';
+    if (gallery) {
+      for (const w of waves) {
+        w.chars = [];
+        w.bomb = null;
+        w.hostageCount = 0;
+        w.walkGroups = {};
+      }
+    }
+    waves.forEach((w,i)=>w.stageAreaLabel=gallery?('transition '+(i+1)):('area '+(i+1)));
+    return {...a,id:'test-'+code.toLowerCase(),title:sc.label,waves,gallery,routeVantageOrder:waves.map(()=>0),routeLocations:waves.map(w=>w.location),routeTitles:waves.map(w=>w.locationTitle),routeVantages:waves.map(w=>w.vantage.name),modeOrder:waves.map(w=>w.mode),modes:waves.map(w=>w.mode),testCode:code};
   }
   if(sc.roof){
     const waves=makeRoofOperation(seed,code==='TROOF'?2:3,difficulty);
