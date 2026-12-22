@@ -105,6 +105,12 @@ never fired there.
   stationary active sniper play, including transitions, route screens and
   chapter-clear reports.
 
+## sv145 — transition and loading corrections
+
+- Corrected the tunnel clip plane orientation for Three.js intersection clipping; the tunnel prism itself is now clipped from both area scenes rather than the surrounding world.
+- Route preparation is lazy: only the selected destination is streamed, avoiding four competing procedural builds during the stage-clear/route screens.
+- Final-stage clear prompt now explicitly says click/Enter to continue; Enter and Space also advance the resolved interstitial.
+
 ## Rules to keep
 
 - Bump the `?v=svNN` cache-buster on every JS change.

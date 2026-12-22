@@ -470,14 +470,10 @@ function createSampler(stage) {
 }
 
 // Clip prism around the connector: hides world geometry that pokes into the
-// tunnel while leaving the rest of each world untouched. A half-space plane
-// at the door line amputates every mesh in the world beyond that line — a
-// long wall running past the doorway loses everything past it even metres
-// sideways from the tunnel mouth. The prism is full connector width at the
-// source end and narrows to the destination doorway, so the destination
-// facade around its own door keeps rendering. Paired with
-// clipIntersection=true and outward-facing plane normals, three.js discards
-// exactly the fragments inside the prism.
+// tunnel while leaving the rest of each world untouched. The prism is full
+// connector width at the source end and narrows to the destination doorway.
+// With clipIntersection=true, planes point inward: only fragments inside the
+// complete prism satisfy every positive half-space and are discarded.
 function buildTunnelClip(exitA, enterA, M, connector, axis, perp) {
   const gapZ = connector.gap;
   const yLow = Math.min(exitA.floorY, M.placed.y) - 2.5;
@@ -493,17 +489,20 @@ function buildTunnelClip(exitA, enterA, M, connector, axis, perp) {
     const dir = b.clone().sub(a); dir.y = 0;
     let n = new THREE.Vector3(dir.z, 0, -dir.x).normalize();
     if (n.dot(perp) * Math.sign(latSrc || 1) < 0) n.negate();
+    // clipIntersection discards only the common positive half-space. Point
+    // normals inward so that common region is the tunnel prism itself.
+    n.negate();
     return new THREE.Plane().setFromNormalAndCoplanarPoint(n, a);
   };
   const walls = [
     wall(-srcHalf, -destHalf), wall(srcHalf, destHalf),
-    new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, yLow, 0)),
-    new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, yHigh, 0)),
+    new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, yLow, 0)),
+    new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, yHigh, 0)),
   ];
   return {
     walls,
-    sourceCap: new THREE.Plane().setFromNormalAndCoplanarPoint(axis.clone().negate(), P(0, zSrc)),
-    destCap: new THREE.Plane().setFromNormalAndCoplanarPoint(axis.clone(), P(0, zDest)),
+    sourceCap: new THREE.Plane().setFromNormalAndCoplanarPoint(axis.clone(), P(0, zSrc)),
+    destCap: new THREE.Plane().setFromNormalAndCoplanarPoint(axis.clone().negate(), P(0, zDest)),
   };
 }
 

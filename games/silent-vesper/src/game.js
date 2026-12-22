@@ -5,7 +5,7 @@ import {crewLimit,roofShell,outsideAccess,nextActivity,phaseGuard} from './conti
 import {restoreStairwellVolume} from './stairwell.js?v=sv127';
 import {roundTransferPath, transferKind} from './mission-transit.js?v=sv124';
 import {firstRailObstruction,stopShortOf} from './rail-clearance.js?v=sv126';
-import {createAreaTransition, destinationEntrance, destinationLocalPath, connectorSurfaceTexture, disposeSceneTree, preservedResources, vcopSceneKey} from './area-streaming.js?v=sv137';
+import {createAreaTransition, destinationEntrance, destinationLocalPath, connectorSurfaceTexture, disposeSceneTree, preservedResources, vcopSceneKey} from './area-streaming.js?v=sv145';
 import {desktopAim} from './desktop-aim.js?v=sv107';
 import {loadVehicleArt} from './asset-models.js?v=sv124';
 import {barragePattern,makeRocket,stepRocket,rocketHit,damageRocket,launcherDamage,machineAttackPlan} from './rocket-projectiles.js?v=sv108';
@@ -4526,10 +4526,10 @@ function queueRoutePreloads() {
   if (testScenarioForSeed(S.seedStr)
       || !Number.isInteger(S.pendingStage)
       || S.pendingStage < 0 || S.pendingStage >= STAGE_COUNT) return;
+  // Build only the route the player actually chooses. Preparing every
+  // alternative at once competes with the active renderer and causes frame
+  // spikes; the selected route streams behind the route screen instead.
   S.routePending = null;
-  // Keep jobs already streaming for this stage (the stats card starts them
-  // before the click); pumpRouteStream rebuilds any that mismatch the stage.
-  if (S.routeContracts) return;
   S.routeContracts = {};
 }
 function updateRouteLoadingStatus() {
@@ -4551,9 +4551,9 @@ function updateRouteLoadingStatus() {
     const pct = Math.round((job?.done ? 1 : job?.progress || 0) * 100);
     ui.routeLine.textContent = `Preparing ${label} · ${pct}% · this choice starts automatically when ready.`;
   } else {
-    ui.routeLine.textContent = ready === options.length
-      ? `All ${ready} entrances prepared. Choose where to go.`
-      : `${ready}/${options.length} entrances ready · ${Math.round(progress * 100)}% prepared. Choose any route; it will wait until ready.`;
+    ui.routeLine.textContent = ready
+      ? `${ready}/${options.length} entrances ready. Choose where to go.`
+      : 'Choose an entrance. Only that route will be prepared.';
   }
 }
 function pumpRouteStream(frameStarted){
@@ -4563,9 +4563,9 @@ function pumpRouteStream(frameStarted){
   // Round-robin every pending route inside one frame budget instead of
   // finishing them one at a time, so the route the player picks is likely
   // already built while the menu is still on screen.
-  const pending = S.routePending
-    ? [S.routePending, ...options.filter(r => r !== S.routePending)]
-    : options.filter(r => !S.routeContracts?.[r]?.done);
+  // Do no speculative work while the player is deciding. Once a route is
+  // selected, stream that one destination only.
+  const pending = S.routePending ? [S.routePending] : [];
   if (!pending.length) { updateRouteLoadingStatus(); return; }
   const end=Math.min(frameStarted+14,performance.now()+2);
   for (const route of pending) {
@@ -6556,6 +6556,11 @@ function bindEvents() {
     // transition screens: a held peek must never scroll the page or activate
     // a focused HUD button. Only real form fields keep native Space behaviour.
     if (space && !isTypingTarget(e)) e.preventDefault();
+    if (S.phase === 'resolved' && S.resolveGate && (k === 'Enter' || space)) {
+      advanceResolvedOnInput();
+      e.preventDefault();
+      return;
+    }
     if (S.phase === 'route') {
       if (/^[1-2]$/.test(k)) { chooseRoute(S.routeOptions?.[Number(k)-1]); e.preventDefault(); }
       else if (k === 'Enter' && !e.target?.closest?.('[data-entry-route],button')) { chooseRoute(S.routeOptions?.[0]); e.preventDefault(); }
@@ -8063,8 +8068,8 @@ function drawResolveCard(g, w, h) {
   const stageClear = S.transitionAction === 'stage';
   const opts = S.routeOptions || [];
   const routeJobs = S.routeContracts || {};
-  const routePreloadActive = stageClear && opts.length > 0;
-  const routeLoadPending = routePreloadActive && opts.some(route => !routeJobs[route]?.done);
+  const routePreloadActive = stageClear && !!S.routePending && opts.length > 0;
+  const routeLoadPending = routePreloadActive && !routeJobs[S.routePending]?.done;
   const loadPending = stageClear ? routeLoadPending
     : !!((streamJob && !streamJob.done) || (S.railPrep && !(S.railPrep.done && S.railPrep.desc === null)));
   const waveLoadPct = () => {
@@ -8095,7 +8100,7 @@ function drawResolveCard(g, w, h) {
         ? (routeLoadPending
             ? `${Math.round(loadPct * 100)}% · ROUTES PREPARING · CLICK TO CHOOSE`
             : 'ROUTES READY · CLICK TO CHOOSE')
-        : 'CLICK TO FINISH WATCH')
+        : (opts.length ? 'CLICK / ENTER TO CHOOSE ROUTE' : 'CLICK / ENTER TO CONTINUE'))
     : loadPending
       ? (waitFlash
           ? `${Math.round(loadPct * 100)}% · LOADING…`
