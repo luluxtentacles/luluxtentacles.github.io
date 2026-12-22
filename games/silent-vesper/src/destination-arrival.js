@@ -333,7 +333,7 @@ export function buildDeparture(scene,from,to,oldCam,oldLook,obstacles=[]){
        box(3.6,.18,1.4,0,-.09,-2.9,floor);box(3.7,.21,1.4,0,3.28,-2.9,metal);
        for(const side of [-1,1])box(.18,3.3,1.4,side*1.75,1.65,-2.9,metal);
      }
-     for(const {leaf,side,axis="x"} of root.userData.exitLeaves)leaf.position[axis]=side*1.77;
+     for(const {leaf,side,axis="x"} of root.userData.exitLeaves)leaf.position[axis]=side*.58;
      if(from.arcadeLayout.train||to.arcadeLayout?.train){
        const line=new THREE.MeshBasicMaterial({color:0x51dfbd});
        for(const side of [-1,1]){

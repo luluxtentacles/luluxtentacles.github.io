@@ -185,6 +185,31 @@ never fired there.
   and `stage-layout` probes pass; full suite remains at the same 11 known
   failures.
 
+## sv156 — real joined transitions; doorway billboard retired
+
+- Deleted `src/door-portal.js` and its test. `exit-side-street` no longer
+  renders a flat destination image; the shared scene host is the default path
+  for the gallery's walkable joins, including `roof-heli`.
+- VCOP departures trim to the actual exit gate, exit leaves start closed and
+  slide open on approach, the destination entrance aligns after the real
+  connector, and both worlds are clipped at their doorway planes. Meshes that
+  lie wholly on the clipped side are hidden so the host does not submit both
+  full worlds.
+- `roof-heli` joins through the shared host using its helipad/parked-helicopter
+  departure; `linked-roof-landing` keeps its single-scene helicopter/rope
+  shared arrival. Prepared stages suspend/resume cleanly behind the stats card,
+  and backing out releases the prebuilt stage and destination preview.
+- Clipped shader variants are compiled by a 48×27 offscreen warmup render
+  during rail prep; the old `compileAsync` wait (which ignores clipping) is
+  gone.
+- Verified: `node --check` on changed modules;
+  `node test/shared-transition-joins.test.mjs` (14 real geometry joins + 1
+  linked-roof shared arrival, culling, suspend/resume, warmup);
+  `transition-gallery`, `stage-preload`, `stage-layout`, `route-loading` pass;
+  full suite failure set unchanged from sv155 (10 known pre-existing failures).
+  Not browser-rendered: the in-app browser blocks loopback origins and no
+  external-browser run was authorized.
+
 ## Rules to keep
 
 - Bump the `?v=svNN` cache-buster on every JS change.

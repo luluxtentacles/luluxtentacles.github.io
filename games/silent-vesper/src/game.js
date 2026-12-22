@@ -5,9 +5,8 @@ import {crewLimit,roofShell,outsideAccess,nextActivity,phaseGuard} from './conti
 import {restoreStairwellVolume} from './stairwell.js?v=sv127';
 import {roundTransferPath, transferKind} from './mission-transit.js?v=sv124';
 import {firstRailObstruction,stopShortOf} from './rail-clearance.js?v=sv126';
-import {createAreaTransition, destinationEntrance, destinationLocalPath, connectorSurfaceTexture, vcopSceneKey} from './area-streaming.js?v=sv151';
+import {createAreaTransition, destinationEntrance, destinationLocalPath, connectorSurfaceTexture, vcopSceneKey, trimDepartureAtGate, warmSharedStage} from './area-streaming.js?v=sv156';
 import {planStageLayout, applyStageLayout, STAGE_AREA_GAP} from './stage-layout.js?v=sv153';
-import {buildDoorPortal, renderDoorPortal, disposeDoorPortal, supportsDoorPortal} from './door-portal.js?v=sv154';
 import {desktopAim} from './desktop-aim.js?v=sv107';
 import {loadVehicleArt} from './asset-models.js?v=sv124';
 import {barragePattern,makeRocket,stepRocket,rocketHit,damageRocket,launcherDamage,machineAttackPlan} from './rocket-projectiles.js?v=sv108';
@@ -34,7 +33,7 @@ import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, 
 import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=sv107';
 import { rushViews, rushInFrame, rushDestinations, rushArrived, addHitStagger, markProximity, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv107';
 import { rocketCommander, isRocketActor, rocketLockSeconds, chasePeekFuse } from './aim-budget.js?v=sv133';
-import { buildDestinationArrival, buildDeparture, arrivalPose, buildInsertionHelicopter } from './destination-arrival.js?v=sv149';
+import { buildDestinationArrival, buildDeparture, arrivalPose, buildInsertionHelicopter } from './destination-arrival.js?v=sv156';
 import { aerialPose } from './aerial-flight.js?v=sv108';
 import { avenueWalkable, avenueStairPath, bridgeEscape, onAvenueBridge, sniperNavPath, sniperExitPortals, sniperExitPath } from './sniper-nav.js?v=sv107';
 import {railHeading,sampleHeading,railProgress,railTravelDuration,carStopProgress,pullAway} from './rail-motion.js?v=sv108';
@@ -1606,7 +1605,7 @@ function queueNextEnvironment() {
   releasePreparedOutside(contract, [index]);
   streamJob = {contract,index,done:false,progress:0};
   streamJob.work = streamWave(contract,index,streamJob);
-  S.railPrep = null;
+  cancelRailPrep();
 }
 function pumpAreaStream(frameStarted) {
   pumpSceneDisposals(frameStarted);
@@ -2132,10 +2131,6 @@ function clearAreaProps() {
 
 function releaseArrivalRoot(root = S.arrivalRoot) {
   if (!root) return;
-  if (root.userData?.doorPortal) {
-    disposeDoorPortal(root.userData.doorPortal);
-    root.userData.doorPortal = null;
-  }
   restoreStairwellVolume(root);
   root.removeFromParent();
   disposeOwned(root);
@@ -4617,7 +4612,7 @@ function beginRun(seedStr, startAt, preparedContract = null) {
   S.popups = [];
   S.transition = 0; S.transitionAction = null;
   S.resolveGate = false; S.resolveWait = 0;
-  S.railPrep = null;
+  cancelRailPrep();
   for (const el of ui.seedShows) el.textContent = S.seedStr;
   try { history.replaceState(null, '', `?seed=${S.seedStr}`); } catch (e) { /* ignore */ }
   startStage(clamp(startAt || 0, 0, STAGE_COUNT - 1), preparedContract);
@@ -4749,7 +4744,7 @@ function resetWave(title, sub) {
   S.transition = 1.6;
   S.transitionAction = 'retry';
   S.resolveGate = false;
-  S.railPrep = null;
+  cancelRailPrep();
   setPhase('resolved');
   updateHud();
 }
@@ -4835,6 +4830,7 @@ function* buildRailSteps(nextIdx, opts) {
   const set=buildDeparture(scene,fromWave,nextWave,oldCam,oldLook,vcopNavExtras());
   yield;
   if(set?.routeBlocked||!Array.isArray(set?.points)||set.points.length<2)return {intro:true,nextIdx,toCam,toLook,opts,routeBlocked:true};
+  if (!set.continuous && !set.carStop && set.root?.userData?.gate) trimDepartureAtGate(set);
   const railLength=set.points.reduce((sum,p,i)=>sum+(i?new THREE.Vector3(...p).distanceTo(new THREE.Vector3(...set.points[i-1])):0),0);
   if(railLength<.25){set.root?.removeFromParent();return {intro:true,nextIdx,toCam,toLook,opts,routeBlocked:true};}
   if(set.carStop)arrivalPose(set,0);
@@ -4844,52 +4840,14 @@ function* buildRailSteps(nextIdx, opts) {
     const block=firstRailObstruction(scene,set.points,[S.crowdGroup,S.playerCover,...doors]);
     if(block){const safe=stopShortOf(set.points,block);set.points=safe;if(safe.length<2){set.root?.removeFromParent();return {intro:true,nextIdx,toCam,toLook,opts,routeBlocked:true};}set.target=safe.at(-1);set.dur=Math.max(set.carStop?3.6:.8,railTravelDuration(safe.reduce((n,p,i)=>i?n+new THREE.Vector3(...p).distanceTo(new THREE.Vector3(...safe[i-1])):n,0),set.kind));}
   }
-  if (supportsDoorPortal(set.kind)) {
-    try {
-      const destEntry = prepareWaveEntry(S.contract, nextIdx);
-      const toScene = destEntry?.scene;
-      if (toScene && toScene !== scene) {
-        const portal = buildDoorPortal({
-          depSet: set, fromWave, toWave: nextWave, toScene,
-          oldCam, oldLook, fov: wideCam?.fov || 60,
-        });
-        if (portal) {
-          set.arrivalSet = portal.arrivalSet;
-          if (rendererW) renderDoorPortal(rendererW, portal);
-        }
-      }
-    } catch (e) { console.warn('Door portal skipped', e); }
-  }
   yield;
   let desc = null;
   try { desc = buildSharedTransition(nextIdx,opts,fromWave,nextWave,oldCam,oldLook,set,linkedRoof); }
   catch (e) { console.warn('Rail prep: shared transition failed; legacy walk will be used', e); desc = null; }
-  if (desc?.stage && rendererW?.compileAsync) {
-    // The destination preview already contains its prepared civilian rigs;
-    // streamWave has warmed the complete cast. Keep those roots in place here.
-    let warmupFailed = false;
-    const warmers = [[rendererW, wideCam], [rendererL, scopeCam]];
-    for (const [renderer, cam] of warmers) {
-      if (!renderer?.compileAsync || !cam) continue;
-      yield;
-      let done = false, ok = false;
-      try {
-        renderer.compileAsync(desc.stage.host, cam).then(
-          () => { done = true; ok = true; },
-          error => { console.warn('Shared transition shader warmup failed', error); done = true; },
-        );
-      } catch (error) { console.warn('Shared transition shader warmup unavailable', error); done = true; }
-      const deadline = performance.now() + 6500;
-      while (!done && performance.now() < deadline) yield;
-      if (!done || !ok) { warmupFailed = true; break; }
-    }
-    if (warmupFailed) {
-      // A device that cannot compile the joined scene should use the legacy
-      // fade/arrival path, not compile many clipped materials on click.
-      if (desc.preview) desc.preview.removeFromParent();
-      try { desc.stage.release(); } catch (error) { console.warn('Shared transition cleanup skipped', error); }
-      desc = null;
-    }
+  if (desc?.stage) {
+    yield;
+    if (rendererW) desc.warmed = warmSharedStage(rendererW, desc.stage, wideCam?.aspect || 16 / 9, wideCam?.fov || 60);
+    desc.stage.suspend?.();
   }
   return {nextIdx,opts,fromWave,nextWave,oldCam,oldLook,toCam,toLook,set,desc};
 }
@@ -4991,17 +4949,11 @@ function logTransitionFallback(reason, expected = false) {
   if (expected) console.info(line); else console.warn(line);
 }
 function buildSharedTransition(nextIdx, opts, fromWave, nextWave, oldCam, oldLook, set, linkedRoof) {
-  // Retired as the default transition. Rendering two full worlds in one host
-  // doubled every walk frame's cost, overlapped the areas' geometry and
-  // blended their skies, and the connector bore read as a dead end. The
-  // classic path walks out, dips through black and walks into the already
-  // streamed destination instead. The machinery stays here for the test
-  // suite and for the doorway-swap rework until that lands.
-  return null;
-  if (linkedRoof || set.continuous || set.parkedHeli || set.flightCabin) { logTransitionFallback('unjoinable pair (linked roof / heli / flight)', true); return null; }
-  if (nextWave.airborne || nextWave.roofLanding) { logTransitionFallback('destination airborne or roof landing', true); return null; }
-  if (fromWave.airborne || !scene) { logTransitionFallback('source airborne or no scene', true); return null; }
   const kind = transferKind(fromWave, nextWave);
+  const airJoin = kind === 'roof-heli';
+  if (linkedRoof || set.continuous || (set.parkedHeli && !airJoin) || set.flightCabin) { logTransitionFallback('unjoinable pair (linked roof / heli / flight)', true); return null; }
+  if ((nextWave.airborne && !airJoin) || nextWave.roofLanding) { logTransitionFallback('destination airborne or roof landing', true); return null; }
+  if (fromWave.airborne || !scene) { logTransitionFallback('source airborne or no scene', true); return null; }
   if (kind === 'car-continuation') { logTransitionFallback('car continuation', true); return null; }
   let destEntry = null;
   try { destEntry = prepareWaveEntry(S.contract, nextIdx); } catch (e) { console.warn('Destination preparation failed; using legacy transfer', e); logTransitionFallback('destination preparation threw'); return null; }
@@ -5034,6 +4986,7 @@ function buildSharedTransition(nextIdx, opts, fromWave, nextWave, oldCam, oldLoo
 // geometry already exists, so the commit frame has no stall.
 function commitSharedTransition(desc, nextIdx, opts, fromWave, nextWave, oldCam, oldLook, set, linkedRoof) {
   const stage = desc.stage;
+  stage.resume?.();
   scene = stage.host;
   if (renderPassW) renderPassW.scene = scene;
   if (renderPassL) renderPassL.scene = scene;
@@ -5080,6 +5033,19 @@ function cancelSharedStage() {
     if (S.rail.preview) S.rail.preview.removeFromParent();
     S.rail = null;
   }
+}
+// A prebuilt shared stage owns its destination preview until the click commits
+// it. Backing out on the clear card must detach both instead of leaving the
+// joined host and the preview parked on prepared scenes.
+function cancelRailPrep() {
+  const rp = S.railPrep;
+  S.railPrep = null;
+  if (!rp?.desc) return;
+  if (rp.desc.preview) rp.desc.preview.removeFromParent();
+  if (rp.desc.stage && !rp.desc.stage.activated) {
+    try { rp.desc.stage.release(); } catch (e) { console.warn('Prepared transition cleanup skipped', e); }
+  }
+  rp.desc = null;
 }
 function beginArrival(nextIdx,opts,fromWave,oldCam,oldLook,toCam,toLook,fastHandoff=false,preparedArrival=null){
   restoreStairwellVolume(S.rail?.set?.root);
@@ -5236,7 +5202,7 @@ function returnToMenu() {
   S.transition = 0;
   S.transitionAction = null;
   S.resolveGate = false; S.resolveWait = 0;
-  S.railPrep = null;
+  cancelRailPrep();
   S.mouseAim = null;
   clearAreaProps();
   S.peekVis = 0;
@@ -8850,8 +8816,6 @@ function drawFx() {
 
 // ---------- render loop ----------
 function render() {
-  const portal = S.rail?.mode === 'departure' ? S.rail.set?.root?.userData?.doorPortal : null;
-  if (portal && rendererW) renderDoorPortal(rendererW, portal);
   const showScope = S.phase === 'playing' && !S.rail && !S.arcadeView;
   if (lensEl) lensEl.style.display = showScope ? '' : 'none';
   if (rendererW && scene) {

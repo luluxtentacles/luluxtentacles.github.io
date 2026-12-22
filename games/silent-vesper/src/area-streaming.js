@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import {sampleTransfer, roundTransferPath} from './mission-transit.js?v=sv124';
 import {planVcopPath} from './vcop-nav.js?v=sv150';
 import {firstRailObstruction} from './rail-clearance.js?v=sv126';
-import {railProgress, sampleHeading, railHeading} from './rail-motion.js?v=sv108';
+import {railProgress, sampleHeading, railHeading, railTravelDuration} from './rail-motion.js?v=sv108';
 
 export const TRANSITION_EYE = 1.62;
 const clamp01 = x => Math.max(0, Math.min(1, x));
@@ -36,6 +36,71 @@ const flat = v => new THREE.Vector3(v.x, 0, v.z);
 function lookDir(yaw, pitch) {
   const c = Math.cos(pitch);
   return new THREE.Vector3(Math.cos(yaw) * c, Math.sin(pitch), Math.sin(yaw) * c);
+}
+
+// Return the prefix of a polyline ending near `endPoint`, optionally backed
+// off along the path. Used to stop synthetic departure walks at the real exit
+// leaf plane instead of letting them wander into the connector gap.
+export function trimTransferPath(points, endPoint, backoff = 0) {
+  if (!Array.isArray(points) || points.length < 2) return null;
+  const pts = points.map(V);
+  const end = V(endPoint);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), ab = new THREE.Vector3(), ap = new THREE.Vector3();
+  let best = null;
+  for (let i = 1; i < pts.length; i++) {
+    a.copy(pts[i - 1]); b.copy(pts[i]); ab.copy(b).sub(a);
+    const len2 = ab.lengthSq();
+    if (len2 < 1e-9) continue;
+    ap.copy(end).sub(a);
+    const t = Math.max(0, Math.min(1, ap.dot(ab) / len2));
+    const q = a.clone().addScaledVector(ab, t);
+    const d2 = q.distanceToSquared(end);
+    if (!best || d2 < best.d2) best = { d2, i, q };
+  }
+  if (!best) return null;
+  let upTo = 0;
+  for (let i = 1; i < best.i; i++) upTo += pts[i].distanceTo(pts[i - 1]);
+  upTo += best.q.distanceTo(pts[best.i - 1]);
+  const stopAt = Math.max(0, upTo - Math.max(0, backoff));
+  const out = [pts[0].clone()];
+  let run = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const a2 = pts[i - 1], b2 = pts[i], seg = a2.distanceTo(b2);
+    if (seg < 1e-9) continue;
+    if (run + seg >= stopAt) {
+      const t = Math.max(0, Math.min(1, (stopAt - run) / seg));
+      if (t > 1e-4) out.push(a2.clone().lerp(b2, t));
+      break;
+    }
+    out.push(b2.clone());
+    run += seg;
+  }
+  const cleaned = [];
+  for (const p of out) {
+    if (!cleaned.length || V(cleaned.at(-1)).distanceTo(p) > 1e-4) cleaned.push([p.x, p.y, p.z]);
+  }
+  return cleaned.length >= 2 ? cleaned : null;
+}
+
+// Pull a submitted departure rail back to the physical exit gate. The source
+// world is clipped at that same plane and the real connector continues from
+// there, so the fake landing beyond the door is never part of the view.
+export function trimDepartureAtGate(depSet, backoff = 0) {
+  const gate = depSet?.root?.userData?.gate;
+  if (!gate || !Array.isArray(depSet.points)) return false;
+  const oldTarget = V(depSet.target), oldLook = V(depSet.look);
+  const heading = oldLook.clone().sub(oldTarget);
+  if (heading.lengthSq() < 1e-6) heading.set(0, 0, -1);
+  heading.normalize();
+  const trimmed = trimTransferPath(depSet.points, V(gate), backoff);
+  if (!trimmed) return false;
+  depSet.points = trimmed;
+  const last = V(trimmed.at(-1));
+  depSet.target = last.toArray();
+  depSet.look = last.clone().add(heading).toArray();
+  const len = trimmed.reduce((sum, p, i) => i ? sum + V(p).distanceTo(V(trimmed[i - 1])) : 0, 0);
+  depSet.dur = Math.max(0.8, railTravelDuration(len, depSet.kind, false));
+  return true;
 }
 
 // Cache keys must tell two procedural layouts of the same location apart.
@@ -696,16 +761,41 @@ export function createAreaTransition(opts) {
       if (o.name === '360-degree-background' || o.name === 'flight-sky' ||
           (o.userData?.keepBackdrop && o.name !== 'continuous-city-foundation')) return;
       const original = o.material;
-      clippedMeshes.push({o, original});
-      o.material = Array.isArray(original) ? original.map(copy) : copy(original);
+      const clipped = Array.isArray(original) ? original.map(copy) : copy(original);
+      clippedMeshes.push({o, original, clipped, plane});
+      o.material = clipped;
     });
   }
   partition(fromScene, sourcePlane);
   partition(toScene, destinationPlane);
+  // The fragment clip removes the far side visually, but Three still traverses
+  // and submits those meshes. Hide any mesh whose whole bounds lie on the
+  // clipped-away side so the two worlds do not double the draw calls.
+  const culledMeshes = [];
+  for (const rec of clippedMeshes) {
+    const o = rec.o;
+    if (!o?.isMesh || !o.geometry) continue;
+    const box = new THREE.Box3().setFromObject(o);
+    if (box.isEmpty()) continue;
+    const center = box.getCenter(new THREE.Vector3());
+    const radius = box.getSize(new THREE.Vector3()).length() * 0.5;
+    if (rec.plane.distanceToPoint(center) + radius < -0.05) {
+      o.visible = false;
+      culledMeshes.push(o);
+    }
+  }
+  function applyPartitions() {
+    for (const rec of clippedMeshes) rec.o.material = rec.clipped;
+    for (const o of culledMeshes) o.visible = false;
+  }
+  function suspendPartitions() {
+    for (const rec of clippedMeshes) rec.o.material = rec.original;
+    for (const o of culledMeshes) o.visible = true;
+  }
   function restorePartitions() {
-    for (const {o, original} of clippedMeshes) o.material = original;
+    suspendPartitions();
     for (const m of clippedMaterials) m.dispose();
-    clippedMeshes.length = clippedMaterials.length = 0;
+    clippedMeshes.length = clippedMaterials.length = culledMeshes.length = 0;
   }
 
   // Lighting rigs of both scenes. Global lights (hemisphere / directional /
@@ -740,6 +830,8 @@ export function createAreaTransition(opts) {
       ...(fromScene.userData?.exitLeaves || []),
       ...(depSet.root?.userData?.exitLeaves || []),
     ])),
+    clippedMeshes,
+    culledMeshes,
     dur: Math.max(1.15, total / 7.0),
     fadeFree: true,
     activated: false,
@@ -753,6 +845,13 @@ export function createAreaTransition(opts) {
     const s = sampler.sample(k);
     return s.leg === 'destination' ? s : null;
   };
+  // Prep runs while the old area is still visible behind the stats card.
+  // Suspend the clip/cull while prebuilding; re-apply it when the host commits.
+  stage.suspend = () => {
+    suspendPartitions();
+    stage.sourceLeaves.forEach(({leaf,axis='x'},i)=>{ leaf.position[axis]=sourceDoorPositions[i]; });
+  };
+  stage.resume = () => applyPartitions();
   // Detach both environments and hand the destination back at identity.
   stage.activate = () => {
     if (stage.activated) return toScene;
@@ -761,6 +860,7 @@ export function createAreaTransition(opts) {
     restorePartitions();
     for (const o of hiddenBackdrops) o.visible = true;
     for (const l of lights) l.light.intensity = l.base;
+    for (const o of culledMeshes) o.visible = true;
     fromRoot.remove(fromScene);
     toRoot.remove(toInner);
     toInner.remove(toScene);
@@ -781,6 +881,7 @@ export function createAreaTransition(opts) {
       restorePartitions();
     for (const o of hiddenBackdrops) o.visible = true;
       for (const l of lights) l.light.intensity = l.base;
+      for (const o of culledMeshes) o.visible = true;
       if (fromScene.parent === fromRoot) fromRoot.remove(fromScene);
       if (toScene.parent === toInner) toInner.remove(toScene);
       host.remove(connector.group);
@@ -791,4 +892,40 @@ export function createAreaTransition(opts) {
     host.environment = null;
   };
   return stage;
+}
+
+// Compile the real clipped-material shaders by rendering one offscreen frame.
+// compileAsync() ignores clipping state in Three r170/r185, so without this the
+// first transition frame pays for every clipped variant at once.
+export function warmSharedStage(renderer, stage, aspect = 16 / 9, fov = 60) {
+  if (!renderer || !stage || !stage.host || !stage.sample) return false;
+  const prevTarget = renderer.getRenderTarget?.();
+  const prevAutoClear = renderer.autoClear;
+  const prevFrustum = [];
+  const rt = new THREE.WebGLRenderTarget(48, 27, { depthBuffer: true, stencilBuffer: false });
+  try {
+    const pose = stage.sample(0);
+    const cam = new THREE.PerspectiveCamera(fov, aspect, 0.1, 1500);
+    cam.position.copy(pose.cam);
+    cam.lookAt(pose.look);
+    cam.updateMatrixWorld(true);
+    for (const rec of stage.clippedMeshes || []) {
+      if (!rec?.o) continue;
+      prevFrustum.push([rec.o, rec.o.frustumCulled]);
+      rec.o.frustumCulled = false;
+    }
+    renderer.setRenderTarget(rt);
+    renderer.autoClear = true;
+    renderer.clear();
+    renderer.render(stage.host, cam);
+    return true;
+  } catch (e) {
+    console.warn('Shared transition warmup skipped', e);
+    return false;
+  } finally {
+    for (const [o, value] of prevFrustum) o.frustumCulled = value;
+    renderer.setRenderTarget(prevTarget);
+    renderer.autoClear = prevAutoClear;
+    rt.dispose();
+  }
 }
