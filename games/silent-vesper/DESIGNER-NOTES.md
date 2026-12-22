@@ -138,6 +138,23 @@ never fired there.
 - GPU scene disposal, destination texture inventory and VCOP sight snapshots yield across frames. Corpse mixers stop after their death animation, and animated scene/chase work pauses during the clear card.
 - Added regression checks for blocked exits, pathfinding bounds, deferred reserve work and streamed visibility snapshots.
 
+## sv153 — whole-stage preload and separation
+
+- Stage start now preloads every area of the chapter behind the existing
+  loading screen: generated area scenes, cast rigs, textures, and shaders.
+  The start card reports chapter, area, and percent; choosing a route now
+  preloads the entire next stage behind the route screen.
+- Preloaded areas stay in separate detached scenes; only the active scene is
+  handed to the renderer, so two worlds are never mounted together.
+- Added `stage-layout.js`: each area's content bounds (excluding sky domes and
+  backdrop planes) produce a non-overlapping `+X` layout with a 24 m gap,
+  recorded as `stageOffset`/`stageBounds` for a future joined-world mount.
+- The end-of-level summary and click/Enter/Space continue gate are unchanged;
+  once preloaded, next-area rail prep completes and the card is ready.
+- Verified: `node --check src/game.js`, `node test/stage-preload.test.mjs`,
+  `node test/stage-layout.test.mjs`; the full suite remains at the 11 known
+  pre-existing/stale failures (no new failures).
+
 ## Rules to keep
 
 - Bump the `?v=svNN` cache-buster on every JS change.

@@ -6,6 +6,7 @@ import {restoreStairwellVolume} from './stairwell.js?v=sv127';
 import {roundTransferPath, transferKind} from './mission-transit.js?v=sv124';
 import {firstRailObstruction,stopShortOf} from './rail-clearance.js?v=sv126';
 import {createAreaTransition, destinationEntrance, destinationLocalPath, connectorSurfaceTexture, vcopSceneKey} from './area-streaming.js?v=sv151';
+import {planStageLayout, applyStageLayout, STAGE_AREA_GAP} from './stage-layout.js?v=sv153';
 import {desktopAim} from './desktop-aim.js?v=sv107';
 import {loadVehicleArt} from './asset-models.js?v=sv124';
 import {barragePattern,makeRocket,stepRocket,rocketHit,damageRocket,launcherDamage,machineAttackPlan} from './rocket-projectiles.js?v=sv108';
@@ -1488,7 +1489,7 @@ function* streamWave(contract, index, job = null) {
     .filter(([renderer,cam]) => renderer?.compileAsync && cam && dest !== scene);
   let compDone = 0;
   for (const [renderer,cam] of compJobs) {
-    while (S.phase !== 'resolved' && S.phase !== 'route' && S.phase !== 'rail') yield;
+    while (S.phase !== 'resolved' && S.phase !== 'route' && S.phase !== 'rail' && S.phase !== 'loading') yield;
     yield;
     const cast = new THREE.Group();
     for (const rig of rigs) if (rig) cast.add(rig.root);
@@ -1505,9 +1506,100 @@ function* streamWave(contract, index, job = null) {
   }
   if (!compJobs.length) { prog.comp = 1; bump(); }
 }
+// Build every area of a stage behind the loading/route screen. Areas keep
+// their generated scenes and rigs in the prepared caches, so a transition is
+// only a visibility/state swap rather than a synchronous build.
+function* streamStage(contract, job = null) {
+  const waves = contract?.waves || [];
+  for (let i = 0; i < waves.length; i++) {
+    const waveJob = { progress: 0 };
+    const work = streamWave(contract, i, waveJob);
+    for (;;) {
+      const step = work.next();
+      if (job) job.progress = (i + Math.max(0, Math.min(1, waveJob.progress || 0))) / Math.max(1, waves.length);
+      if (step.done) break;
+      yield;
+    }
+  }
+  if (job) job.progress = 1;
+}
+let stagePreload = null;
+function stagePreloaded(contract) {
+  return !!(contract && stagePreload?.contract === contract && stagePreload.done);
+}
+function stageAreaScenes(contract) {
+  const out = new Map();
+  for (let i = 0; i < (contract?.waves?.length || 0); i++) {
+    const wave = contract.waves[i];
+    if (!wave) continue;
+    const locId = wave.location || contract.location;
+    let scene = null;
+    if (wave.mechanicalEncounter) scene = WORLD_SCENES['machine-' + wave.mechanicalEncounter]?.scene || null;
+    else if (wave.mode === 'chase') scene = CHASE_SCENES[wave.forwardChase ? 'forward' : 'rear']?.scene || null;
+    else if (wave.missionLayout || (!wave.airSniper && (wave.mode === 'vcop' || wave.arcade || wave.vantage?.arcade))) {
+      const prepared = preparedVcop.get(wave);
+      if (prepared?.scene) scene = prepared.scene;
+      else {
+        const active = VCOP_SCENES[locId];
+        const lay = wave.missionLayout || wave.arcadeLayout || VCOP_LAYOUT;
+        if (active?.scene && active.key === vcopSceneKey(locId, lay)) scene = active.scene;
+      }
+    } else scene = WORLD_SCENES[locId]?.scene || null;
+    if (scene && !out.has(scene)) out.set(scene, { id: i, scene });
+  }
+  return [...out.values()];
+}
+function prepareStageLayout(contract, job) {
+  if (!job || job.layout) return job?.layout || null;
+  try {
+    job.layout = applyStageLayout(planStageLayout(stageAreaScenes(contract), STAGE_AREA_GAP));
+  } catch (e) {
+    console.warn('Stage separation layout skipped', e);
+    job.layout = [];
+  }
+  return job.layout;
+}
+function pumpStagePreload(frameStarted) {
+  const job = stagePreload;
+  if (!job || job.done) return;
+  if (!job.work) job.work = streamStage(job.contract, job);
+  const deadline = Math.min(frameStarted + 14, performance.now() + 12);
+  try {
+    let steps = 0;
+    while (steps < 240 && (steps === 0 || performance.now() < deadline)) {
+      if (job.work.next().done) { job.done = true; job.progress = 1; break; }
+      steps++;
+    }
+  } catch (e) {
+    console.warn('Stage preload failed; starting on demand', e);
+    stagePreload = null;
+    bootStatus('Preload skipped; building this area on demand.');
+    try {
+      beginRun(S.seedStr, job.index);
+      if (ui?.startBtn) { ui.startBtn.disabled = false; ui.startBtn.textContent = 'begin the watch'; }
+      bootStatus('');
+    } catch (err) { showBootFailure('Could not prepare this area.', err); }
+    return;
+  }
+  const waves = job.contract?.waves?.length || 1;
+  const pct = Math.round(Math.max(0, Math.min(1, job.progress || 0)) * 100);
+  const area = Math.min(waves, Math.floor((job.progress || 0) * waves) + 1);
+  if (ui?.startBtn) ui.startBtn.textContent = `preparing ${pct}%`;
+  bootStatus(`Preparing chapter ${job.index + 1} · area ${area}/${waves} · ${pct}%`);
+  if (job.done) {
+    prepareStageLayout(job.contract, job);
+    try {
+      beginRun(S.seedStr, job.index, job.contract);
+      if (ui?.startBtn) { ui.startBtn.disabled = false; ui.startBtn.textContent = 'begin the watch'; }
+      bootStatus('');
+    } catch (err) { showBootFailure('Could not prepare this area.', err); }
+  }
+}
 function queueNextEnvironment() {
   const contract = S.contract, index = S.waveIdx + 1;
   if (!contract?.waves[index]) { streamJob=null; return; }
+  // Whole-stage preload already owns every wave; do not rebuild or discard it.
+  if (stagePreloaded(contract)) { streamJob=null; return; }
   if (streamJob?.contract===contract && streamJob.index===index) return;
   releasePreparedOutside(contract, [index]);
   streamJob = {contract,index,done:false,progress:0};
@@ -4447,13 +4539,14 @@ function updateOverlay() {
 
 }
 
-function startStage(i) {
+function startStage(i, preparedContract = null) {
   const fromWave=S.phase==='route'?S.wave:null;
   const testCode = testScenarioForSeed(S.seedStr);
   const cachedJob = S.routeContracts?.[S.route];
-  const c = testCode ? makeTestContract(S.seedStr, S.route, S.difficulty)
-    : (cachedJob && cachedJob.stage === i ? cachedJob.contract : makeStageContract(S.seed, i, S.route, S.difficulty));
+  const c = preparedContract || (testCode ? makeTestContract(S.seedStr, S.route, S.difficulty)
+    : (cachedJob && cachedJob.stage === i ? cachedJob.contract : makeStageContract(S.seed, i, S.route, S.difficulty)));
   if (cachedJob && cachedJob.stage !== i) S.routeContracts = null;
+  if (!stagePreloaded(c)) stagePreload = null;
   S.contract = c;
   if(c.testMode){S.strikes=0;S.reserves={smg:Infinity,shotgun:Infinity};}
   S.contractIdx = testCode ? 0 : i;
@@ -4479,7 +4572,7 @@ function startStage(i) {
   if (canvasEl && canvasEl.focus) canvasEl.focus({ preventScroll: true });
 }
 
-function beginRun(seedStr, startAt) {
+function beginRun(seedStr, startAt, preparedContract = null) {
   ensureAudio();
   S.weapon='pistol';S.arcadeWeapon='pistol';S.reserves={smg:0,shotgun:0};S.ammoAwarded=new Set();S.fireCooldown=0;S.triggerHeld=null;
   S.seedStr = String(seedStr).toUpperCase();
@@ -4500,7 +4593,7 @@ function beginRun(seedStr, startAt) {
   S.rail = null;
   S.routeContracts = null;
   streamJob=null;
-  releasePreparedOutside(null);
+  releasePreparedOutside(preparedContract);
   S.timeBonus = 0;
   clearEnemyTracers();
   S.shells = [];
@@ -4512,7 +4605,7 @@ function beginRun(seedStr, startAt) {
   S.railPrep = null;
   for (const el of ui.seedShows) el.textContent = S.seedStr;
   try { history.replaceState(null, '', `?seed=${S.seedStr}`); } catch (e) { /* ignore */ }
-  startStage(clamp(startAt || 0, 0, STAGE_COUNT - 1));
+  startStage(clamp(startAt || 0, 0, STAGE_COUNT - 1), preparedContract);
 }
 
 function comboMult() {
@@ -4596,7 +4689,7 @@ function pumpRouteStream(frameStarted){
       if(!job || job.stage!==stage){
         const contract=makeStageContract(S.seed,stage,route,S.difficulty);
         job=jobs[route]={stage,contract,done:false,progress:0};
-        job.work=streamWave(contract,0,job);
+        job.work=streamStage(contract,job);
       } else if(!job.done) {
         do {if(job.work.next().done){job.done=true;job.progress=1;break;}}while(performance.now()<end);
       }
@@ -4619,10 +4712,14 @@ function chooseRoute(route) {
     return;
   }
   S.routePending=null;
-  if(job)releasePreparedOutside(job.contract,[0]);
+  const contract = job?.contract || null;
+  if (contract) releasePreparedOutside(contract);
+  else releasePreparedOutside(null);
+  if (job?.done && contract) { prepareStageLayout(contract, job); stagePreload = job; }
+  else if (stagePreload?.contract !== contract) stagePreload = null;
   S.route = route;
   S.routeMult = 1;
-  startStage(S.pendingStage);
+  startStage(S.pendingStage, job?.done ? contract : null);
   S.routeContracts=null;
   requestStagePointerLock();
 }
@@ -8696,7 +8793,12 @@ function frame(ts) {
   const dt = Math.min(0.05, Math.max(0, (ts - lastTs) / 1000));
   lastTs = ts;
   // Do not compile and redraw a full 3-D preview behind the start menu.
-  if (S.phase === 'loading' || (!scene && S.phase === 'intro')) {
+  if (S.phase === 'loading') {
+    pumpStagePreload(performance.now());
+    requestAnimationFrame(frame);
+    return;
+  }
+  if (!scene && S.phase === 'intro') {
     requestAnimationFrame(frame);
     return;
   }
@@ -8732,19 +8834,18 @@ function showBootFailure(message, err) {
 function startSelectedStage(index) {
   setPhase('loading');
   ui.startBtn.disabled = true;
-  ui.startBtn.textContent = 'preparing area…';
-  bootStatus('Building the selected area. Please wait.');
-  // Let the loading state paint before constructing geometry and the cast.
-  requestAnimationFrame(() => setTimeout(() => {
-    try {
-      beginRun(S.seedStr, index);
-      ui.startBtn.disabled = false;
-      ui.startBtn.textContent = 'begin the watch';
-      bootStatus('');
-    } catch (err) {
-      showBootFailure('Could not prepare this area.', err);
-    }
-  }, 0));
+  ui.startBtn.textContent = 'preparing 0%';
+  bootStatus('Preparing the stage and its areas…');
+  cancelSharedStage();
+  streamJob = null;
+  S.rail = null;
+  stagePreload = null;
+  releasePreparedOutside(null);
+  const stageIndex = clamp(index, 0, STAGE_COUNT - 1);
+  const contract = testScenarioForSeed(S.seedStr)
+    ? makeTestContract(S.seedStr, 'a', S.difficulty)
+    : makeStageContract(S.seed, stageIndex, 'a', S.difficulty);
+  stagePreload = { index: stageIndex, contract, done: false, progress: 0, work: null };
 }
 async function init() {
   stageEl = document.getElementById('stage');
