@@ -238,6 +238,36 @@ never fired there.
   suite failure set unchanged from sv156 (10 known pre-existing failures).
   Geometry/ray-coverage probes pass; not browser-rendered.
 
+## sv158 — continuity audit: real stairs, side doors, platform boarding
+
+- Connector rise is now measured from the actual source exit and destination
+  entrance floor anchors. One 3.06 m flight is no longer used for 7–18 m
+  climbs: long stairs grow into multiple flights with 0.95 m landings, and the
+  camera route inserts the same landing points that built the geometry. The
+  “ground floor → top of skyscraper in one flight” cuts are gone.
+- Player car uses the authored procedural cabin again instead of the exterior
+  taxi shell, so the rear bench/backrest, front-seat backs, door cards and
+  dashboard actually render. A real rear side-door opening is cut into the
+  body and a door panel swings outward on the passenger side. Chase arrival
+  and departure anchors now enter/exit through that side door with a narrow
+  link, not through the nose or tail. Train boarding follows the nearest side
+  door on the platform and enters through the carriage side portal (not the
+  end coupling).
+- Fake exterior/flicker pass: transition-only destination walls no longer use
+  `frontage()` photo facades as a painted outside; the host sky is a plain
+  sky-tone blend rather than sampling the destination dome as a full-screen
+  picture. Connector floors, walls, ceilings and landings now stop exactly on
+  the two scene clip planes, and the last stair tread ends flush with its
+  landing instead of overlapping it at the same height (coplanar z-fight).
+- Added `test/transition-continuity.test.mjs`: exercises the production
+  connector path across TTRANS, verifies elevation-matched multi-flight
+  stair/landing camera paths, side-door car cabin, train platform-side
+  boarding, non-overlapping seam slabs and the non-textured sky blend.
+- Verified: `node --check` on changed modules; shared-transition joins,
+  stair-link, continuity, staging, gallery/loading and the new continuity
+  suite pass; full suite failure set is unchanged (same 11 pre-existing
+  failures as the baseline). Not browser-rendered.
+
 ## Rules to keep
 
 - Bump the `?v=svNN` cache-buster on every JS change.

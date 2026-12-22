@@ -6,7 +6,7 @@ import {ROCKET_TROOPER_HP} from './enemy-armour.js?v=sv107';
 import * as THREE from 'three';
 import {chasePeekFuse,releaseAimSlot} from './aim-budget.js?v=sv107';
 import {clamp} from './config.js?v=sv107';
-import {createUrbanVehicle,mountConvoyGun} from './vehicle-art.js?v=sv108';
+import {createUrbanVehicle,mountConvoyGun} from './vehicle-art.js?v=sv158';
 import {createPersonRig,setAnim} from './characters.js?v=sv120';
 import {initChaseDurability,chaseDurability,convoyRetreatOffset,CONVOY_PHASES} from './chase-damage.js?v=sv107';
 import {chaseRoadPose} from './chase-stage.js?v=sv107';

@@ -5,7 +5,7 @@ import {crewLimit,roofShell,outsideAccess,nextActivity,phaseGuard} from './conti
 import {restoreStairwellVolume} from './stairwell.js?v=sv127';
 import {roundTransferPath, transferKind} from './mission-transit.js?v=sv124';
 import {firstRailObstruction,stopShortOf} from './rail-clearance.js?v=sv126';
-import {createAreaTransition, destinationEntrance, destinationLocalPath, connectorSurfaceTexture, vcopSceneKey, trimDepartureAtGate, warmSharedStage} from './area-streaming.js?v=sv157';
+import {createAreaTransition, destinationEntrance, destinationLocalPath, connectorSurfaceTexture, vcopSceneKey, trimDepartureAtGate, warmSharedStage} from './area-streaming.js?v=sv158';
 import {planStageLayout, applyStageLayout, STAGE_AREA_GAP} from './stage-layout.js?v=sv153';
 import {desktopAim} from './desktop-aim.js?v=sv107';
 import {loadVehicleArt} from './asset-models.js?v=sv124';
@@ -33,7 +33,7 @@ import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, 
 import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=sv107';
 import { rushViews, rushInFrame, rushDestinations, rushArrived, addHitStagger, markProximity, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv107';
 import { rocketCommander, isRocketActor, rocketLockSeconds, chasePeekFuse } from './aim-budget.js?v=sv133';
-import { buildDestinationArrival, buildDeparture, arrivalPose, buildInsertionHelicopter } from './destination-arrival.js?v=sv156';
+import { buildDestinationArrival, buildDeparture, arrivalPose, buildInsertionHelicopter } from './destination-arrival.js?v=sv158';
 import { aerialPose } from './aerial-flight.js?v=sv108';
 import { avenueWalkable, avenueStairPath, bridgeEscape, onAvenueBridge, sniperNavPath, sniperExitPortals, sniperExitPath } from './sniper-nav.js?v=sv107';
 import {railHeading,sampleHeading,railProgress,railTravelDuration,carStopProgress,pullAway} from './rail-motion.js?v=sv108';
@@ -47,7 +47,7 @@ import {loadEnvironmentArt,applyPhotoSky} from './art-images.js?v=sv152';
 import { buildLocationSteps } from './world-builders.js?v=sv133';
 import { buildVcopStageSteps } from './vcop-stage.js?v=sv148';
 import { buildChaseStageSteps, chaseRoadPose } from './chase-stage.js?v=sv133';
-import { createUrbanVehicle } from './vehicle-art.js?v=sv108';
+import { createUrbanVehicle } from './vehicle-art.js?v=sv158';
 import { chaseDurability, initChaseDurability, damageChaseHealth, canRetreatConvoy, CONVOY_PHASES } from './chase-damage.js?v=sv107';
 import { seatDriver, loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart, beginConvoyRetreat } from './chase.js?v=sv120';
 import {streetSightScreens} from './vcop-connectors.js?v=sv107';
@@ -1880,7 +1880,7 @@ function buildPlayerCoverGroup(cfg,forwardChase=false) {
   if(cfg.kind==='car'){
     // Player occupies the rear passenger seat. The cabin is never faded;
     // the camera physically leans past the open side window.
-    const vehicle=createUrbanVehicle({color:0x304d61,variant:1,player:true});
+    const vehicle=createUrbanVehicle({color:0x304d61,variant:1,player:true,openSide:forwardChase?1:-1});
     vehicle.position.set(.54,0,forwardChase?.62:-.62);vehicle.rotation.y=forwardChase?Math.PI:0;
     const driver=createPersonRig(CAST[1],1.72,{armed:false});
     if(driver)seatDriver(vehicle,driver);
@@ -4903,8 +4903,8 @@ function buildDestinationPreview(wave, destScene) {
     // cabin replaces it at the doorway with identical local transforms.
     const g = new THREE.Group();
     g.name = 'destination-preview';
-    const vehicle = createUrbanVehicle({color: 0x304d61, variant: 1, player: true});
     const forward = !!wave.forwardChase;
+    const vehicle = createUrbanVehicle({color: 0x304d61, variant: 1, player: true, openSide: forward ? 1 : -1});
     vehicle.position.set(.54, 0, forward ? .62 : -.62);
     vehicle.rotation.y = forward ? Math.PI : 0;
     g.add(vehicle);

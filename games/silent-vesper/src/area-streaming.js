@@ -180,6 +180,45 @@ export function destinationEntrance(wave) {
   const view = flat(look.sub(target));
   if (view.lengthSq() < 1e-6) view.set(0, 0, -1);
   view.normalize();
+  // A train is boarded through the side vestibule facing the platform, never
+  // through the carriage end coupling used to move between cars.
+  if (mode === 'vcop' && wave?.arcadeLayout?.train && wave.arcadeLayout.rooms?.length) {
+    const r = wave.arcadeLayout.rooms[0], p = r.portal;
+    if (p?.threshold && p?.inside) {
+      const inward = flat(new THREE.Vector3(p.inside.x - p.threshold.x, 0, p.inside.z - p.threshold.z));
+      if (inward.lengthSq() < 1e-6) inward.copy(view);
+      inward.normalize();
+      return {
+        pos: {x: p.threshold.x, y: r.floorY || 0, z: p.threshold.z},
+        yaw: yawOf(-inward.x, -inward.z),
+        floorY: r.floorY || 0,
+        eye: TRANSITION_EYE,
+        width: 1.35, height: 2.5,
+        inside: {x: p.inside.x, y: r.floorY || 0, z: p.inside.z},
+        insideDir: inward,
+        layoutKind: 'train-side-door',
+      };
+    }
+  }
+  if (mode === 'chase') {
+    // The player sits in the rear passenger seat and the open door is on the
+    // world +x side of the parked cabin for both chase orientations. Entering
+    // through the nose/tail put the camera through the body shell; this anchor
+    // puts the doorway on the actual side opening at z=vantage.z.
+    const openSide = !!wave.forwardChase ? 1 : -1;
+    const carCenterX = target.x - .54;
+    const doorX = carCenterX + .90 + .04;
+    const eye = Math.max(.9, Math.min(2.4, target.y));
+    return {
+      pos: {x: doorX, y: 0, z: target.z},
+      yaw: Math.PI / 2,
+      floorY: 0, eye,
+      width: 1.0, height: 2.15,
+      inside: {x: target.x + .10, y: 0, z: target.z},
+      insideDir: new THREE.Vector3(-1, 0, 0),
+      layoutKind: openSide < 0 ? 'chase-side-door-left' : 'chase-side-door-right',
+    };
+  }
   if (mode === 'vcop' && wave?.arcadeLayout?.rooms?.length) {
     const r = wave.arcadeLayout.rooms[0];
     const door = r.entryDoor || r.exitDoor;
@@ -204,9 +243,9 @@ export function destinationEntrance(wave) {
   // behind the firing position on the line the camera is already facing, so
   // the final stretch walks straight into the vantage without a swivel.
   const depth = 3.6;
-  // Chase destinations are seated: the road stays at y=0 and the last step
-  // rises into the seat instead of sinking the connector below the asphalt.
-  const floorY = mode === 'chase' ? 0 : target.y - TRANSITION_EYE;
+  // Chase destinations were handled above (side door). Other seated/world
+  // destinations keep their native vantage floor.
+  const floorY = target.y - TRANSITION_EYE;
   const eye = Math.max(0.9, Math.min(2.4, target.y - floorY));
   const pos = new THREE.Vector3(target.x - view.x * depth, floorY, target.z - view.z * depth);
   return {
@@ -253,21 +292,78 @@ export function alignEntrance(exitA, enterA, gap, rise = 0) {
   };
 }
 
-// Distinct physical connectors per kind of area change.
-export function connectorProfile(kind) {
-  if (kind === 'stairs-up') return {archetype: 'stairs', gap: 7.2, rise: 3.06};
-  if (kind === 'stairs-down' || kind === 'roof-to-street') return {archetype: 'stairs', gap: 7.2, rise: -3.06};
-  if (kind === 'building-entry' || kind === 'exit-side-street' || kind === 'heli-inside' || kind === 'arrival-building') {
-    return {archetype: 'vestibule', gap: 2.2, rise: 0};
+// One deterministic stair plan drives both the built flights/landings and the
+// camera rail, so long climbs follow real decks instead of floating diagonally
+// past the steps. Every slab ends exactly on its neighbour's edge: overlap here
+// becomes coplanar z-fighting at the seam.
+const STAIR_STEP_RISE = 0.17, STAIR_STEP_RUN = 0.30, STAIR_FLIGHT_MAX = 18, STAIR_LANDING = 0.95;
+function staircasePlan(rise, gap) {
+  const total = Math.max(1, Math.round(Math.abs(rise) / STAIR_STEP_RISE));
+  const flightCount = Math.min(total, Math.max(1, Math.ceil(total / STAIR_FLIGHT_MAX)));
+  const counts = [];
+  let left = total;
+  for (let f = 0; f < flightCount; f++) { const n = Math.ceil(left / (flightCount - f)); counts.push(n); left -= n; }
+  const start = 0.04, finish = gap - 0.04, inter = flightCount > 1 ? STAIR_LANDING : 0;
+  const baseRun = 1.44 + (flightCount - 1) * inter;
+  const spare = Math.max(0, finish - start - total * STAIR_STEP_RUN - baseRun);
+  const endPad = 0.72 + spare / 2, stepRise = rise / total;
+  const platforms = [], segments = [], route = [{z: 0, y: 0}];
+  let z = start, y = 0;
+  platforms.push({z0: z, z1: z + endPad, y: 0});
+  route.push({z: start, y: 0}, {z: start + endPad, y: 0});
+  z += endPad;
+  for (let f = 0; f < flightCount; f++) {
+    const n = counts[f], run = n * STAIR_STEP_RUN, z0 = z, y0 = y;
+    z += run; y += n * stepRise;
+    segments.push({z0, z1: z, y0, y1: y, count: n, stepRise});
+    if (f === flightCount - 1) {
+      platforms.push({z0: z, z1: finish, y: rise});
+      route.push({z, y}, {z: gap, y: rise});
+      z = finish;
+    } else {
+      const lz = z; z += inter;
+      platforms.push({z0: lz, z1: z, y});
+      route.push({z, y});
+    }
   }
-  if (kind === 'alley-turn' || kind === 'arrival-street') return {archetype: 'alley', gap: 2.4, rise: 0};
-  if (kind === 'garage-exit' || kind === 'street-exit-car' || kind === 'car-heli' || kind === 'roof-escape') {
-    return {archetype: 'service', gap: 2.2, rise: 0};
-  }
-  if (kind === 'roof-walk' || kind === 'heli-rooftop' || kind === 'roof-heli' || kind === 'street-heli') {
-    return {archetype: 'roof', gap: 1.8, rise: 0};
-  }
-  return {archetype: 'corridor', gap: 1.6, rise: 0};
+  return {rise, gap, total, stepRise, stepRun: STAIR_STEP_RUN, landing: inter, platforms, segments, route, start, finish};
+}
+function stairsGap(rise, multi) {
+  const total = Math.max(1, Math.round(Math.abs(rise) / STAIR_STEP_RISE));
+  const flights = multi ? Math.min(total, Math.max(1, Math.ceil(total / STAIR_FLIGHT_MAX))) : 1;
+  return total * STAIR_STEP_RUN + 1.44 + (flights - 1) * STAIR_LANDING + 0.08;
+}
+
+// Distinct physical connectors per kind of area change. When the real pair
+// anchors are supplied, the connector takes its rise from the two floors and
+// grows a proper flight/landing plan to match. Airborne rigs keep their own
+// level: their scene height is a camera rig offset, not a building floor.
+export function connectorProfile(kind, opts) {
+  let base;
+  if (kind === 'stairs-up') base = {archetype: 'stairs', gap: 7.2, rise: 3.06};
+  else if (kind === 'stairs-down' || kind === 'roof-to-street') base = {archetype: 'stairs', gap: 7.2, rise: -3.06};
+  else if (kind === 'building-entry' || kind === 'exit-side-street' || kind === 'heli-inside' || kind === 'arrival-building') base = {archetype: 'vestibule', gap: 2.2, rise: 0};
+  else if (kind === 'alley-turn' || kind === 'arrival-street') base = {archetype: 'alley', gap: 2.4, rise: 0};
+  else if (kind === 'garage-exit' || kind === 'street-exit-car' || kind === 'car-heli' || kind === 'roof-escape') base = {archetype: 'service', gap: 2.2, rise: 0};
+  else if (kind === 'roof-walk' || kind === 'heli-rooftop' || kind === 'roof-heli' || kind === 'street-heli') base = {archetype: 'roof', gap: 1.8, rise: 0};
+  else base = {archetype: 'corridor', gap: 1.6, rise: 0};
+  if (!opts?.exitA || !opts?.enterA) return base;
+  const {fromWave, toWave} = opts;
+  const trainBoard = !!toWave?.arcadeLayout?.train && !fromWave?.arcadeLayout?.train
+    && fromWave?.arcadeLayout?.rooms?.at(-1)?.theme === 'subway';
+  const carBoard = toWave?.mode === 'chase';
+  if (trainBoard) base = {...base, archetype: 'corridor', gap: Math.min(base.gap, 1.35), half: 1.3, height: 2.72};
+  else if (carBoard) base = {...base, gap: Math.min(base.gap, 1.7), half: 1.2, height: 2.45};
+  const rigLevel = toWave?.airborne || toWave?.roofLanding
+    || fromWave?.airborne || ['roof-heli', 'car-heli', 'linked-roof-landing'].includes(kind);
+  const diff = Number(opts.enterA.floorY) - Number(opts.exitA.floorY);
+  if (rigLevel || !Number.isFinite(diff) || Math.abs(diff) < 0.14) return {...base, rise: 0};
+  const rise = Number(diff.toFixed(3));
+  const archetype = Math.abs(rise) > 3.4 && base.archetype !== 'stairs' ? 'stairs' : base.archetype;
+  const gap = Math.max(base.gap, stairsGap(rise, archetype === 'stairs'));
+  const profile = {...base, archetype, gap, rise};
+  profile.layout = staircasePlan(rise, gap);
+  return profile;
 }
 
 // Connector geometry is built in a frame whose origin is the source exit
@@ -289,7 +385,7 @@ export function connectorSurfaceTexture() {
   return linkTexture;
 }
 function buildConnector(profile, exitA, enterA, kind) {
-  const {archetype, gap, rise} = profile;
+  const {archetype, gap, rise, half: profileHalf, height: profileHeight} = profile;
   const group = new THREE.Group();
   group.name = 'area-connector';
   group.position.set(exitA.pos.x, exitA.floorY, exitA.pos.z);
@@ -324,8 +420,8 @@ function buildConnector(profile, exitA, enterA, kind) {
   const trim = mat(0x7a8790), metal = mat(0x1d272f, {metalness: 0.55, roughness: 0.48});
   const lampCol = archetype === 'service' ? 0xffb45c : archetype === 'stairs' ? 0xf0ce95 : 0xbde8f3;
   const lamp = lit(lampCol), stripe = lit(archetype === 'service' ? 0xffb45c : 0x86dceb);
-  const half = archetype === 'alley' ? 2.2 : archetype === 'vestibule' ? 2.3 : archetype === 'service' ? 2.4 : 2.35;
-  const height = archetype === 'alley' ? 4.6 : archetype === 'vestibule' ? 3.7 : archetype === 'roof' ? 2.6 : 3.2;
+  const half = profileHalf ?? (archetype === 'alley' ? 2.2 : archetype === 'vestibule' ? 2.3 : archetype === 'service' ? 2.4 : 2.35);
+  const height = profileHeight ?? (archetype === 'alley' ? 4.6 : archetype === 'vestibule' ? 3.7 : archetype === 'roof' ? 2.6 : 3.2);
   // The link climbs or descends by `rise`, so enclosing geometry spans the
   // whole elevation range instead of only the exit floor's storey.
   const topY = Math.max(0, rise) + height;
@@ -333,41 +429,49 @@ function buildConnector(profile, exitA, enterA, kind) {
   const spanH = topY - botY;
   const midY = (topY + botY) / 2;
 
-  // Floor / stair flight.
-  const steps = Math.abs(rise) > 0.05 ? Math.round(Math.abs(rise) / 0.17) : 0;
-  if (!steps) {
-    box(half * 2 + 0.5, 0.18, gap + 0.6, 0, -0.09, gap / 2, floor);
+  // Floor / stair flights. Platforms and steps stop exactly on their shared
+  // edges, and the whole connector spans +0.04..gap-0.04 so it meets the two
+  // scene clip planes without overlapping either floor (no seam z-fighting).
+  const plan = profile.layout || (Math.abs(rise) > 0.05 ? staircasePlan(rise, gap) : null);
+  if (!plan) {
+    box(half * 2 + 0.5, 0.18, gap - 0.08, 0, -0.09, gap / 2, floor);
   } else {
-    const dz = (gap - 1.4) / steps;
-    box(half * 2 + 0.5, 0.18, 1.0, 0, -0.09, 0.3, floor);
-    for (let i = 0; i < steps; i++) {
-      const h = (i + 1) * rise / steps;
-      const z = 0.8 + (i + 0.5) * dz;
-      if (rise > 0) {
-        // Ascending: solid risers from the exit floor up to each tread.
-        box(half * 2, Math.max(0.19, h + 0.19), dz + 0.02, 0, h / 2 - 0.095, z, floor);
-      } else {
-        // Descending: treads hang below the walking line, never fill above it.
-        box(half * 2, 0.19, dz + 0.02, 0, h - 0.095, z, floor);
-        box(half * 2, 0.5, 0.14, 0, h - 0.42, z - dz * 0.43, wall);
-      }
-      box(half * 2 - 0.06, 0.03, 0.05, 0, h + 0.012, z + dz * 0.5 - 0.03, trim);
+    for (const p of plan.platforms) {
+      box(half * 2 + 0.5, 0.18, Math.max(0.02, p.z1 - p.z0), 0, p.y - 0.09, (p.z0 + p.z1) / 2, floor);
     }
-    box(half * 2 + 0.5, 0.18, 1.1, 0, rise - 0.09, gap - 0.35, floor);
+    for (const f of plan.segments) {
+      const dz = (f.z1 - f.z0) / f.count;
+      for (let i = 0; i < f.count; i++) {
+        const last = i === f.count - 1;
+        const top = f.y0 + (i + 1) * f.stepRise, z = f.z0 + (i + 0.5) * dz + (last ? 0 : 0.006);
+        // Overlap intermediate treads slightly to avoid cracks, but end the
+        // last tread exactly at the landing edge: a 12 mm extension there
+        // would sit coplanar with the landing and flicker.
+        const depth = dz + (last ? 0 : 0.012);
+        if (rise > 0) {
+          const bottom = f.y0 - 0.19, h = top - bottom;
+          box(half * 2, Math.max(0.19, h), depth, 0, (top + bottom) / 2, z, floor);
+        } else {
+          box(half * 2, 0.19, depth, 0, top - 0.095, z, floor);
+          box(half * 2, 0.5, 0.14, 0, top - 0.42, z - dz * 0.43, wall);
+        }
+        box(half * 2 - 0.06, 0.03, 0.05, 0, top + 0.012, z + dz * 0.5 - 0.03, trim);
+      }
+    }
   }
 
   const openAbove = archetype === 'alley' || archetype === 'roof';
   if (archetype === 'roof') {
     // Low parapets so the destination skyline stays visible across the link.
     for (const side of [-1, 1]) {
-      box(0.26, 1.0, gap, side * (half + 0.13), 0.5 + Math.max(0, rise), gap / 2, wall);
-      box(0.34, 0.1, gap, side * (half + 0.13), 1.05 + Math.max(0, rise), gap / 2, trim);
+      box(0.26, 1.0, gap - 0.08, side * (half + 0.13), 0.5 + Math.max(0, rise), gap / 2, wall);
+      box(0.34, 0.1, gap - 0.08, side * (half + 0.13), 1.05 + Math.max(0, rise), gap / 2, trim);
     }
     box(1.5, 0.8, 1.2, half - 0.9, rise + 0.4, gap * 0.42, metal);
     box(1.2, 0.05, 0.9, half - 0.9, rise + 0.83, gap * 0.42, lamp);
   } else if (archetype === 'alley') {
     for (const side of [-1, 1]) {
-      box(0.24, height + 3, gap + 0.4, side * (half + 0.12), (height + 3) / 2 - 0.5, gap / 2, wall);
+      box(0.24, height + 3, gap - 0.08, side * (half + 0.12), (height + 3) / 2 - 0.5, gap / 2, wall);
       for (let z = 0.8; z < gap; z += 1.8) box(0.06, 0.07, 1.1, side * (half - 0.03), 2.55, z, stripe);
     }
     // A dumpster and service pipes keep the lane from reading as a corridor.
@@ -377,12 +481,12 @@ function buildConnector(profile, exitA, enterA, kind) {
     box(0.12, height, 0.12, half - 0.24, height / 2, gap * 0.72, metal);
   } else {
     for (const side of [-1, 1]) {
-      box(0.24, spanH, gap + 0.4, side * (half + 0.12), midY, gap / 2, wall);
+      box(0.24, spanH, gap - 0.08, side * (half + 0.12), midY, gap / 2, wall);
       // Waist/belt trim and a lit strip along each side.
       box(0.05, 0.12, gap - 0.5, side * (half - 0.02), 1.02, gap / 2, trim);
       box(0.05, 0.07, gap - 1.2, side * (half - 0.03), topY - 0.42, gap / 2, stripe);
     }
-    box(half * 2 + 0.5, 0.22, gap + 0.5, 0, topY + 0.05, gap / 2, archetype === 'vestibule' ? trim : metal);
+    box(half * 2 + 0.5, 0.22, gap - 0.08, 0, topY + 0.05, gap / 2, archetype === 'vestibule' ? trim : metal);
     for (let z = 1.2; z < gap; z += 1.7) box(1.05, 0.05, 0.16, 0, topY - 0.1, z, lamp);
   }
   if (archetype === 'vestibule') {
@@ -392,7 +496,7 @@ function buildConnector(profile, exitA, enterA, kind) {
       box(0.2, 2.65, 0.2, side * (half - 0.08), 1.38, 0.36, metal);
       box(0.2, 2.65, 0.2, side * (half - 0.08), rise + 1.38, gap - 0.36, metal);
     }
-    box(half * 2 + 1.2, 0.14, 1.1, 0, rise + 2.98, gap - 0.15, metal);
+    box(half * 2 + 1.2, 0.14, 1.1, 0, rise + 2.98, gap - 0.65, metal);
     box(1.7, 0.42, 0.12, 0, rise + 2.62, gap - 0.56, lit(0xffd69a));
   }
   if (archetype === 'service') {
@@ -491,21 +595,17 @@ function sceneSky(scene) {
 // Blend scene backgrounds inside the shared host instead of swapping a
 // room colour for a photo sky at one arbitrary point along the walk.
 function createTransitionBackground(host, fromBg, toBg, fromIntensity = 1, toIntensity = 1) {
-  const fromMap = fromBg?.isTexture ? fromBg : null;
-  const toMap = toBg?.isTexture ? toBg : null;
-  if (!fromMap && !toMap) return null;
-
-  const fallback = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
-  fallback.colorSpace = THREE.SRGBColorSpace;
-  fallback.needsUpdate = true;
+  if (!fromBg && !toBg) return null;
+  // A procedural sky tone, never a sampled panorama/photo wallpaper. Using
+  // the captured dome map as a full-screen image read as a fake picture of
+  // the outside while walking the connector. Real skydomes are restored on
+  // activation; the host only carries an atmospheric colour behind them.
+  const fromColor = fromBg?.isColor ? fromBg.clone() : new THREE.Color(0x162436);
+  const toColor = toBg?.isColor ? toBg.clone() : new THREE.Color(0x203349);
   const material = new THREE.ShaderMaterial({
     uniforms: {
-      fromMap: {value: fromMap || fallback},
-      toMap: {value: toMap || fallback},
-      useFromMap: {value: !!fromMap},
-      useToMap: {value: !!toMap},
-      fromColor: {value: fromBg?.isColor ? fromBg.clone() : new THREE.Color(0x000000)},
-      toColor: {value: toBg?.isColor ? toBg.clone() : new THREE.Color(0x000000)},
+      fromColor: {value: fromColor},
+      toColor: {value: toColor},
       fromIntensity: {value: Number.isFinite(fromIntensity) ? fromIntensity : 1},
       toIntensity: {value: Number.isFinite(toIntensity) ? toIntensity : 1},
       mixFactor: {value: 0},
@@ -515,20 +615,18 @@ function createTransitionBackground(host, fromBg, toBg, fromIntensity = 1, toInt
         vUv = uv;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }`,
-    fragmentShader: `uniform sampler2D fromMap;
-      uniform sampler2D toMap;
-      uniform bool useFromMap;
-      uniform bool useToMap;
-      uniform vec3 fromColor;
+    fragmentShader: `uniform vec3 fromColor;
       uniform vec3 toColor;
       uniform float fromIntensity;
       uniform float toIntensity;
       uniform float mixFactor;
       varying vec2 vUv;
       void main() {
-        vec3 a = useFromMap ? texture2D(fromMap, vUv).rgb : fromColor;
-        vec3 b = useToMap ? texture2D(toMap, vUv).rgb : toColor;
-        gl_FragColor = vec4(mix(a * fromIntensity, b * toIntensity, clamp(mixFactor, 0.0, 1.0)), 1.0);
+        vec3 a = fromColor * fromIntensity;
+        vec3 b = toColor * toIntensity;
+        vec3 c = mix(a, b, clamp(mixFactor, 0.0, 1.0));
+        c *= mix(.8, 1.04, clamp(vUv.y, 0.0, 1.0));
+        gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
       }`,
     side: THREE.BackSide,
@@ -552,7 +650,6 @@ function createTransitionBackground(host, fromBg, toBg, fromIntensity = 1, toInt
       mesh.removeFromParent();
       geometry.dispose();
       material.dispose();
-      fallback.dispose();
     },
   };
 }
@@ -674,7 +771,7 @@ export function createAreaTransition(opts) {
   const exitA = sourceExitAnchor(depSet);
   const enterA = opts.enterA || destinationEntrance(toWave);
   if (!exitA || !enterA) return null;
-  const profile = opts.profile || connectorProfile(kind);
+  const profile = opts.profile || connectorProfile(kind, {fromWave, toWave, exitA, enterA});
   const M = alignEntrance(exitA, enterA, profile.gap, profile.rise);
 
   // Host path: actual current camera -> source exit -> connector -> dest door
@@ -688,6 +785,14 @@ export function createAreaTransition(opts) {
   const localPts = opts.localPts || destinationLocalPath(toWave, enterA, toScene);
   if (!localPts) return null; // no clear approach: caller keeps the legacy transfer
   const thresholdLocal = new THREE.Vector3(enterA.pos.x, enterA.floorY + (enterA.eye ?? TRANSITION_EYE), enterA.pos.z);
+  // Long climbs follow each landing through the same plan that built the
+  // floors, so the eye lands on every deck rather than cutting diagonally.
+  if (profile.layout?.route?.length > 2) {
+    const out = forwardOf(exitA.yaw);
+    for (const q of profile.layout.route.slice(1, -1)) {
+      push(new THREE.Vector3(exitA.pos.x + out.x * q.z, exitA.floorY + q.y + TRANSITION_EYE, exitA.pos.z + out.z * q.z));
+    }
+  }
   const thresholdIdx = hostPts.length;
   push(M.apply(thresholdLocal));
   for (const p of localPts) push(M.apply(p));

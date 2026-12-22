@@ -1,10 +1,10 @@
 import {chaseRoadPose,CHASE_SPEED} from './chase-stage.js?v=sv107';
 // Arrival geometry is part of the destination, not a disposable transition set.
-import {frontage,STOREY,addressAt} from './city-blocks.js?v=sv107';
+import {STOREY,addressAt} from './city-blocks.js?v=sv107';
 import {makeCityKit} from './city-kit.js?v=sv107';
 import * as THREE from 'three';
 import {vehicleMesh} from './asset-models.js?v=sv124';
-import {createUrbanVehicle} from './vehicle-art.js?v=sv108';
+import {createUrbanVehicle} from './vehicle-art.js?v=sv158';
 import {finishEnvironment} from './scene-art.js?v=sv107';
 import {sampleTransfer,transferKind,transferLabel,transferEndpoint,roundTransferPath} from './mission-transit.js?v=sv124';
 import {railProgress,railTravelDuration,carStopProgress,pullAway} from './rail-motion.js?v=sv108';
@@ -100,7 +100,7 @@ export function buildDestinationArrival(scene,from,to,oldCam,oldLook){
      }
      for(const side of [-1,1]){
        box(.3,6.7,9,side*2.13,3.26,4.5,wall);
-       box(10,9.9,9,side*7.26,rise+4.95,4.5,frontage(side>0?1:2,10,9.9));
+       box(10,9.9,9,side*7.26,rise+4.95,4.5,wall);
        const rail=box(.09,.1,Math.hypot(run,rise),side*1.82,1+rise/2,5.4,glow);
        rail.rotation.x=-Math.atan2(rise,run);
        for(let j=0;j<5;j++)box(.13,.56,.11,side*1.92,2.5+j*.66,2+j*1.34,glow);
@@ -167,11 +167,11 @@ export function buildDestinationArrival(scene,from,to,oldCam,oldLook){
        const plan=root.userData.floorPlan={base:r.floorY,floors:5,storey:STOREY,entrance:local(0,0,0)};
        // Split the frontage around the real doorway, including a visible lobby.
        for(const side of [-1,1]){
-         box(9,STOREY*5,.45,side*6.25,STOREY*2.5,.35,frontage(side>0?0:2,9,STOREY*5));
+         box(9,STOREY*5,.45,side*6.25,STOREY*2.5,.35,wall);
          box(.21,3.3,.67,side*1.62,1.65,.5,metal);
          box(.09,2.65,.1,side*1.54,1.36,.88,glow);
        }
-       box(3.52,STOREY*4,.45,0,STOREY*3,.35,frontage(0,3.52,STOREY*4));
+       box(3.52,STOREY*4,.45,0,STOREY*3,.35,wall);
        box(3.46,.57,.13,0,3.01,.76,kit.marqueeMat(addressAt(plan,r.floorY)+' / MERIDIAN',0xffdaa1,false));
      }
      box(14,.22,10,2,-.14,5,floor);
@@ -313,6 +313,29 @@ export function buildDeparture(scene,from,to,oldCam,oldLook,obstacles=[]){
    dur=railTravelDuration(pathLength(points),kind,false)+1.8;
  }else if(from.mode==='vcop'&&from.arcadeLayout?.rooms?.length){
    const r=from.arcadeLayout.rooms.at(-1),sidePortal=r.portal&&!r.enclosed;
+   // The station platform boards the parked train through its nearest side
+   // door at the platform-facing carriage face. The old end-wall exit walked
+   // off the platform into a generic door, which read as entering a room.
+   if(r.theme==='subway'&&to.arcadeLayout?.train&&!from.arcadeLayout?.train&&!sidePortal){
+     const cs=Math.cos(r.yaw),sn=Math.sin(r.yaw);
+     const lx=(x,z)=>({x:r.center.x+x*cs+z*sn,z:r.center.z-x*sn+z*cs});
+     const dx=oldCam.x-r.center.x,dz=oldCam.z-r.center.z;
+     const localZ=dx*sn+dz*cs;
+     const hd=r.halfD||10.5,rh=r.walkHalfW||7.4;
+     const doors=[];
+     for(let z=-hd+2;z<hd-1.8;z+=3.8)doors.push(z+1.0);
+     const doorZ=doors.length?doors.reduce((best,z)=>Math.abs(z-localZ)<Math.abs(best-localZ)?z:best,doors[0]):0;
+     const stand=lx(rh-1.25,doorZ),face=lx(rh-.55,doorZ);
+     const path=planVcopPath(from.arcadeLayout,{x:oldCam.x,y:r.floorY,z:oldCam.z},{x:stand.x,y:r.floorY,z:stand.z},obstacles);
+     if(!path||!path.length)return blockedDeparture();
+     const eye=oldCam.y-r.floorY;
+     points=[a,...path.slice(1).map(p=>[p.x,(p.y??r.floorY)+eye,p.z]),[face.x,r.floorY+eye,face.z]];
+     root.position.set(face.x,r.floorY,face.z);root.rotation.y=Math.atan2(cs,-sn);root.updateMatrixWorld(true);
+     root.userData.exitLeaves=scene.userData.exitLeaves||[];
+     root.userData.trainBoard=true;
+     dur=railTravelDuration(pathLength(points),kind,false);
+     return {root,points:roundTransferPath(points,.18),target:points.at(-1),look:V(points.at(-1)).add(f).toArray(),oldLook:arr(oldLook),departure:true,kind,title,sub,dur};
+   }
    const exit=sidePortal?r.portal.inside:r.exitInside,door=sidePortal?r.portal.threshold:r.exitDoor,d=r.dirVec;
    const start={x:oldCam.x,y:r.floorY,z:oldCam.z};
    const path=planVcopPath(from.arcadeLayout,start,{...exit,y:r.floorY},obstacles);
