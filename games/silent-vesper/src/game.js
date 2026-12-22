@@ -42,7 +42,7 @@ import { touchAimPoint, touchPress, touchRelease, touchOffset, TOUCH_OFFSET_DEFA
 import { solveArm, poseRappelGrip, poseHostageGrip } from './weapons.js?v=sv108';
 import { describeAppearance } from './appearance.js?v=sv107';
 import { loadModels, createPersonRig, setAnim, poseArmedArms, updateLocomotion } from './characters.js?v=sv120';
-import {loadEnvironmentArt,applyPhotoSky} from './art-images.js?v=sv107';
+import {loadEnvironmentArt,applyPhotoSky} from './art-images.js?v=sv152';
 import { buildLocationSteps } from './world-builders.js?v=sv133';
 import { buildVcopStageSteps } from './vcop-stage.js?v=sv148';
 import { buildChaseStageSteps, chaseRoadPose } from './chase-stage.js?v=sv133';
@@ -4863,6 +4863,13 @@ function logTransitionFallback(reason, expected = false) {
   if (expected) console.info(line); else console.warn(line);
 }
 function buildSharedTransition(nextIdx, opts, fromWave, nextWave, oldCam, oldLook, set, linkedRoof) {
+  // Retired as the default transition. Rendering two full worlds in one host
+  // doubled every walk frame's cost, overlapped the areas' geometry and
+  // blended their skies, and the connector bore read as a dead end. The
+  // classic path walks out, dips through black and walks into the already
+  // streamed destination instead. The machinery stays here for the test
+  // suite and for the doorway-swap rework until that lands.
+  return null;
   if (linkedRoof || set.continuous || set.parkedHeli || set.flightCabin) { logTransitionFallback('unjoinable pair (linked roof / heli / flight)', true); return null; }
   if (nextWave.airborne || nextWave.roofLanding) { logTransitionFallback('destination airborne or roof landing', true); return null; }
   if (fromWave.airborne || !scene) { logTransitionFallback('source airborne or no scene', true); return null; }

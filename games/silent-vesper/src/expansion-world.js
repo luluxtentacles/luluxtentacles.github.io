@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv107';
 import {makeCityKit} from './city-kit.js?v=sv107';
 import {tileMaterial,cargoCrate} from './scene-art.js?v=sv107';
-import {facadeTexture} from './art-images.js?v=sv107';
+import {facadeTexture} from './art-images.js?v=sv152';
 import {addUrbanGround} from './urban-ground.js?v=sv107';
 import {createUrbanVehicle} from './vehicle-art.js?v=sv108';
 export function buildExpansionDistrict(scene,id){

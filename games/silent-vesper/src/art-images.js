@@ -66,7 +66,9 @@ export function photoTexture(kind){
 }
 export function applyPhotoSky(scene){
  const sky=photoTexture('sky');if(!sky)return false;
- scene.background=sky;scene.backgroundIntensity=.72;
+ // The photo skybox is retired by request: scenes keep their built-in
+ // 360-degree backdrop and whatever background their builder set. Only the
+ // soft photo env light stays so PBR materials keep their reflections.
  // Share a lower-resolution reflection map across the two camera renderers.
  if(!maps.has('city-light')){
    const canvas=document.createElement('canvas');canvas.width=512;canvas.height=256;
@@ -75,6 +77,5 @@ export function applyPhotoSky(scene){
    env.mapping=THREE.EquirectangularReflectionMapping;maps.set('city-light',env);
  }
  scene.environment=maps.get('city-light');scene.environmentIntensity=.36;
- scene.traverse(o=>{if(o.name==='360-degree-background'||(o.geometry?.type==='PlaneGeometry'&&o.geometry.parameters.width>100&&o.geometry.parameters.height>50&&o.material?.fog===false&&o.material?.depthWrite===false))o.visible=false;});
  return true;
 }

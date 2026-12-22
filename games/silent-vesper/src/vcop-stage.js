@@ -2,7 +2,7 @@ import {fillDistrictSteps,frontage} from './city-blocks.js?v=sv133';
 import {paintSign} from './signage.js?v=sv107';
 import {addUrbanGround} from './urban-ground.js?v=sv107';
 import {streetSightScreens} from './vcop-connectors.js?v=sv107';
-import {facadeTexture} from './art-images.js?v=sv107';
+import {facadeTexture} from './art-images.js?v=sv152';
 import {createUrbanVehicle} from './vehicle-art.js?v=sv108';
 import {finishEnvironmentSteps,separateCoplanarWalls,cargoCrate,ventilationUnit} from './scene-art.js?v=sv133';
 // Virtua Cop stage builder. Builds either the outdoor arcade street or an

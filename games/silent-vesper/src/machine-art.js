@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {tileMaterial,finishEnvironment,cargoCrate,ventilationUnit} from './scene-art.js?v=sv107';
 import {makeCityKit} from './city-kit.js?v=sv107';
 import {addUrbanGround} from './urban-ground.js?v=sv107';
-import {photoTexture} from './art-images.js?v=sv107';
+import {photoTexture} from './art-images.js?v=sv152';
 import {vehicleMesh} from './asset-models.js?v=sv124';
 import {machinePose} from './mechanical-encounters.js?v=sv108';
 const standard=(color,r=.67,m=.34)=>new THREE.MeshStandardMaterial({color,roughness:r,metalness:m});

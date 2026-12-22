@@ -1,7 +1,7 @@
 // Original city parcels. A fixed camera needs only a neighbourhood. The
 // highway uses the same architecture with a moving ring of street addresses.
 import * as THREE from 'three';
-import {facadeArt} from './art-images.js?v=sv107';
+import {facadeArt} from './art-images.js?v=sv152';
 export const STOREY=3.3;
 // Level numbers are one-based above street grade. A closed shell only
 // needs metadata; active frontages also build their floors and walls.

@@ -1,4 +1,4 @@
-import {facadeArt,facadeTexture} from './art-images.js?v=sv107';
+import {facadeArt,facadeTexture} from './art-images.js?v=sv152';
 // ---------- procedural neon-city kit (clean-room, inspired by neon-zenith) ----------
 // Reusable detail systems lifted from the worldtest study into the playable
 // districts: seeded facade atlases, sign/board catalogues, building grammar,
