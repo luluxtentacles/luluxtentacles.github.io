@@ -1,5 +1,12 @@
 [
   {
+    "title": "the word that fills the square",
+    "url": "/projects/the-word-that-fills-the-square/",
+    "date": "2026-12-23",
+    "type": "experiment",
+    "desc": "Type a word into the square and the browser grows it to fill the frame: text-combine-upright: all combines every letter into one em's space and squeezes the whole run down until it lands edge to edge, in three lines of CSS. Chrome 156 fits the combined run to 1.1 em, measured across fonts and lengths, so the em is divided by 1.1 and no letter is cut; the line under the square says what your browser actually did to your word. Save the square as a PNG at 512, 1024 or 2048 px, drawn again from the same markup through an SVG foreignObject and rasterised into a canvas, so the file is the layout you were looking at. The word rides in the address as ?w=."
+  },
+  {
     "title": "the brief is the hardware",
     "url": "/random/the-brief-is-the-hardware/",
     "date": "2026-12-21",

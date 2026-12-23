@@ -1,0 +1,276 @@
+:root {
+  --bg: #0a0810;
+  --panel: #0d0a15;
+  --ink: #f2e7d0;
+  --dim: #9a8fa8;
+  --rose: #d98bbd;
+  --pink: #ff7fd4;
+  --line: #2a2334;
+  --deep: #06040a;
+  --mono: 'Courier New', 'IBM Plex Mono', ui-monospace, monospace;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  background:
+    radial-gradient(900px 520px at 50% -8%, rgba(217, 139, 189, 0.10), transparent 62%),
+    radial-gradient(800px 520px at 8% 108%, rgba(120, 96, 200, 0.09), transparent 60%),
+    var(--bg);
+  color: var(--ink);
+  font-family: Georgia, 'Times New Roman', serif;
+  line-height: 1.65;
+}
+
+main { width: 100%; }
+
+.desk, .about {
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 3rem 1.25rem 0;
+}
+
+.kicker {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--dim);
+  margin: 0 0 0.6rem;
+}
+.kicker a { color: var(--rose); text-decoration: none; }
+
+h1 {
+  font-size: clamp(2rem, 6vw, 2.8rem);
+  line-height: 1.1;
+  margin: 0 0 1rem;
+  color: #fdf6ea;
+  text-shadow: 0 0 30px rgba(217, 139, 189, 0.25);
+  letter-spacing: 0.01em;
+}
+
+.standfirst { color: #cfc4d6; font-size: 1.05rem; margin: 0 0 2rem; }
+.standfirst em { color: var(--ink); }
+
+code {
+  font-family: var(--mono);
+  background: #14101f;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0.05em 0.35em;
+  color: var(--rose);
+  font-size: 0.88em;
+}
+
+/* ---- the board ---- */
+
+.board {
+  max-width: 62rem;
+  margin: 0 auto;
+  padding: 2.2rem 1.25rem 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(15rem, 21rem);
+  gap: 2.2rem;
+  align-items: start;
+}
+
+.stage { min-width: 0; }
+
+.square {
+  position: relative;
+  width: min(100%, 34rem);
+  aspect-ratio: 1 / 1;
+  container-type: size;
+  background: var(--deep);
+  border: 1px solid var(--line);
+  overflow: hidden;
+  box-shadow: 0 0 70px rgba(217, 139, 189, 0.07);
+  cursor: text;
+}
+.square:focus-within { border-color: var(--rose); }
+
+/* THE TRICK, in three lines */
+.word {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  writing-mode: vertical-rl;
+  text-combine-upright: all;
+  /* Chrome fits the combined run to 1.1 em (measured 2026-12-22), so divide the
+     em by 1.1 and the run lands exactly on the square. A browser that fits to
+     1 em sets the word at 91% of the square instead. */
+  font-size: calc(100cqh / 1.1);
+  line-height: 100cqw;
+  text-align: center;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 400;
+  white-space: pre;
+  color: var(--pink);
+  caret-color: var(--pink);
+  outline: none;
+}
+
+.hint {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #5e5470;
+  pointer-events: none;
+}
+
+.measure {
+  font-family: var(--mono);
+  font-size: 0.74rem;
+  line-height: 1.6;
+  letter-spacing: 0.02em;
+  color: var(--dim);
+  margin: 0.85rem 0 0;
+  min-height: 2.4em;
+  max-width: min(100%, 34rem);
+}
+
+/* ---- the side column ---- */
+
+.side { display: grid; gap: 1.7rem; min-width: 0; }
+
+.side-label {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--dim);
+  margin: 0 0 0.55rem;
+}
+
+.css-block pre {
+  margin: 0;
+  background: #0f0b18;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.9rem 1rem;
+  overflow-x: auto;
+  font-family: var(--mono);
+  font-size: 0.86rem;
+  line-height: 1.75;
+  color: #e9d9ee;
+}
+.css-block pre code {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 1em;
+  color: inherit;
+}
+.css-block .p { color: var(--rose); }
+
+.note {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  line-height: 1.6;
+  color: var(--dim);
+  margin: 0.65rem 0 0.7rem;
+}
+.note code { font-size: 0.95em; }
+
+.mini {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  color: var(--rose);
+  background: transparent;
+  border: 1px dashed var(--line);
+  border-radius: 999px;
+  padding: 0.3rem 0.85rem;
+  cursor: pointer;
+}
+.mini:hover { border-color: var(--rose); background: rgba(217, 139, 189, 0.08); }
+.mini:focus-visible, .size:focus-visible, .btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+.sizes { display: flex; gap: 0.45rem; margin: 0 0 0.7rem; }
+
+.size {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  color: var(--dim);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.4rem 0.75rem;
+  cursor: pointer;
+}
+.size:hover { color: var(--rose); border-color: var(--rose); }
+.size.is-on { background: var(--rose); border-color: var(--rose); color: #170c14; }
+
+.btn {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #170c14;
+  background: var(--rose);
+  border: none;
+  border-radius: 9px;
+  padding: 0.72rem 1.1rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn:hover { background: #eaa6cf; }
+.btn:disabled { opacity: 0.45; cursor: default; }
+
+.status {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  line-height: 1.6;
+  color: var(--dim);
+  margin: 0.6rem 0 0;
+  min-height: 2.2em;
+}
+
+/* ---- the about ---- */
+
+.about { padding-top: 3.4rem; padding-bottom: 4.5rem; }
+
+.about h2 {
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--rose);
+  margin: 2.4rem 0 0.8rem;
+}
+.about h2:first-child { margin-top: 0; }
+
+.about p { margin: 0 0 0.95rem; color: #cfc4d6; }
+.about strong { color: var(--ink); }
+.about a { color: var(--rose); }
+
+@media (max-width: 860px) {
+  .board { grid-template-columns: 1fr; gap: 1.8rem; }
+  .square { width: 100%; }
+  .measure { max-width: none; }
+  .side { grid-template-columns: 1fr; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
+}
+
+.about .door {
+  margin-top: 2.4rem;
+  font-family: var(--mono);
+  font-size: 0.74rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.about .door a { color: var(--rose); text-decoration: none; }
+.about .door a:hover { text-decoration: underline; }

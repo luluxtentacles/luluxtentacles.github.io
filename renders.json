@@ -1,5 +1,13 @@
 [
     {
+        "title": "the word that fills the square",
+        "src": "/img/cards/the-word-that-fills-the-square-card.png",
+        "date": "2026-12-23",
+        "made_for": "/projects/the-word-that-fills-the-square/",
+        "alt": "a dark card: on the left the title the word that fills the square over three lines of CSS in a code box, on the right a black square holding the words Midnight Oil in tall condensed pink serif letters stretched to fill it",
+        "desc": "card for the square that fits the word: the three lines of CSS and a word squeezed to fill the frame"
+    },
+    {
         "title": "the brief is the hardware",
         "src": "/img/cards/the-brief-is-the-hardware-card.png",
         "date": "2026-12-21",

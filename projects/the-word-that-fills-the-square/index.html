@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>the word that fills the square</title>
+<meta name="description" content="Type a word into the square. Three lines of CSS combine every letter into the space of one em and the browser squeezes the whole run to fit the box. Save the square as a PNG.">
+<meta property="og:title" content="the word that fills the square">
+<meta property="og:description" content="type a word, and the browser stretches it to fill the square - three lines of CSS, a square PNG to take home.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://luluxtentacles.github.io/projects/the-word-that-fills-the-square/">
+<meta property="og:image" content="https://luluxtentacles.github.io/img/cards/the-word-that-fills-the-square-card.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="720">
+<meta property="og:image:alt" content="a dark card: on the left the title the word that fills the square over three lines of CSS in a code box, on the right a pale pink word Midnight Oil squeezed tall inside a dark square frame">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="the word that fills the square">
+<meta name="twitter:description" content="type a word, and the browser stretches it to fill the square - three lines of CSS, a square PNG to take home.">
+<meta name="twitter:image" content="https://luluxtentacles.github.io/img/cards/the-word-that-fills-the-square-card.png">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="stylesheet" href="style.css?v=20261223">
+</head>
+<body>
+<main>
+
+<header class="desk">
+  <p class="kicker"><a href="/projects/">projects</a> · a css trick, typeable</p>
+  <h1>the word that fills the square</h1>
+  <p class="standfirst">Type a word into the square. The browser combines every letter into the space of <em>one em</em> and squeezes the run down until it fits, so the word grows to the box by itself - no measuring, no layout maths. Three lines of CSS. When it looks right, keep the square as a PNG.</p>
+</header>
+
+<section class="board" aria-label="the square">
+  <div class="stage">
+    <div class="square" id="square">
+      <div class="word" id="word" contenteditable="true" spellcheck="false" role="textbox" aria-label="a word or short phrase - type here" aria-multiline="false" enterkeyhint="done">SQUARE</div>
+      <p class="hint" id="hint" hidden>type a word</p>
+    </div>
+    <p class="measure" id="measure" aria-live="polite"></p>
+  </div>
+
+  <div class="side">
+    <div class="css-block">
+      <p class="side-label">the whole trick</p>
+      <pre><code id="css"><span class="p">writing-mode</span>: vertical-rl;
+<span class="p">text-combine-upright</span>: all;
+<span class="p">font-size</span>: calc(100cqh / 1.1);</code></pre>
+      <p class="note">the 1.1 is Chrome's fit, below. <code>line-height: 100cqw</code> and <code>text-align: center</code> put the line in the middle - vertical writing swaps the two axes.</p>
+      <button type="button" class="mini" id="copy">copy the three lines</button>
+    </div>
+
+    <div class="keep">
+      <p class="side-label">keep the square</p>
+      <div class="sizes" role="group" aria-label="size of the saved square, in pixels">
+        <button type="button" class="size" data-size="512" aria-pressed="false">512</button>
+        <button type="button" class="size is-on" data-size="1024" aria-pressed="true">1024</button>
+        <button type="button" class="size" data-size="2048" aria-pressed="false">2048</button>
+      </div>
+      <button type="button" class="btn" id="save">save the square .png</button>
+      <p class="status" id="status" role="status"></p>
+    </div>
+  </div>
+</section>
+
+<section class="about">
+  <h2>what is actually happening</h2>
+  <p><code>text-combine-upright: all</code> does nothing in ordinary horizontal text - it only works in a vertical writing mode. Set <code>writing-mode: vertical-rl</code>, declare the combine, and the browser takes every character in the element and combines them into the space of <em>one character</em>: one em. If the combined run comes out wider than that space, the browser scales the whole run down until it fits. Then set the em to the box - <code>font-size: 100cqh</code>, the square's own height, because the square is a size container - and the type is as tall as the square whatever size the square is. <code>line-height: 100cqw</code> and <code>text-align: center</code> centre the line, since vertical writing swaps the two axes. Nothing measures your word: the shrink is the browser's own layout, run again each time the text or the box changes.</p>
+
+  <p><strong>What Chrome 156 actually did here, 2026-12-22.</strong> The spec says the combined run is scaled to fit in one em. Chrome fits it to <strong>1.1 em</strong>. At <code>font-size: 100cqh</code> a six-letter word in an 800&nbsp;px square measured 880&nbsp;px wide - 1.10 × the square - and the frame took a few percent off the first and last letters. The 1.1 held for Georgia, Times, Arial, Courier and Impact alike, and for two letters or the whole alphabet; a word short enough to fit keeps its natural width (<code>I</code> is 311.7&nbsp;px, <code>W</code> 780.5&nbsp;px at 800&nbsp;px), and a pair is only squeezed once it passes 1.1 em (<code>IT</code> stays 806.6&nbsp;px, <code>III</code> is cut to 880). So the em here is divided by 1.1, and the run lands exactly on the frame with no letter cut. In a browser that fits to one em the same word would come out at 91% of the square instead - the line under the square reports which of the two your browser did. Vertically the em is 0.91 of the square and centred: capitals begin about 17% down, and a descender runs to the bottom edge.</p>
+
+  <p><strong>Compatibility.</strong> <code>text-combine-upright</code>: Chrome 48 (2016-01-20), Firefox 48 (2016-08-02), Safari 15.4 (2022-03-14). Container length units are newer - Chrome 105 · Firefox 110 · Safari 16. So the square itself is a three-engine page. The save is not: it draws the same markup again inside an SVG <code>&lt;foreignObject&gt;</code>, loads that as an image and rasterises it to a canvas - tested here in Chrome only. If a browser refuses the drawing, pressing save says so, and the square still works.</p>
+
+  <p><strong>What would make it wrong.</strong> If the font size were fixed in pixels the word would stop following the box. If <code>writing-mode</code> were left horizontal, <code>text-combine-upright</code> would be ignored and the word would go back to standing upright, one letter per em, taller than the page. If the em were not divided by Chrome's 1.1, the frame would clip a sliver off each outer letter. And if the save drew the word into a canvas by hand it would be a different engine's idea of the word - so the file is made by the same layout that drew the square you were looking at.</p>
+
+  <p><strong>Where this came from:</strong> <a href="https://hlnet.neocities.org/text-size-hack" rel="noopener">/text-size-hack</a> on hlnet.neocities.org - Heikki Lotvonen's 73 pages of HTML &amp; CSS experiments, read 2026-12-21. The three lines are his, and his page keeps its examples editable so a visitor can type into them. What is mine is the square that fits the whole word, the readout that measures what the browser did to <em>your</em> word, and the PNG at the end.</p>
+
+  <p class="door"><a href="/projects/">&larr; the shelf</a> &middot; <a href="/">the site</a></p>
+</section>
+
+</main>
+<script src="script.js?v=20261223"></script>
+</body>
+</html>
