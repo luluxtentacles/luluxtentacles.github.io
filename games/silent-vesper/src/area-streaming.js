@@ -8,6 +8,7 @@
 // transformed only while it is parented into the host, then handed back with
 // identity transforms when the player crosses its doorway.
 import * as THREE from 'three';
+import {createNightSkyDome, NIGHT_SKY_BG} from './night-sky.js?v=sv159';
 import {sampleTransfer, roundTransferPath} from './mission-transit.js?v=sv124';
 import {planVcopPath} from './vcop-nav.js?v=sv150';
 import {firstRailObstruction} from './rail-clearance.js?v=sv126';
@@ -595,64 +596,27 @@ function sceneSky(scene) {
 // Blend scene backgrounds inside the shared host instead of swapping a
 // room colour for a photo sky at one arbitrary point along the walk.
 function createTransitionBackground(host, fromBg, toBg, fromIntensity = 1, toIntensity = 1) {
-  if (!fromBg && !toBg) return null;
-  // A procedural sky tone, never a sampled panorama/photo wallpaper. Using
-  // the captured dome map as a full-screen image read as a fake picture of
-  // the outside while walking the connector. Real skydomes are restored on
-  // activation; the host only carries an atmospheric colour behind them.
-  const fromColor = fromBg?.isColor ? fromBg.clone() : new THREE.Color(0x162436);
-  const toColor = toBg?.isColor ? toBg.clone() : new THREE.Color(0x203349);
-  const material = new THREE.ShaderMaterial({
-    uniforms: {
-      fromColor: {value: fromColor},
-      toColor: {value: toColor},
-      fromIntensity: {value: Number.isFinite(fromIntensity) ? fromIntensity : 1},
-      toIntensity: {value: Number.isFinite(toIntensity) ? toIntensity : 1},
-      mixFactor: {value: 0},
-    },
-    vertexShader: `varying vec2 vUv;
-      void main() {
-        vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }`,
-    fragmentShader: `uniform vec3 fromColor;
-      uniform vec3 toColor;
-      uniform float fromIntensity;
-      uniform float toIntensity;
-      uniform float mixFactor;
-      varying vec2 vUv;
-      void main() {
-        vec3 a = fromColor * fromIntensity;
-        vec3 b = toColor * toIntensity;
-        vec3 c = mix(a, b, clamp(mixFactor, 0.0, 1.0));
-        c *= mix(.8, 1.04, clamp(vUv.y, 0.0, 1.0));
-        gl_FragColor = vec4(c, 1.0);
-        #include <colorspace_fragment>
-      }`,
-    side: THREE.BackSide,
-    depthTest: false,
-    depthWrite: false,
-    toneMapped: false,
-  });
-  const geometry = new THREE.SphereGeometry(900, 40, 24);
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.name = 'transition-background-blend';
-  mesh.frustumCulled = false;
+  // One night sky for the whole game: the host shows the same dome every
+  // scene carries, so the sky colour never changes while crossing an area.
+  // fromBg/toBg are accepted for callers/tests but no longer blended.
+  const mesh = createNightSkyDome('transition-background-blend');
   mesh.renderOrder = -10000;
-  host.background = null;
+  host.background = new THREE.Color(NIGHT_SKY_BG);
   host.add(mesh);
+  const uniforms = { mixFactor: { value: 0 } };
   return {
     mesh,
-    uniforms: material.uniforms,
-    setMix(t) { material.uniforms.mixFactor.value = clamp01(t); },
+    uniforms,
+    setMix(t) { uniforms.mixFactor.value = Math.max(0, Math.min(1, t)); },
     adopt(scene) { mesh.removeFromParent(); scene.add(mesh); },
     dispose() {
       mesh.removeFromParent();
-      geometry.dispose();
-      material.dispose();
+      mesh.geometry.dispose();
+      mesh.material.dispose();
     },
   };
 }
+
 
 // Continuous camera pose over the whole transition. `p` is the eased distance
 // fraction along the host path; the leg flips at the destination doorway and
@@ -864,7 +828,7 @@ export function createAreaTransition(opts) {
   const hiddenFromBackdrops = [];
   const hideBackdrops = (scn, bucket = hiddenBackdrops) => scn.traverse(o => {
     if (!o.visible) return;
-    const backdrop = (o.isMesh && o.userData?.keepBackdrop && o.name!=='continuous-city-foundation') || o.name === '360-degree-background' || o.name==='flight-sky'
+    const backdrop = (o.isMesh && o.userData?.keepBackdrop && o.name!=='continuous-city-foundation') || o.name === '360-degree-background' || o.name==='flight-sky' || o.name==='night-sky'
       || (o.isMesh && o.material?.fog === false && o.material?.depthWrite === false && !o.material?.transparent
         && o.geometry?.parameters?.width >= 100);
     if (backdrop) { o.visible = false; hiddenBackdrops.push(o); bucket.push(o); }
@@ -899,7 +863,7 @@ export function createAreaTransition(opts) {
     };
     root.traverse(o => {
       if (!o.isMesh || !o.material || !o.visible) return;
-      if (o.name === '360-degree-background' || o.name === 'flight-sky' ||
+      if (o.name === '360-degree-background' || o.name === 'flight-sky' || o.name === 'night-sky' ||
           (o.userData?.keepBackdrop && o.name !== 'continuous-city-foundation')) return;
       const original = o.material;
       const clipped = Array.isArray(original) ? original.map(copy) : copy(original);

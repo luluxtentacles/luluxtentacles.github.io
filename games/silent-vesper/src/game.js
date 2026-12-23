@@ -5,7 +5,8 @@ import {crewLimit,roofShell,outsideAccess,nextActivity,phaseGuard} from './conti
 import {restoreStairwellVolume} from './stairwell.js?v=sv127';
 import {roundTransferPath, transferKind} from './mission-transit.js?v=sv124';
 import {firstRailObstruction,stopShortOf} from './rail-clearance.js?v=sv126';
-import {createAreaTransition, destinationEntrance, destinationLocalPath, connectorSurfaceTexture, vcopSceneKey, trimDepartureAtGate, warmSharedStage} from './area-streaming.js?v=sv158';
+import {applyNightSky,NIGHT_SKY_BG} from './night-sky.js?v=sv159';
+import {createAreaTransition, destinationEntrance, destinationLocalPath, connectorSurfaceTexture, vcopSceneKey, trimDepartureAtGate, warmSharedStage} from './area-streaming.js?v=sv159';
 import {planStageLayout, applyStageLayout, STAGE_AREA_GAP} from './stage-layout.js?v=sv153';
 import {desktopAim} from './desktop-aim.js?v=sv107';
 import {loadVehicleArt} from './asset-models.js?v=sv124';
@@ -33,7 +34,7 @@ import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, 
 import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=sv107';
 import { rushViews, rushInFrame, rushDestinations, rushArrived, addHitStagger, markProximity, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv107';
 import { rocketCommander, isRocketActor, rocketLockSeconds, chasePeekFuse } from './aim-budget.js?v=sv133';
-import { buildDestinationArrival, buildDeparture, arrivalPose, buildInsertionHelicopter } from './destination-arrival.js?v=sv158';
+import { buildDestinationArrival, buildDeparture, arrivalPose, buildInsertionHelicopter } from './destination-arrival.js?v=sv159';
 import { aerialPose } from './aerial-flight.js?v=sv108';
 import { avenueWalkable, avenueStairPath, bridgeEscape, onAvenueBridge, sniperNavPath, sniperExitPortals, sniperExitPath } from './sniper-nav.js?v=sv107';
 import {railHeading,sampleHeading,railProgress,railTravelDuration,carStopProgress,pullAway} from './rail-motion.js?v=sv108';
@@ -47,7 +48,7 @@ import {loadEnvironmentArt,applyPhotoSky} from './art-images.js?v=sv152';
 import { buildLocationSteps } from './world-builders.js?v=sv133';
 import { buildVcopStageSteps } from './vcop-stage.js?v=sv148';
 import { buildChaseStageSteps, chaseRoadPose } from './chase-stage.js?v=sv133';
-import { createUrbanVehicle } from './vehicle-art.js?v=sv158';
+import { createUrbanVehicle } from './vehicle-art.js?v=sv159';
 import { chaseDurability, initChaseDurability, damageChaseHealth, canRetreatConvoy, CONVOY_PHASES } from './chase-damage.js?v=sv107';
 import { seatDriver, loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart, beginConvoyRetreat } from './chase.js?v=sv120';
 import {streetSightScreens} from './vcop-connectors.js?v=sv107';
@@ -1286,13 +1287,15 @@ function* ensureVcopSceneSteps(locId, layout, wave, prepareOnly=false, waveIndex
     yield;
     const sc = scenes[si];
     if (!sc || !sc.cam || !sc.look) continue;
+    const rm = lay.rooms?.[si] || {};
+    const localTheme = rm.theme || lay.theme;
+    const seatCover = !!lay.train || localTheme === 'subway';
     const cfgBase = choosePlayerCoverConfig(wave || { mode: 'vcop', location: locId, arcadeLayout: lay }, 'vcop', si);
     const side = ((waveIndex + S.contractIdx + si) % 2) ? 1 : -1;
-    const cfg = Object.assign({}, cfgBase, { side });
+    const cfg = Object.assign({}, cfgBase, { side, kind: seatCover ? 'seatrow' : cfgBase.kind, label: seatCover ? 'seat row' : cfgBase.label });
     const hb = PLAYER_COVER_BOX[cfg.kind] || PLAYER_COVER_BOX.lowbarricade;
     const g = buildPlayerCoverGroup(cfg);
     placePlayerCoverAt(g, sc.cam, sc.look);
-    if(lay.train)g.scale.x*=.42;
     prepareCoverFade(g);
     g.userData.stagedCover = true;
     g.userData.peekKind = cfg.cameraKind || 'barricade';
@@ -1305,7 +1308,7 @@ function* ensureVcopSceneSteps(locId, layout, wave, prepareOnly=false, waveIndex
     navObstacles.push({
       x: sc.cam.x + (fx / fl) * 2.15,
       z: sc.cam.z + (fz / fl) * 2.15,
-      rot: Math.atan2(fx / fl, fz / fl), hw: lay.train?.98:hb[0], hd: hb[1], y:sc.cam.y-1.62, vaultTop:cfg.kind==='lowbarricade'?.98:undefined,
+      rot: Math.atan2(fx / fl, fz / fl), hw: seatCover ? 1.56 : hb[0], hd: hb[1], y:sc.cam.y-1.62, vaultTop:cfg.kind==='lowbarricade'?.98:undefined,
     });
   }
   for(const post of vsc.userData.upperPosts||[]){
@@ -1352,49 +1355,16 @@ function* ensureWorldSceneSteps(locId) {
 }
 
 function applyFlightSky(scn){
-  // Airborne views use actual world geometry and a camera-centred procedural
-  // sky only. No panoramic photographs or photographed ground / buildings.
-  scn.background=new THREE.Color(0x7895ad);
-  scn.backgroundIntensity=1;
+  // One shared night sky for every scene, including airborne insertion and
+  // rooftop work. No day-lit or per-area skyboxes remain.
   scn.environment=null;
-  scn.traverse(o=>{
-    if(o.name==='360-degree-background'||(o.isMesh&&o.userData?.keepBackdrop&&o.geometry?.type==='PlaneGeometry'))o.visible=false;
-  });
-  const existing=scn.getObjectByName('flight-sky');
-  if(existing){existing.visible=true;return;}
-  const dome=new THREE.Mesh(new THREE.SphereGeometry(740,40,24),new THREE.ShaderMaterial({
-    side:THREE.BackSide,depthWrite:false,fog:false,
-    uniforms:{haze:{value:new THREE.Color(0x7895ad)}},
-    vertexShader:`varying vec3 dir;
-      void main(){dir=position;gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+position,1.);}`,
-    fragmentShader:`varying vec3 dir;uniform vec3 haze;
-      float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-      float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
-        return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
-      void main(){
-        vec3 d=normalize(dir);float h=max(0.,d.y);
-        vec3 horizon=mix(haze,vec3(.45,.54,.62),.28);
-        vec3 col=mix(horizon,vec3(.16,.30,.48),smoothstep(.0,.44,h));
-        col=mix(col,vec3(.055,.115,.24),smoothstep(.38,.98,h));
-        vec3 sun=normalize(vec3(-.7,.15,-.55));float glow=max(0.,dot(d,sun));
-        col+=vec3(.19,.092,.035)*pow(glow,18.)*exp(-h*1.6);
-        vec2 p=d.xz/(max(.07,d.y)+.23)*3.0;
-        float cloud=noise(p)*.58+noise(p*2.3+7.2)*.28+noise(p*5.1-3.4)*.14;
-        float veil=smoothstep(.59,.77,cloud)*smoothstep(.04,.23,h)*(1.-smoothstep(.68,.95,h));
-        col=mix(col,vec3(.53,.62,.70)+vec3(.12,.06,.015)*pow(glow,5.),veil*.56);
-        col=mix(horizon*.78,col,smoothstep(-.30,.0,d.y));
-        gl_FragColor=vec4(col,1.);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`
-  }));
-  dome.name='flight-sky';dome.frustumCulled=false;dome.renderOrder=-1000;scn.add(dome);
+  applyNightSky(scn);
 }
 function prepareEnvironmentSky(scn,wave,locId){
+  applyNightSky(scn);
   if(wave?.airborne||wave?.airSniper||wave?.roofLanding||wave?.roofExtraction||wave?.missionLayout?.rooftop||['pursuit','heliv'].includes(wave?.mechanicalEncounter)){
-    applyFlightSky(scn);return;
+    scn.environment=null;return;
   }
-  const flight=scn.getObjectByName('flight-sky');if(flight)flight.visible=false;
   const rooms=wave?.arcadeLayout?.rooms;
   if(wave?.mechanicalEncounter||wave?.mode==='chase'||rooms?.some(r=>!r.enclosed)||(!rooms&&!['subway','garage','office','mall','clinic'].includes(locId)))applyPhotoSky(scn);
 }
@@ -1889,6 +1859,28 @@ function buildPlayerCoverGroup(cfg,forwardChase=false) {
   }
 
   const Z = 2.15;
+  if(cfg.kind==='seatrow'){
+    // The carriage / platform bench is the cover: the camera leans over the
+    // real seat row instead of a generic block dropped into the subway.
+    const fabric = new THREE.MeshStandardMaterial({ color: 0x2f6f7a, roughness: 0.88, metalness: 0.04 });
+    const fabricDark = new THREE.MeshStandardMaterial({ color: 0x1f4a55, roughness: 0.9, metalness: 0.04 });
+    const backZ = Z + 0.16, legZ = Z - 0.16;
+    for (const bx of [-1.12, 0, 1.12]) {
+      box(1.08, 0.84, 0.17, bx, 0.44, backZ, fabricDark);
+      box(0.92, 0.42, 0.04, bx, 0.5, backZ - 0.1, fabric);
+      box(0.97, 0.13, 0.5, bx, 0.43, legZ + 0.02, fabric);
+      box(0.97, 0.055, 0.5, bx, 0.365, legZ + 0.02, metal);
+      box(0.08, 0.34, 0.08, bx - 0.38, 0.17, legZ, steel);
+      box(0.08, 0.34, 0.08, bx + 0.38, 0.17, legZ, steel);
+    }
+    box(3.42, 0.06, 0.07, 0, 0.95, backZ, steel);
+    box(3.36, 0.045, 0.05, 0, 0.985, backZ, glowCyan);
+    for (const x of [-1.66, 1.66]) { box(0.09, 1.0, 0.56, x, 0.5, Z - 0.02, metal); box(0.11, 0.06, 0.58, x, 1.02, Z - 0.02, steel); }
+    box(0.07, 0.3, 0.07, -1.32, 0.32, legZ + 0.02, steel);
+    box(0.07, 0.3, 0.07, 1.32, 0.32, legZ + 0.02, steel);
+    g.userData.seatRow = true;
+    return g;
+  }
   if (cfg.kind === 'busstop') {
     box(1.3, 0.1, 0.46, 0, 0.52, Z, wood);
     box(1.3, 0.44, 0.09, 0, 0.78, Z + 0.24, woodDark);
@@ -4324,7 +4316,12 @@ function beginRoadMove(r, next, opts) {
     if (nav && nav.length >= 2) {
       for (const wp of nav.slice(1,-1)) {const v=new THREE.Vector3(wp.x,wp.y+eye0,wp.z);v.vault=wp.vault;v.plant=wp.plant;pts.push(v);}
     } else if (Array.isArray(tr.route) && tr.route.length) {
-      for (const wp of tr.route) pts.push(new THREE.Vector3(wp.x, wp.y || 0, wp.z));
+      // Route data can include the approach from a previous area. Start at
+      // the route point nearest the current camera so the rail never swings
+      // backwards through the room first.
+      let near = 0, nearD = Infinity;
+      tr.route.forEach((wp, i) => { const d = Math.hypot(wp.x - actualFrom.x, wp.z - actualFrom.z); if (d < nearD) { nearD = d; near = i; } });
+      for (const wp of tr.route.slice(near)) pts.push(new THREE.Vector3(wp.x, wp.y || 0, wp.z));
     } else {
       pts.push(new THREE.Vector3(tr.x || 0, (tr.y0 || 0) + eye0, tr.z0));
       pts.push(new THREE.Vector3(tr.x || 0, (tr.y1 || 0) + eye1, tr.z1));
@@ -5075,8 +5072,14 @@ function beginArrival(nextIdx,opts,fromWave,oldCam,oldLook,toCam,toLook,fastHand
   if(S.playerCover?.userData.isChaseCabin){
     S.playerCover.visible=true;S.playerCover.position.set(S.baseCam.x,0,S.baseCam.z);S.playerCover.rotation.y=Math.PI;
   }
-  S.rail={mode:'arrival',previousFrame,t:0,dur:set.dur,nextIdx,toCam,toLook,swapped:true,fade:set.shared||set.continuous||fastHandoff?0:1,fastHandoff,set,title:set.title,sub:set.sub,finalArcade};
+  S.rail={mode:'arrival',previousFrame,t:0,dur:set.dur,nextIdx,toCam,toLook,swapped:true,fade:set.shared||set.continuous||fastHandoff?((set.fadeIn||set.root?.userData?.fadeIn)?.55:0):1,fastHandoff,set,title:set.title,sub:set.sub,finalArcade};
   S.transition=0;S.banner=null;S.roundCallout=null;
+  // Put the camera on the rail's own first frame now: loadWave left it on the
+  // destination vantage, which would otherwise flash the landing stance for
+  // one frame before the arrival starts above it.
+  const startPose=arrivalPose(set,0);
+  CAM_V.copy(startPose.cam);LOOK_V.copy(startPose.look);S.camRoll=0;
+  if(wideCam){wideCam.up.set(0,1,0);wideCam.position.copy(CAM_V);wideCam.lookAt(LOOK_V);wideCam.updateMatrixWorld(true);}
   setPhase('playing');sfxRail();updateHud();
 }
 
@@ -7238,7 +7241,8 @@ function update(dt) {
       const pose=arrivalPose(r.set,k);
       camPos=pose.cam;yawDir=pose.look.clone().sub(camPos);
       // Fade out while still walking, then fade in on the other side.
-      r.fade=(r.set.shared||r.set.continuous||r.set.portal||r.fastHandoff)?0:r.mode==='departure'?clamp((r.t-r.dur+.55)/.5,0,1):Math.max(0,1-r.t/.45);
+      const softIn=!!(r.set?.fadeIn||r.set?.root?.userData?.fadeIn);
+      r.fade=((r.set.shared||r.set.continuous||r.set.portal||r.fastHandoff)&&!softIn)?0:r.mode==='departure'?clamp((r.t-r.dur+.55)/.5,0,1):Math.max(0,1-r.t/.45);
     }
     CAM_V.copy(camPos);
     LOOK_V.copy(CAM_V).add(yawDir);
@@ -9141,6 +9145,60 @@ async function init() {
     clearTimeout(watchdog);
   }
 
+}
+
+// Read-only telemetry for transition measurement harnesses. Returns plain data
+// only; nothing in the game reads it back.
+export function debugSnapshot() {
+  const sc = scene;
+  const bg = sc?.background;
+  const bgHex = bg == null ? null : (bg.isColor ? bg.getHex() : -1);
+  const fog = sc?.fog;
+  let lightSum = 0, lightVisibleN = 0, lightHiddenSum = 0;
+  const domes = {};
+  sc?.traverse(o => {
+    if (o.isLight) { if (o.visible) { lightSum += o.intensity; lightVisibleN++; } else lightHiddenSum += o.intensity; }
+    if (o.name === '360-degree-background' || o.name === 'flight-sky' || o.name === 'transition-background-blend') domes[o.name] = o.visible;
+  });
+  const w = S.wave || {};
+  const cover = S.playerCover;
+  return {
+    clock: +S.clock?.toFixed?.(3),
+    phase: S.phase,
+    waveIdx: S.waveIdx,
+    wave: { mode: w.mode, location: w.location, title: w.locationTitle, vantage: w.vantage?.name, airborne: !!w.airborne, roofLanding: !!w.roofLanding, roofExtraction: !!w.roofExtraction, airSniper: !!w.airSniper, mech: w.mechanicalEncounter || null },
+    cam: [CAM_V.x, CAM_V.y, CAM_V.z].map(n => +n.toFixed(3)),
+    look: [LOOK_V.x, LOOK_V.y, LOOK_V.z].map(n => +n.toFixed(3)),
+    baseCam: S.baseCam ? [S.baseCam.x, S.baseCam.y, S.baseCam.z].map(n => +n.toFixed(3)) : null,
+    rail: S.rail ? {
+      mode: S.rail.mode, t: +(S.rail.t || 0).toFixed(3), dur: +(S.rail.dur || 0).toFixed(3), nextIdx: S.rail.nextIdx,
+      kind: S.rail.set?.kind || S.rail.stage?.kind || null, title: S.rail.title || null,
+      fade: typeof S.rail.fade === 'number' ? +S.rail.fade.toFixed(3) : null,
+      shared: !!(S.rail.stage || S.rail.set?.shared), switched: !!S.rail.switched,
+    } : null,
+    scene: { name: sc?.name || '', bg: bgHex, fog: fog ? [fog.color.getHex(), fog.near ?? fog.density ?? 0, fog.far ?? 0] : null, envI: sc?.environmentIntensity ?? null, lightSum: +lightSum.toFixed(2), lightVisibleN, lightHiddenSum: +lightHiddenSum.toFixed(2), domes, children: sc?.children?.length || 0 },
+    cover: cover ? { visible: cover.visible, pos: [cover.position.x, cover.position.y, cover.position.z].map(n => +n.toFixed(2)), staged: !!cover.userData?.stagedCover, label: cover.userData?.label || null, peekKind: cover.userData?.peekKind || null } : null,
+    peekVis: +(S.peekVis || 0).toFixed(3),
+    fadeOverlay: document.getElementById('fade')?.style?.opacity ?? null,
+  };
+}
+
+// Deterministic fast-forward for measurement harnesses: advances the real
+// update/pump code without waiting for slow (software) GPU frames. Returns the
+// snapshot after the last step, or the error string if update threw.
+export function debugStep(dt = 1 / 30, n = 1, renderEach = false) {
+  const d = Math.max(0.001, Math.min(0.05, Number(dt) || 1 / 30));
+  const count = Math.max(1, Math.min(600, n | 0));
+  for (let i = 0; i < count; i++) {
+    try {
+      update(d);
+      pumpAreaStream(performance.now());
+      if (renderEach) render();
+    } catch (e) {
+      return { error: String(e?.stack || e) };
+    }
+  }
+  return debugSnapshot();
 }
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined' && !globalThis.__SV_TEST__) {

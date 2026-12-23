@@ -4,7 +4,7 @@ import {STOREY,addressAt} from './city-blocks.js?v=sv107';
 import {makeCityKit} from './city-kit.js?v=sv107';
 import * as THREE from 'three';
 import {vehicleMesh} from './asset-models.js?v=sv124';
-import {createUrbanVehicle} from './vehicle-art.js?v=sv158';
+import {createUrbanVehicle} from './vehicle-art.js?v=sv159';
 import {finishEnvironment} from './scene-art.js?v=sv107';
 import {sampleTransfer,transferKind,transferLabel,transferEndpoint,roundTransferPath} from './mission-transit.js?v=sv124';
 import {railProgress,railTravelDuration,carStopProgress,pullAway} from './rail-motion.js?v=sv108';
@@ -59,16 +59,25 @@ export function buildDestinationArrival(scene,from,to,oldCam,oldLook){
    const r=to.missionLayout.rooms[0],yaw=r.yaw,cs=Math.cos(yaw),sn=Math.sin(yaw);
    root.position.set(r.center.x,r.floorY,r.center.z);root.rotation.y=yaw;
    const local=(x,y,z)=>[r.center.x+x*cs+z*sn,r.floorY+y,r.center.z-x*sn+z*cs];
-   const pad=r.halfD-2.5, ropeX=-2.8;
+   root.updateMatrixWorld(true);
+   // Rappel straight down to the player's stance behind the cover. The rope
+   // sits on the stance instead of beside the pad, so landing no longer
+   // slides the camera sideways/backwards into the cover afterwards.
+   const stance=root.worldToLocal(V(target).clone());
+   const pad=stance.z, ropeX=stance.x;
    title='ROOFTOP RAPPEL';sub='Descend the rope while the helicopter holds position';
    heli=buildInsertionHelicopter();root.add(heli);
    heliEnd=local(ropeX-1.35,9,pad);heliStart=heliEnd;
    const rope=new THREE.Mesh(new THREE.CylinderGeometry(.035,.035,1,10),metal);
    rope.position.set(ropeX,5,pad);rope.scale.y=10;root.add(rope);
    root.userData.rappelRope=rope;root.userData.transientAircraft=true;
-   points=[local(ropeX,10.1,pad),local(ropeX,1.62,pad),local(0,1.62,pad),target];
-   root.userData.rappelPoints=points;
-   if(shared){points=[arr(oldCam),...points];heliStart=[oldCam.x-1.35*cs,oldCam.y-1.1,oldCam.z+1.35*sn];}
+   const top=local(ropeX,10.1,pad), bottom=local(ropeX,1.62,pad);
+   points=[top,bottom,target];
+   // arrivalPose reads four slots: top, bottom, sideways step, end. There is
+   // no sideways step any more (it is the bottom itself). The previous
+   // airborne camera is NOT prepended: it belonged to the other view's frame.
+   root.userData.rappelPoints=[top,bottom,bottom,target];
+   root.userData.fadeIn=true;
  }else if(to.airborne){
    const f=to.airborne;const dx=target[0]-f.center.x,dz=target[2]-f.center.z;
    points=[[target[0]+dx*.65,target[1]-5,target[2]+dz*.65],[target[0]+dx*.28,target[1]-1.5,target[2]+dz*.28],target];
@@ -236,7 +245,7 @@ export function arrivalPose(set,t){
    else cam=V(sampleTransfer([bottom,side,end],smooth((t-dropEnd)/(1-dropEnd))));
    direction.copy(finalDir);
  }
- if(!set.departure)direction.lerp(finalDir,smooth((p-.66)/.34)).normalize();
+ if(!set.departure)direction.lerp(finalDir,smooth((p-.86)/.14)).normalize();
  if(set.root?.userData.gate){
    const gap=cam.distanceTo(V(set.root.userData.gate));
    const open=smooth((5-gap)/3);
@@ -274,6 +283,7 @@ export function buildDeparture(scene,from,to,oldCam,oldLook,obstacles=[]){
  const metal=new THREE.MeshStandardMaterial({color:0x34424c,roughness:.7,metalness:.35});
  const floor=new THREE.MeshStandardMaterial({color:0x555e63,roughness:.9});
  const lamp=new THREE.MeshBasicMaterial({color:0xf0ce95});
+ const wall=new THREE.MeshStandardMaterial({color:0x3a4a57,roughness:.78,metalness:.16});
  const box=(w,h,d,x,y,z,m)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);root.add(o);return o;};
  let points,heli=null,heliStart=null,heliEnd=null,flightCabin=null,parkedHeli=null,carStop=null,dur=2.4;
  const blockedDeparture=()=>{
@@ -407,24 +417,30 @@ export function buildDeparture(scene,from,to,oldCam,oldLook,obstacles=[]){
      points=[park,[x+.65,a[1]+.08,z],[x+1.75,1.65,z],[x+2.85,1.65,z-.85],[x+2.85,1.65,z-3.9]];
      // Stay inside the kerb. Turn along the shoulder into a lit service bay.
      if(kind==='arrival-building'||kind==='car-heli'){
-       const center=x+2.85;
-       box(4,.14,4,center,-.04,z-4.1,floor);
+       const center=x+2.85,frontZ=z-2.3;
+       const kit=makeCityKit(83,'tower');
+       // A real tower frontage on the kerb instead of a metal box: a tall
+       // windowed facade with the lit doorway cut into it, a canopy and a
+       // lobby corridor that runs to the connector gate.
+       box(11,.14,3.4,center,-.04,z-1.2,floor);
+       const fw=4.6;
        for(const side of [-1,1]){
-         box(.2,3.25,4,center+side*1.9,1.625,z-4.1,metal);
-         box(.64,3.25,.28,center+side*1.58,1.625,z-2.1,metal);
-         box(.07,2.68,.12,center+side*1.24,1.34,z-1.96,lamp);
-         box(.82,3.25,.27,center+side*1.52,1.625,z-5.83,floor);
-         box(.07,2.6,.12,center+side*1.1,1.3,z-5.67,lamp);
-         box(.22,3.3,6,center+side*1.9,1.65,z-9.1,metal);
-         box(.05,.16,5.9,center+side*1.77,1.12,z-9.1,lamp);
+         box(fw,13.6,.5,center+side*(1.42+fw/2),6.85,frontZ,kit.facade(side<0?kit.pickFacade(.55):kit.pickFacade(.5),fw,13.6));
+         box(.24,3.2,5.4,center+side*1.46,1.6,z-5.0,wall);
+         box(.08,.07,5.2,center+side*1.32,2.92,z-5.0,lamp);
+         box(.24,2.9,.3,center+side*1.58,1.45,z-2.02,metal);
+         box(.1,2.5,.1,center+side*1.42,1.3,z-1.9,lamp);
        }
-       box(4,.2,4,center,3.28,z-4.1,metal);
-       box(4,.57,.28,center,2.965,z-2.1,metal);
-       box(2.23,.64,.27,center,2.93,z-5.83,metal);
-       box(4,.14,6,center,-.04,z-9.1,floor);
-       box(4,.2,6,center,3.28,z-9.1,metal);
-       box(4,3.3,.22,center,1.65,z-12.1,metal);
-       for(const dz of [7,9,11])box(1.45,.09,.36,center,3.12,z-dz,lamp);
+       box(2.86,10.6,.5,center,8.3,frontZ,kit.facade(kit.pickFacade(.35),2.86,10.6));
+       box(3.08,.34,.36,center,3.1,z-2.2,metal);
+       box(4.2,.16,1.6,center,3.46,z-1.45,metal);
+       box(3.6,.07,.16,center,3.36,z-.95,lamp);
+       box(2.5,.1,.12,center,3.24,z-2.08,lamp);
+       box(3.2,.55,.1,center,4.02,z-2.12,kit.marqueeMat('NIGHT ENTRY',0xffd9a0,false));
+       box(3.08,.2,5.2,center,3.24,z-5.0,metal);
+       box(3.2,.12,5.4,center,-.02,z-5.0,floor);
+       box(3.08,3.24,.22,center,1.6,z-7.75,wall);
+       box(2.2,.07,1.4,center,3.06,z-4.4,lamp);
        points.push([center,1.65,z-7.6]);
        box(1.65,.09,.5,center,3.12,z-3.8,lamp);
      }else if(kind==='arrival-roof'){

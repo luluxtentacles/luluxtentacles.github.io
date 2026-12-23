@@ -38,7 +38,7 @@ for(const from of cases)for(const to of cases){
 }
 assert(kinds.size>=20,kinds.size);
 const [air,ground]=makeRoofOperation(11,2);const landing=buildDestinationArrival(new THREE.Scene(),air,ground,v(air.vantage.cam),v(air.vantage.look));
-assert(landing.shared);assert(arrivalPose(landing,0).cam.distanceTo(v(air.vantage.cam))<.001);assert(arrivalPose(landing,1).cam.distanceTo(v(ground.vantage.cam))<.001);
+assert(landing.shared);const landTarget=v(ground.vantage.cam),landStart=arrivalPose(landing,0).cam;assert(landStart.y>landTarget.y+3,'rappel starts above the stance instead of the airborne orbit');assert(arrivalPose(landing,1).cam.distanceTo(landTarget)<.001);for(let j=15;j<=20;j++)assert(arrivalPose(landing,j/20).cam.distanceTo(landTarget)<.05,'camera lands on the cover stance without sliding back');
 for(const s of ['TCONTR','TMEET','TDUAL'])for(const c of makeTestContract(s,'a').waves[0].chars.filter(c=>['civilian','contract'].includes(c.role)&&c.y<.55))assert(avenueWalkable(c),JSON.stringify(c));
 for(let seed=1;seed<=16;seed++)for(let i=0;i<10;i++)for(const w of makeStageContract(seed,i,'a').waves.filter(w=>w.mode==='sniper'&&w.location==='avenue'))
  for(const c of w.chars.filter(c=>['civilian','contract'].includes(c.role)&&c.y<.55))assert(avenueWalkable(c));
