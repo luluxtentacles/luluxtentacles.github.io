@@ -8,7 +8,7 @@
 // transformed only while it is parented into the host, then handed back with
 // identity transforms when the player crosses its doorway.
 import * as THREE from 'three';
-import {createNightSkyDome, NIGHT_SKY_BG} from './night-sky.js?v=sv160';
+import {createNightSkyDome, NIGHT_SKY_BG} from './night-sky.js?v=sv161';
 import {sampleTransfer, roundTransferPath} from './mission-transit.js?v=sv124';
 import {planVcopPath} from './vcop-nav.js?v=sv150';
 import {firstRailObstruction} from './rail-clearance.js?v=sv126';
@@ -355,15 +355,28 @@ export function connectorProfile(kind, opts) {
   const carBoard = toWave?.mode === 'chase';
   if (trainBoard) base = {...base, archetype: 'corridor', gap: Math.min(base.gap, 1.35), half: 1.3, height: 2.72};
   else if (carBoard) base = {...base, gap: Math.min(base.gap, 1.7), half: 1.2, height: 2.45};
-  const rigLevel = toWave?.airborne || toWave?.roofLanding
-    || fromWave?.airborne || ['roof-heli', 'car-heli', 'linked-roof-landing'].includes(kind);
+  const airLift = toWave?.airborne && (kind === 'roof-heli' || kind === 'car-heli' || kind === 'street-heli' || kind === 'tower-heli');
+  const rigLevel = (toWave?.airborne && !airLift) || toWave?.roofLanding
+    || fromWave?.airborne || ['linked-roof-landing'].includes(kind);
   const diff = Number(opts.enterA.floorY) - Number(opts.exitA.floorY);
   if (rigLevel || !Number.isFinite(diff) || Math.abs(diff) < 0.14) return {...base, rise: 0};
   const rise = Number(diff.toFixed(3));
-  const archetype = Math.abs(rise) > 3.4 && base.archetype !== 'stairs' ? 'stairs' : base.archetype;
-  const gap = Math.max(base.gap, stairsGap(rise, archetype === 'stairs'));
+  // Vertical links are not stairs to the sky: a large rise is an enclosed
+  // lift core (or the open pad a helicopter lifts off from). Real stair
+  // kinds keep their multi-flight stairwell.
+  const climb = Math.abs(rise) > 4.2 && base.archetype !== 'stairs';
+  const archetype = airLift ? 'airlift' : climb ? 'lift' : base.archetype;
+  const gap = (archetype === 'lift' || archetype === 'airlift') ? Math.min(base.gap, 1.8)
+    : Math.max(base.gap, stairsGap(rise, archetype === 'stairs'));
   const profile = {...base, archetype, gap, rise};
-  profile.layout = staircasePlan(rise, gap);
+  if (archetype === 'lift' || archetype === 'airlift') {
+    const top = Math.abs(rise);
+    profile.layout = { route: archetype === 'airlift'
+      ? [{z: 0, y: 0}, {z: gap * 0.3, y: top * 0.5}, {z: gap * 0.65, y: top * 0.9}, {z: gap, y: top}]
+      : [{z: 0, y: 0}, {z: gap * 0.4, y: top}, {z: gap, y: top}] };
+  } else {
+    profile.layout = staircasePlan(rise, gap);
+  }
   return profile;
 }
 
@@ -433,10 +446,29 @@ function buildConnector(profile, exitA, enterA, kind) {
   // Floor / stair flights. Platforms and steps stop exactly on their shared
   // edges, and the whole connector spans +0.04..gap-0.04 so it meets the two
   // scene clip planes without overlapping either floor (no seam z-fighting).
-  const plan = profile.layout || (Math.abs(rise) > 0.05 ? staircasePlan(rise, gap) : null);
-  if (!plan) {
+  const verticalCore = archetype === 'lift' || archetype === 'airlift';
+  if (verticalCore) {
+    const topFloor = Math.max(0, rise);
+    if (archetype === 'lift') {
+      for (const side of [-1, 1]) {
+        box(0.24, spanH, gap - 0.08, side * (half + 0.12), midY, gap / 2, wall);
+        box(0.05, 0.09, gap - 0.6, side * (half - 0.02), 1.05, gap / 2, trim);
+        box(0.05, 0.07, gap - 0.6, side * (half - 0.03), topFloor - 0.42, gap / 2, stripe);
+      }
+      box(half * 2 + 0.5, 0.22, gap - 0.08, 0, topFloor + height + 0.05, gap / 2, metal);
+      box(half * 2 + 0.5, 0.22, gap - 0.08, 0, -0.22, gap / 2, metal);
+      box(half * 2 + 0.5, 0.18, gap - 0.08, 0, topFloor - 0.09, gap / 2, floor);
+      box(0.22, 0.42, 0.08, half - 0.12, 1.3, 0.26, trim);
+      box(0.06, 0.06, 0.03, half - 0.12, 1.36, 0.21, lit(0xffd49a));
+    } else {
+      box(half * 2 + 0.5, 0.18, gap - 0.08, 0, -0.09, gap / 2, floor);
+      for (const side of [-1, 1]) box(0.26, 1.0, gap - 0.08, side * (half + 0.13), 0.5, gap / 2, wall);
+    }
+  }
+  const plan = verticalCore ? null : (profile.layout || (Math.abs(rise) > 0.05 ? staircasePlan(rise, gap) : null));
+  if (!plan && !verticalCore) {
     box(half * 2 + 0.5, 0.18, gap - 0.08, 0, -0.09, gap / 2, floor);
-  } else {
+  } else if (plan) {
     for (const p of plan.platforms) {
       box(half * 2 + 0.5, 0.18, Math.max(0.02, p.z1 - p.z0), 0, p.y - 0.09, (p.z0 + p.z1) / 2, floor);
     }
@@ -461,8 +493,10 @@ function buildConnector(profile, exitA, enterA, kind) {
     }
   }
 
-  const openAbove = archetype === 'alley' || archetype === 'roof';
-  if (archetype === 'roof') {
+  const openAbove = archetype === 'alley' || archetype === 'roof' || archetype === 'airlift';
+  if (archetype === 'lift' || archetype === 'airlift') {
+    // vertical core walls/ceiling were built above
+  } else if (archetype === 'roof') {
     // Low parapets so the destination skyline stays visible across the link.
     for (const side of [-1, 1]) {
       box(0.26, 1.0, gap - 0.08, side * (half + 0.13), 0.5 + Math.max(0, rise), gap / 2, wall);
@@ -736,13 +770,7 @@ export function createAreaTransition(opts) {
   const enterA = opts.enterA || destinationEntrance(toWave);
   if (!exitA || !enterA) return null;
   const profile = opts.profile || connectorProfile(kind, {fromWave, toWave, exitA, enterA});
-  // A physical link only makes sense on one podium or through a real
-  // stair/roof route. Anything else that would need a 5 m+ stair tower
-  // (street -> high sniper nest, roof -> flying helicopter) is a cut.
-  const STAIR_KINDS = ['stairs-up', 'stairs-down', 'roof-to-street', 'tower-heli', 'stairs'];
-  const CUT_KINDS = ['arrival-roof', 'roof-heli', 'car-heli', 'street-heli', 'tower-heli'];
-  if (CUT_KINDS.includes(kind)) return null;
-  if (!STAIR_KINDS.includes(kind) && Math.abs(profile.rise || 0) > 4.2) return null;
+
   const M = alignEntrance(exitA, enterA, profile.gap, profile.rise);
 
   // Host path: actual current camera -> source exit -> connector -> dest door

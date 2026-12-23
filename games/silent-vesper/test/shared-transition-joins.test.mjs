@@ -43,7 +43,7 @@ function camFor(w) {
 
 const gallery = makeTestContract('TTRANS', 'a');
 const joins = [];
-const cuts = [];
+
 const linked = [];
 const culling = {};
 for (let i = 0; i + 1 < gallery.waves.length; i++) {
@@ -80,18 +80,7 @@ for (let i = 0; i + 1 < gallery.waves.length; i++) {
   const stage = createAreaTransition({
     fromScene, toScene, fromWave: from, toWave: to, depSet: dep, kind, enterA, localPts,
   });
-  if (!stage) {
-    // Feathered cuts: the production profile refuses an unwalkable join
-    // (street -> high sniper nest, roof -> flying heli, roof-walk over a
-    // stair-tower climb, or an exit that would need a 5 m+ stair tower).
-    const depEnd = dep.points.at(-1);
-    const cutRise = (enterA.floorY ?? 0) - ((depEnd[1] ?? depEnd.y ?? 0) - 1.62);
-    assert.ok(['arrival-roof', 'roof-heli', 'car-heli', 'street-heli', 'tower-heli'].includes(kind) || Math.abs(cutRise) > 4.2,
-      `${kind}: only unwalkable pairs return no host (rise ${cutRise.toFixed(2)} m)`);
-    cuts.push(kind);
-    continue;
-  }
-  assert.ok(stage, `${kind}: shared geometry must build`);
+  assert.ok(stage, `${kind}: no fallback — every join is hosted`);
   assert.ok(stage.connector, `${kind}: physical connector present`);
   assert.ok(stage.total > 0.5, `${kind}: camera rail has length`);
   assert.ok(stage.mixEnd > stage.mixStart, `${kind}: light/sky mix has a connector window`);
@@ -131,10 +120,8 @@ for (let i = 0; i + 1 < gallery.waves.length; i++) {
 
 assert.ok(Object.values(culling).reduce((a, b) => a + b, 0) > 500, 'double-world culling removes clipped-side meshes');
 assert.ok(culling['exit-side-street'] > 0, 'exit-side-street culls the far half of the street');
-assert.ok(cuts.includes('roof-heli'), 'roof-heli is a feathered cut, not a host join');
-assert.ok(cuts.includes('arrival-roof'), 'arrival-roof is a feathered cut, not a host join');
 assert.equal(linked.length, 1, 'one linked roof landing handled by shared arrival');
-assert.ok(joins.length >= 9, `expected most gallery pairs joined geometrically, got ${joins.length}`);
+assert.equal(joins.length, 14, `every non-linked gallery join is hosted (got ${joins.length})`);
 
 // The warmup must issue one real offscreen render and restore the prior target.
 {

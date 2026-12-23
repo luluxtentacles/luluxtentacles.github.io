@@ -28,6 +28,6 @@ assert.match(render, /if \(showScope && rendererL && scene\)/);
 const fxStart = source.indexOf('function drawFx()');
 const fxEnd = source.indexOf('// ---------- render loop ----------', fxStart);
 const fx = source.slice(fxStart, fxEnd);
-assert.match(fx, /if \(S\.transitionAction === 'stage'\) return;/);
+assert.match(fx, /drawResolveCard\(g, w, h\);[\s\S]{0,160}return;/);
 
 console.log('Route loading handoff, chapter-boundary preload and scope interstitial regressions passed.');

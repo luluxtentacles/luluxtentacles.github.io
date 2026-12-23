@@ -4,7 +4,7 @@ import {STOREY,addressAt} from './city-blocks.js?v=sv107';
 import {makeCityKit} from './city-kit.js?v=sv107';
 import * as THREE from 'three';
 import {vehicleMesh} from './asset-models.js?v=sv124';
-import {createUrbanVehicle} from './vehicle-art.js?v=sv160';
+import {createUrbanVehicle} from './vehicle-art.js?v=sv161';
 import {finishEnvironment} from './scene-art.js?v=sv107';
 import {sampleTransfer,transferKind,transferLabel,transferEndpoint,roundTransferPath} from './mission-transit.js?v=sv124';
 import {railProgress,railTravelDuration,carStopProgress,pullAway} from './rail-motion.js?v=sv108';
@@ -73,11 +73,12 @@ export function buildDestinationArrival(scene,from,to,oldCam,oldLook){
    root.userData.rappelRope=rope;root.userData.transientAircraft=true;
    const top=local(ropeX,10.1,pad), bottom=local(ropeX,1.62,pad);
    points=[top,bottom,target];
-   // arrivalPose reads four slots: top, bottom, sideways step, end. There is
-   // no sideways step any more (it is the bottom itself). The previous
-   // airborne camera is NOT prepended: it belonged to the other view's frame.
+   // arrivalPose reads four slots: top, bottom, sideways step, end. The
+   // linked-roof helicopter orbits the SAME layout as this roof, so its
+   // previous camera pose is prepended: the fly-in from orbit to hover over
+   // the rope is one continuous move, no fade and no cut.
    root.userData.rappelPoints=[top,bottom,bottom,target];
-   root.userData.fadeIn=true;
+   if(shared){points=[arr(oldCam),...points];heliStart=[oldCam.x-1.35*cs,oldCam.y-1.1,oldCam.z+1.35*sn];}
  }else if(to.airborne){
    // Already in the helicopter: hold its initial orbit vantage. The hand
    // over from the roof/street is a cut through the fade, not a climb.
@@ -278,8 +279,19 @@ export function arrivalPose(set,t){
 // Leave from the ACTUAL final camera and the actual room's exit. The map swap
 // occurs only behind the service portal / cabin cut, not on a camera swivel.
 export function buildDeparture(scene,from,to,oldCam,oldLook,obstacles=[]){
- const root=new THREE.Group();root.name='mission-departure';root.visible=false;scene.add(root); // shown at rail commit
- const kind=transferKind(from,to),[title,sub]=transferLabel(kind);
+ const root=new THREE.Group();root.name='mission-departure';scene.add(root); // mounted when built, before the rail
+ const kind=transferKind(from,to);
+ let [title,sub]=transferLabel(kind);
+ // Captions name the place actually being crossed (not a generic corridor).
+ {
+   const trainFrom=!!from?.arcadeLayout?.train;
+   if(trainFrom&&kind==='exit-side-street'){title='CENTRAL STATION';sub='Step onto the platform and up to the street';}
+   else if(kind==='garage-exit'){title='GARAGE EXIT';sub='Take the stairs down to the parked car';}
+   else if(kind==='arrival-roof'){title='ROOF ACCESS';sub='Through the lobby and lift to the roof door';}
+   else if(kind==='doorway'&&from?.arcadeLayout&&to?.arcadeLayout){title='NEXT ROOM';sub='Step through into the adjoining office';}
+   else if(kind==='roof-heli'&&!from?.roofExtraction){title='ROOF PICK-UP';sub='Board the waiting helicopter';}
+   else if(kind==='roof-walk'){title='ROOF BRIDGE';sub='Cross up to the next roof';}
+ }
  const a=arr(oldCam),f=oldLook.clone().sub(oldCam);f.y=0;if(f.lengthSq()<.01)f.set(0,0,-1);f.normalize();
  const metal=new THREE.MeshStandardMaterial({color:0x34424c,roughness:.7,metalness:.35});
  const floor=new THREE.MeshStandardMaterial({color:0x555e63,roughness:.9});

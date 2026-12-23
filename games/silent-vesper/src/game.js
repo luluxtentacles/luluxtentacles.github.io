@@ -5,8 +5,8 @@ import {crewLimit,roofShell,outsideAccess,nextActivity,phaseGuard} from './conti
 import {restoreStairwellVolume} from './stairwell.js?v=sv127';
 import {roundTransferPath, transferKind} from './mission-transit.js?v=sv124';
 import {firstRailObstruction,stopShortOf} from './rail-clearance.js?v=sv126';
-import {applyNightSky,NIGHT_SKY_BG} from './night-sky.js?v=sv160';
-import {createAreaTransition, destinationEntrance, destinationLocalPath, connectorSurfaceTexture, vcopSceneKey, trimDepartureAtGate, warmSharedStage} from './area-streaming.js?v=sv160';
+import {applyNightSky,NIGHT_SKY_BG} from './night-sky.js?v=sv161';
+import {createAreaTransition, destinationEntrance, destinationLocalPath, connectorSurfaceTexture, vcopSceneKey, trimDepartureAtGate, warmSharedStage} from './area-streaming.js?v=sv161';
 import {planStageLayout, applyStageLayout, STAGE_AREA_GAP} from './stage-layout.js?v=sv153';
 import {desktopAim} from './desktop-aim.js?v=sv107';
 import {loadVehicleArt} from './asset-models.js?v=sv124';
@@ -34,7 +34,7 @@ import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, 
 import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=sv107';
 import { rushViews, rushInFrame, rushDestinations, rushArrived, addHitStagger, markProximity, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv107';
 import { rocketCommander, isRocketActor, rocketLockSeconds, chasePeekFuse } from './aim-budget.js?v=sv133';
-import { buildDestinationArrival, buildDeparture, arrivalPose, buildInsertionHelicopter } from './destination-arrival.js?v=sv160';
+import { buildDestinationArrival, buildDeparture, arrivalPose, buildInsertionHelicopter } from './destination-arrival.js?v=sv161';
 import { aerialPose } from './aerial-flight.js?v=sv108';
 import { avenueWalkable, avenueStairPath, bridgeEscape, onAvenueBridge, sniperNavPath, sniperExitPortals, sniperExitPath } from './sniper-nav.js?v=sv107';
 import {railHeading,sampleHeading,railProgress,railTravelDuration,carStopProgress,pullAway} from './rail-motion.js?v=sv108';
@@ -48,7 +48,7 @@ import {loadEnvironmentArt,applyPhotoSky} from './art-images.js?v=sv152';
 import { buildLocationSteps } from './world-builders.js?v=sv133';
 import { buildVcopStageSteps } from './vcop-stage.js?v=sv148';
 import { buildChaseStageSteps, chaseRoadPose } from './chase-stage.js?v=sv133';
-import { createUrbanVehicle } from './vehicle-art.js?v=sv160';
+import { createUrbanVehicle } from './vehicle-art.js?v=sv161';
 import { chaseDurability, initChaseDurability, damageChaseHealth, canRetreatConvoy, CONVOY_PHASES } from './chase-damage.js?v=sv107';
 import { seatDriver, loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart, beginConvoyRetreat } from './chase.js?v=sv120';
 import {streetSightScreens} from './vcop-connectors.js?v=sv107';
@@ -1272,6 +1272,15 @@ function* ensureVcopSceneSteps(locId, layout, wave, prepareOnly=false, waveIndex
     }
   }
   if (!prepareOnly && cur && cur.key && cur.scene && cur.key !== key) disposeOwned(cur.scene);
+  const entry = yield* buildVcopEntrySteps(locId, lay, wave, waveIndex, key);
+  if (prepareOnly && wave) return registerPrepared(wave, entry);
+  VCOP_SCENES[locId] = entry;
+  return entry;
+}
+// Build one VCOP scene instance. The cache wrapper above reuses the entry
+// for a given layout key; this generator is also used to author a second
+// distinct instance when two waves share the same cached layout.
+function* buildVcopEntrySteps(locId, lay, wave, waveIndex, key) {
   const vsc = new THREE.Scene();
   const vref = yield* buildVcopStageSteps(vsc, locId, lay);
   yield;
@@ -1331,11 +1340,15 @@ function* ensureVcopSceneSteps(locId, layout, wave, prepareOnly=false, waveIndex
   vsc.userData.vcopPlayerCovers = covers;
   vsc.userData.vcopNavObstacles = navObstacles;
   const entry = { scene: vsc, decor: vref.decor || [], updaters: vref.updaters || [], rain: vref.rain || null, key };
-  if (prepareOnly && wave) return registerPrepared(wave, entry);
-  VCOP_SCENES[locId] = entry;
   return entry;
 }
-
+function buildFreshVcopEntry(locId, lay, wave, waveIndex) {
+  const key = vcopSceneKey(locId, lay);
+  const it = buildVcopEntrySteps(locId, lay, wave, waveIndex, key);
+  let step;
+  do { step = it.next(); } while (!step.done);
+  return step.value;
+}
 function ensureChaseScene(forward=false){
  const work=ensureChaseSceneSteps(forward);let step;
  do{step=work.next();}while(!step.done);return step.value;
@@ -4878,7 +4891,7 @@ function commitRailDescriptor(d) {
   if (d.intro) {
     S.waveIdx=d.nextIdx;
     loadWave(S.contract.waves[d.nextIdx],{keepClock:d.opts.keepClock!==false});
-    S.rail={mode:'intro',t:0,dur:.85,nextIdx:d.nextIdx,toCam:d.toCam,toLook:d.toLook,swapped:true,fade:1};
+    S.rail={mode:'intro',t:0,dur:.85,nextIdx:d.nextIdx,toCam:d.toCam,toLook:d.toLook,swapped:true,fade:0};
     S.transition=0;setPhase('playing');updateHud();
     return;
   }
@@ -4888,7 +4901,6 @@ function commitRailDescriptor(d) {
     setArcadeView(true);
     if (d.desc) { commitSharedTransition(d.desc, d.nextIdx, d.opts, d.fromWave, d.nextWave, d.oldCam, d.oldLook, d.set, false); return; }
     S.rail={mode:'departure',set:d.set,t:0,dur:d.set.dur,nextIdx:d.nextIdx,toCam:d.toCam,toLook:d.toLook,opts:d.opts,fromWave:d.fromWave,oldCam:d.oldCam,oldLook:d.oldLook,fade:0,title:d.set.title,sub:d.set.sub,arrivalSet:d.set.arrivalSet||null};
-    if(d.set.root)d.set.root.visible=true;
     const startPose=arrivalPose(d.set,0);
     CAM_V.copy(startPose.cam);LOOK_V.copy(startPose.look);S.camRoll=0;
     if(wideCam){wideCam.up.set(0,1,0);wideCam.position.copy(CAM_V);wideCam.lookAt(LOOK_V);wideCam.updateMatrixWorld(true);}
@@ -4915,7 +4927,7 @@ function commitSafeRailFallback(nextIdx, opts = {}) {
   loadWave(nextWave, {keepClock: opts.keepClock !== false});
   const toCam = new THREE.Vector3(nextWave.vantage.cam.x, nextWave.vantage.cam.y, nextWave.vantage.cam.z);
   const toLook = new THREE.Vector3(nextWave.vantage.look.x, nextWave.vantage.look.y, nextWave.vantage.look.z);
-  S.rail = {mode:'intro', t:0, dur:.85, nextIdx, toCam, toLook, swapped:true, fade:1};
+  S.rail = {mode:'intro', t:0, dur:.85, nextIdx, toCam, toLook, swapped:true, fade:0};
   S.transition = 0; S.banner = null; S.roundCallout = null;
   setPhase('playing'); sfxRail(); updateHud();
 }
@@ -4976,20 +4988,28 @@ function logTransitionFallback(reason, expected = false) {
 function buildSharedTransition(nextIdx, opts, fromWave, nextWave, oldCam, oldLook, set, linkedRoof) {
   const kind = transferKind(fromWave, nextWave);
   const airJoin = kind === 'roof-heli';
-  // No walkable physical link: a street car stop cannot climb into a rooftop
-  // sniper nest, and boarding a helicopter is a cut into the airborne view,
-  // not a corridor in the sky. These hand over through the soft fade instead
-  // of a built stairwell.
-  if (kind === 'arrival-roof' || kind === 'roof-heli' || kind === 'car-heli' || kind === 'street-heli' || kind === 'tower-heli') {
-    logTransitionFallback('vertical / air transfer uses feathered cut', true);
-    return null;
-  }
   if (linkedRoof || set.continuous || (set.parkedHeli && !airJoin) || set.flightCabin) { logTransitionFallback('unjoinable pair (linked roof / heli / flight)', true); return null; }
   if ((nextWave.airborne && !airJoin) || nextWave.roofLanding) { logTransitionFallback('destination airborne or roof landing', true); return null; }
   if (fromWave.airborne || !scene) { logTransitionFallback('source airborne or no scene', true); return null; }
   if (kind === 'car-continuation') { logTransitionFallback('car continuation', true); return null; }
   let destEntry = null;
   try { destEntry = prepareWaveEntry(S.contract, nextIdx); } catch (e) { console.warn('Destination preparation failed; using legacy transfer', e); logTransitionFallback('destination preparation threw'); return null; }
+  if (destEntry?.scene === scene) {
+    // Two consecutive waves generated from the same cached layout (adjacent
+    // interior rooms): build a second instance so the join is hosted instead
+    // of falling back, and point the live cache at it for activation.
+    const lay = nextWave.missionLayout || nextWave.arcadeLayout;
+    const locId = nextWave.location || S.contract?.location;
+    if (lay && locId) {
+      try {
+        const fresh = buildFreshVcopEntry(locId, lay, nextWave, nextIdx);
+        if (fresh?.scene && fresh.scene !== scene) {
+          VCOP_SCENES[locId] = fresh;
+          destEntry = fresh;
+        }
+      } catch (e) { console.warn('Fresh destination build failed; using legacy transfer', e); }
+    }
+  }
   if (!destEntry?.scene || destEntry.scene === scene) { logTransitionFallback('no distinct destination scene'); return null; }
   // Validate the destination approach in destination-local space now, while
   // the scene still has identity transforms; once parented into the host its
@@ -5020,7 +5040,6 @@ function buildSharedTransition(nextIdx, opts, fromWave, nextWave, oldCam, oldLoo
 function commitSharedTransition(desc, nextIdx, opts, fromWave, nextWave, oldCam, oldLook, set, linkedRoof) {
   const stage = desc.stage;
   stage.resume?.();
-  if (set?.root) set.root.visible = true;
   scene = stage.host;
   if (renderPassW) renderPassW.scene = scene;
   if (renderPassL) renderPassL.scene = scene;
@@ -5081,7 +5100,7 @@ function cancelRailPrep() {
   S.railPrep = null;
   const outer = rp?.desc;
   if (!outer) return;
-  if (outer.set?.root && !outer.set.root.visible) outer.set.root.removeFromParent();
+  if (outer.set?.root) outer.set.root.removeFromParent();
   const shared = outer.desc ?? (outer.stage ? outer : null);
   if (shared) {
     if (shared.preview) shared.preview.removeFromParent();
@@ -5117,7 +5136,7 @@ function beginArrival(nextIdx,opts,fromWave,oldCam,oldLook,toCam,toLook,fastHand
   if(S.playerCover?.userData.isChaseCabin){
     S.playerCover.visible=true;S.playerCover.position.set(S.baseCam.x,0,S.baseCam.z);S.playerCover.rotation.y=Math.PI;
   }
-  S.rail={mode:'arrival',previousFrame,t:0,dur:set.dur,nextIdx,toCam,toLook,swapped:true,fade:set.shared||set.continuous||fastHandoff?((set.fadeIn||set.root?.userData?.fadeIn)?1:0):1,fastHandoff,set,title:set.title,sub:set.sub,finalArcade};
+  S.rail={mode:'arrival',previousFrame,t:0,dur:set.dur,nextIdx,toCam,toLook,swapped:true,fade:0,fastHandoff,set,title:set.title,sub:set.sub,finalArcade};
   S.transition=0;S.banner=null;S.roundCallout=null;
   // Put the camera on the rail's own first frame now: loadWave left it on the
   // destination vantage, which would otherwise flash the landing stance for
@@ -7274,7 +7293,7 @@ function update(dt) {
     let camPos, yawDir;
     if(r.mode==='intro'){
       camPos=r.toCam.clone();yawDir=r.toLook.clone().sub(camPos).normalize();
-      r.fade=1-k;
+      r.fade=0;
     }else if(r.mode==='stream'){
       // One continuous rail through the shared host scene; the destination is
       // already visible through the open connector before we cross into it.
@@ -7285,9 +7304,8 @@ function update(dt) {
     }else{
       const pose=arrivalPose(r.set,k);
       camPos=pose.cam;yawDir=pose.look.clone().sub(camPos);
-      // Fade out while still walking, then fade in on the other side.
-      const softIn=!!(r.set?.fadeIn||r.set?.root?.userData?.fadeIn);
-      r.fade=((r.set.shared||r.set.continuous||r.set.portal||r.fastHandoff)&&!softIn)?0:r.mode==='departure'?clamp((r.t-r.dur+.55)/.5,0,1):Math.max(0,1-r.t/.45);
+      // One continuous shot: no fade to black at either end of the leg.
+      r.fade=0;
     }
     CAM_V.copy(camPos);
     LOOK_V.copy(CAM_V).add(yawDir);
@@ -8461,8 +8479,8 @@ function drawFx() {
   }
   if (S.resolveGate && S.phase === 'resolved' && !S.rail) {
     drawResolveCard(g, w, h);
-    // A chapter-clear report is a clean interstitial, not a sniper view.
-    if (S.transitionAction === 'stage') return;
+    // Every clear card is an interstitial: the sniper scope never overlays it.
+    return;
   }
   if(S.rail){
     const r=S.rail,fade=clamp(r.fade||0,0,1);
