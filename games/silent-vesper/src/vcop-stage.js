@@ -1,3 +1,4 @@
+import {addRoofDistrict} from './roof-district.js?v=sv163';
 import {fillDistrictSteps,frontage} from './city-blocks.js?v=sv133';
 import {paintSign} from './signage.js?v=sv107';
 import {addUrbanGround} from './urban-ground.js?v=sv107';
@@ -288,14 +289,8 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
       const moon=new THREE.DirectionalLight(0xd9e7ff,1.6);moon.position.set(15,36,20);scene.add(moon);
       const b=layout.bounds;
       addUrbanGround(scene,{y:-3,extent:880,detailExtent:520,spacing:28});
-      for(let i=0;i<144;i++){
-        if(i%8===0)yield;
-        const col=i%12,row=Math.floor(i/12),x=-154+col*28,z=-154+row*28;
-        if(x>b.xMin-14&&x<b.xMax+14&&z>b.zMin-14&&z<b.zMax+14)continue;
-        const bh=8+rand()*30,bw=15+rand()*3,bd=14+rand()*4;
-        addBox(scene,bw,bh,bd,x,bh/2-3,z,kit.facade(kit.pickFacade(.55),bw,bh));
-        addBox(scene,bw+.2,.23,bd+.2,x,bh-2.9,z,darkMetal);
-      }
+      addRoofDistrict(scene,-3,(b.xMin+b.xMax)/2,b.zMin-12);
+      yield;
     }
     const defaultRh = layout.roomHalf || 7.4, H = layout.roomHeight || 4.4;
     const doorH = layout.doorH || 3.1, doorHalf = layout.doorHalf || 2.3;
@@ -374,15 +369,17 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
           addBox(g,.16,2.95,21,s*4.3,1.47,0,dark).userData.trainTunnel=true;
           // Window apertures expose moving tunnel lights beyond the glass.
           for(const sign of [-1,1]){
-            const z=sign*5.75;
-            addBox(g,.19,1.04,9.5,s*2.78,.52,z,shell);
-            addBox(g,.19,.68,9.5,s*2.78,2.56,z,shell);
-            addBox(g,.06,.1,9.5,s*2.65,2.35,z,signal);
-            for(let j=0;j<=4;j++){
-              const p=sign*(1+j*2.35);
+            const doorZ=s===rm.portal.side?rm.portal.threshold.z-rm.center.z:0;
+            const span=9.5-sign*doorZ,z=doorZ+sign*(1+span/2);
+            const panes=Math.max(1,Math.round(span/2.375)),pitch=span/panes;
+            addBox(g,.19,1.04,span,s*2.78,.52,z,shell);
+            addBox(g,.19,.68,span,s*2.78,2.56,z,shell);
+            addBox(g,.06,.1,span,s*2.65,2.35,z,signal);
+            for(let j=0;j<=panes;j++){
+              const p=doorZ+sign*(1+j*pitch);
               addBox(g,.19,1.19,.23,s*2.78,1.63,p,shell);
-              if(j===4)continue;
-              addBox(g,.035,1.16,2.16,s*2.74,1.63,p+sign*1.175,windowMat);
+              if(j===panes||pitch<.5)continue;
+              addBox(g,.035,1.16,pitch-.2,s*2.74,1.63,p+sign*pitch/2,windowMat);
               addBox(g,.058,2.78,.058,s*2.37,1.39,p,chromeMat);
               const loop=new THREE.Mesh(new THREE.TorusGeometry(.088,.016,6,14),signal);
               loop.position.set(s*1.48,2.10,p);g.add(loop);
@@ -391,8 +388,8 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
           }
           if(s!==rm.portal.side)addBox(g,.19,2.9,2,s*2.78,1.45,0,shell);
           else{
-            addBox(g,1.59,.15,2,s*3.49,-.075,0,chromeMat);
-            for(const sign of [-1,1])addBox(g,1.59,2.9,.08,s*3.49,1.45,sign,dark);
+            addBox(g,1.59,.15,2,s*3.49,-.075,rm.portal.threshold.z-rm.center.z,chromeMat);
+            for(const sign of [-1,1])addBox(g,1.59,2.9,.08,s*3.49,1.45,rm.portal.threshold.z-rm.center.z+sign,dark);
           }
           for(let k=0;k<4;k++){
             const lamp=addBox(g,.04,.33,1.95,s*4.11,1.8,0,warm);
@@ -432,7 +429,7 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
             bucket[idx]=Object.assign(bucket[idx]||{}, {[sd]:row});
           };
           const rot=Math.atan2(-lfx,-lfz),rx=-lfz,rz=lfx;
-          for(const sd of [-1,1])seatRowAt(sd,lx+lfx*1.35+rx*sd*1.72,lz+lfz*1.35+rz*sd*1.72,rot);
+          for(const sd of [-1,1])seatRowAt(sd,(idx?lx:0)+lfx*1.35+rx*sd*1.72,lz+lfz*1.35+rz*sd*1.72,rot);
         }
         if(idx===2){
           addBox(g,4,.2,3.55,0,-.1,-12.275,chromeMat);
@@ -739,7 +736,7 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
               bucket[idx]=Object.assign(bucket[idx]||{}, {[sd]:row});
             };
             const rot=Math.atan2(-lfx,-lfz),rx=-lfz,rz=lfx;
-            for(const sd of [-1,1])seatRowAt(sd,lx+lfx*1.35+rx*sd*1.72,lz+lfz*1.35+rz*sd*1.72,rot);
+            for(const sd of [-1,1])seatRowAt(sd,(idx?lx:0)+lfx*1.35+rx*sd*1.72,lz+lfz*1.35+rz*sd*1.72,rot);
           }
         }
         const areaWord = layout.areas && layout.areas[idx] && layout.areas[idx].name

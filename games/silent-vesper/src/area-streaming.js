@@ -7,6 +7,7 @@
 // Gameplay coordinates remain local to each environment: the destination is
 // transformed only while it is parented into the host, then handed back with
 // identity transforms when the player crosses its doorway.
+import {firePlan} from './fire-stairs.js?v=sv163';
 import * as THREE from 'three';
 import {createNightSkyDome, NIGHT_SKY_BG} from './night-sky.js?v=sv162';
 import {sampleTransfer, roundTransferPath} from './mission-transit.js?v=sv124';
@@ -364,6 +365,10 @@ export function connectorProfile(kind, opts) {
   // Vertical links are not stairs to the sky: a large rise is an enclosed
   // lift core (or the open pad a helicopter lifts off from). Real stair
   // kinds keep their multi-flight stairwell.
+  if(base.archetype==='stairs' && Math.abs(rise)>=2.55){
+    const layout=firePlan(rise);
+    return {...base,layout,gap:layout.gap,rise,half:2.55};
+  }
   const climb = Math.abs(rise) > 4.2 && base.archetype !== 'stairs';
   const archetype = airLift ? 'airlift' : climb ? 'lift' : base.archetype;
   const gap = (archetype === 'lift' || archetype === 'airlift') ? Math.min(base.gap, 1.8)
@@ -468,6 +473,8 @@ function buildConnector(profile, exitA, enterA, kind) {
   const plan = verticalCore ? null : (profile.layout || (Math.abs(rise) > 0.05 ? staircasePlan(rise, gap) : null));
   if (!plan && !verticalCore) {
     box(half * 2 + 0.5, 0.18, gap - 0.08, 0, -0.09, gap / 2, floor);
+   } else if (plan?.parts) {
+    for(const [w,h,d,x,y,z,id] of plan.parts)box(w,h,d,x,y,z,{wall,floor,trim}[id]);
   } else if (plan) {
     for (const p of plan.platforms) {
       box(half * 2 + 0.5, 0.18, Math.max(0.02, p.z1 - p.z0), 0, p.y - 0.09, (p.z0 + p.z1) / 2, floor);
@@ -577,6 +584,10 @@ export function destinationLocalPath(wave, enterA, toScene) {
   const eye = enterA.eye ?? TRANSITION_EYE;
   const inside = new THREE.Vector3(enterA.inside.x, (enterA.floorY || 0) + eye, enterA.inside.z);
   const layout = wave.arcadeLayout;
+  if(enterA.layoutKind==='train-side-door'){
+    // The vestibule is clear across the whole car, directly behind row one.
+    return [inside, target];
+  }
   if (wave.mode === 'vcop' && layout?.rooms?.length) {
     const extras = toScene?.userData?.vcopNavObstacles || [];
     const goalFloor = {x: target.x, y: enterA.floorY, z: target.z};
@@ -671,9 +682,11 @@ function createSampler(stage) {
     // A non-finite mix (degenerate path data, division by zero) must never
     // reach the lights: NaN intensity renders the whole host black.
     if (!Number.isFinite(t)) return;
-    if (Math.abs(t - lastMix) < 0.0005) return;
+    if (t===lastMix || (t>0 && t<1 && Math.abs(t-lastMix)<.0005)) return;
     lastMix = t;
-    for (const l of lights) l.light.intensity = l.local ? l.base : l.base * (l.side === 'from' ? (1 - t) : t);
+    for (const l of lights) l.light.intensity = l.base * (l.side === 'from' ? (1 - t) : t);
+    for(const light of stage.connector.children) if(light.isPointLight)
+      light.intensity=22*4*t*(1-t);
     if (backgroundBlend) {
       // This also covers the colour-to-equirectangular-sky case; the blend is
       // continuous in the same shader all the way to the handoff.
@@ -708,9 +721,9 @@ function createSampler(stage) {
     const fromEnvI = fromScene.environmentIntensity ?? 1;
     const toEnvI = toScene.environmentIntensity ?? 1;
     if (fromEnv && toEnv && fromEnv !== toEnv) {
-      const switchAt = 0.90;
+      const switchAt = 0.5;
       if (t < switchAt) {
-        const fade = smooth(clamp01((t - 0.78) / (switchAt - 0.78)));
+        const fade = smooth(clamp01(t / switchAt));
         host.environment = fromEnv;
         host.environmentIntensity = fromEnvI * (1 - fade);
       } else {
@@ -754,7 +767,7 @@ function createSampler(stage) {
     const mix = clamp01((p - mixStart) / Math.max(1e-5, mixEnd - mixStart));
     if (!Number.isFinite(mix)) return { cam: posHost, look: posHost.clone().add(lookDir(head.yaw, head.pitch)), yaw: head.yaw, pitch: head.pitch, leg, mix: lastMix >= 0 ? lastMix : 0, posHost };
     if (!stage.activated) {
-      setMix(mix);
+      setMix(smooth(mix));
       if(stage.sourceGate){
         sourceOpen=Math.max(sourceOpen,smooth((5-posHost.distanceTo(stage.sourceGate))/3));
         for(const {leaf,side,axis='x'} of stage.sourceLeaves)leaf.position[axis]=side*(.58+1.19*sourceOpen);
@@ -904,7 +917,7 @@ export function createAreaTransition(opts) {
   const push = p => { const v = V(p); if (!hostPts.length || v.distanceTo(hostPts.at(-1)) > 0.05) hostPts.push(v); };
   // A car-stop departure drives its brake prelude from the live camera to the
   // parked position; the rail must begin at that same live camera.
-  if (depSet.carStop?.start) push(depSet.carStop.start);
+  // Braking plays in the original scene before this walk starts.
   for (const p of depSet.points) push(p);
   const localPts = opts.localPts || destinationLocalPath(toWave, enterA, toScene);
   if (!localPts) return null; // no clear approach: caller keeps the legacy transfer
@@ -914,7 +927,7 @@ export function createAreaTransition(opts) {
   if (profile.layout?.route?.length > 2) {
     const out = forwardOf(exitA.yaw);
     for (const q of profile.layout.route.slice(1, -1)) {
-      push(new THREE.Vector3(exitA.pos.x + out.x * q.z, exitA.floorY + q.y + TRANSITION_EYE, exitA.pos.z + out.z * q.z));
+      push(new THREE.Vector3(exitA.pos.x + out.x * q.z + out.z*(q.x||0), exitA.floorY + q.y + TRANSITION_EYE, exitA.pos.z + out.z * q.z - out.x*(q.x||0)));
     }
   }
   const thresholdIdx = hostPts.length;
@@ -950,11 +963,12 @@ export function createAreaTransition(opts) {
     const d = usePts[i].distanceTo(gateHost);
     if (d < gateNear) { gateNear = d; gatePathIdx = i; }
   }
-  const mixStart = Math.max(0, Math.min(1, cum[gatePathIdx] / total));
+  const mixStart = Math.max(0, Math.min(1, (cum[gatePathIdx]-3) / total));
   const mixEnd = Math.min(1, Math.max(mixStart + 0.004, cum[handIdx] / total));
 
-  const fromDir = V(depSet.oldLook || fromWave?.vantage?.look || usePts[0]).sub(usePts[0]);
+  const fromDir = V(depSet.oldLook || fromWave?.vantage?.look || usePts[0]).sub(depSet.carStop?V(depSet.carStop.start):usePts[0]);
   if (fromDir.lengthSq() < 1e-6) fromDir.set(0, 0, -1);
+  if(depSet.carStop && depSet.parkLook)fromDir.copy(depSet.parkLook).sub(usePts[0]);
   const combatDir = fromDir.clone();
   if (trainBoardJoin) {
     // The wait on the platform ends looking at the train doorway, so the walk
@@ -1079,16 +1093,14 @@ export function createAreaTransition(opts) {
 
   // Lighting rigs of both scenes. Global lights (hemisphere / directional /
   // ambient) apply to every mesh in the host, so they morph between the two
-  // rigs; local point/spot lights stay at full strength because each only
-  // reaches its own room. That keeps both areas at their real brightness for
-  // the whole walk instead of dimming through the middle.
+  // rigs. Local lights also fade so they cannot tint the other room.
   const lights = [];
   const collectLights = (scn, side) => scn.traverse(o => {
     if (o.isLight) lights.push({light: o, base: o.intensity, side, local: !!(o.isPointLight || o.isSpotLight || o.isRectAreaLight)});
   });
   collectLights(fromScene, 'from');
   collectLights(toScene, 'to');
-  for (const l of lights) if (l.side === 'to' && !l.local) l.light.intensity = 0;
+  for (const l of lights) if (l.side === 'to' ) l.light.intensity = 0;
 
   host.add(connector.group);
   const backgroundBlend = createTransitionBackground(
@@ -1112,7 +1124,7 @@ export function createAreaTransition(opts) {
     ])),
     clippedMeshes,
     culledMeshes,
-    dur: Math.max(1.15, total / 7.0),
+    dur: Math.max(1.15, total / (profile.layout?.parts ? 4.2 : 7.0)),
     fadeFree: true,
     activated: false,
     owns(scn) { return scn === host || scn === fromScene || scn === toScene; },
@@ -1130,11 +1142,14 @@ export function createAreaTransition(opts) {
   // Suspend the clip/cull while prebuilding; re-apply it when the host commits.
   stage.suspend = () => {
     suspendPartitions();
+    for(const l of lights)if(l.side==='from')l.light.intensity=l.base;
+
     for (const o of hiddenFromBackdrops) o.visible = true;
     stage.sourceLeaves.forEach(({leaf,axis='x'},i)=>{ leaf.position[axis]=sourceDoorPositions[i]; });
   };
   stage.resume = () => {
     applyPartitions();
+    stage.setMix(0);
     for (const o of hiddenFromBackdrops) o.visible = false;
   };
   // Detach both environments and hand the destination back at identity.

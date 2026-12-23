@@ -1,3 +1,4 @@
+import {addRoofDistrict} from './roof-district.js?v=sv163';
 import {fillDistrictSteps} from './city-blocks.js?v=sv133';
 import {paintSign} from './signage.js?v=sv107';
 import {addUrbanGround} from './urban-ground.js?v=sv107';
@@ -642,9 +643,7 @@ export function buildRooftop(scene) {
   const poolSign = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.15), kit.marqueeMat('POOL BAR', '#ff5fd2'));
   poolSign.position.set(-9.5, 3.05, -7.72); scene.add(poolSign);
   for (const cz of [-4.1, -0.3, 3.5]) kit.box(scene, 0.07, 0.07, 2.4, 9.62, 2.39, cz, kit.neonMat(0xff5fd2));
-  const groundedSkyline=new THREE.Group();groundedSkyline.position.y=-46;scene.add(groundedSkyline);
-  kit.addSkyline(groundedSkyline, { zNear: -38, zFar: -200, xNear: 26, xFar: 108, perSide: 16, minH: 74, maxH: 196, adChance: 0.35, center: true, centerCount: 9 });
-  kit.addSpire(groundedSkyline, 22, -166, 20, 46, { tiers: 5, neonA: 0xff6ad5, neonB: 0x57e0ff });
+  addRoofDistrict(scene,-46);
   kit.addWetReflections(scene, { xMin: -12, xMax: 12, zStart: 8, zEnd: -12, count: 12, y: 0.061, widthMin: 0.35, widthMax: 0.9, lenMin: 1.2, lenMax: 3.4 });
   out.rain = REDUCED ? null : kit.addRain(scene, { count: 380, xHalf: 22, yMax: 34, zNear: 74, zFar: -18, opacity: 0.13, len: 1.2 });
   out.updaters.push(kit.addHoloFish(scene, { x: 0, y: 27, z: -58, scale: 1.7, color: 0x6bf0d0, color2: 0xff6ad5, speed: 1.4 }));

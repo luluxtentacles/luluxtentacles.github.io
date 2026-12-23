@@ -2,11 +2,11 @@ import {stageOpeningCover,stepOpeningHold} from './opening-cover.js?v=sv133';
 import {rivals,rivalAction,warningRGB} from './battle.js?v=sv112';
 import {battlePhase} from './mechanical-encounters.js?v=sv108';
 import {crewLimit,roofShell,outsideAccess,nextActivity,phaseGuard} from './continuity.js?v=sv124';
-import {restoreStairwellVolume} from './stairwell.js?v=sv127';
+import {restoreStairwellVolume} from './stairwell.js?v=sv163';
 import {roundTransferPath, transferKind} from './mission-transit.js?v=sv124';
 import {firstRailObstruction,stopShortOf} from './rail-clearance.js?v=sv126';
 import {applyNightSky,NIGHT_SKY_BG} from './night-sky.js?v=sv162';
-import {createAreaTransition, destinationEntrance, destinationLocalPath, connectorSurfaceTexture, vcopSceneKey, trimDepartureAtGate, warmSharedStage} from './area-streaming.js?v=sv162';
+import {createAreaTransition, destinationEntrance, destinationLocalPath, connectorSurfaceTexture, vcopSceneKey, trimDepartureAtGate, warmSharedStage} from './area-streaming.js?v=sv163';
 import {planStageLayout, applyStageLayout, STAGE_AREA_GAP} from './stage-layout.js?v=sv153';
 import {desktopAim} from './desktop-aim.js?v=sv107';
 import {loadVehicleArt} from './asset-models.js?v=sv124';
@@ -30,11 +30,11 @@ import {
 } from './config.js?v=sv116';
 import { difficultyRules, normalizeDifficulty, routeChoices } from './difficulty.js?v=sv107';
 import { aimPriority, eligibleAim, selectAimSlots, releaseAimSlot, chaseAimSeconds, aimHandoffDelay, stepAimHandoff, recordAimHandoff, arcadeThreatVisual } from './aim-budget.js?v=sv133';
-import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv154';
+import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv163';
 import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=sv107';
 import { rushViews, rushInFrame, rushDestinations, rushArrived, addHitStagger, markProximity, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv107';
 import { rocketCommander, isRocketActor, rocketLockSeconds, chasePeekFuse } from './aim-budget.js?v=sv133';
-import { buildDestinationArrival, buildDeparture, arrivalPose, buildInsertionHelicopter } from './destination-arrival.js?v=sv162';
+import { buildDestinationArrival, buildDeparture, arrivalPose, buildInsertionHelicopter } from './destination-arrival.js?v=sv163';
 import { aerialPose } from './aerial-flight.js?v=sv108';
 import { avenueWalkable, avenueStairPath, bridgeEscape, onAvenueBridge, sniperNavPath, sniperExitPortals, sniperExitPath } from './sniper-nav.js?v=sv107';
 import {railHeading,sampleHeading,railProgress,railTravelDuration,carStopProgress,pullAway} from './rail-motion.js?v=sv108';
@@ -45,8 +45,8 @@ import { solveArm, poseRappelGrip, poseHostageGrip } from './weapons.js?v=sv108'
 import { describeAppearance } from './appearance.js?v=sv107';
 import { loadModels, createPersonRig, setAnim, poseArmedArms, updateLocomotion } from './characters.js?v=sv120';
 import {loadEnvironmentArt,applyPhotoSky} from './art-images.js?v=sv152';
-import { buildLocationSteps } from './world-builders.js?v=sv133';
-import { buildVcopStageSteps } from './vcop-stage.js?v=sv148';
+import { buildLocationSteps } from './world-builders.js?v=sv163';
+import { buildVcopStageSteps } from './vcop-stage.js?v=sv163';
 import { buildChaseStageSteps, chaseRoadPose } from './chase-stage.js?v=sv133';
 import { createUrbanVehicle } from './vehicle-art.js?v=sv162';
 import { chaseDurability, initChaseDurability, damageChaseHealth, canRetreatConvoy, CONVOY_PHASES } from './chase-damage.js?v=sv107';
@@ -1299,7 +1299,7 @@ function* buildVcopEntrySteps(locId, lay, wave, waveIndex, key) {
     const rm = lay.rooms?.[si] || {};
     const localTheme = rm.theme || lay.theme;
     const seatCover = !!lay.train || localTheme === 'subway';
-    const side = ((waveIndex + S.contractIdx + si) % 2) ? 1 : -1;
+    const side = sc.seatSide ?? (((waveIndex + S.contractIdx + si) % 2) ? 1 : -1);
     const seatRows = seatCover ? vsc.userData.seatRows?.[si] : null;
     const seatRow = seatRows ? (seatRows[side] || seatRows[-side] || seatRows[1] || seatRows[-1]) : null;
     if (seatRow) {
@@ -1308,7 +1308,7 @@ function* buildVcopEntrySteps(locId, lay, wave, waveIndex, key) {
       prepareCoverFade(seatRow);
       seatRow.userData.stagedCover = true;
       seatRow.userData.peekKind = 'barricade';
-      seatRow.userData.peekSide = side;
+      seatRow.userData.peekSide = lay.train ? -side : side;
       seatRow.userData.label = 'seat row';
       covers.push(seatRow);
     } else {
@@ -1358,6 +1358,10 @@ function* ensureChaseSceneSteps(forward=false,prepareOnly=false) {
   if(CHASE_SCENES[key])return prepareOnly?CHASE_SCENES[key]:(CHASE_SCENE=CHASE_SCENES[key]);
   const csc = new THREE.Scene();
   const cref = yield* buildChaseStageSteps(csc,{forward});
+  const road=new THREE.Group();
+  road.name='curb-merge';
+  for(const child of [...csc.children])if(!child.isLight&&!child.userData.keepBackdrop)road.add(child);
+  csc.add(road);csc.userData.mergeRoad=road;
   const entry={ scene: csc, decor: cref.decor || [], updaters: cref.updaters || [], rain: cref.rain || null, key: 'chase-road-'+key };
   if(CHASE_SCENES[key])disposeOwned(csc);
   else CHASE_SCENES[key]=entry;
@@ -2076,8 +2080,8 @@ function positionPlayerCoverProp() {
   const parked = !!(S.wave && S.rail && S.baseCam && S.baseLook);
   if(g.userData.isChaseCabin){
     g.visible=!!S.wave&&['playing','resolved','paused'].includes(S.phase);
-    const stop=S.rail?.mode==='departure'&&S.rail.set?.carStop;
-    const merge=stop?carStopProgress(S.rail.t/S.rail.dur).merge:0;
+    const stop=S.rail?.parkedStop||(S.rail?.mode==='departure'&&S.rail.set?.carStop);
+    const merge=S.rail?.parkedStop?1:stop?carStopProgress(S.rail.t/S.rail.dur).merge:0;
     g.position.set(S.baseCam.x+(S.rail?.set?.boarding?pullAway(S.rail.t/S.rail.dur).offset:0)+(stop?(stop.park[0]-stop.start[0])*merge:0),0,S.baseCam.z+(stop?(stop.park[2]-stop.start[2])*merge:0));
     g.rotation.y=Math.PI+(stop?Math.sin(merge*Math.PI)*.15:0);
     for(const w of g.children[0].userData.wheels)w.spin.rotation.x=-(S.chaseElapsed||0)*26/.34;
@@ -2627,7 +2631,7 @@ function loadWave(wave, opts) {
   }
   // Spread initial animation phases before the scene becomes visible.
   for(const ch of S.chars)if(ch.rig&&!ch.pendingChase&&!ch.pendingRoof){ch.rig.mixer.update(.08+(ch.phase||0)%1.3);if(ch.openingHidden&&ch.hasCover&&!isPillarCover(ch))applyCoverCrouch(ch,1);ch.motionPos={x:ch.x,z:ch.z};}
-  if(areaMode==='chase'){scene.userData.chaseClock=0;for(const u of worldRef?.updaters||[])u(0,0);stepChase(S,0);positionPlayerCoverProp();}
+  if(areaMode==='chase'){if(scene.userData.mergeRoad)scene.userData.mergeRoad.position.x=S.rail?.mode==='stream'?-7.15:0;scene.userData.chaseClock=0;for(const u of worldRef?.updaters||[])u(0,0);stepChase(S,0);positionPlayerCoverProp();}
   if (wave.bomb) {
     const bp = buildBombProp(wave.bomb);
     S.bombGroup = bp.group;
@@ -4867,7 +4871,7 @@ function* buildRailSteps(nextIdx, opts) {
   if (!set.continuous && !set.carStop && set.root?.userData?.gate) trimDepartureAtGate(set);
   const railLength=set.points.reduce((sum,p,i)=>sum+(i?new THREE.Vector3(...p).distanceTo(new THREE.Vector3(...set.points[i-1])):0),0);
   if(railLength<.25){set.root?.removeFromParent();return {intro:true,nextIdx,toCam,toLook,opts,routeBlocked:true};}
-  if(set.carStop)arrivalPose(set,0);
+  if(set.carStop)set.parkLook=arrivalPose(set,.48).look;
   if(!fromWave.airborne&&!set.parkedHeli&&!set.carStop&&!set.continuous){
     // Exit doors slide open as the camera approaches, so they are not walls.
     const doors=(set.root.userData.exitLeaves||[]).map(d=>d.leaf);
@@ -4883,6 +4887,7 @@ function* buildRailSteps(nextIdx, opts) {
     if (rendererW) desc.warmed = warmSharedStage(rendererW, desc.stage, wideCam?.aspect || 16 / 9, wideCam?.fov || 60);
     desc.stage.suspend?.();
   }
+  if(set.carStop)arrivalPose(set,0);
   return {nextIdx,opts,fromWave,nextWave,oldCam,oldLook,toCam,toLook,set,desc};
 }
 // Apply a prepared rail descriptor. The heavy geometry already exists, so the
@@ -4899,6 +4904,11 @@ function commitRailDescriptor(d) {
     if(S.arrivalRoot)releaseArrivalRoot(S.arrivalRoot);
     S.arrivalRoot=d.set.root;releasePeekInputs();clearEnemyTracers();
     setArcadeView(true);
+    if(d.desc&&d.set.carStop){
+      S.rail={...d,mode:'departure',t:0,dur:d.set.dur,fade:0,title:d.set.title,sub:d.set.sub,braking:true};
+      S.sharedStage=d.desc.stage;
+      S.transition=0;setPhase('playing');updateHud();return;
+    }
     if (d.desc) { commitSharedTransition(d.desc, d.nextIdx, d.opts, d.fromWave, d.nextWave, d.oldCam, d.oldLook, d.set, false); return; }
     S.rail={mode:'departure',set:d.set,t:0,dur:d.set.dur,nextIdx:d.nextIdx,toCam:d.toCam,toLook:d.toLook,opts:d.opts,fromWave:d.fromWave,oldCam:d.oldCam,oldLook:d.oldLook,fade:0,title:d.set.title,sub:d.set.sub,arrivalSet:d.set.arrivalSet||null};
     const startPose=arrivalPose(d.set,0);
@@ -5016,6 +5026,11 @@ function buildSharedTransition(nextIdx, opts, fromWave, nextWave, oldCam, oldLoo
   // world boxes live in host coordinates.
   let enterA = null, localPts = null;
   try {
+    if(destEntry.scene.userData.mergeRoad){
+      destEntry.scene.userData.mergeRoad.position.x=-7.15;
+      destEntry.scene.userData.chaseClock=0;
+      for(const u of CHASE_SCENES[nextWave.forwardChase?'forward':'rear']?.updaters||[])u(0,0);
+    }
     enterA = destinationEntrance(nextWave);
     localPts = enterA ? destinationLocalPath(nextWave, enterA, destEntry.scene) : null;
     if (!enterA) { logTransitionFallback('no destination entrance'); return null; }
@@ -5074,6 +5089,7 @@ function activateSharedDestination(r) {
   for (const {leaf, side, axis = 'x'} of r.set?.root?.userData?.exitLeaves || []) leaf.position[axis] = side * 0.58;
   S.waveIdx = r.nextIdx;
   loadWave(S.contract.waves[r.nextIdx], {keepClock: r.opts.keepClock !== false});
+  if(scene.userData.mergeRoad)scene.userData.mergeRoad.position.x=-7.15;
   r.finalArcade = S.arcadeView;
   setArcadeView(true);
   r.activated = true;
@@ -5160,7 +5176,7 @@ function finishRail() {
   const nextWave = S.contract.waves[ni];
   // Stepping into the parked car: ease the road up to speed instead of
   // snapping from the doorway walk to full chase motion.
-  if (nextWave?.mode === 'chase' && r.mode === 'stream') S.chaseLaunch = 0.85;
+  if (nextWave?.mode === 'chase' && r.mode === 'stream') S.chaseLaunch = 2.4;
   queueNextEnvironment();
   // settle the camera exactly on the vantage so the held view starts clean
   if (nextWave && nextWave.vantage) {
@@ -7302,7 +7318,7 @@ function update(dt) {
       camPos=pose.cam;yawDir=pose.look.clone().sub(camPos);
       r.fade=0;
     }else{
-      const pose=arrivalPose(r.set,k);
+      const pose=arrivalPose(r.set,r.braking?Math.min(k,.48):k);
       camPos=pose.cam;yawDir=pose.look.clone().sub(camPos);
       // One continuous shot: no fade to black at either end of the leg.
       r.fade=0;
@@ -7316,7 +7332,13 @@ function update(dt) {
       wideCam.lookAt(LOOK_V);
       wideCam.updateMatrixWorld(true);
     }
-    if(k>=1){
+    if(r.braking&&k>=.48){
+      S.chaseElapsed=r.set.carStop.clock;
+      scene.userData.chaseClock=S.chaseElapsed;
+      for(const u of worldRef?.updaters||[])u(0,S.chaseElapsed);
+      commitSharedTransition(r.desc,r.nextIdx,r.opts,r.fromWave,S.contract.waves[r.nextIdx],r.oldCam,r.oldLook,r.set,false);
+      S.rail.parkedStop=r.set.carStop;
+    }else if(k>=1){
       if(r.mode==='departure')beginArrival(r.nextIdx,r.opts,r.fromWave,r.oldCam,r.oldLook,r.toCam,r.toLook,!!r.set?.portal,r.arrivalSet||null);
       else if(r.mode==='stream'){if(!r.switched)activateSharedDestination(r);finishRail();}
       else finishRail();
@@ -7505,8 +7527,10 @@ function update(dt) {
       let motion=rail?(rail.mode==='departure'?(rail.set?.carStop?carStopProgress(k).speed:1):rail.mode==='stream'?0:rail.set?.boarding?pullAway(k).speed:1):1;
       if(!rail&&(S.chaseLaunch||0)>0){
         // Ease the road up to speed after stepping into the parked car.
-        const q=clamp(1-(S.chaseLaunch||0)/0.85,0,1);
-        motion*=q*q*(3-2*q);
+        const q=clamp(1-(S.chaseLaunch||0)/2.4,0,1);
+        const merge=q*q*(3-2*q);
+        motion*=merge;
+        if(scene.userData.mergeRoad)scene.userData.mergeRoad.position.x=-7.15*(1-merge);
         S.chaseLaunch=Math.max(0,S.chaseLaunch-dt);
       }
       if(S.boardingTime!=null){
