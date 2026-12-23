@@ -5,8 +5,8 @@ import {crewLimit,roofShell,outsideAccess,nextActivity,phaseGuard} from './conti
 import {restoreStairwellVolume} from './stairwell.js?v=sv127';
 import {roundTransferPath, transferKind} from './mission-transit.js?v=sv124';
 import {firstRailObstruction,stopShortOf} from './rail-clearance.js?v=sv126';
-import {applyNightSky,NIGHT_SKY_BG} from './night-sky.js?v=sv159';
-import {createAreaTransition, destinationEntrance, destinationLocalPath, connectorSurfaceTexture, vcopSceneKey, trimDepartureAtGate, warmSharedStage} from './area-streaming.js?v=sv159';
+import {applyNightSky,NIGHT_SKY_BG} from './night-sky.js?v=sv160';
+import {createAreaTransition, destinationEntrance, destinationLocalPath, connectorSurfaceTexture, vcopSceneKey, trimDepartureAtGate, warmSharedStage} from './area-streaming.js?v=sv160';
 import {planStageLayout, applyStageLayout, STAGE_AREA_GAP} from './stage-layout.js?v=sv153';
 import {desktopAim} from './desktop-aim.js?v=sv107';
 import {loadVehicleArt} from './asset-models.js?v=sv124';
@@ -34,7 +34,7 @@ import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, 
 import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=sv107';
 import { rushViews, rushInFrame, rushDestinations, rushArrived, addHitStagger, markProximity, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv107';
 import { rocketCommander, isRocketActor, rocketLockSeconds, chasePeekFuse } from './aim-budget.js?v=sv133';
-import { buildDestinationArrival, buildDeparture, arrivalPose, buildInsertionHelicopter } from './destination-arrival.js?v=sv159';
+import { buildDestinationArrival, buildDeparture, arrivalPose, buildInsertionHelicopter } from './destination-arrival.js?v=sv160';
 import { aerialPose } from './aerial-flight.js?v=sv108';
 import { avenueWalkable, avenueStairPath, bridgeEscape, onAvenueBridge, sniperNavPath, sniperExitPortals, sniperExitPath } from './sniper-nav.js?v=sv107';
 import {railHeading,sampleHeading,railProgress,railTravelDuration,carStopProgress,pullAway} from './rail-motion.js?v=sv108';
@@ -48,7 +48,7 @@ import {loadEnvironmentArt,applyPhotoSky} from './art-images.js?v=sv152';
 import { buildLocationSteps } from './world-builders.js?v=sv133';
 import { buildVcopStageSteps } from './vcop-stage.js?v=sv148';
 import { buildChaseStageSteps, chaseRoadPose } from './chase-stage.js?v=sv133';
-import { createUrbanVehicle } from './vehicle-art.js?v=sv159';
+import { createUrbanVehicle } from './vehicle-art.js?v=sv160';
 import { chaseDurability, initChaseDurability, damageChaseHealth, canRetreatConvoy, CONVOY_PHASES } from './chase-damage.js?v=sv107';
 import { seatDriver, loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart, beginConvoyRetreat } from './chase.js?v=sv120';
 import {streetSightScreens} from './vcop-connectors.js?v=sv107';
@@ -1290,26 +1290,39 @@ function* ensureVcopSceneSteps(locId, layout, wave, prepareOnly=false, waveIndex
     const rm = lay.rooms?.[si] || {};
     const localTheme = rm.theme || lay.theme;
     const seatCover = !!lay.train || localTheme === 'subway';
-    const cfgBase = choosePlayerCoverConfig(wave || { mode: 'vcop', location: locId, arcadeLayout: lay }, 'vcop', si);
     const side = ((waveIndex + S.contractIdx + si) % 2) ? 1 : -1;
-    const cfg = Object.assign({}, cfgBase, { side, kind: seatCover ? 'seatrow' : cfgBase.kind, label: seatCover ? 'seat row' : cfgBase.label });
-    const hb = PLAYER_COVER_BOX[cfg.kind] || PLAYER_COVER_BOX.lowbarricade;
-    const g = buildPlayerCoverGroup(cfg);
-    placePlayerCoverAt(g, sc.cam, sc.look);
-    prepareCoverFade(g);
-    g.userData.stagedCover = true;
-    g.userData.peekKind = cfg.cameraKind || 'barricade';
-    g.userData.peekSide = side;
-    g.userData.label = cfg.label;
-    vsc.add(g);
-    covers.push(g);
-    const fx = sc.look.x - sc.cam.x, fz = sc.look.z - sc.cam.z;
-    const fl = Math.hypot(fx, fz) || 1;
-    navObstacles.push({
-      x: sc.cam.x + (fx / fl) * 2.15,
-      z: sc.cam.z + (fz / fl) * 2.15,
-      rot: Math.atan2(fx / fl, fz / fl), hw: seatCover ? 1.56 : hb[0], hd: hb[1], y:sc.cam.y-1.62, vaultTop:cfg.kind==='lowbarricade'?.98:undefined,
-    });
+    const seatRows = seatCover ? vsc.userData.seatRows?.[si] : null;
+    const seatRow = seatRows ? (seatRows[side] || seatRows[-side] || seatRows[1] || seatRows[-1]) : null;
+    if (seatRow) {
+      // Real left/right seat row built into the carriage/platform beside the
+      // stop: the player uses the actual seats as cover, no extra barrier prop.
+      prepareCoverFade(seatRow);
+      seatRow.userData.stagedCover = true;
+      seatRow.userData.peekKind = 'barricade';
+      seatRow.userData.peekSide = side;
+      seatRow.userData.label = 'seat row';
+      covers.push(seatRow);
+    } else {
+      const cfgBase = choosePlayerCoverConfig(wave || { mode: 'vcop', location: locId, arcadeLayout: lay }, 'vcop', si);
+      const cfg = Object.assign({}, cfgBase, { side, kind: seatCover ? 'seatrow' : cfgBase.kind, label: seatCover ? 'seat row' : cfgBase.label });
+      const hb = PLAYER_COVER_BOX[cfg.kind] || PLAYER_COVER_BOX.lowbarricade;
+      const g = buildPlayerCoverGroup(cfg);
+      placePlayerCoverAt(g, sc.cam, sc.look);
+      prepareCoverFade(g);
+      g.userData.stagedCover = true;
+      g.userData.peekKind = cfg.cameraKind || 'barricade';
+      g.userData.peekSide = side;
+      g.userData.label = cfg.label;
+      vsc.add(g);
+      covers.push(g);
+      const fx = sc.look.x - sc.cam.x, fz = sc.look.z - sc.cam.z;
+      const fl = Math.hypot(fx, fz) || 1;
+      navObstacles.push({
+        x: sc.cam.x + (fx / fl) * 2.15,
+        z: sc.cam.z + (fz / fl) * 2.15,
+        rot: Math.atan2(fx / fl, fz / fl), hw: seatCover ? 1.56 : hb[0], hd: hb[1], y:sc.cam.y-1.62, vaultTop:cfg.kind==='lowbarricade'?.98:undefined,
+      });
+    }
   }
   for(const post of vsc.userData.upperPosts||[]){
     if(!post)continue;
@@ -2043,6 +2056,11 @@ function positionPlayerCoverProp() {
   }
   const on = !!(S.wave && !S.rail && !(S.road && S.road.moving)
     && (S.phase === 'playing' || S.phase === 'resolved' || S.phase === 'paused'));
+  // While a rail runs the area's foreground cover stays parked at its vantage:
+  // the first departure frame matches the area's last frame (the prop does
+  // not vanish), and the destination's cover is already waiting before the
+  // rail ends (it does not pop in on the first free frame).
+  const parked = !!(S.wave && S.rail && S.baseCam && S.baseLook);
   if(g.userData.isChaseCabin){
     g.visible=!!S.wave&&['playing','resolved','paused'].includes(S.phase);
     const stop=S.rail?.mode==='departure'&&S.rail.set?.carStop;
@@ -2052,8 +2070,9 @@ function positionPlayerCoverProp() {
     for(const w of g.children[0].userData.wheels)w.spin.rotation.x=-(S.chaseElapsed||0)*26/.34;
     return;
   }
-  if (!on) { g.visible = false; return; }
+  if (!on && !parked) { g.visible = false; return; }
   if(g.userData.doorGun){
+    if(!on){g.visible=false;return;}
     g.visible=true;const f=LOOK_V.clone().sub(CAM_V);g.position.set(CAM_V.x,CAM_V.y-1.62,CAM_V.z);g.rotation.y=Math.atan2(f.x,f.z);
     const mount=g.userData.doorGun.userData.pivot;
     const target=aimDir();const base=g.rotation.y;mount.rotation.y=Math.max(-.48,Math.min(.48,Math.atan2(Math.sin(Math.atan2(target.x,target.z)-base),Math.cos(Math.atan2(target.x,target.z)-base))));mount.rotation.x=-Math.max(-.38,Math.min(.38,Math.asin(target.y)));
@@ -2063,6 +2082,12 @@ function positionPlayerCoverProp() {
   // barricade / pillar / car frame can never clip across the shooting view.
   applyCoverFade(g, fade);
   if (!g.visible) return;
+  if (parked && !on) {
+    const ax = S.baseLook.x - S.baseCam.x, az = S.baseLook.z - S.baseCam.z, al = Math.hypot(ax, az) || 1;
+    g.position.set(S.baseCam.x, S.wave?.mode === 'chase' ? 0 : S.baseCam.y - 1.62, S.baseCam.z);
+    g.rotation.y = Math.atan2(ax / al, az / al);
+    return;
+  }
   const fx = LOOK_V.x - CAM_V.x, fz = LOOK_V.z - CAM_V.z;
   const fl = Math.hypot(fx, fz) || 1;
   const chase = !!(S.wave && S.wave.mode === 'chase');
@@ -4863,6 +4888,10 @@ function commitRailDescriptor(d) {
     setArcadeView(true);
     if (d.desc) { commitSharedTransition(d.desc, d.nextIdx, d.opts, d.fromWave, d.nextWave, d.oldCam, d.oldLook, d.set, false); return; }
     S.rail={mode:'departure',set:d.set,t:0,dur:d.set.dur,nextIdx:d.nextIdx,toCam:d.toCam,toLook:d.toLook,opts:d.opts,fromWave:d.fromWave,oldCam:d.oldCam,oldLook:d.oldLook,fade:0,title:d.set.title,sub:d.set.sub,arrivalSet:d.set.arrivalSet||null};
+    if(d.set.root)d.set.root.visible=true;
+    const startPose=arrivalPose(d.set,0);
+    CAM_V.copy(startPose.cam);LOOK_V.copy(startPose.look);S.camRoll=0;
+    if(wideCam){wideCam.up.set(0,1,0);wideCam.position.copy(CAM_V);wideCam.lookAt(LOOK_V);wideCam.updateMatrixWorld(true);}
     S.transition=0;S.banner=null;S.roundCallout=null;
     setPhase('playing');sfxRail();updateHud();return;
   }
@@ -4947,6 +4976,14 @@ function logTransitionFallback(reason, expected = false) {
 function buildSharedTransition(nextIdx, opts, fromWave, nextWave, oldCam, oldLook, set, linkedRoof) {
   const kind = transferKind(fromWave, nextWave);
   const airJoin = kind === 'roof-heli';
+  // No walkable physical link: a street car stop cannot climb into a rooftop
+  // sniper nest, and boarding a helicopter is a cut into the airborne view,
+  // not a corridor in the sky. These hand over through the soft fade instead
+  // of a built stairwell.
+  if (kind === 'arrival-roof' || kind === 'roof-heli' || kind === 'car-heli' || kind === 'street-heli' || kind === 'tower-heli') {
+    logTransitionFallback('vertical / air transfer uses feathered cut', true);
+    return null;
+  }
   if (linkedRoof || set.continuous || (set.parkedHeli && !airJoin) || set.flightCabin) { logTransitionFallback('unjoinable pair (linked roof / heli / flight)', true); return null; }
   if ((nextWave.airborne && !airJoin) || nextWave.roofLanding) { logTransitionFallback('destination airborne or roof landing', true); return null; }
   if (fromWave.airborne || !scene) { logTransitionFallback('source airborne or no scene', true); return null; }
@@ -4983,6 +5020,7 @@ function buildSharedTransition(nextIdx, opts, fromWave, nextWave, oldCam, oldLoo
 function commitSharedTransition(desc, nextIdx, opts, fromWave, nextWave, oldCam, oldLook, set, linkedRoof) {
   const stage = desc.stage;
   stage.resume?.();
+  if (set?.root) set.root.visible = true;
   scene = stage.host;
   if (renderPassW) renderPassW.scene = scene;
   if (renderPassL) renderPassL.scene = scene;
@@ -4992,6 +5030,11 @@ function commitSharedTransition(desc, nextIdx, opts, fromWave, nextWave, oldCam,
     fade: 0, title: set.title, sub: set.sub, switched: false,
   };
   S.transition = 0; S.banner = null; S.roundCallout = null;
+  try {
+    const p0 = stage.sample(0);
+    CAM_V.copy(p0.cam); LOOK_V.copy(p0.look); S.camRoll = 0;
+    if (wideCam) { wideCam.up.set(0,1,0); wideCam.position.copy(CAM_V); wideCam.lookAt(LOOK_V); wideCam.updateMatrixWorld(true); }
+  } catch (e) { /* first update samples the rail anyway */ }
   setPhase('playing'); sfxRail(); updateHud();
 }
 // The destination doorway is crossed: detach the shared host, make the
@@ -5038,6 +5081,7 @@ function cancelRailPrep() {
   S.railPrep = null;
   const outer = rp?.desc;
   if (!outer) return;
+  if (outer.set?.root && !outer.set.root.visible) outer.set.root.removeFromParent();
   const shared = outer.desc ?? (outer.stage ? outer : null);
   if (shared) {
     if (shared.preview) shared.preview.removeFromParent();
@@ -5051,6 +5095,7 @@ function beginArrival(nextIdx,opts,fromWave,oldCam,oldLook,toCam,toLook,fastHand
   restoreStairwellVolume(S.rail?.set?.root);
   const previousFrame=null; // a hard cut at the doorway; never cross-dissolve two places
   for(const {leaf,side,axis='x'} of S.rail?.set?.root?.userData?.exitLeaves||[])leaf.position[axis]=side*.58;
+  if(S.rail?.set?.root)S.rail.set.root.removeFromParent();
   const nextWave=S.contract.waves[nextIdx];
   const chaseContinuation=fromWave?.mode==='chase'&&nextWave.mode==='chase',chaseClock=S.chaseElapsed||0;
   clearEnemyTracers();
@@ -5072,7 +5117,7 @@ function beginArrival(nextIdx,opts,fromWave,oldCam,oldLook,toCam,toLook,fastHand
   if(S.playerCover?.userData.isChaseCabin){
     S.playerCover.visible=true;S.playerCover.position.set(S.baseCam.x,0,S.baseCam.z);S.playerCover.rotation.y=Math.PI;
   }
-  S.rail={mode:'arrival',previousFrame,t:0,dur:set.dur,nextIdx,toCam,toLook,swapped:true,fade:set.shared||set.continuous||fastHandoff?((set.fadeIn||set.root?.userData?.fadeIn)?.55:0):1,fastHandoff,set,title:set.title,sub:set.sub,finalArcade};
+  S.rail={mode:'arrival',previousFrame,t:0,dur:set.dur,nextIdx,toCam,toLook,swapped:true,fade:set.shared||set.continuous||fastHandoff?((set.fadeIn||set.root?.userData?.fadeIn)?1:0):1,fastHandoff,set,title:set.title,sub:set.sub,finalArcade};
   S.transition=0;S.banner=null;S.roundCallout=null;
   // Put the camera on the rail's own first frame now: loadWave left it on the
   // destination vantage, which would otherwise flash the landing stance for

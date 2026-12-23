@@ -4,7 +4,7 @@ import {STOREY,addressAt} from './city-blocks.js?v=sv107';
 import {makeCityKit} from './city-kit.js?v=sv107';
 import * as THREE from 'three';
 import {vehicleMesh} from './asset-models.js?v=sv124';
-import {createUrbanVehicle} from './vehicle-art.js?v=sv159';
+import {createUrbanVehicle} from './vehicle-art.js?v=sv160';
 import {finishEnvironment} from './scene-art.js?v=sv107';
 import {sampleTransfer,transferKind,transferLabel,transferEndpoint,roundTransferPath} from './mission-transit.js?v=sv124';
 import {railProgress,railTravelDuration,carStopProgress,pullAway} from './rail-motion.js?v=sv108';
@@ -79,9 +79,9 @@ export function buildDestinationArrival(scene,from,to,oldCam,oldLook){
    root.userData.rappelPoints=[top,bottom,bottom,target];
    root.userData.fadeIn=true;
  }else if(to.airborne){
-   const f=to.airborne;const dx=target[0]-f.center.x,dz=target[2]-f.center.z;
-   points=[[target[0]+dx*.65,target[1]-5,target[2]+dz*.65],[target[0]+dx*.28,target[1]-1.5,target[2]+dz*.28],target];
-   // The existing first-person cabin is the only aircraft around this camera.
+   // Already in the helicopter: hold its initial orbit vantage. The hand
+   // over from the roof/street is a cut through the fade, not a climb.
+   points=[target,target];
  }else if(to.mode==='vcop'&&to.arcadeLayout?.rooms?.[0]){
    const r=to.arcadeLayout.rooms[0],e=r.entryDoor,cs=Math.cos(r.yaw),sn=Math.sin(r.yaw);
    root.position.set(e.x,r.floorY,e.z);root.rotation.y=r.yaw;
@@ -213,9 +213,10 @@ export function buildDestinationArrival(scene,from,to,oldCam,oldLook){
    box(3.0,.20,4.5,0,-.10,2.8,floor);
    for(const x of [-1.48,1.48]){box(.08,.08,4.5,x,.95,2.8,trim);for(const z of [1,2.7,4.8])box(.07,.95,.07,x,.47,z,metal);}
    points=[local(0,1.62,4.2),local(0,1.62,2.2),target];
+   root.userData.nestArrival=true; // let the fade-in clear before the vantage
  }
  finishEnvironment(root);
- return {root,boarding:!to.airborne&&to.mode==="chase"&&kind!=="car-continuation",points:roundTransferPath(points,.18),target,look,shared,heli,heliStart,heliEnd,flightCabin,kind,title,sub,dur:to.roofLanding?5.6:to.airborne?3.6:lift?4.4:heli?4.8:kind==='car-continuation'?1.1:to.mode==="chase"?4.8:root.userData.flightSteps?railTravelDuration(pathLength(points),kind,true):railTravelDuration(pathLength(points),kind,kind.includes('stairs')),oldLook:oldLook?arr(oldLook):look,car,lift,liftFloor};
+ return {root,boarding:!to.airborne&&to.mode==="chase"&&kind!=="car-continuation",points:roundTransferPath(points,.18),target,look,shared,heli,heliStart,heliEnd,flightCabin,kind,title,sub,dur:to.roofLanding?5.6:to.airborne?.9:lift?4.4:heli?4.8:kind==='car-continuation'?1.1:to.mode==="chase"?4.8:root.userData.nestArrival?Math.max(1.9,railTravelDuration(pathLength(points),kind,kind.includes('stairs'))):root.userData.flightSteps?railTravelDuration(pathLength(points),kind,true):railTravelDuration(pathLength(points),kind,kind.includes('stairs')),oldLook:oldLook?arr(oldLook):look,car,lift,liftFloor};
 }
 export function arrivalPose(set,t){
  const stop=set.carStop,brake=stop?carStopProgress(t):null;
@@ -277,7 +278,7 @@ export function arrivalPose(set,t){
 // Leave from the ACTUAL final camera and the actual room's exit. The map swap
 // occurs only behind the service portal / cabin cut, not on a camera swivel.
 export function buildDeparture(scene,from,to,oldCam,oldLook,obstacles=[]){
- const root=new THREE.Group();root.name='mission-departure';scene.add(root);
+ const root=new THREE.Group();root.name='mission-departure';root.visible=false;scene.add(root); // shown at rail commit
  const kind=transferKind(from,to),[title,sub]=transferLabel(kind);
  const a=arr(oldCam),f=oldLook.clone().sub(oldCam);f.y=0;if(f.lengthSq()<.01)f.set(0,0,-1);f.normalize();
  const metal=new THREE.MeshStandardMaterial({color:0x34424c,roughness:.7,metalness:.35});
@@ -416,7 +417,7 @@ export function buildDeparture(scene,from,to,oldCam,oldLook,obstacles=[]){
      carStop={start:a,park,startClock:scene.userData.chaseClock||0,forward:!!from.forwardChase};
      points=[park,[x+.65,a[1]+.08,z],[x+1.75,1.65,z],[x+2.85,1.65,z-.85],[x+2.85,1.65,z-3.9]];
      // Stay inside the kerb. Turn along the shoulder into a lit service bay.
-     if(kind==='arrival-building'||kind==='car-heli'){
+     if(kind==='arrival-building'||kind==='car-heli'||kind==='arrival-roof'){
        const center=x+2.85,frontZ=z-2.3;
        const kit=makeCityKit(83,'tower');
        // A real tower frontage on the kerb instead of a metal box: a tall
@@ -436,29 +437,13 @@ export function buildDeparture(scene,from,to,oldCam,oldLook,obstacles=[]){
        box(4.2,.16,1.6,center,3.46,z-1.45,metal);
        box(3.6,.07,.16,center,3.36,z-.95,lamp);
        box(2.5,.1,.12,center,3.24,z-2.08,lamp);
-       box(3.2,.55,.1,center,4.02,z-2.12,kit.marqueeMat('NIGHT ENTRY',0xffd9a0,false));
+       box(3.2,.55,.1,center,4.02,z-2.12,kit.marqueeMat(kind==='arrival-roof'?'ROOF ACCESS':'NIGHT ENTRY',0xffd9a0,false));
        box(3.08,.2,5.2,center,3.24,z-5.0,metal);
        box(3.2,.12,5.4,center,-.02,z-5.0,floor);
        box(3.08,3.24,.22,center,1.6,z-7.75,wall);
        box(2.2,.07,1.4,center,3.06,z-4.4,lamp);
        points.push([center,1.65,z-7.6]);
        box(1.65,.09,.5,center,3.12,z-3.8,lamp);
-     }else if(kind==='arrival-roof'){
-       const cx=x+2.85;
-       for(let i=0;i<18;i++){
-         const h=(i+1)*.17;
-         box(3.1,h,.32,cx,h/2,z-4.16-i*.32,floor);
-         box(3,.023,.05,cx,h+.01,z-4.04-i*.32,lamp);
-       }
-       box(3.1,.2,3,cx,2.96,z-11.26,metal);
-       for(const s of [-1,1]){
-         box(.16,6.6,9,cx+s*1.6,3.3,z-8.4,metal);
-         box(.08,.08,6.52,cx+s*1.38,2.5,z-6.88,lamp).rotation.x=Math.atan2(3.06,5.76);
-       }
-       box(3.4,.2,9,cx,6.6,z-8.4,metal);
-       points.push([cx,4.71,z-9.76],[cx,4.71,z-11.6]);
-       root.userData.flightSteps=18;
-
      }
      dur=Math.max(4.2,railTravelDuration(pathLength(points),kind,!!root.userData.flightSteps)/.52);
    }
@@ -469,11 +454,23 @@ export function buildDeparture(scene,from,to,oldCam,oldLook,obstacles=[]){
    root.position.set(a[0],a[1]-1.62,a[2]);root.rotation.y=Math.atan2(-f.x,-f.z);
    root.updateMatrixWorld(true);
    const local=(x,y,z)=>root.localToWorld(new THREE.Vector3(x,y,z)).toArray();
-   box(3.6,.20,5.2,0,-.1,3.0,floor);
-   for(const x of [-1.78,1.78]){box(.08,1.0,.08,x,.5,1,metal);box(.08,.08,5.2,x,1,3,metal);}
-   if(kind!=='roof-heli'){for(const x of [-1.40,1.40])box(.9,2.9,.22,x,1.45,5.6,metal);box(2.0,.48,.22,0,2.66,5.6,metal);box(.8,.08,.18,0,2.48,5.45,lamp);}
-   points=[a,local(0,1.62,2.5),local(0,1.62,4.8)];
-   if(kind!=='roof-heli'){
+   if(kind==='roof-heli'&&!from.roofExtraction){
+     // Rooftop pick-up AHEAD of the vantage (local -z is forward): a lit
+     // landing strip with the waiting helicopter. The camera walks straight
+     // up to the cabin door, then the departure fade cuts to the airborne
+     // orbit - boarding is never a corridor into the sky.
+     box(3.4,.18,10.4,0,-.1,-3.8,floor);
+     box(.14,.9,.14,-1.6,.45,-.4,metal);box(.14,.9,.14,1.6,.45,-.4,metal);
+     box(3.3,.03,.14,0,-.004,-1.2,lamp);box(3.3,.03,.14,0,-.004,-5.6,lamp);
+     parkedHeli=buildInsertionHelicopter();root.add(parkedHeli);
+     parkedHeli.position.set(1.35,-.12,-6.7);parkedHeli.rotation.y=Math.PI/2;
+     points=[a,local(0,1.62,-2.3),local(.7,1.62,-3.6),local(1.35,1.62,-4.9)];
+     dur=Math.max(1.3,railTravelDuration(pathLength(points),kind,false));
+   }else{
+     box(3.6,.20,5.2,0,-.1,3.0,floor);
+     for(const x of [-1.78,1.78]){box(.08,1.0,.08,x,.5,1,metal);box(.08,.08,5.2,x,1,3,metal);}
+     for(const x of [-1.40,1.40])box(.9,2.9,.22,x,1.45,5.6,metal);box(2.0,.48,.22,0,2.66,5.6,metal);box(.8,.08,.18,0,2.48,5.45,lamp);
+     points=[a,local(0,1.62,2.5),local(0,1.62,4.8)];
      const rise=(from.arcadeLayout?.train&&!to.arcadeLayout?.train)||kind==='stairs-up'?3.06:0;
      box(3.6,.18,1,0,-.09,6,floor);
      if(rise)for(let i=0;i<18;i++)box(3.4,.18,.32,0,(i+1)*.17-.09,6.66+i*.32,floor);
@@ -485,16 +482,6 @@ export function buildDeparture(scene,from,to,oldCam,oldLook,obstacles=[]){
      points.push(local(0,1.62,6.5),local(0,1.62+rise,8.6+length));
      dur=railTravelDuration(pathLength(points),kind,!!rise);
    }
- }
- if(kind==='roof-heli'&&!from.roofExtraction){
-   // Direct rooftop boarding: place a pad alongside the exit walkway.
-   const y=a[1]-1.62;root.updateMatrixWorld(true);
-   const center=root.worldToLocal(V([a[0]-f.x*8,y,a[2]-f.z*8]));
-   box(8,.25,6,center.x,-.125,center.z,floor);
-   parkedHeli=buildInsertionHelicopter();root.add(parkedHeli);parkedHeli.position.copy(center);parkedHeli.position.x+=2.1;
-   const board=root.localToWorld(new THREE.Vector3(center.x+.95,1.62,center.z)).toArray();
-   points=points.slice(0,-1).concat([root.localToWorld(new THREE.Vector3(-1.2,1.62,4.8)).toArray(),root.localToWorld(new THREE.Vector3(-1.2,1.62,center.z)).toArray(),board]);
-   dur=3.6;
  }
  root.updateMatrixWorld(true);finishEnvironment(root);
  return {root,points:roundTransferPath(points,.18),target:points.at(-1),look:V(points.at(-1)).add(f).toArray(),oldLook:arr(oldLook),departure:true,kind,title,sub,dur,flightCabin,parkedHeli,carStop};

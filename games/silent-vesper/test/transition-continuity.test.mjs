@@ -37,7 +37,7 @@ function camFor(w) {
   const sc = (w.mode === 'vcop' || w.missionLayout) && lay?.scenes?.length ? lay.scenes.at(-1) : null;
   return {cam: V(sc?.cam || w.vantage.cam), look: V(sc?.look || w.vantage.look)};
 }
-function pairStage(from, to) {
+function pairStage(from, to, allowCut = false) {
   const fromScene = sceneFor(from), toScene = sceneFor(to);
   const {cam, look} = camFor(from);
   const dep = buildDeparture(fromScene, from, to, cam, look, []);
@@ -49,7 +49,7 @@ function pairStage(from, to) {
   assert.ok(localPts?.length >= 2, `${transferKind(from, to)}: destination path`);
   const kind = transferKind(from, to);
   const stage = createAreaTransition({fromScene, toScene, fromWave: from, toWave: to, depSet: dep, kind, enterA, localPts});
-  assert.ok(stage, `${kind}: production stage`);
+  if (!allowCut) assert.ok(stage, `${kind}: production stage`);
   return {stage, dep, enterA, localPts, fromScene, toScene, kind};
 }
 const rigLevel = (from, to, kind) => !!(to?.airborne || to?.roofLanding || from?.airborne || ['roof-heli', 'car-heli', 'linked-roof-landing'].includes(kind));
@@ -59,13 +59,24 @@ const rigLevel = (from, to, kind) => !!(to?.airborne || to?.roofLanding || from?
 {
   const g = makeTestContract('TTRANS', 'a');
   let checked = 0;
+  const cuts = [];
   for (let i = 0; i + 1 < g.waves.length; i++) {
     const from = g.waves[i], to = g.waves[i + 1], kind = transferKind(from, to);
     const linked = !!(from.airborne && to.roofLanding && from.linkedRoof && from.linkedRoof === to.linkedRoof);
     if (linked) continue;
-    const {stage, dep} = pairStage(from, to);
+    const {stage, dep} = pairStage(from, to, true);
     const exitA = sourceExitAnchor(dep), enterA = destinationEntrance(to);
     const actual = enterA.floorY - exitA.floorY;
+    if (!stage) {
+      // No walkable link: street -> high sniper nest, roof -> flying heli,
+      // or an elevated roof-walk that would need a stair tower to the sky.
+      const CUT = ['arrival-roof', 'roof-heli', 'car-heli', 'street-heli', 'tower-heli'];
+      const STAIR = ['stairs-up', 'stairs-down', 'roof-to-street', 'tower-heli', 'stairs'];
+      assert.ok(CUT.includes(kind) || (!STAIR.includes(kind) && Math.abs(actual) > 4.2),
+        `${kind}: only unwalkable elevation / air pairs cut (rise ${actual.toFixed(2)} m)`);
+      cuts.push(kind);
+      continue;
+    }
     if (!rigLevel(from, to, kind) && Math.abs(actual) >= 0.14) {
       assert.ok(Math.abs(stage.profile.rise - actual) < 0.005,
         `${kind}: connector rise ${stage.profile.rise} tracks floor delta ${actual.toFixed(2)}`);
@@ -90,7 +101,8 @@ const rigLevel = (from, to, kind) => !!(to?.airborne || to?.roofLanding || from?
     stage.release();
     checked++;
   }
-  assert.ok(checked >= 14, `all gallery joins checked (${checked})`);
+  assert.ok(checked >= 10, `all gallery joins checked (${checked})`);
+  assert.ok(cuts.includes('arrival-roof') && cuts.includes('roof-heli'), `cut hand-overs exercised (${cuts.join(', ')})`);
 }
 
 // Tall vertical changes become multi-flight stairwells and the camera rail

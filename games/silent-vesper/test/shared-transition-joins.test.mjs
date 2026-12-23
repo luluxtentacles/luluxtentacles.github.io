@@ -43,6 +43,7 @@ function camFor(w) {
 
 const gallery = makeTestContract('TTRANS', 'a');
 const joins = [];
+const cuts = [];
 const linked = [];
 const culling = {};
 for (let i = 0; i + 1 < gallery.waves.length; i++) {
@@ -78,8 +79,18 @@ for (let i = 0; i + 1 < gallery.waves.length; i++) {
 
   const stage = createAreaTransition({
     fromScene, toScene, fromWave: from, toWave: to, depSet: dep, kind, enterA, localPts,
-    profile: connectorProfile(kind),
   });
+  if (!stage) {
+    // Feathered cuts: the production profile refuses an unwalkable join
+    // (street -> high sniper nest, roof -> flying heli, roof-walk over a
+    // stair-tower climb, or an exit that would need a 5 m+ stair tower).
+    const depEnd = dep.points.at(-1);
+    const cutRise = (enterA.floorY ?? 0) - ((depEnd[1] ?? depEnd.y ?? 0) - 1.62);
+    assert.ok(['arrival-roof', 'roof-heli', 'car-heli', 'street-heli', 'tower-heli'].includes(kind) || Math.abs(cutRise) > 4.2,
+      `${kind}: only unwalkable pairs return no host (rise ${cutRise.toFixed(2)} m)`);
+    cuts.push(kind);
+    continue;
+  }
   assert.ok(stage, `${kind}: shared geometry must build`);
   assert.ok(stage.connector, `${kind}: physical connector present`);
   assert.ok(stage.total > 0.5, `${kind}: camera rail has length`);
@@ -88,9 +99,8 @@ for (let i = 0; i + 1 < gallery.waves.length; i++) {
   assert.equal(stage.sample(1).mix, 1, `${kind}: destination lighting is full at arrival`);
   assert.ok(stage.clippedMeshes.length > 0, `${kind}: doorway partition clipping active`);
   culling[kind] = (culling[kind] || 0) + stage.culledMeshes.length;
-  if (i === 4) {
-    assert.ok(stage.toSky?.isTexture, 'roof-walk destination sky dome has a blendable map');
-    assert.ok(stage.backgroundBlend, 'roof-walk blends the destination dome map');
+  if (i === 12) {
+    assert.ok(stage.backgroundBlend, `${kind}: host carries the shared night sky`);
   }
   if (i === 12) {
     const dome = fromScene.getObjectByName('360-degree-background');
@@ -121,9 +131,10 @@ for (let i = 0; i + 1 < gallery.waves.length; i++) {
 
 assert.ok(Object.values(culling).reduce((a, b) => a + b, 0) > 500, 'double-world culling removes clipped-side meshes');
 assert.ok(culling['exit-side-street'] > 0, 'exit-side-street culls the far half of the street');
-assert.equal(joins.filter(k => k === 'roof-heli').length, 1, 'roof-heli joins the shared host too');
+assert.ok(cuts.includes('roof-heli'), 'roof-heli is a feathered cut, not a host join');
+assert.ok(cuts.includes('arrival-roof'), 'arrival-roof is a feathered cut, not a host join');
 assert.equal(linked.length, 1, 'one linked roof landing handled by shared arrival');
-assert.ok(joins.length >= 12, `expected most gallery pairs joined geometrically, got ${joins.length}`);
+assert.ok(joins.length >= 9, `expected most gallery pairs joined geometrically, got ${joins.length}`);
 
 // The warmup must issue one real offscreen render and restore the prior target.
 {

@@ -8,7 +8,7 @@
 // transformed only while it is parented into the host, then handed back with
 // identity transforms when the player crosses its doorway.
 import * as THREE from 'three';
-import {createNightSkyDome, NIGHT_SKY_BG} from './night-sky.js?v=sv159';
+import {createNightSkyDome, NIGHT_SKY_BG} from './night-sky.js?v=sv160';
 import {sampleTransfer, roundTransferPath} from './mission-transit.js?v=sv124';
 import {planVcopPath} from './vcop-nav.js?v=sv150';
 import {firstRailObstruction} from './rail-clearance.js?v=sv126';
@@ -736,6 +736,13 @@ export function createAreaTransition(opts) {
   const enterA = opts.enterA || destinationEntrance(toWave);
   if (!exitA || !enterA) return null;
   const profile = opts.profile || connectorProfile(kind, {fromWave, toWave, exitA, enterA});
+  // A physical link only makes sense on one podium or through a real
+  // stair/roof route. Anything else that would need a 5 m+ stair tower
+  // (street -> high sniper nest, roof -> flying helicopter) is a cut.
+  const STAIR_KINDS = ['stairs-up', 'stairs-down', 'roof-to-street', 'tower-heli', 'stairs'];
+  const CUT_KINDS = ['arrival-roof', 'roof-heli', 'car-heli', 'street-heli', 'tower-heli'];
+  if (CUT_KINDS.includes(kind)) return null;
+  if (!STAIR_KINDS.includes(kind) && Math.abs(profile.rise || 0) > 4.2) return null;
   const M = alignEntrance(exitA, enterA, profile.gap, profile.rise);
 
   // Host path: actual current camera -> source exit -> connector -> dest door
@@ -798,7 +805,13 @@ export function createAreaTransition(opts) {
   const rawToDir = V(toWave.vantage.look).sub(toTarget);
   if (rawToDir.lengthSq() < 1e-6) rawToDir.set(0, 0, -1);
   const toDirHost = M.applyDir(rawToDir);
-  const heading = railHeading(usePts, cum, fromDir, toDirHost);
+  // Entering a chase car keeps the walk view on the car until the final
+  // metre inside (so a rear-facing chase look is never applied while still
+  // outside); leaving the car turns from the chase view to the walk at once.
+  const headingOpts = {};
+  if (fromWave?.mode === 'chase') headingOpts.startDist = 1.5;
+  if (toWave?.mode === 'chase') headingOpts.endDist = 1.15;
+  const heading = railHeading(usePts, cum, fromDir, toDirHost, headingOpts);
 
   // Host scene with independent roots for both environments.
   const host = new THREE.Scene();

@@ -3,7 +3,7 @@ import {paintSign} from './signage.js?v=sv107';
 import {addUrbanGround} from './urban-ground.js?v=sv107';
 import {streetSightScreens} from './vcop-connectors.js?v=sv107';
 import {facadeTexture} from './art-images.js?v=sv152';
-import {createUrbanVehicle} from './vehicle-art.js?v=sv159';
+import {createUrbanVehicle} from './vehicle-art.js?v=sv160';
 import {finishEnvironmentSteps,separateCoplanarWalls,cargoCrate,ventilationUnit} from './scene-art.js?v=sv133';
 // Virtua Cop stage builder. Builds either the outdoor arcade street or an
 // indoor room-to-room run from the layout handed in by the procedural generator
@@ -410,6 +410,29 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
             addBox(g,.13,.39,.36,c.x+dx,.20,z+.29,dark);
           }
         }
+        // Left/right seat rows flanking the player's stop, built from the
+        // same carriage seats so the player uses real seats as cover.
+        if(layout.scenes?.[idx]?.cam){
+          const pSc=layout.scenes[idx],yw=rm.yaw||0,cy=Math.cos(yw),sy=Math.sin(yw);
+          const dxp=pSc.cam.x-rm.center.x,dzp=pSc.cam.z-rm.center.z;
+          const lx=dxp*cy-dzp*sy,lz=dxp*sy+dzp*cy;
+          const fx0=pSc.look.x-pSc.cam.x,fz0=pSc.look.z-pSc.cam.z;
+          let lfx=fx0*cy-fz0*sy,lfz=fx0*sy+fz0*cy;const fl=Math.hypot(lfx,lfz)||1;lfx/=fl;lfz/=fl;
+          const rgt=lfx*lx+lfz*lz;
+          const seatRowAt=(sd,mx,mz,rot)=>{
+            const row=new THREE.Group();row.name='train-seat-row';
+            const rb=(w,h,d,x,y,z,m)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);row.add(o);return o;};
+            rb(1.74,.86,.18,0,.47,0,fabric);rb(1.77,.08,.21,0,.94,0,chromeMat);
+            for(const dxx of [-.43,.43]){rb(.82,.15,.54,dxx,.44,.32,fabric);rb(.13,.39,.36,dxx,.20,.29,dark);}
+            row.position.set(mx,0,mz);row.rotation.y=rot;
+            row.userData.seatRow={side:sd,scene:idx};
+            g.add(row);
+            const bucket=worldScene.userData.seatRows||(worldScene.userData.seatRows=[]);
+            bucket[idx]=Object.assign(bucket[idx]||{}, {[sd]:row});
+          };
+          const rot=Math.atan2(-lfx,-lfz),rx=-lfz,rz=lfx;
+          for(const sd of [-1,1])seatRowAt(sd,lx+lfx*1.35+rx*sd*1.72,lz+lfz*1.35+rz*sd*1.72,rot);
+        }
         if(idx===2){
           addBox(g,4,.2,3.55,0,-.1,-12.275,chromeMat);
           for(const side of [-1,1])addBox(g,.2,3.4,3.55,side*1.92,1.7,-12.275,shell);
@@ -686,6 +709,30 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
           for(let z=-hd+2;z<hd-1;z+=5.4)signAt('LINE 02  •  CENTRAL',-rh+.18,fy+2.48,z,3.2,.5,0x4fe6ff,Math.PI/2,g);
           signAt('M  LINE 02',-rh+.18,fy+2.75,0,3.4,.8,0x4fe6ff,Math.PI/2,g);
           addBox(g,.07,.1,hd*2-1,-rh+.18,fy+1.25,0,doorGlow);
+          // Platform seat rows flanking the player's stop (left/right):
+          // these are the player's cover, not a separate barrier prop.
+          if(layout.scenes?.[idx]?.cam){
+            const pSc=layout.scenes[idx],yw=rm.yaw||0,cy=Math.cos(yw),sy=Math.sin(yw);
+            const dxp=pSc.cam.x-rm.center.x,dzp=pSc.cam.z-rm.center.z;
+            const lx=dxp*cy-dzp*sy,lz=dxp*sy+dzp*cy;
+            const fx0=pSc.look.x-pSc.cam.x,fz0=pSc.look.z-pSc.cam.z;
+            let lfx=fx0*cy-fz0*sy,lfz=fx0*sy+fz0*cy;const fl=Math.hypot(lfx,lfz)||1;lfx/=fl;lfz/=fl;
+            const rgt=lfx*lx+lfz*lz;
+            const seatMat=new THREE.MeshStandardMaterial({color:0x2f6f7a,roughness:.88,metalness:.05});
+            const seatRowAt=(sd,mx,mz,rot)=>{
+              const row=new THREE.Group();row.name='subway-seat-row';
+              const rb=(w,h,d,x,y,z,m)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);row.add(o);return o;};
+              rb(1.74,.86,.18,0,.47,0,seatMat);rb(1.77,.08,.21,0,.94,0,chromeMat);
+              for(const dxx of [-.43,.43]){rb(.82,.15,.54,dxx,.44,.32,seatMat);rb(.13,.39,.36,dxx,.20,.29,darkMetal);}
+              row.position.set(mx,fy,mz);row.rotation.y=rot;
+              row.userData.seatRow={side:sd,scene:idx};
+              g.add(row);
+              const bucket=worldScene.userData.seatRows||(worldScene.userData.seatRows=[]);
+              bucket[idx]=Object.assign(bucket[idx]||{}, {[sd]:row});
+            };
+            const rot=Math.atan2(-lfx,-lfz),rx=-lfz,rz=lfx;
+            for(const sd of [-1,1])seatRowAt(sd,lx+lfx*1.35+rx*sd*1.72,lz+lfz*1.35+rz*sd*1.72,rot);
+          }
         }
         const areaWord = layout.areas && layout.areas[idx] && layout.areas[idx].name
           ? layout.areas[idx].name.replace(/^the /i, '').toUpperCase().slice(0, 16)
