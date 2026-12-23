@@ -3,7 +3,7 @@ import {paintSign} from './signage.js?v=sv107';
 import {addUrbanGround} from './urban-ground.js?v=sv107';
 import {streetSightScreens} from './vcop-connectors.js?v=sv107';
 import {facadeTexture} from './art-images.js?v=sv152';
-import {createUrbanVehicle} from './vehicle-art.js?v=sv161';
+import {createUrbanVehicle} from './vehicle-art.js?v=sv162';
 import {finishEnvironmentSteps,separateCoplanarWalls,cargoCrate,ventilationUnit} from './scene-art.js?v=sv133';
 // Virtua Cop stage builder. Builds either the outdoor arcade street or an
 // indoor room-to-room run from the layout handed in by the procedural generator
@@ -371,7 +371,7 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
           addBox(g,.12,.05,20.9,s*.82,2.84,0,warm);
           addBox(g,.046,.012,20.9,s*.65,.009,0,signal);
           addBox(g,.058,.06,20.4,s*1.48,2.28,0,chromeMat);
-          addBox(g,.16,2.95,21,s*4.3,1.47,0,dark);
+          addBox(g,.16,2.95,21,s*4.3,1.47,0,dark).userData.trainTunnel=true;
           // Window apertures expose moving tunnel lights beyond the glass.
           for(const sign of [-1,1]){
             const z=sign*5.75;
@@ -396,6 +396,7 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
           }
           for(let k=0;k<4;k++){
             const lamp=addBox(g,.04,.33,1.95,s*4.11,1.8,0,warm);
+            lamp.userData.trainTunnel=true;
             out.updaters.push((dt,t)=>{lamp.position.z=((k*5.3+t*13+idx*2)%21)-10.5;});
           }
         }
@@ -486,13 +487,14 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
         for (const side of [-1,1]) {
           const special = localTheme === 'parking' || localTheme === 'subway';
           const opening=rm.portal?.side===side;
-          const recess=opening?0:localTheme==='subway'&&side===1?2.75:localTheme==='parking'?2.95:0;
+          const subwayCut=localTheme==='subway'&&side===1&&!opening;
+          const recess=opening?0:subwayCut?8.05:localTheme==='parking'?2.95:0;
           const gap = 1.5, wallX = side*(rh-0.12+recess);
           if(recess){
             const bx=side*(rh+recess/2-.05), track=localTheme==='subway';
             addBox(g,recess+.15,.20,hd*2,bx,fy-(track?.67:.10),0,fm);
             addBox(g,recess+.2,.22,hd*2,bx,fy+H+.11,0,ceilMat);
-            for(const z of [-hd,hd])addBox(g,recess+.15,H,.25,bx,fy+H/2,z,wm);
+            for(const z of [-hd,hd])if(!(subwayCut&&z===-hd))addBox(g,recess+.15,H,.25,bx,fy+H/2,z,wm);
           }
           if (!opening) addBox(g,0.24,H,hd*2,wallX,fy+H/2,0,wm);
           else {
@@ -682,30 +684,36 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
           }
         }
         if (localTheme === 'subway') {
-          const trainMat = new THREE.MeshStandardMaterial({color:0x768b9a,roughness:.4,metalness:.66});
           const yellow = new THREE.MeshStandardMaterial({color:0xffc845,roughness:.8});
-          // Station platform and an adjacent stopped train behind the safety line.
-          const edgeX=rh-0.9;
+          const tunnelDark = new THREE.MeshBasicMaterial({color:0x070a0e});
+          const tunnelCap = new THREE.MeshBasicMaterial({color:0x010203});
+          // Empty station: platform, safety line, open track cut and a real
+          // tunnel mouth. The Night Line carriage is the next area's own scene
+          // and rolls in during the transition, so none is parked here.
+          const edgeX=rh-0.9, trackX=rh+3.6, trackFar=rh+7.93;
           addBox(g,.22,.025,hd*2-.65,edgeX,fy+.018,0,yellow);
           for(let z=-hd+.45;z<hd-.4;z+=.34) addBox(g,.26,.03,.12,edgeX,fy+.027,z,yellow);
-          const tx=rh+1.31,face=rh+.14;
-          // Track bed, sleepers, polished rails and a full-width modular train
-          // parked beside (rather than inside) the walkable platform.
-          for(const x of [tx-.65,tx+.65])addBox(g,.105,.10,hd*2-.3,x,fy-.48,0,chromeMat);
-          for(let z=-hd+.48;z<hd-.3;z+=.72)addBox(g,1.9,.09,.19,tx,fy-.54,z,darkMetal);
-          addBox(g,2.28,2.75,hd*2-1.5,tx,fy+1.09,0,trainMat);
-          addBox(g,2.03,.26,hd*2-1.8,tx,fy+2.57,0,darkMetal);
-          addBox(g,.12,.22,hd*2-1.6,face,fy+.2,0,darkMetal);
-          addBox(g,.07,.19,hd*2-1.7,face-.07,fy+1.10,0,new THREE.MeshStandardMaterial({color:0x315d72,roughness:.49,metalness:.45}));
-          for(let z=-hd+2.0;z<hd-1.8;z+=3.8) {
-            addBox(g,.08,.96,1.65,face-.04,fy+1.62,z-.55,darkMetal);
-            addBox(g,.085,.79,1.49,face-.08,fy+1.62,z-.55,glassMat);
-            addBox(g,.09,2.15,1.22,face-.04,fy+.91,z+1.0,chromeMat);
-            addBox(g,.10,.72,.81,face-.09,fy+1.54,z+1,glassMat);
-            addBox(g,.12,2.1,.027,face-.105,fy+.89,z+1,darkMetal);
-            addBox(g,.11,.13,.08,face-.11,fy+.91,z+.82,chromeMat);
-          }
+          for(const x of [trackX-.72,trackX+.72])addBox(g,.105,.10,hd*2-.3,x,fy-.48,0,chromeMat);
+          for(let z=-hd+.48;z<hd-.3;z+=2.16)addBox(g,2.3,.09,.19,trackX,fy-.54,z,darkMetal);
+          addBox(g,.24,.70,hd*2,trackFar,fy-.35,0,wm);
           addBox(g,.18,.14,hd*2-.5,rh-.05,fy-.11,0,concreteMat);
+          const openH=4.2, mouthZ=-hd-.18, lipZ=-hd-1.25;
+          addBox(g,trackFar-rh+.15,2.2,.36,(rh+trackFar)/2,fy+openH+1.1,mouthZ,wm);
+          addBox(g,trackFar-rh+.05,.26,.34,(rh+trackFar)/2,fy+openH+.07,mouthZ+.16,concreteMat);
+          addBox(g,1.4,.10,.08,(rh+trackFar)/2,fy+openH-.30,mouthZ+.36,doorGlow);
+          addBox(g,trackFar-rh+.25,.20,2.5,(rh+trackFar)/2,fy-.67,lipZ,tunnelDark);
+          addBox(g,trackFar-rh+.25,.20,2.5,(rh+trackFar)/2,fy+4.5,lipZ,tunnelDark);
+          addBox(g,.20,5.1,2.5,trackFar+0.02,fy+2.0,lipZ,tunnelDark);
+          addBox(g,trackFar-rh+.25,5.2,.10,(rh+trackFar)/2,fy+1.95,-hd-2.55,tunnelCap);
+          g.userData.subwayPlatform=true;
+          g.userData.subwaySeam={
+            floor:{color:fm.color.getHex(),roughness:fm.roughness,metalness:fm.metalness},
+            wall:{color:wm.color.getHex(),roughness:wm.roughness,metalness:wm.metalness},
+            ceil:{color:ceilMat.color.getHex(),roughness:ceilMat.roughness,metalness:ceilMat.metalness},
+            chrome:{color:chromeMat.color.getHex(),roughness:chromeMat.roughness,metalness:chromeMat.metalness},
+            dark:{color:darkMetal.color.getHex(),roughness:darkMetal.roughness,metalness:darkMetal.metalness},
+            lamp:{color:doorGlow.color.getHex()},
+          };
           for(let z=-hd+2;z<hd-1;z+=5.4)signAt('LINE 02  •  CENTRAL',-rh+.18,fy+2.48,z,3.2,.5,0x4fe6ff,Math.PI/2,g);
           signAt('M  LINE 02',-rh+.18,fy+2.75,0,3.4,.8,0x4fe6ff,Math.PI/2,g);
           addBox(g,.07,.1,hd*2-1,-rh+.18,fy+1.25,0,doorGlow);

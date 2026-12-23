@@ -4,7 +4,7 @@ import {STOREY,addressAt} from './city-blocks.js?v=sv107';
 import {makeCityKit} from './city-kit.js?v=sv107';
 import * as THREE from 'three';
 import {vehicleMesh} from './asset-models.js?v=sv124';
-import {createUrbanVehicle} from './vehicle-art.js?v=sv161';
+import {createUrbanVehicle} from './vehicle-art.js?v=sv162';
 import {finishEnvironment} from './scene-art.js?v=sv107';
 import {sampleTransfer,transferKind,transferLabel,transferEndpoint,roundTransferPath} from './mission-transit.js?v=sv124';
 import {railProgress,railTravelDuration,carStopProgress,pullAway} from './rail-motion.js?v=sv108';
@@ -356,6 +356,7 @@ export function buildDeparture(scene,from,to,oldCam,oldLook,obstacles=[]){
      root.position.set(face.x,r.floorY,face.z);root.rotation.y=Math.atan2(cs,-sn);root.updateMatrixWorld(true);
      root.userData.exitLeaves=scene.userData.exitLeaves||[];
      root.userData.trainBoard=true;
+     title='NIGHT LINE';sub='The westbound train pulls in; board through the side door';
      dur=railTravelDuration(pathLength(points),kind,false);
      return {root,points:roundTransferPath(points,.18),target:points.at(-1),look:V(points.at(-1)).add(f).toArray(),oldLook:arr(oldLook),departure:true,kind,title,sub,dur};
    }
