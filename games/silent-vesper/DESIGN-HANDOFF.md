@@ -1,0 +1,24 @@
+# Silent Vesper • sv163 transition handoff
+
+Continue from sv162 (baaf158). That revision focused on the platform and arriving train. The December 19 handoff predates this scene streaming system. Use the current source and the test seeds below.
+
+## Build each connection
+
+1. Mark the last combat camera, exit threshold, destination threshold, first cover and first aim target. Record floor height and outward direction at both doors. Walk the route in order before dressing it.
+2. Build the destination in its own coordinates. Use its actual meshes in the preview. Align the destination once with alignEntrance. Keep the camera and scenery in the same frame until the eye crosses the threshold. Transform the eye and look vector back into destination coordinates together.
+3. Keep the walk clear of furniture, jambs and enemy entrances. Use the same points for geometry and camera movement. Open the doors before the camera reaches them. Keep opponents in cover until arrival and test hits during their opening hold.
+4. Run each seed in the game seed field. Capture the last source frame, both thresholds and the first playable frame. Repeat with cached scenes. Log fallback warnings, the route, the first offending frame and the object name.
+
+| Seed | Construction and visual acceptance |
+| --- | --- |
+| TUPSTAIRS, TROOFESCAPE | Use fire-stairs.js for full-storey links. Each 3.06 m storey has two 1.7 m wide parallel flights, nine 17 cm rises per flight and 30 cm treads. Enter the left flight, cross the flat landing, reverse direction on the return flight, then take the side corridor. Stack storeys in the same footprint. Verify ceiling clearance, especially when descending. |
+| TLINE, TLINEOUT | Keep the platform empty until the actual carriage arrives. Brake, open the near side door at local Z 9.25, cross behind row one to X ±1.35 and Z 8.9 and look down the aisle toward negative Z. Check the selected seat blocks the crouched view. Peek toward the aisle. Keep the gangways clear through cars two and three and exit through the front vestibule. |
+| TBOARD, TCITY | Put the open passenger door against the pavement. The cabin stays fixed relative to the eye. Start the road 7.15 m off centre and ease the lateral offset to zero over 2.4 s while forward speed increases. Verify lane stripes, posts and buildings move together. Check both chase orientations and the first enemy vehicle. |
+| TDISEMBARK, TDECKRUN | Bring the lobby into view during braking. Lock its door to the shoulder using the road clock. At the stop keep the cabin parked, walk out on the passenger side, pass under the canopy and enter the open lobby. Check the doorway stays fixed relative to the kerb through the change to walking. |
+| TEXITSTREET, TSTREETENTRY | Carry paving and trim through the doorway. Match texture scale. Start blending light 3 m before the gate. Connector lamps must contribute zero at both ends. Watch one wall and one floor tile through the handoff to distinguish a lighting change from a material replacement. |
+| TUPSTAIRS, TAIRSNIPER | Use roof-district.js for the rooftop skyline. Check the spire, roofline and windows from the last landing to the firing position. Keep near buildings below sightlines. The skyline generator is shared, but separate local origins can still shift landmarks. Compare screenshots before signing off. |
+| TELEVATOR, THELICAR, TCARHELI | Keep the lift floor under the eye, open the doors onto the actual deck, and place the aircraft or vehicle before the approach. Check rotor clearance, pad contact and cabin alignment. Linked aerial landings and fallback paths need separate checks. |
+
+## Verification status
+
+Run node transition-checks.mjs from the game directory. It samples floor contact and head clearance on 14 signed climbs and checks both train seat choices. Run TTRANS for the combined route, then test individual seeds above. Geometry tests do not verify rendered frames, frame pacing, weapon aim or fallback transitions. Short internal room stairs and legacy fallback routes still use separate builders. Record any failures before merging.

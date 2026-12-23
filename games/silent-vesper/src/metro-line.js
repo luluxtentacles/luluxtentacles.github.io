@@ -4,10 +4,10 @@ export function metroLine(seed=1){
  const rooms=[],scenes=[],covers=[],enemySpots=[],civSpots=[],transitions=[],areas=[];
  const point=(x,z)=>({x,y:0,z});
  for(let i=0;i<3;i++){
-   const z=-23*i,side=i%2?1:-1,inside=point(side*2,z);
-   const portal={id:'train-door-'+i,scene:i,side,kind:'vestibule',width:2,depth:1.4,inside,threshold:point(side*2.8,z),end:point(side*3.85,z)};
+   const z=-23*i,side=i%2?1:-1,doorZ=i?z:z+9.25,inside=point(side*2,doorZ);
+   const portal={id:'train-door-'+i,scene:i,side,kind:'vestibule',width:2,depth:1.4,inside,threshold:point(side*2.8,doorZ),end:point(side*3.85,doorZ)};
    rooms.push({scene:i,center:point(0,z),yaw:0,dir:'forward',dirVec:{x:0,z:-1},halfD:10.5,halfW:2.8,walkHalfW:2.8,geoHalfW:2.8,x0:-2.8,x1:2.8,z0:z-10.5,z1:z+10.5,floorY:0,theme:'train',enclosed:true,portal,entryDoor:point(0,z+10.5),entryInside:point(0,z+9.5),exitDoor:point(0,z-10.5),exitInside:point(0,z-9.5),fleeLeft:point(-2,z),fleeRight:point(2,z)});
-   scenes.push({cam:{x:side*.24,y:1.59,z:z+8.9},look:{x:0,y:1.32,z:z-6}});
+   scenes.push({seatSide:i?side:(seed&1?1:-1),cam:{x:i?side*.24:(seed&1?1:-1)*1.35,y:1.59,z:z+8.9},look:{x:i?0:(seed&1?1:-1)*.65,y:1.32,z:z-6}});
    areas.push({scene:i,name:['Westbound local','Quiet carriage','Front carriage'][i],floorY:0,theme:'train'});
    for(let j=0;j<8;j++){
      const s=j%2?1:-1,x=s*1.61,p=z+3.7-Math.floor(j/2)*3.5-(j%2)*.45;

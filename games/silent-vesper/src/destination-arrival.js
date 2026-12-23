@@ -9,7 +9,7 @@ import {finishEnvironment} from './scene-art.js?v=sv107';
 import {sampleTransfer,transferKind,transferLabel,transferEndpoint,roundTransferPath} from './mission-transit.js?v=sv124';
 import {railProgress,railTravelDuration,carStopProgress,pullAway} from './rail-motion.js?v=sv108';
 import {planVcopPath} from './vcop-nav.js?v=sv149';
-import {STAIR,buildStairwell,isContinuousClimb,clearStairwellVolume} from './stairwell.js?v=sv127';
+import {STAIR,buildStairwell,isContinuousClimb,clearStairwellVolume} from './stairwell.js?v=sv163';
 const arr=p=>[p.x,p.y,p.z];
 const V=p=>new THREE.Vector3(...p);
 const pathLength=points=>points.reduce((sum,p,i)=>sum+(i?V(p).distanceTo(V(points[i-1])):0),0);
@@ -47,9 +47,9 @@ export function buildDestinationArrival(scene,from,to,oldCam,oldLook){
    root.position.set(e.x+sn*STAIR.length,r.floorY-STAIR.rise,e.z+cs*STAIR.length);root.rotation.y=r.yaw;root.updateMatrixWorld(true);
    const well=buildStairwell();root.add(well.group);
    const local=(x,y,z)=>root.localToWorld(new THREE.Vector3(x,y,z));
-   const inside=local(0,STAIR.rise,-STAIR.length-.9),eye=target[1]-r.floorY;
+   const eye=target[1]-r.floorY,inside=local(0,STAIR.rise+eye,-STAIR.length-.9);
    const path=planVcopPath(to.arcadeLayout,{x:inside.x,y:r.floorY,z:inside.z},{x:target[0],y:r.floorY,z:target[2]});
-   points=[local(0,STAIR.mid.y+STAIR.eye,STAIR.mid.z).toArray(),local(0,STAIR.rise+STAIR.eye,-STAIR.foot-STAIR.run).toArray(),
+   points=[...STAIR.route.slice(5).map(p=>local(p.x,p.y+STAIR.eye,-p.z).toArray()),
      inside.toArray(),...(path||[]).slice(1,-1).map(p=>[p.x,(p.y??r.floorY)+eye,p.z]),target];
    root.userData.exitLeaves=well.leaves;root.userData.gate=local(0,STAIR.rise+STAIR.eye,-STAIR.length).toArray();
    clearStairwellVolume(scene,root);
@@ -237,7 +237,8 @@ export function arrivalPose(set,t){
  let cam=brake&&t<=.48?V(stop.start).lerp(V(stop.park),brake.merge):V(sampleTransfer(set.points,p)),finalDir=V(set.look).sub(V(set.target)).normalize();
  let direction=V(sampleTransfer(set.points,Math.min(1,p+(stop?.22:.11)))).sub(V(sampleTransfer(set.points,Math.max(0,p-.05)))).normalize();
  if(direction.lengthSq()<.1)direction.copy(finalDir);
- if(stop&&t<.62){const first=V(set.oldLook).sub(V(stop.start)).normalize();direction.lerp(first,1-smooth((t-.39)/.23)).normalize();}
+ if(set.continuous&&set.departure&&t>.85){direction.lerp(new THREE.Vector3(1,0,0).applyQuaternion(set.root.quaternion),smooth((t-.85)/.15)).normalize();}
+ else if(stop&&t<.62){const first=V(set.oldLook).sub(V(stop.start)).normalize();direction.lerp(first,1-smooth((t-.39)/.23)).normalize();}
  else if((set.shared||set.departure)&&t<.2){const first=V(set.oldLook).sub(V(set.points[0])).normalize();direction.lerp(first,1-smooth(t/.2)).normalize();}
  if(set.root?.userData.transientAircraft){
    const [top,bottom,side,end]=set.root.userData.rappelPoints;
@@ -311,7 +312,7 @@ export function buildDeparture(scene,from,to,oldCam,oldLook,obstacles=[]){
      root.position.set(door.x,r.floorY,door.z);root.rotation.y=r.yaw;root.updateMatrixWorld(true);
      root.add(buildStairwell().group);
      const local=(y,z)=>root.localToWorld(new THREE.Vector3(0,y,z)).toArray();
-     points=[a,...path.slice(1).map(p=>[p.x,(p.y??r.floorY)+eye,p.z]),local(STAIR.eye,0),local(STAIR.eye,-STAIR.foot),local(STAIR.mid.y+STAIR.eye,STAIR.mid.z)];
+     points=[a,...path.slice(1).map(p=>[p.x,(p.y??r.floorY)+eye,p.z]),...STAIR.route.slice(0,6).map(p=>root.localToWorld(new THREE.Vector3(p.x,p.y+STAIR.eye,-p.z)).toArray())];
      root.userData.exitLeaves=scene.userData.exitLeaves||[];root.userData.gate=local(STAIR.eye,0);
      clearStairwellVolume(scene,root);
      return {root,points:roundTransferPath(points,.18),target:points.at(-1),look:V(points.at(-1)).add(f).toArray(),oldLook:arr(oldLook),departure:true,kind,title,sub,dur:pathLength(points)/3,continuous:true};
@@ -437,8 +438,8 @@ export function buildDeparture(scene,from,to,oldCam,oldLook,obstacles=[]){
        // windowed facade with the lit doorway cut into it, a canopy and a
        // lobby corridor that runs to the connector gate.
        box(11,.14,3.4,center,-.04,z-1.2,floor);
-       const fw=4.6;
        for(const side of [-1,1]){
+         const fw=side<0?.52:4.6;
          box(fw,13.6,.5,center+side*(1.42+fw/2),6.85,frontZ,kit.facade(side<0?kit.pickFacade(.55):kit.pickFacade(.5),fw,13.6));
          box(.24,3.2,5.4,center+side*1.46,1.6,z-5.0,wall);
          box(.08,.07,5.2,center+side*1.32,2.92,z-5.0,lamp);
@@ -453,7 +454,7 @@ export function buildDeparture(scene,from,to,oldCam,oldLook,obstacles=[]){
        box(3.2,.55,.1,center,4.02,z-2.12,kit.marqueeMat(kind==='arrival-roof'?'ROOF ACCESS':'NIGHT ENTRY',0xffd9a0,false));
        box(3.08,.2,5.2,center,3.24,z-5.0,metal);
        box(3.2,.12,5.4,center,-.02,z-5.0,floor);
-       box(3.08,3.24,.22,center,1.6,z-7.75,wall);
+       // The shared connector starts here. Leave its doorway clear.
        box(2.2,.07,1.4,center,3.06,z-4.4,lamp);
        points.push([center,1.65,z-7.6]);
        box(1.65,.09,.5,center,3.12,z-3.8,lamp);
