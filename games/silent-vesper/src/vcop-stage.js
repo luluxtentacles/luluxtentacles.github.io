@@ -1,4 +1,4 @@
-import {addRoofDistrict} from './roof-district.js?v=sv167';
+import {addRoofDistrict} from './roof-district.js?v=sv168';
 import {fillDistrictSteps} from './city-blocks.js?v=sv133';
 import {paintSign} from './signage.js?v=sv107';
 import {addUrbanGround} from './urban-ground.js?v=sv107';
@@ -550,6 +550,9 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
         }
         endWall(hd, 1, true);
         for (const side of [-1, 1]) {
+          // A subway room's +1 wall is cut away for the track recess; nothing
+          // may hang where that wall used to be.
+          if (localTheme === 'subway' && side === 1 && rm.portal?.side !== side) continue;
           addBox(g, 0.06, 0.07, Math.max(2, hd * 1.45), side * (rh - 0.3), fy + 1.12, 0, glowPick());
           for (let k = 0; k < 2; k++) {
             const pz = (k ? 1 : -1) * Math.min(4.8, hd * 0.45);

@@ -7,7 +7,7 @@
 // Gameplay coordinates remain local to each environment: the destination is
 // transformed only while it is parented into the host, then handed back with
 // identity transforms when the player crosses its doorway.
-import {firePlan} from './fire-stairs.js?v=sv167';
+import {firePlan} from './fire-stairs.js?v=sv168';
 import * as THREE from 'three';
 import {createNightSkyDome, NIGHT_SKY_BG} from './night-sky.js?v=sv162';
 import {sampleTransfer, roundTransferPath} from './mission-transit.js?v=sv124';

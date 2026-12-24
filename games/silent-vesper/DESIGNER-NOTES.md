@@ -401,6 +401,21 @@ never fired there.
   (TCITY 0→1) and train-exit pair (TLINEOUT 1→2, profile station-exit) render
   clean. Not verified: live full-game browser play.
 
+## sv168 — platform cut-wall leftovers, train brakes in again
+
+- **Subway platform room** (`vcop-stage.js`): the generic side-wall dressing
+  loop (long glow strip + two ticket-panel frames) still ran on the track side
+  where the wall was cut away for the recess, leaving seven meshes floating
+  over the track well. That side now skips the wall dressing.
+- **Central Station arrival** (`destination-arrival.js`): the westbound train
+  is animated again via `rollingStock` (z 35.8 → 14.8 over the arrival brake),
+  emerging from a real tunnel tube behind the +z end wall. The end wall is
+  opened over the track well (platform-piece only) so the train no longer
+  clips through a solid wall; the far dark mouth plate is replaced by the
+  tunnel interior. Bench: `rolling true`, trainZ 35.8→14.8, stops at 14.8.
+- Verified: geometry dump (0 items left in the cut band), bench arrival TCITY
+  0→1, `node test/run-tests.mjs` all suites passed.
+
 ## Rules to keep
 
 - Bump the `?v=svNN` cache-buster on every JS change.

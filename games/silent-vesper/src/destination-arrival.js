@@ -9,7 +9,7 @@ import {finishEnvironment} from './scene-art.js?v=sv107';
 import {sampleTransfer,transferKind,transferLabel,transferEndpoint,roundTransferPath} from './mission-transit.js?v=sv124';
 import {railProgress,railTravelDuration,carStopProgress,pullAway} from './rail-motion.js?v=sv108';
 import {planVcopPath} from './vcop-nav.js?v=sv149';
-import {STAIR,buildStairwell,isContinuousClimb,clearStairwellVolume} from './stairwell.js?v=sv167';
+import {STAIR,buildStairwell,isContinuousClimb,clearStairwellVolume} from './stairwell.js?v=sv168';
 const arr=p=>[p.x,p.y,p.z];
 const V=p=>new THREE.Vector3(...p);
 const pathLength=points=>points.reduce((sum,p,i)=>sum+(i?V(p).distanceTo(V(points[i-1])):0),0);
@@ -121,14 +121,20 @@ export function buildDestinationArrival(scene,from,to,oldCam,oldLook){
      box(.3,yC-yF,z1-z0+.6,xR+.15,(yF+yC)/2,(z0+z1)/2,wall);
      box(6.75,hallH,.3,-5.525,midH,.45,wall);
      box(8.55,hallH,.3,6.425,midH,.45,wall);
-     box(19.6,hallH,.3,.9,midH,z1+.15,wall);
+     box(xR+.3-xEdge,hallH,.3,(xEdge+xR+.3)/2,midH,z1+.15,wall);
      box(6.75,.25,26,-5.525,yC+.125,13.3,metal);
      box(8.55,.25,26,6.425,yC+.125,13.3,metal);
      box(4.3,.25,17.1,0,yC+.125,17.75,metal);
      box(5,.26,9.6,0,2.73,4.6,metal);
-     // Dark tunnel mouths at both ends of the track.
+     // Dark mouth at the near end of the track; the far end opens into a real
+     // tunnel so the westbound train can arrive out of it.
      box(5.2,4.2,.1,(xL+xEdge)/2,(yF+yC)/2,z0+.06,tunnel);
-     box(5.2,4.2,.1,(xL+xEdge)/2,(yF+yC)/2,z1-.06,tunnel);
+     const tunLen=20,tunC=(xL+xEdge)/2;
+     box(xEdge-xL,.2,tunLen,tunC,yF-.72,z1+tunLen/2,metal);
+     box(.18,hallH,tunLen,xL+.09,midH,z1+tunLen/2,tunnel);
+     box(.18,hallH,tunLen,xEdge-.09,midH,z1+tunLen/2,tunnel);
+     box(xEdge-xL,.18,tunLen,tunC,yC+.09,z1+tunLen/2,tunnel);
+     box(xEdge-xL,hallH,.2,tunC,midH,z1+tunLen+.1,tunnel);
      // Stairwell side walls, handrails and wall lights.
      for(const side of [-1,1]){
        box(.3,drop+2.6,9.2,side*2.13,(2.6-drop)/2,4.6,wall);
@@ -148,7 +154,7 @@ export function buildDestinationArrival(scene,from,to,oldCam,oldLook){
      box(4.6,.52,.07,5.4,yF+2.6,25.93,kit.marqueeMat('M  CENTRAL  ·  PLATFORM 2',0x76e4db,false));
      box(.07,.52,3.6,xL+.05,yF+2.5,19.0,kit.marqueeMat('LINE 02  ·  WESTBOUND',0xb8e0e5,false));
      for(const z of [7,15,22]){const l=new THREE.PointLight(0xcfe9f5,15,24,2);l.position.set(2.2,yC-.45,z);root.add(l);}
-     // Parked train at the platform (static: it is already in the station).
+     // The westbound train brakes in beside the platform out of the tunnel.
      const train=new THREE.Group();train.position.set(xT,yF-.62,14.8);root.add(train);
      for(const cz of [-4.75,4.75]){
        const car_=new THREE.Group();car_.position.set(0,0,cz);train.add(car_);
@@ -161,6 +167,7 @@ export function buildDestinationArrival(scene,from,to,oldCam,oldLook){
        for(const z of [-3.1,3.1])tb(2.3,.5,1.6,0,.14,z,wall);
        tb(.5,.34,.08,-1.34,.9,-4.5,glow);tb(.5,.34,.08,-1.34,.9,4.5,glow);
      }
+     root.userData.rollingStock=train;train.userData.z0=35.8;train.userData.z1=14.8;train.position.z=train.userData.z1;
      points=[local(-1.4,1.62-drop,14.6),local(0,1.62-drop,9.5),local(0,1.62,2),local(0,1.62,-.9),target];
    }else if(to.arcadeLayout.train){
      // Board via the lit end vestibule, across an actual platform edge.
