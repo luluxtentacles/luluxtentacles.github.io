@@ -7,7 +7,7 @@
 // Gameplay coordinates remain local to each environment: the destination is
 // transformed only while it is parented into the host, then handed back with
 // identity transforms when the player crosses its doorway.
-import {firePlan} from './fire-stairs.js?v=sv166';
+import {firePlan} from './fire-stairs.js?v=sv167';
 import * as THREE from 'three';
 import {createNightSkyDome, NIGHT_SKY_BG} from './night-sky.js?v=sv162';
 import {sampleTransfer, roundTransferPath} from './mission-transit.js?v=sv124';
@@ -361,6 +361,13 @@ export function connectorProfile(kind, opts) {
   const airLift = toWave?.airborne && (kind === 'roof-heli' || kind === 'car-heli' || kind === 'street-heli' || kind === 'tower-heli');
   const rigLevel = (toWave?.airborne && !airLift) || toWave?.roofLanding
     || fromWave?.airborne || ['linked-roof-landing'].includes(kind);
+  const trainExit = !!fromWave?.arcadeLayout?.train && !toWave?.arcadeLayout?.train;
+  if (trainExit && !rigLevel) {
+    // Leaving the carriage: step out onto the underground platform, then climb
+    // one storey of station stairs to the ground-level exit.
+    const rise = 3.06, gap = Math.max(base.gap, 13.4);
+    return {...base, archetype: 'station-exit', gap, rise, half: 2.6, height: 3.4, layout: staircasePlan(rise, gap)};
+  }
   const diff = Number(opts.enterA.floorY) - Number(opts.exitA.floorY);
   if (rigLevel || !Number.isFinite(diff) || Math.abs(diff) < 0.14) return {...base, rise: 0};
   const rise = Number(diff.toFixed(3));
@@ -491,17 +498,19 @@ export function buildConnector(profile, exitA, enterA, kind, floorTint = null) {
   const wallCol = archetype === 'alley' ? 0x27313b
     : archetype === 'service' ? 0x2a3036
     : archetype === 'stairs' ? 0x344450
+    : archetype === 'station-exit' ? 0x2e3c47
     : archetype === 'vestibule' ? 0x2f3f4b : 0x35434e;
   const floorCol = archetype === 'alley' ? 0x363d44
     : archetype === 'service' ? 0x272d33
-    : archetype === 'stairs' ? 0x4c565d : 0x4a5259;
+    : archetype === 'stairs' ? 0x4c565d
+    : archetype === 'station-exit' ? 0x4a545b : 0x4a5259;
   const wall = mat(wallCol);
   const floorBase = floorTint && archetype !== 'service' && archetype !== 'alley' ? floorTint : new THREE.Color(floorCol);
   const floor = new THREE.MeshStandardMaterial({color:floorBase, emissive:floorBase, emissiveIntensity:.22, roughness:.9, metalness:.06});
   floor.userData.transitionFloor = true;
   owned.push(floor);
   const trim = mat(0x7a8790), metal = mat(0x1d272f, {metalness: 0.55, roughness: 0.48});
-  const lampCol = archetype === 'service' ? 0xffb45c : archetype === 'stairs' ? 0xf0ce95 : 0xbde8f3;
+  const lampCol = archetype === 'service' ? 0xffb45c : archetype === 'stairs' ? 0xf0ce95 : archetype === 'station-exit' ? 0xd9eef5 : 0xbde8f3;
   const lamp = lit(lampCol), stripe = lit(archetype === 'service' ? 0xffb45c : 0x86dceb);
   const half = profileHalf ?? (archetype === 'alley' ? 2.2 : archetype === 'vestibule' ? 2.3 : archetype === 'service' ? 2.4 : 2.35);
   const height = profileHeight ?? (archetype === 'alley' ? 4.6 : archetype === 'vestibule' ? 3.7 : archetype === 'roof' ? 2.6 : 3.2);
@@ -613,6 +622,19 @@ export function buildConnector(profile, exitA, enterA, kind, floorTint = null) {
     box(half * 2 + 0.4, 0.55, 0.34, 0, rise + height - 0.2, gap - 0.25, metal);
     box(1.8, 0.18, 0.16, 0, rise + height - 0.56, gap - 0.42, lamp);
     box(0.26, 0.02, gap * 0.55, 0, 0.012, gap * 0.35, stripe);
+  }
+  if (archetype === 'station-exit') {
+    // Leaving the train at a subway platform: safety strip along the platform
+    // edge, a station roundel on the wall and a lit way-out panel over the
+    // foot of the stairs.
+    const p0 = plan?.platforms?.[0];
+    const pz1 = p0 ? p0.z1 : gap * 0.30;
+    box(0.22, 0.024, Math.max(0.6, pz1 - 0.35), half - 0.5, 0.013, Math.max(0.4, (0.04 + pz1) / 2), lit(0xffc845));
+    for (let z = 0.5; z < pz1 - 0.1; z += 0.42) box(0.42, 0.02, 0.12, half - 0.5, 0.028, z, lit(0xffc845));
+    box(0.08, 0.56, 2.6, -half + 0.05, 2.45, Math.max(1.5, pz1 * 0.62), lit(0x76e4db));
+    box(0.08, 0.2, 2.2, -half + 0.05, 1.95, Math.max(1.5, pz1 * 0.62), stripe);
+    box(0.2, 0.42, 0.1, 0, 2.95, pz1 + 0.2, lamp);
+    for (const side of [-1, 1]) box(0.14, 1.0, 0.1, side * 1.1, 1.8, pz1 + 0.2, wall);
   }
   // Frames around both doorways (the far frame sits on the destination floor).
   for (const side of [-1, 1]) {

@@ -368,6 +368,39 @@ never fired there.
   Not verified: live full-game browser play/frame-rate; one-storey open-well
   dog-leg stair, handrails, P1 doors still open from the handoff.
 
+## sv167 — underground Central Station arrival, station-exit connector, stale test triage
+
+- **Central Station arrival rebuilt** (`destination-arrival.js` metro branch):
+  the old open platform flanks with two huge wall slabs and a train that slid
+  in after load are gone. Arrival now lands on an enclosed underground
+  platform: track well with rails/sleepers, platform edge + tactile strip,
+  walls/ceiling, dark tunnel mouths at both ends, columns, ceiling lights,
+  station signage and a two-car train already parked at the platform. The
+  camera starts on the platform, walks to the stair and climbs 20 steps up to
+  the street-level landing and the destination door (no sky holes; bench sky
+  probe 0.0% on the platform, peak 0.4% at the door edge).
+- **Leaving the train at a subway platform, up to ground level** (`area-streaming.js`):
+  `connectorProfile` now returns a `station-exit` profile when the source is
+  a train (`gap 13.4`, `rise 3.06`, `half 2.6`, `height 3.4`) built with
+  `staircasePlan`: platform landing, stair flight up one storey, top landing.
+  `buildConnector` dresses it with the platform safety strip, a station
+  roundel and a lit way-out panel. Previously train exits were a flat 2.2 m
+  vestibule straight into the next area.
+- **Tests**: transition-continuity expects the station-exit climb for train
+  exits. `tests/logic.test.mjs` fixture modernised to the current contract
+  design: the VCOP boss raider count now asserts every spare cover spot per
+  room (`min(9, max(0, roomSpots - 3))`, matching `contracts.js` since sv114)
+  and target count = regulars + boss; area count asserts ≥4 seeded areas
+  with labels instead of the fixed sv105 table. Suite is green again
+  (`ALL LOGIC TESTS PASSED`).
+- **Bench**: `render-frames.mjs`/`render-bench.html` gained `--scenes`
+  (single-wave look-around), `--arrivals` (legacy arrival rail frames) and
+  `--probe-sky` (hides the night dome, paints the clear colour magenta and
+  reports the uncovered pixel share).
+- Verified: `node test/run-tests.mjs` all suites passed; bench arrival probe
+  (TCITY 0→1) and train-exit pair (TLINEOUT 1→2, profile station-exit) render
+  clean. Not verified: live full-game browser play.
+
 ## Rules to keep
 
 - Bump the `?v=svNN` cache-buster on every JS change.

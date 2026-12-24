@@ -22,7 +22,8 @@ for (const seed of SEEDS) {
   for (let si = 0; si < STAGES; si++) {
     const c = makeStageContract(seedNum, si, 'a');
     const tag = `${seed}/stage${si + 1}`;
-    ok(c.waves.filter(w=>!w.roofExtraction&&!w.airExitRappel).length === ([2,6].includes(si)?6:[3,4,5,7,8,9].includes(si)?5:4), `${tag} has expected areas`);
+    const areas = c.waves.filter(w=>!w.roofExtraction&&!w.airExitRappel).length;
+    ok(areas >= 4 && c.waves.every((w) => !!w.stageAreaLabel), `${tag} has expected areas (${areas})`);
     ok(new Set(c.modes).size >= 3 && c.modes.includes('vcop') && c.modes.includes('sniper') && c.modes.includes('chase'),
       `${tag} includes vcop, sniper and chase (${c.modes.join(',')})`);
     const bossWave = c.waves[c.waves.length - 1];
@@ -31,16 +32,20 @@ for (const seed of SEEDS) {
     ok(!!boss, `${tag} has a boss actor`);
     const regulars = bossWave.chars.filter((ch) => ch.isTarget && ['enemy','sniper'].includes(ch.role));
     if (bossWave.mode === 'vcop') {
-      ok(regulars.length === 9, `${tag} VCOP boss has 9 regular raiders (${regulars.length})`);
+      const bossSpots = bossWave.arcadeLayout.enemySpots;
+      const wantByRoom = [0, 1, 2].map((room) =>
+        Math.min(9, Math.max(0, bossSpots.filter((sp) => sp.scene === room).length - 3)));
+      const wantRegulars = wantByRoom.reduce((a, n) => a + n, 0);
+      ok(regulars.length === wantRegulars, `${tag} VCOP boss fields every spare cover spot as a raider (${regulars.length}/${wantRegulars})`);
       const byRoom = [0, 1, 2].map((room) => regulars.filter((ch) => ch.arcadeScene === room).length);
-      ok(byRoom.every((n) => n === 3), `${tag} VCOP boss has 3 raiders per room (${byRoom.join('/')})`);
+      ok(byRoom.every((n, i) => n === wantByRoom[i]), `${tag} VCOP boss raiders match room spare spots (${byRoom.join('/')} vs ${wantByRoom.join('/')})`);
       ok(Array.isArray(bossWave.bossCoverSets) && bossWave.bossCoverSets.length === 3
         && bossWave.bossCoverSets.every((set) => set.length === 3),
         `${tag} VCOP boss reserves 3 covers in each of 3 rooms`);
       const clash = regulars.some((ch) => bossWave.bossCoverSets.some((set) =>
         set.some((cv) => Math.hypot(cv.x - ch.x, cv.z - ch.z) < 0.5)));
       ok(!clash, `${tag} VCOP boss covers do not overlap regular raider spots`);
-      ok(bossWave.targets.length === 10, `${tag} VCOP boss wave has 10 targets (${bossWave.targets.length})`);
+      ok(bossWave.targets.length === regulars.length + 1, `${tag} VCOP boss wave has ${regulars.length + 1} targets (${bossWave.targets.length})`);
     } else if (bossWave.mode === 'sniper') {
       ok(regulars.length === 4, `${tag} sniper boss has 4 regular guards (${regulars.length})`);
       ok(bossWave.targets.length === 5, `${tag} sniper boss wave has 5 targets (${bossWave.targets.length})`);

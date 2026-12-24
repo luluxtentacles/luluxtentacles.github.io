@@ -28,6 +28,7 @@ const wantImages = !!flag('images', false);
 const outDir = resolve(String(flag('out', join(tmpdir(), 'sv-render-frames'))));
 const quiet = !!flag('quiet', false);
 const pairs = [];
+const sawExplicit = args.includes('--pairs') || args.includes('--scenes') || args.includes('--arrivals');
 if (flag('pairs')) {
   for (const spec of String(flag('pairs')).split(',')) {
     const [seed, i = '0'] = spec.split(':');
@@ -38,10 +39,27 @@ if (flag('pairs')) {
   if (flag('all')) {
     // wave count is resolved in-page; index 0..7 clipped by the page.
     for (let i = 0; i < Number(flag('count', 8)); i++) pairs.push({ seed, i });
-  } else {
+  } else if (!sawExplicit) {
     pairs.push({ seed, i: Number(flag('i', 0)) });
   }
 }
+
+const scenes = [];
+if (flag('scenes')) {
+  for (const spec of String(flag('scenes')).split(',')) {
+    const [seed, i = '0'] = spec.split(':');
+    scenes.push({ seed, i: Number(i) });
+  }
+}
+const arrivals = [];
+if (flag('arrivals')) {
+  for (const spec of String(flag('arrivals')).split(',')) {
+    const [seed, i = '0'] = spec.split(':');
+    arrivals.push({ seed, i: Number(i) });
+  }
+}
+const pitch = !!flag('pitch', false);
+const probeSky = !!flag('probe-sky', false);
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function freePort() {
@@ -120,8 +138,42 @@ try {
   }
   if (!ready) throw new Error('render bench did not become ready');
 
-  for (const pair of pairs) {
-    const rec = await cdp.evaluate(`window.__bench.run(${JSON.stringify({ seed: pair.seed, i: pair.i, frames, warm, images: wantImages })})`);
+  for (const pair of [...pairs.map(p => ({ ...p, mode: 'pair' })), ...scenes.map(s => ({ ...s, mode: 'scene' })), ...arrivals.map(s => ({ ...s, mode: 'arrival' }))]) {
+    if (pair.mode === 'arrival') {
+      const rep = await cdp.evaluate(`window.__bench.arrival(${JSON.stringify({ seed: pair.seed, i: pair.i, frames: flag('frames', 10), images: wantImages, probeSky })})`);
+      if (rep.images) {
+        const base = `${pair.seed}-${pair.i}-${pair.i + 1}-arrival`;
+        rep.images.forEach((img, n) => {
+          writeFileSync(join(outDir, `${base}-${String(n).padStart(2, '0')}.png`), Buffer.from(String(img.data).split(',')[1], 'base64'));
+        });
+        rep.imageFiles = rep.images.length;
+        delete rep.images;
+      }
+      writeFileSync(join(outDir, `${pair.seed}-${pair.i}-${pair.i + 1}-arrival.json`), JSON.stringify(rep, null, 2));
+      if (!rep.ok) { failed++; console.log(`FAIL arrival ${pair.seed} ${pair.i}: ${rep.error}`); continue; }
+      console.log(`\nARRIVAL ${pair.seed} ${pair.i}->${pair.i + 1} ${rep.set?.title} / ${rep.set?.sub} [${rep.from.mode}/${rep.from.theme || rep.from.kind} -> ${rep.to.mode}/${rep.to.theme || rep.to.kind}] dur ${rep.set?.dur?.toFixed?.(2)} pts ${rep.set?.points} rolling ${rep.set?.rolling}`);
+      for (const f of rep.frames) console.log(`   t ${String(f.t).padEnd(5)} mean ${f.mean.join(',').padEnd(14)} bottom ${f.bottom.join(',').padEnd(14)} calls ${f.calls}${probeSky ? ' sky ' + f.skyPct + '%' : ''}${f.trainZ != null ? ' trainZ ' + f.trainZ : ''}`);
+      if (rep.images) console.log(`   frames written: ${rep.imageFiles} -> ${outDir}`);
+      continue;
+    }
+    if (pair.mode === 'scene') {
+      const rep = await cdp.evaluate(`window.__bench.scene(${JSON.stringify({ seed: pair.seed, i: pair.i, images: wantImages, pitch, probeSky })})`);
+      if (rep.images) {
+        const base = `${pair.seed}-${pair.i}-scene`;
+        rep.images.forEach((img, n) => {
+          writeFileSync(join(outDir, `${base}-${String(n).padStart(2, '0')}.png`), Buffer.from(String(img.data).split(',')[1], 'base64'));
+        });
+        rep.imageFiles = rep.images.length;
+        delete rep.images;
+      }
+      writeFileSync(join(outDir, `${pair.seed}-${pair.i}-scene.json`), JSON.stringify(rep, null, 2));
+      if (!rep.ok) { failed++; console.log(`FAIL scene ${pair.seed} ${pair.i}: ${rep.error}`); continue; }
+      console.log(`\nSCENE ${pair.seed} ${pair.i} ${rep.wave.label} [${rep.wave.location}/${rep.wave.kind || '-'}${rep.wave.theme ? ':' + rep.wave.theme : ''}] ${JSON.stringify(rep.sceneInfo)}`);
+      for (const v of rep.views) console.log(`   yaw ${String(v.yaw).padEnd(5)} ${String(v.pitch).padEnd(5)} mean ${v.mean.join(',').padEnd(14)} bottom ${v.bottom.join(',').padEnd(14)} calls ${v.calls}${probeSky ? ' sky ' + v.skyPct + '%' : ''}`);
+      if (rep.images) console.log(`   views written: ${rep.imageFiles} -> ${outDir}`);
+      continue;
+    }
+    const rec = await cdp.evaluate(`window.__bench.run(${JSON.stringify({ seed: pair.seed, i: pair.i, frames, warm, images: wantImages, probeSky })})`);
     if (rec.images) {
       const base = `${pair.seed}-${pair.i}-${pair.i + 1}`;
       rec.images.forEach((img, n) => {

@@ -35,7 +35,7 @@ import { transferKind } from '../src/mission-transit.js';
 import { buildLocation } from '../src/world-builders.js';
 import { buildVcopStage } from '../src/vcop-stage.js';
 import { buildChaseStage } from '../src/chase-stage.js';
-import { buildDeparture } from '../src/destination-arrival.js';
+import { buildDeparture, buildDestinationArrival, arrivalPose } from '../src/destination-arrival.js';
 import {
   createAreaTransition, destinationEntrance, destinationLocalPath,
   sourceExitAnchor, trimDepartureAtGate, warmSharedStage,
@@ -184,6 +184,26 @@ const bench = {
       for (let f = 0; f < nFrames; f++) ks.push(f / (nFrames - 1));
       const tiles = [];
       let prev = null, activated = false, doorContinuity = null;
+      const probeSky = !!opts.probeSky;
+      const skyMeshes = [];
+      if (probeSky) stage.host.traverse(o => { if (o.name === 'night-sky' || o.name === 'transition-background-blend') skyMeshes.push(o); });
+      const oldSkyVis = skyMeshes.map(o => o.visible);
+      const armSky = target => {
+        if (!probeSky) return;
+        for (const o of skyMeshes) o.visible = false;
+        target.background = new THREE.Color(0xff00ff);
+        if ('backgroundIntensity' in target) target.backgroundIntensity = 1;
+      };
+      const disarmSky = () => { if (probeSky) skyMeshes.forEach((o, i) => { o.visible = oldSkyVis[i]; }); };
+      const skyPctNow = () => {
+        if (!probeSky) return 0;
+        let mag = 0, tot = 0;
+        for (let y = 0; y < H; y += 3) for (let x = 0; x < W; x += 3) {
+          const j = (y * W + x) * 4; tot++;
+          if (pix[j] > 220 && pix[j + 2] > 220 && pix[j + 1] < 80) mag++;
+        }
+        return Math.round(1000 * mag / tot) / 10;
+      };
       for (const k of ks) {
         const pose = stage.sample(k);
         const leg = pose.leg;
@@ -212,18 +232,21 @@ const bench = {
           const destState = { lights: lightSum(), envI: stage.toScene.environmentIntensity, fog: stage.toScene.fog ? [stage.toScene.fog.near, stage.toScene.fog.far] : null, destLightSum: +destLightSum.toFixed(2) };
           activated = true;
           viewCam.position.copy(pose.cam); viewCam.lookAt(pose.look); viewCam.updateMatrixWorld(true);
+          armSky(stage.toScene);
           renderer.render(stage.toScene, viewCam);
           const as = stats(prev);
           const destBuf = new Uint8Array(pix);
+          const doorSky = skyPctNow();
+          disarmSky();
           const doorMad = mad(hostBuf, destBuf);
           doorContinuity = {
-            k: +k.toFixed(3), p: +(pose.mix ?? 0).toFixed(3), mad: doorMad,
+            k: +k.toFixed(3), p: +(pose.mix ?? 0).toFixed(3), mad: doorMad, skyPct: doorSky,
             host: { mean: hs.mean, bottom: hs.bottom, textures: hs.textures, programs: hs.programs, calls: hs.calls },
             dest: { mean: as.mean, bottom: as.bottom, textures: as.textures, programs: as.programs, calls: as.calls },
             texDelta: as.textures - hs.textures, progDelta: as.programs - hs.programs,
             hostState, destState,
           };
-          const rec = { k: +k.toFixed(3), p: +(pose.mix ?? 0).toFixed(3), leg: 'activated', ...as, mad: prev ? mad(destBuf, prev) : 0, doorMad };
+          const rec = { k: +k.toFixed(3), p: +(pose.mix ?? 0).toFixed(3), leg: 'activated', ...as, mad: prev ? mad(destBuf, prev) : 0, doorMad, skyPct: doorSky };
           report.frames.push(rec);
           tiles.push({ title: `k ${k.toFixed(2)} HOST@DOOR`, buf: hostBuf, rec: { ...rec, mad: 0 } });
           tiles.push({ title: `k ${k.toFixed(2)} ACTIVATED doorΔ${doorMad}`, buf: destBuf, rec });
@@ -233,13 +256,16 @@ const bench = {
         viewCam.up.set(0, 1, 0);
         viewCam.position.copy(pose.cam); viewCam.lookAt(pose.look); viewCam.updateMatrixWorld(true);
         const target = activated ? stage.toScene : stage.host;
+        armSky(target);
         renderer.render(target, viewCam);
         const prevBuf = prev;
         const s = stats(prevBuf);
+        const skyPct = skyPctNow();
+        disarmSky();
         const copy = new Uint8Array(pix);
-        const rec = { k: +k.toFixed(3), p: +(pose.mix ?? 0).toFixed(3), leg, ...s, mad: prevBuf ? mad(copy, prevBuf) : 0 };
+        const rec = { k: +k.toFixed(3), p: +(pose.mix ?? 0).toFixed(3), leg, ...s, skyPct, mad: prevBuf ? mad(copy, prevBuf) : 0 };
         report.frames.push(rec);
-        tiles.push({ title: `k ${k.toFixed(2)} ${leg}${activated ? '·active' : ''}`, buf: copy, rec });
+        tiles.push({ title: `k ${k.toFixed(2)} ${leg}${activated ? '·active' : ''}${probeSky ? ' sky ' + skyPct + '%' : ''}`, buf: copy, rec });
         prev = copy;
       }
       report.activation = doorContinuity;
@@ -280,6 +306,163 @@ const bench = {
         g2.fillStyle = '#0b1020'; g2.fillRect(x, y, W, 22);
         g2.fillStyle = '#9be8ff';
         g2.fillText(`${t.title}  mad ${t.rec.mad} tex ${t.rec.textures} prog ${t.rec.programs}`, x + 6, y + 16);
+      });
+      report.ok = true;
+    } catch (e) {
+      report.error = String(e && e.stack || e);
+    }
+    return report;
+  },
+  // Render one wave's scene on its own from the combat vantage and from a set
+  // of look-around yaws, to catch missing ceilings/backdrops and sky holes.
+  scene: async (opts = {}) => {
+    const seed = opts.seed || 'TPLATFORM';
+    const i = opts.i ?? 0;
+    const contract = makeTestContract(seed, 'a');
+    const wave = contract.waves[i];
+    const report = { ok: false, seed, i, wave: describe(wave), views: [] };
+    try {
+      await environmentArtReady;
+      const scn = sceneFor(wave);
+      prepareEnvironmentSky(scn, wave, wave.location);
+      scn.updateMatrixWorld(true);
+      const { cam: c0, look: l0 } = camFor(wave);
+      const dir = l0.clone().sub(c0);
+      const baseYaw = Math.atan2(dir.x, dir.z);
+      const pitch = Math.atan2(dir.y, Math.hypot(dir.x, dir.z));
+      const viewCam = new THREE.PerspectiveCamera(bench.fov + 20, W / H, 0.1, 1500);
+      const yaws = opts.views || [0, 0.5, 1, 1.5, -0.5]; // multiples of PI
+      const tiles = [];
+      const up = new THREE.Vector3(0, 1, 0);
+      const probeSky = !!opts.probeSky;
+      const skyMeshes = [];
+      if (probeSky) scn.traverse(o => { if (o.name === 'night-sky' || o.name === 'transition-background-blend') skyMeshes.push(o); });
+      const oldBg = scn.background;
+      for (const mult of yaws) {
+        for (const pMode of (opts.pitch ? ['level', 'up', 'down'] : ['level'])) {
+          const yaw = baseYaw + mult * Math.PI;
+          const p = pMode === 'up' ? 0.55 : pMode === 'down' ? -0.5 : pitch;
+          const d = new THREE.Vector3(Math.sin(yaw) * Math.cos(p), Math.sin(p), Math.cos(yaw) * Math.cos(p));
+          const eye = new THREE.Vector3(c0.x, Math.max(1.3, c0.y), c0.z);
+          viewCam.up.copy(up);
+          viewCam.position.copy(eye); viewCam.lookAt(eye.clone().add(d)); viewCam.updateMatrixWorld(true);
+          if (probeSky) { for (const o of skyMeshes) o.visible = false; scn.background = new THREE.Color(0xff00ff); }
+          renderer.render(scn, viewCam);
+          const s = stats(null);
+          let skyPct = 0;
+          if (probeSky) {
+            let mag = 0, tot = 0;
+            for (let y = 0; y < H; y += 3) for (let x = 0; x < W; x += 3) {
+              const i = (y * W + x) * 4; tot++;
+              if (pix[i] > 220 && pix[i + 2] > 220 && pix[i + 1] < 80) mag++;
+            }
+            skyPct = Math.round(1000 * mag / tot) / 10;
+            scn.background = oldBg; for (const o of skyMeshes) o.visible = true;
+          }
+          const copy = new Uint8Array(pix);
+          const rec = { yaw: +mult.toFixed(2), pitch: pMode, ...s, skyPct };
+          report.views.push(rec);
+          tiles.push({ title: `${describe(wave).theme || describe(wave).kind} rot ${mult}π ${pMode}${probeSky ? ' sky ' + skyPct + '%' : ''}`, buf: copy, rec });
+        }
+      }
+      report.sceneInfo = { background: scn.background?.isColor ? scn.background.getHexString() : String(scn.background), fog: !!scn.fog, env: !!scn.environment, children: scn.children.length };
+      if (opts.images) {
+        report.images = tiles.map(t => {
+          const c = document.createElement('canvas'); c.width = W; c.height = H;
+          const g = c.getContext('2d');
+          const flipped = new Uint8ClampedArray(t.buf.length);
+          for (let y = 0; y < H; y++) flipped.set(t.buf.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4);
+          g.putImageData(new ImageData(flipped, W, H), 0, 0);
+          return { title: t.title, data: c.toDataURL('image/png') };
+        });
+      }
+      const cols = Math.min(3, tiles.length), rows = Math.ceil(tiles.length / cols);
+      sheet.width = cols * W; sheet.height = rows * (H + 22);
+      const g2 = sheet.getContext('2d'); g2.fillStyle = '#05060a'; g2.fillRect(0, 0, sheet.width, sheet.height);
+      tiles.forEach((t, idx) => {
+        const x = (idx % cols) * W, y = Math.floor(idx / cols) * (H + 22);
+        const c = document.createElement('canvas'); c.width = W; c.height = H;
+        const flipped = new Uint8ClampedArray(t.buf.length);
+        for (let row = 0; row < H; row++) flipped.set(t.buf.subarray((H - 1 - row) * W * 4, (H - row) * W * 4), row * W * 4);
+        c.getContext('2d').putImageData(new ImageData(flipped, W, H), 0, 0);
+        g2.drawImage(c, x, y + 22);
+        g2.fillStyle = '#0b1020'; g2.fillRect(x, y, W, 22);
+        g2.fillStyle = '#9be8ff'; g2.fillText(t.title, x + 6, y + 16);
+      });
+      report.ok = true;
+    } catch (e) {
+      report.error = String(e && e.stack || e);
+    }
+    return report;
+  },
+  // Render a legacy arrival rail (buildDestinationArrival + arrivalPose) for
+  // one pair, e.g. the Central Station platform arrival.
+  arrival: async (opts = {}) => {
+    const seed = opts.seed || 'TCITY';
+    const i = opts.i ?? 0;
+    const nFrames = opts.frames ?? 10;
+    const contract = makeTestContract(seed, 'a');
+    const from = contract.waves[i], to = contract.waves[i + 1];
+    const report = { ok: false, seed, i, from: describe(from), to: describe(to), frames: [] };
+    try {
+      await environmentArtReady;
+      const scn = sceneFor(to);
+      prepareEnvironmentSky(scn, to, to.location);
+      scn.updateMatrixWorld(true);
+      const { cam: oldCam, look: oldLook } = camFor(from);
+      const set = buildDestinationArrival(scn, from, to, oldCam, oldLook);
+      scn.updateMatrixWorld(true);
+      report.set = { title: set.title, sub: set.sub, kind: set.kind, dur: set.dur, points: set.points?.length, rolling: !!set.rollingStock };
+      const viewCam = new THREE.PerspectiveCamera(bench.fov, W / H, 0.1, 1500);
+      const probeSky = !!opts.probeSky;
+      const skyMeshes = [];
+      if (probeSky) scn.traverse(o => { if (o.name === 'night-sky' || o.name === 'transition-background-blend') skyMeshes.push(o); });
+      const oldBg = scn.background;
+      const tiles = [];
+      for (let f = 0; f < nFrames; f++) {
+        const t = f / (nFrames - 1);
+        const pose = arrivalPose(set, t);
+        viewCam.up.set(0, 1, 0);
+        viewCam.position.copy(pose.cam); viewCam.lookAt(pose.look); viewCam.updateMatrixWorld(true);
+        if (probeSky) { for (const o of skyMeshes) o.visible = false; scn.background = new THREE.Color(0xff00ff); }
+        renderer.render(scn, viewCam);
+        const s = stats(null);
+        let skyPct = 0;
+        if (probeSky) {
+          let mag = 0, tot = 0;
+          for (let y = 0; y < H; y += 3) for (let x = 0; x < W; x += 3) {
+            const j = (y * W + x) * 4; tot++;
+            if (pix[j] > 220 && pix[j + 2] > 220 && pix[j + 1] < 80) mag++;
+          }
+          skyPct = Math.round(1000 * mag / tot) / 10;
+          scn.background = oldBg; for (const o of skyMeshes) o.visible = true;
+        }
+        const copy = new Uint8Array(pix);
+        const rec = { t: +t.toFixed(3), ...s, skyPct, trainZ: set.rollingStock ? +set.rollingStock.position.z.toFixed(2) : null };
+        report.frames.push(rec);
+        tiles.push({ title: `t ${t.toFixed(2)}${probeSky ? ' sky ' + skyPct + '%' : ''}`, buf: copy, rec });
+      }
+      if (opts.images) {
+        report.images = tiles.map(t => {
+          const c = document.createElement('canvas'); c.width = W; c.height = H;
+          const flipped = new Uint8ClampedArray(t.buf.length);
+          for (let y = 0; y < H; y++) flipped.set(t.buf.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4);
+          c.getContext('2d').putImageData(new ImageData(flipped, W, H), 0, 0);
+          return { title: t.title, data: c.toDataURL('image/png') };
+        });
+      }
+      const cols = Math.min(3, tiles.length), rows = Math.ceil(tiles.length / cols);
+      sheet.width = cols * W; sheet.height = rows * (H + 22);
+      const g2 = sheet.getContext('2d'); g2.fillStyle = '#05060a'; g2.fillRect(0, 0, sheet.width, sheet.height);
+      tiles.forEach((t, idx) => {
+        const x = (idx % cols) * W, y = Math.floor(idx / cols) * (H + 22);
+        const c = document.createElement('canvas'); c.width = W; c.height = H;
+        const flipped = new Uint8ClampedArray(t.buf.length);
+        for (let row = 0; row < H; row++) flipped.set(t.buf.subarray((H - 1 - row) * W * 4, (H - row) * W * 4), row * W * 4);
+        c.getContext('2d').putImageData(new ImageData(flipped, W, H), 0, 0);
+        g2.drawImage(c, x, y + 22);
+        g2.fillStyle = '#0b1020'; g2.fillRect(x, y, W, 22);
+        g2.fillStyle = '#9be8ff'; g2.fillText(`${t.title} mean ${t.rec.mean.join(',')}`, x + 6, y + 16);
       });
       report.ok = true;
     } catch (e) {

@@ -9,7 +9,7 @@ import {finishEnvironment} from './scene-art.js?v=sv107';
 import {sampleTransfer,transferKind,transferLabel,transferEndpoint,roundTransferPath} from './mission-transit.js?v=sv124';
 import {railProgress,railTravelDuration,carStopProgress,pullAway} from './rail-motion.js?v=sv108';
 import {planVcopPath} from './vcop-nav.js?v=sv149';
-import {STAIR,buildStairwell,isContinuousClimb,clearStairwellVolume} from './stairwell.js?v=sv166';
+import {STAIR,buildStairwell,isContinuousClimb,clearStairwellVolume} from './stairwell.js?v=sv167';
 const arr=p=>[p.x,p.y,p.z];
 const V=p=>new THREE.Vector3(...p);
 const pathLength=points=>points.reduce((sum,p,i)=>sum+(i?V(p).distanceTo(V(points[i-1])):0),0);
@@ -92,27 +92,64 @@ export function buildDestinationArrival(scene,from,to,oldCam,oldLook){
    const carArrival=from?.mode==='chase',stairs=from?.mode==='sniper'&&!from?.airborne;
    const metro=to.location==='metro'&&r.enclosed&&!to.arcadeLayout.train;
    if(metro&&!from?.arcadeLayout?.train){
-     title='CENTRAL STATION';sub='Step off the braking train onto the platform and down to the ticket hall';
-     const rise=STOREY,run=6.8;
-     root.userData.floorPlan={base:r.floorY+rise,floors:3,storey:STOREY,entrance:local(0,rise,9)};
+     title='CENTRAL STATION';sub='Step off the train and climb the stairs up to the street';
+     const drop=STOREY,run=6.8;
+     root.userData.floorPlan={base:r.floorY,floors:3,storey:STOREY,entrance:local(0,0,1)};
      root.userData.flightSteps=20;
      const kit=makeCityKit(52,'tower');
+     const tunnel=new THREE.MeshBasicMaterial({color:0x04070c});
+     // Street-level landing outside the destination door, then a stair down to
+     // the platform.
      box(4.2,.24,2,0,-.12,1,floor);
-     // Platform deck at street level, with a real track well beside its edge.
-     box(13.2,.22,7,3.4,rise-.11,12.3,floor);
-     box(.18,.62,7,-3.2,rise-.43,12.3,trim);
-     box(.24,.03,6.8,-2.15,rise+.015,12.3,glow);
-     box(4.6,.2,7.4,-5.5,rise-.62,12.3,metal);
-     for(const x of [-6.45,-4.55])box(.09,.12,7.4,x,rise-.46,12.3,trim);
-     for(let z=8.9;z<15.8;z+=.82)box(4.3,.07,.22,-5.5,rise-.53,z,wall);
-     // Canopy and platform furniture.
-     for(const x of [1.6,7.2])for(const z of [10,14.6])box(.3,3.5,.3,x,rise+1.75,z,metal);
-     box(9.4,.18,7.1,3.6,rise+3.5,12.3,wall);
-     box(6.8,.06,.24,3.6,rise+3.38,11.4,glow);
-     box(2.4,.2,.62,5.6,rise+.5,13.6,trim);
-     box(3.4,.5,.08,4.6,rise+2.62,15.7,kit.marqueeMat('M  CENTRAL  ·  PLATFORM 2',0x76e4db,false));
-     // The train that brakes in beside the platform edge (animated in arrivalPose).
-     const train=new THREE.Group();train.position.set(-5.5,rise-.62,12.3);root.add(train);
+     for(let i=0;i<20;i++){
+       const top=-(i+1)*drop/20,h=top+drop;
+       if(h>.05)box(4,h,.34,0,-drop+h/2,2+(i+.5)*.34,wall);
+       box(4,.022,.049,0,top+.012,2.03+i*.34,trim);
+     }
+     // Enclosed underground hall: platform, track well, walls, ceiling and
+     // tunnel mouths so the platform has a real backdrop instead of open sky.
+     const yF=-drop,yC=yF+4.2,xL=-8.6,xR=10.4,xEdge=-3.3,xT=-5.4,z0=.6,z1=26;
+     box(xR-xEdge,.22,z1-z0,(xR+xEdge)/2,yF-.11,(z0+z1)/2,floor);
+     box(xEdge-xL,.2,z1-z0,(xL+xEdge)/2,yF-.72,(z0+z1)/2,metal);
+     for(const x of [xT-.72,xT+.72])box(.09,.12,z1-z0,x,yF-.55,(z0+z1)/2,trim);
+     for(let z=z0+.6;z<z1-.2;z+=.82)box(4.5,.07,.22,xT,yF-.6,z,wall);
+     box(.2,.65,z1-z0,xEdge-.02,yF-.33,(z0+z1)/2,trim);
+     box(.24,.03,z1-z0-.8,xEdge+.55,yF+.015,(z0+z1)/2,glow);
+     for(let z=z0+.8;z<z1-.6;z+=.36)box(.26,.028,.12,xEdge+.55,yF+.03,z,glow);
+     const yBot=yF-1.2,midH=(yBot+yC)/2,hallH=yC-yBot;
+     box(.3,hallH,z1-z0+.6,xL-.15,midH,(z0+z1)/2,wall);
+     box(.3,yC-yF,z1-z0+.6,xR+.15,(yF+yC)/2,(z0+z1)/2,wall);
+     box(6.75,hallH,.3,-5.525,midH,.45,wall);
+     box(8.55,hallH,.3,6.425,midH,.45,wall);
+     box(19.6,hallH,.3,.9,midH,z1+.15,wall);
+     box(6.75,.25,26,-5.525,yC+.125,13.3,metal);
+     box(8.55,.25,26,6.425,yC+.125,13.3,metal);
+     box(4.3,.25,17.1,0,yC+.125,17.75,metal);
+     box(5,.26,9.6,0,2.73,4.6,metal);
+     // Dark tunnel mouths at both ends of the track.
+     box(5.2,4.2,.1,(xL+xEdge)/2,(yF+yC)/2,z0+.06,tunnel);
+     box(5.2,4.2,.1,(xL+xEdge)/2,(yF+yC)/2,z1-.06,tunnel);
+     // Stairwell side walls, handrails and wall lights.
+     for(const side of [-1,1]){
+       box(.3,drop+2.6,9.2,side*2.13,(2.6-drop)/2,4.6,wall);
+       const rail=box(.09,.1,Math.hypot(run,drop),side*1.82,-drop/2+.95,5.4,glow);
+       rail.rotation.x=Math.atan2(drop,run);
+       for(let j=0;j<4;j++)box(.1,.5,.1,side*2.0,1.0+j*.62,1.6+j*1.6,glow);
+     }
+     box(4.3,.44,.16,0,2.28,9.2,metal);
+     box(4.0,.36,.06,0,2.28,9.31,kit.marqueeMat('M  CENTRAL  ·  WAY OUT',0x76e4db,false));
+     // Hall ceiling lights, columns and platform furniture.
+     for(const z of [3.2,7.4,11.6,15.8,20,24.2]){
+       box(5.6,.05,.24,3.2,yC-.025,z,glow);
+       box(3.6,.05,.2,-5.95,yC-.025,z+2,glow);
+     }
+     for(const z of [7.5,12.5,17.5,22.5]){box(.42,yC-yF,.42,6.6,(yF+yC)/2,z,metal);box(.52,.12,.52,6.6,yF+.06,z,trim);}
+     box(2.4,.2,.62,9.6,yF+.5,13.6,trim);
+     box(4.6,.52,.07,5.4,yF+2.6,25.93,kit.marqueeMat('M  CENTRAL  ·  PLATFORM 2',0x76e4db,false));
+     box(.07,.52,3.6,xL+.05,yF+2.5,19.0,kit.marqueeMat('LINE 02  ·  WESTBOUND',0xb8e0e5,false));
+     for(const z of [7,15,22]){const l=new THREE.PointLight(0xcfe9f5,15,24,2);l.position.set(2.2,yC-.45,z);root.add(l);}
+     // Parked train at the platform (static: it is already in the station).
+     const train=new THREE.Group();train.position.set(xT,yF-.62,14.8);root.add(train);
      for(const cz of [-4.75,4.75]){
        const car_=new THREE.Group();car_.position.set(0,0,cz);train.add(car_);
        const tb=(w,h,d,x,y,z,m)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);car_.add(o);return o;};
@@ -124,24 +161,7 @@ export function buildDestinationArrival(scene,from,to,oldCam,oldLook){
        for(const z of [-3.1,3.1])tb(2.3,.5,1.6,0,.14,z,wall);
        tb(.5,.34,.08,-1.34,.9,-4.5,glow);tb(.5,.34,.08,-1.34,.9,4.5,glow);
      }
-     root.userData.rollingStock=train;train.userData.z0=12.3+17;train.userData.z1=12.3;train.position.z=train.userData.z1;
-     for(let i=0;i<20;i++){
-       const y=(i+1)*rise/20;
-       box(4,y,.34,0,y/2,2+(i+.5)*.34,wall);
-       box(4,.022,.049,0,y+.012,2.03+i*.34,trim);
-     }
-     for(const side of [-1,1]){
-       box(.3,6.7,9,side*2.13,3.26,4.5,wall);
-       box(10,9.9,9,side*7.26,rise+4.95,4.5,wall);
-       const rail=box(.09,.1,Math.hypot(run,rise),side*1.82,1+rise/2,5.4,glow);
-       rail.rotation.x=-Math.atan2(rise,run);
-       for(let j=0;j<5;j++)box(.13,.56,.11,side*1.92,2.5+j*.66,2+j*1.34,glow);
-     }
-     box(5,.26,10,0,6.73,5,metal);
-     box(4.6,.76,.22,0,6.15,9.1,metal);
-     box(4.3,.62,.07,0,6.16,9.24,kit.marqueeMat('M  CENTRAL',0x76e4db,false));
-     box(3.9,.55,.08,0,2.99,.28,kit.marqueeMat(addressAt(root.userData.floorPlan,r.floorY)+'  /  LINE 02',0xb8e0e5,false));
-     points=[local(-1.4,1.62+rise,12.6),local(0,1.62+rise,9.1),local(0,1.62,2),local(0,1.62,-.9),target];
+     points=[local(-1.4,1.62-drop,14.6),local(0,1.62-drop,9.5),local(0,1.62,2),local(0,1.62,-.9),target];
    }else if(to.arcadeLayout.train){
      // Board via the lit end vestibule, across an actual platform edge.
      box(18,.22,7,0,-.11,3.5,floor);

@@ -67,7 +67,13 @@ const rigLevel = (from, to, kind) => !!((to?.airborne && !AIR_LIFT.includes(kind
     const {stage, dep} = pairStage(from, to);
     const exitA = sourceExitAnchor(dep), enterA = destinationEntrance(to);
     const actual = enterA.floorY - exitA.floorY;
-    if (!rigLevel(from, to, kind) && Math.abs(actual) >= 0.14) {
+    const trainExit = !!(from.arcadeLayout?.train && !to.arcadeLayout?.train);
+    if (trainExit) {
+      // Stepping off the train: out onto the station platform, then up one
+      // storey of stairs to the ground-level exit.
+      assert.equal(stage.profile.archetype, 'station-exit', `${kind}: train exit is a station platform climb`);
+      assert.ok(Math.abs(stage.profile.rise - 3.06) < 0.005, `${kind}: station exit climbs one storey (${stage.profile.rise})`);
+    } else if (!rigLevel(from, to, kind) && Math.abs(actual) >= 0.14) {
       assert.ok(Math.abs(stage.profile.rise - actual) < 0.005,
         `${kind}: connector rise ${stage.profile.rise} tracks floor delta ${actual.toFixed(2)}`);
     } else {
