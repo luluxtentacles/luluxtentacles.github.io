@@ -1,5 +1,5 @@
-import {addRoofDistrict} from './roof-district.js?v=sv165';
-import {fillDistrictSteps,frontage} from './city-blocks.js?v=sv133';
+import {addRoofDistrict} from './roof-district.js?v=sv166';
+import {fillDistrictSteps} from './city-blocks.js?v=sv133';
 import {paintSign} from './signage.js?v=sv107';
 import {addUrbanGround} from './urban-ground.js?v=sv107';
 import {streetSightScreens} from './vcop-connectors.js?v=sv107';
@@ -899,7 +899,7 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
       // Articulated street frontage built around the original navigation opening.
       const facade=new THREE.Group();facade.position.set(b.x,b.y,b.z);facade.rotation.y=b.rot;scene.add(facade);
       const index=Math.abs(Math.round(b.x*3+b.z));
-      const skin=frontage(index%4,width,b.h);
+      const skin=kit.facade(kit.pickFacade(.42),width,b.h);
       addBox(facade,width,b.h,depth,0,b.h/2,0,skin);
       if(width>3)for(const side of [-1,1]){
         const face=side*(depth/2+.04);
@@ -1337,44 +1337,15 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
       for (let i = -3; i <= 3; i++) addBox(scene, 0.72, 0.025, 2.6, i * 1.35, 0.022, cz, whitePaint);
     }
 
-    // storefront buildings on both sides with lit window atlases, awnings and neon signs
-    function facadeMaps(variant) {
-      const cells = [];
-      for (let r = 0; r < 7; r++) for (let c = 0; c < 4; c++) cells.push(rand() < 0.46 ? Math.floor(rand() * streetNeon.length) : -1);
-      const drawCell = (g, w, h, emissive) => {
-        g.fillStyle = emissive ? '#000000' : ['#150d2a', '#120b22', '#1a1030', '#0e0d20'][variant % 4];
-        g.fillRect(0, 0, w, h);
-        const cw = w / 4, ch = h / 7;
-        for (let r = 0; r < 7; r++) for (let c = 0; c < 4; c++) {
-          const ci = cells[r * 4 + c];
-          const x = c * cw + 5, y = r * ch + 4, ww = cw - 10, hh = ch - 9;
-          if (emissive) {
-            if (ci < 0) continue;
-            g.fillStyle = hex(streetNeon[ci % streetNeon.length]);
-            g.fillRect(x + 2, y + 2, ww - 4, hh - 4);
-          } else {
-            g.fillStyle = 'rgba(4,4,10,0.75)'; g.fillRect(x, y, ww, hh);
-            if (ci >= 0) { g.fillStyle = hex(streetNeon[ci % streetNeon.length]); g.globalAlpha = 0.78; g.fillRect(x + 2, y + 2, ww - 4, hh - 4); g.globalAlpha = 1; }
-          }
-        }
-        if (!emissive) { g.fillStyle = 'rgba(0,0,0,0.35)'; for (let r = 0; r <= 7; r++) g.fillRect(0, r * ch, w, 2); }
-      };
-      return {
-        map: kit.tex(128, 256, (g, w, h) => drawCell(g, w, h, false)),
-        em: kit.tex(128, 256, (g, w, h) => drawCell(g, w, h, true)),
-      };
-    }
+    // storefront buildings on both sides, same city-kit facade as every other
+    // outside building so the facade system never changes between areas.
     let bIdx = 0;
     for (const side of [-1, 1]) {
       for (let z = zNear - 2.5; z > zFar + 2; z -= 6.8 + rand() * 1.6) {
         yield;
         const h = 8.5 + rand() * 12.5;
         const wZ = 6.3 + rand() * 1.1;
-        const { map, em } = facadeMaps(bIdx);
-        const bmat = new THREE.MeshStandardMaterial({
-          map: map || null, emissiveMap: em || null, color: map ? 0xffffff : 0x1a1236,
-          emissive: 0xffffff, emissiveIntensity: map ? 1.05 : 0.35, roughness: 0.82, metalness: 0.12,
-        });
+        const bmat = kit.facade(kit.pickFacade(.42), 6.4, h);
         addBox(scene, 6.4, h, wZ, side * (edge + 3.2), h * 0.5, z, bmat);
         const awnCol = pick();
         addBox(scene, 0.95, 0.16, wZ - 0.9, side * (edge - 0.48), 2.85 + (bIdx % 2) * 0.2, z,

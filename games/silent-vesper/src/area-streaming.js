@@ -7,7 +7,7 @@
 // Gameplay coordinates remain local to each environment: the destination is
 // transformed only while it is parented into the host, then handed back with
 // identity transforms when the player crosses its doorway.
-import {firePlan} from './fire-stairs.js?v=sv165';
+import {firePlan} from './fire-stairs.js?v=sv166';
 import * as THREE from 'three';
 import {createNightSkyDome, NIGHT_SKY_BG} from './night-sky.js?v=sv162';
 import {sampleTransfer, roundTransferPath} from './mission-transit.js?v=sv124';
@@ -409,7 +409,57 @@ export function connectorSurfaceTexture() {
   linkTexture.generateMipmaps=true;linkTexture.needsUpdate=true;linkTexture.userData.shared=true;
   return linkTexture;
 }
-function buildConnector(profile, exitA, enterA, kind) {
+const _floorTints = new WeakMap();
+function textureMean(tex) {
+  const img = tex?.image;
+  if (!img) return null;
+  if (_floorTints.has(tex)) return _floorTints.get(tex);
+  let r = 1, g = 1, b = 1;
+  try {
+    if (img.data && img.width) {
+      const d = img.data, n = img.width * img.height;
+      r = g = b = 0;
+      for (let i = 0; i < n * 4; i += 4) { r += d[i] / 255; g += d[i + 1] / 255; b += d[i + 2] / 255; }
+      r /= n; g /= n; b /= n;
+    } else if (typeof document !== 'undefined') {
+      const c = document.createElement('canvas'); c.width = c.height = 8;
+      const x = c.getContext('2d', { willReadFrequently: true });
+      x.drawImage(img, 0, 0, 8, 8);
+      const d = x.getImageData(0, 0, 8, 8).data;
+      r = g = b = 0;
+      for (let i = 0; i < d.length; i += 4) { r += d[i] / 255; g += d[i + 1] / 255; b += d[i + 2] / 255; }
+      const n = d.length / 4; r /= n; g /= n; b /= n;
+    }
+  } catch (e) { r = g = b = 1; }
+  const out = { r, g, b };
+  _floorTints.set(tex, out);
+  return out;
+}
+// Average visible colour of the floor just inside the destination entrance.
+// The connector floor is untinted geometry; without this the floor under the
+// eye changes colour the frame the connector is removed.
+function approachFloorColor(scene, enterA) {
+  const P = enterA?.inside || enterA?.pos;
+  if (!scene || !P || !Number.isFinite(enterA.floorY)) return null;
+  const fy = enterA.floorY, box = new THREE.Box3();
+  let best = null, bestScore = 0;
+  scene.traverse(o => {
+    if (!o.isMesh || !o.visible || !o.material || Array.isArray(o.material)) return;
+    if (o.name === 'night-sky' || o.name === '360-degree-background') return;
+    box.setFromObject(o);
+    if (box.isEmpty() || Math.abs(box.max.y - fy) > 0.45) return;
+    if (P.x < box.min.x - 0.4 || P.x > box.max.x + 0.4 || P.z < box.min.z - 0.4 || P.z > box.max.z + 0.4) return;
+    const score = (box.max.x - box.min.x) * (box.max.z - box.min.z);
+    if (score > bestScore) { best = o.material; bestScore = score; }
+  });
+  if (!best) return null;
+  const c = best.color ? best.color.clone() : new THREE.Color(0.2, 0.2, 0.22);
+  const tm = textureMean(best.map);
+  if (tm) c.multiply(new THREE.Color(tm.r ** 2.2, tm.g ** 2.2, tm.b ** 2.2));
+  return c;
+}
+
+export function buildConnector(profile, exitA, enterA, kind, floorTint = null) {
   const {archetype, gap, rise, half: profileHalf, height: profileHeight} = profile;
   const floors = Math.max(2, profile.floors || 2);
   // Train boarding has no corridor and no added leaves: the parked carriage's
@@ -446,7 +496,8 @@ function buildConnector(profile, exitA, enterA, kind) {
     : archetype === 'service' ? 0x272d33
     : archetype === 'stairs' ? 0x4c565d : 0x4a5259;
   const wall = mat(wallCol);
-  const floor = new THREE.MeshStandardMaterial({color:floorCol, emissive:floorCol, emissiveIntensity:.22, roughness:.9, metalness:.06});
+  const floorBase = floorTint && archetype !== 'service' && archetype !== 'alley' ? floorTint : new THREE.Color(floorCol);
+  const floor = new THREE.MeshStandardMaterial({color:floorBase, emissive:floorBase, emissiveIntensity:.22, roughness:.9, metalness:.06});
   floor.userData.transitionFloor = true;
   owned.push(floor);
   const trim = mat(0x7a8790), metal = mat(0x1d272f, {metalness: 0.55, roughness: 0.48});
@@ -703,9 +754,11 @@ function createSampler(stage) {
     if (!Number.isFinite(t)) return;
     if (t===lastMix || (t>0 && t<1 && Math.abs(t-lastMix)<.0005)) return;
     lastMix = t;
-    // Local practicals stay at full strength through the walk; only the big
-    // scene rigs crossfade. (Handoff: local lights stay on.)
-    for (const l of lights) l.light.intensity = l.local ? l.base : l.base * (l.side === 'from' ? (1 - t) : t);
+    // Both rigs (globals and local practicals) crossfade across the connector
+    // window only: the source room keeps its own lamps through the walk, and
+    // the destination is lit by its own lamps alone at the doorway, so the
+    // source's practicals never bleed onto the destination floor.
+    for (const l of lights) l.light.intensity = l.base * (l.side === 'from' ? (1 - t) : t);
     for(const light of stage.connector.children) if(light.isPointLight)
       light.intensity=22*4*t*(1-t);
     if (backgroundBlend) {
@@ -735,29 +788,12 @@ function createSampler(stage) {
       host.fog = null;
     }
 
-    // If both areas own different reflection maps, fade the old contribution
-    // down near the destination doorway, switch maps at zero intensity, then
-    // fade the new map in. Mid-corridor swaps make every reflective surface pop.
+    // One reflection environment for the whole walk: swapping maps mid-rail
+    // changes every standard material's shader variant and stalls the rail.
     const fromEnv = fromScene.environment, toEnv = toScene.environment;
-    const fromEnvI = fromScene.environmentIntensity ?? 1;
-    const toEnvI = toScene.environmentIntensity ?? 1;
-    if (fromEnv && toEnv && fromEnv !== toEnv) {
-      const switchAt = 0.5;
-      if (t < switchAt) {
-        const fade = smooth(clamp01(t / switchAt));
-        host.environment = fromEnv;
-        host.environmentIntensity = fromEnvI * (1 - fade);
-      } else {
-        const fade = smooth(clamp01((t - switchAt) / (0.99 - switchAt)));
-        host.environment = toEnv;
-        host.environmentIntensity = toEnvI * fade;
-      }
-    } else {
-      host.environment = fromEnv || toEnv || null;
-      const fromI = fromEnv ? fromEnvI : 0;
-      const toI = toEnv ? toEnvI : 0;
-      host.environmentIntensity = fromI + (toI - fromI) * smooth(t);
-    }
+    const env = toEnv || fromEnv || null;
+    host.environment = env;
+    host.environmentIntensity = env ? (env === toEnv ? (toScene.environmentIntensity ?? 1) : (fromScene.environmentIntensity ?? 1)) : 1;
     host.backgroundIntensity = backgroundBlend ? 1
       : (fromScene.backgroundIntensity ?? 1) * (1 - t) + (toScene.backgroundIntensity ?? 1) * t;
   }
@@ -918,7 +954,7 @@ export function createAreaTransition(opts) {
   // and intersect the other environment — geometry pokes into the passage and
   // the camera walks through it. Planes are in host/world space; union
   // semantics (clipIntersection false) carve everything past the door line.
-  const connector = buildConnector(profile, exitA, enterA, kind);
+  const connector = buildConnector(profile, exitA, enterA, kind, approachFloorColor(toScene, enterA));
   const axis = forwardOf(exitA.yaw);
   const sourcePlane = new THREE.Plane().setFromNormalAndCoplanarPoint(
     axis.clone().negate(), V(exitA.pos).addScaledVector(axis, 0.04));
@@ -984,9 +1020,19 @@ export function createAreaTransition(opts) {
   // ambient) apply to every mesh in the host, so they morph between the two
   // rigs. Local lights also fade so they cannot tint the other room.
   const lights = [];
-  const collectLights = (scn, side) => scn.traverse(o => {
-    if (o.isLight) lights.push({light: o, base: o.intensity, side, local: !!(o.isPointLight || o.isSpotLight || o.isRectAreaLight)});
-  });
+  const attachedTargets = [];
+  const collectLights = (scn, side) => {
+    const orphans = [];
+    scn.traverse(o => {
+      if (!o.isLight) return;
+      lights.push({light: o, base: o.intensity, side, local: !!(o.isPointLight || o.isSpotLight || o.isRectAreaLight)});
+      // A DirectionalLight/SpotLight target outside the scene graph keeps a
+      // world-space origin instead of moving with its scene, so the host rail
+      // lights the scene from a different direction and snaps at activation.
+      if ((o.isDirectionalLight || o.isSpotLight) && o.target && !o.target.parent) orphans.push(o);
+    });
+    for (const o of orphans) { scn.add(o.target); o.target.updateMatrixWorld(true); attachedTargets.push(o.target); }
+  };
   collectLights(fromScene, 'from');
   collectLights(toScene, 'to');
   for (const l of lights) if (l.side === 'to' ) l.light.intensity = 0;
@@ -1013,6 +1059,7 @@ export function createAreaTransition(opts) {
     ])),
     clippedMeshes,
     culledMeshes,
+    attachedTargets,
     dur: Math.max(1.15, total / (profile.layout?.parts ? 4.2 : 7.0)),
     fadeFree: true,
     activated: false,
@@ -1048,6 +1095,7 @@ export function createAreaTransition(opts) {
     restorePartitions();
     for (const o of hiddenBackdrops) o.visible = true;
     for (const l of lights) l.light.intensity = l.base;
+    for (const t of attachedTargets) t.removeFromParent(); attachedTargets.length = 0;
     for (const o of culledMeshes) o.visible = true;
     fromRoot.remove(fromScene);
     toRoot.remove(toInner);
@@ -1059,7 +1107,15 @@ export function createAreaTransition(opts) {
     toScene.rotation.set(0, 0, 0);
     toScene.scale.set(1, 1, 1);
     toScene.updateMatrixWorld(true);
-    if (backgroundBlend) backgroundBlend.adopt(toScene);
+    if (backgroundBlend) {
+      // If the destination already regained its own night dome above, retire
+      // the shared blend dome instead of stacking two skies on the first frame.
+      const ownSky = ['night-sky', '360-degree-background', 'flight-sky'].some(n => {
+        const o = toScene.getObjectByName?.(n);
+        return o && o.visible;
+      });
+      if (ownSky) backgroundBlend.dispose(); else backgroundBlend.adopt(toScene);
+    }
     return toScene;
   };
   stage.release = () => {
@@ -1069,6 +1125,7 @@ export function createAreaTransition(opts) {
       restorePartitions();
     for (const o of hiddenBackdrops) o.visible = true;
       for (const l of lights) l.light.intensity = l.base;
+      for (const t of attachedTargets) t.removeFromParent(); attachedTargets.length = 0;
       for (const o of culledMeshes) o.visible = true;
       if (fromScene.parent === fromRoot) fromRoot.remove(fromScene);
       if (toScene.parent === toInner) toInner.remove(toScene);
@@ -1082,38 +1139,83 @@ export function createAreaTransition(opts) {
   return stage;
 }
 
-// Compile the real clipped-material shaders by rendering one offscreen frame.
-// compileAsync() ignores clipping state in Three r170/r185, so without this the
-// first transition frame pays for every clipped variant at once.
+// Warm the real screen-pipeline shaders and upload every texture the walk can
+// show. Rendering into a WebGLRenderTarget compiles a different variant (no
+// tone mapping, linear output), so the live canvas still pays for its programs
+// on the first frame; compileAsync ignores the per-material clip planes. A tiny
+// scissored pass through the real canvas path warms the clipped host and the
+// unclipped destination (with its own light rig) exactly as played.
 export function warmSharedStage(renderer, stage, aspect = 16 / 9, fov = 60) {
   if (!renderer || !stage || !stage.host || !stage.sample) return false;
   const prevTarget = renderer.getRenderTarget?.();
   const prevAutoClear = renderer.autoClear;
-  const prevFrustum = [];
-  const rt = new THREE.WebGLRenderTarget(48, 27, { depthBuffer: true, stencilBuffer: false });
+  const prevScissorTest = renderer.getScissorTest?.();
+  const prevScissor = renderer.getScissor?.(new THREE.Vector4());
+  const cam = new THREE.PerspectiveCamera(fov, aspect, 0.1, 1500);
+  const swapped = [], revealed = [];
   try {
-    const pose = stage.sample(0);
-    const cam = new THREE.PerspectiveCamera(fov, aspect, 0.1, 1500);
-    cam.position.copy(pose.cam);
-    cam.lookAt(pose.look);
-    cam.updateMatrixWorld(true);
-    for (const rec of stage.clippedMeshes || []) {
-      if (!rec?.o) continue;
-      prevFrustum.push([rec.o, rec.o.frustumCulled]);
-      rec.o.frustumCulled = false;
+    const seen = new Set();
+    const upload = tex => {
+      if (!tex?.isTexture || seen.has(tex)) return;
+      seen.add(tex);
+      try { renderer.initTexture?.(tex); } catch (e) { /* texture stays lazy */ }
+    };
+    const collect = root => root?.traverse?.(o => {
+      for (const m of (Array.isArray(o.material) ? o.material : [o.material])) {
+        if (!m) continue;
+        for (const k in m) upload(m[k]);
+      }
+    });
+    collect(stage.host);
+    collect(stage.toScene);
+    for (const sc of [stage.host, stage.toScene]) upload(sc.environment);
+    // 1x1 scissor on the live canvas: same tone mapping, output colour space and
+    // per-material clip-plane state as the real frame, at one pixel of fill.
+    renderer.setRenderTarget(null);
+    renderer.autoClear = false;
+    renderer.setScissorTest?.(true);
+    renderer.setScissor?.(0, 0, 2, 2);
+    stage.host.updateMatrixWorld(true);
+    const aim = (pos, look) => {
+      cam.up.set(0, 1, 0);
+      cam.position.copy(pos); cam.lookAt(look); cam.updateMatrixWorld(true);
+    };
+    // Clipped host from rail samples, including the last host frame at the door.
+    const hostKs = [0, 0.22, 0.44, 0.63, Math.max(0, stage.kHandoff - 0.01)];
+    for (const k of new Set(hostKs.map(x => +x.toFixed(4)))) {
+      const p = stage.sample(k);
+      if (p.leg !== 'host') continue;
+      aim(p.cam, p.look);
+      renderer.render(stage.host, cam);
     }
-    renderer.setRenderTarget(rt);
-    renderer.autoClear = true;
-    renderer.clear();
-    renderer.render(stage.host, cam);
+    // Unclipped destination originals with the destination's own light rig:
+    // what the renderer gets at activation and along the arrival leg.
+    for (const rec of stage.clippedMeshes || []) if (rec?.o) { swapped.push(rec); rec.o.material = rec.original; }
+    for (const o of stage.culledMeshes || []) if (o && !o.visible) { revealed.push([o, o.visible]); o.visible = true; }
+    for (const o of stage.hiddenBackdrops || []) {
+      if (o && !o.visible && stage.toScene.getObjectById?.(o.id)) { revealed.push([o, o.visible]); o.visible = true; }
+    }
+    const destKs = [Math.min(1, stage.kHandoff + 0.01), 0.92, 1];
+    for (const k of new Set(destKs.map(x => +x.toFixed(4)))) {
+      const p = stage.sample(k);
+      const localCam = p.leg === 'host' ? stage.M.invert(p.cam) : p.cam;
+      const localLook = p.leg === 'host' ? stage.M.invert(p.look) : p.look;
+      aim(stage.M.apply(localCam), stage.M.apply(localLook));
+      renderer.render(stage.toScene, cam);
+    }
     return true;
   } catch (e) {
     console.warn('Shared transition warmup skipped', e);
     return false;
   } finally {
-    for (const [o, value] of prevFrustum) o.frustumCulled = value;
-    renderer.setRenderTarget(prevTarget);
-    renderer.autoClear = prevAutoClear;
-    rt.dispose();
+    for (const rec of swapped) rec.o.material = rec.clipped;
+    for (const [o, visible] of revealed) o.visible = visible;
+    try { stage.setMix?.(0); } catch (e) { /* restore best effort */ }
+    try {
+      if (prevScissor) renderer.setScissor?.(prevScissor.x, prevScissor.y, prevScissor.z, prevScissor.w);
+      renderer.setScissorTest?.(!!prevScissorTest);
+      renderer.setRenderTarget(prevTarget);
+      renderer.autoClear = prevAutoClear;
+    } catch (e) { /* renderer state stays best effort */ }
   }
 }

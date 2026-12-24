@@ -140,14 +140,19 @@ function checkStage(pair, label) {
   // in host space now that the destination is parented under the rigid move).
   const destHit = firstRailObstruction(toScene, stage.localPts.map(p => M.apply(p)), []);
   assert.equal(destHit, null, `${label}: destination approach blocked at ${destHit && destHit.point.toArray().map(n => n.toFixed(1))}`);
-  // 7. No black overlay: the shared stage is explicitly fade-free, and local
-  // lights keep full intensity for the whole walk so nothing dims mid-way.
+  // 7. No black overlay: the shared stage is explicitly fade-free; each side's
+  // local practicals stay full on their own side and crossfade only across the
+  // connector window, so nothing dims mid-walk and source lamps are off by the door.
   assert.equal(stage.fadeFree, true, `${label}: fade-free flag`);
   const locals = stage.lights.filter(l => l.local);
-  stage.sample(0); stage.sample(0.5); stage.sample(0.95);
-  for (const l of locals) assert(Math.abs(l.light.intensity - l.base) < 1e-6, `${label}: local light dimmed mid-transition`);
+  stage.sample(0);
+  for (const l of locals.filter(l => l.side === 'from')) assert(Math.abs(l.light.intensity - l.base) < 1e-6, `${label}: source local light dimmed mid-transition`);
+  for (const l of locals.filter(l => l.side === 'to')) assert(Math.abs(l.light.intensity) < 1e-6, `${label}: destination local light leaks into the source room`);
+  stage.sample(Math.min(1, stage.kHandoff + 0.002));
+  for (const l of locals.filter(l => l.side === 'to')) assert(Math.abs(l.light.intensity - l.base) < 1e-3, `${label}: destination local lights not full at the doorway (${l.light.intensity} vs ${l.base})`);
+  for (const l of locals.filter(l => l.side === 'from')) assert(Math.abs(l.light.intensity) < 1e-3, `${label}: source local lights still bleeding at the doorway (${l.light.intensity} vs ${l.base})`);
   // 8. Activation hands the destination back pristine and disposes the connector.
-  const toChildren = toScene.children.length;
+  const toChildren = toScene.children.filter(c => !(stage.attachedTargets || []).includes(c)).length;
   const toPos = toScene.position.clone();
   const fromLightBase = stage.lights.filter(l => l.side === 'from').map(l => l.base);
   const dest = stage.activate();
@@ -156,7 +161,8 @@ function checkStage(pair, label) {
   assert(stage.fromScene.parent === null, `${label}: source detached`);
   assert(stage.connector.parent === null, `${label}: connector detached`);
   assert.equal(stage.host.children.length, 0, `${label}: host emptied`);
-  assert.equal(toScene.children.length, toChildren + (stage.backgroundBlend ? 1 : 0), `${label}: destination geometry intact`);
+  const bgAttached = stage.backgroundBlend && stage.backgroundBlend.mesh.parent === toScene;
+  assert.equal(toScene.children.length, toChildren + (bgAttached ? 1 : 0), `${label}: destination geometry intact`);
   assert(toScene.position.distanceTo(toPos) < 1e-9 && Math.abs(toScene.rotation.y) < 1e-9, `${label}: destination transforms reset`);
   stage.lights.filter(l => l.side === 'from').forEach((l, i) => assert.equal(l.light.intensity, fromLightBase[i], `${label}: source lights restored`));
   assert.equal(stage.sample(stage.kHandoff + 0.01).leg, 'destination', `${label}: sampler keeps working after activation`);

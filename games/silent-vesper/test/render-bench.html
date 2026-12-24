@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<title>silent vesper · transition render bench</title>
+<style>
+  html, body { margin: 0; background: #05060a; color: #cfd6e6; font: 12px/1.45 ui-monospace, Consolas, monospace; }
+  #bar { padding: 8px 12px; position: sticky; top: 0; background: #0b1020; border-bottom: 1px solid #23304a; z-index: 2; }
+  #sheet { display: block; max-width: 100%; height: auto; }
+  #log { white-space: pre-wrap; padding: 10px 12px; color: #8f97ad; }
+  a { color: #4fe6ff; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "../vendor/three/build/three.module.js",
+    "three/addons/": "../vendor/three/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="bar">transition render bench — waiting for a pair…</div>
+<canvas id="sheet"></canvas>
+<div id="log"></div>
+<script type="module">
+// Standalone transition frame bench. Renders the production joined-world
+// transition (createAreaTransition + warmSharedStage) for one wave pair at a
+// time, with no game boot, UI or combat loop. Driven by render-frames.mjs
+// through the DevTools protocol, or open manually with ?seed=TTRANS&i=0.
+import * as THREE from 'three';
+import { makeTestContract } from '../src/contracts.js';
+import { transferKind } from '../src/mission-transit.js';
+import { buildLocation } from '../src/world-builders.js';
+import { buildVcopStage } from '../src/vcop-stage.js';
+import { buildChaseStage } from '../src/chase-stage.js';
+import { buildDeparture } from '../src/destination-arrival.js';
+import {
+  createAreaTransition, destinationEntrance, destinationLocalPath,
+  sourceExitAnchor, trimDepartureAtGate, warmSharedStage,
+} from '../src/area-streaming.js';
+import { firstRailObstruction } from '../src/rail-clearance.js';
+import { loadEnvironmentArt, applyPhotoSky } from '../src/art-images.js';
+import { applyNightSky } from '../src/night-sky.js';
+
+// Same environment prep the game applies to every prepared/loaded scene
+// (prepareEnvironmentSky in game.js).
+function prepareEnvironmentSky(scn, wave, locId) {
+  applyNightSky(scn);
+  if (wave?.airborne || wave?.airSniper || wave?.roofLanding || wave?.roofExtraction || wave?.missionLayout?.rooftop || ['pursuit', 'heliv'].includes(wave?.mechanicalEncounter)) {
+    scn.environment = null;
+    return;
+  }
+  const rooms = wave?.arcadeLayout?.rooms;
+  if (wave?.mechanicalEncounter || wave?.mode === 'chase' || rooms?.some(r => !r.enclosed) || (!rooms && !['subway', 'garage', 'office', 'mall', 'clinic'].includes(locId))) applyPhotoSky(scn);
+}
+
+const environmentArtReady = loadEnvironmentArt();
+let environmentArtLoaded = false;
+environmentArtReady.then(ok => { environmentArtLoaded = !!ok; });
+
+const V = p => new THREE.Vector3(p.x ?? p[0], p.y ?? p[1], p.z ?? p[2]);
+const sheet = document.getElementById('sheet');
+const bar = document.getElementById('bar');
+const log = document.getElementById('log');
+const glCanvas = document.createElement('canvas');
+const W = 480, H = 270;
+glCanvas.width = W; glCanvas.height = H;
+const renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: false, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(1);
+renderer.setSize(W, H, false);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const gl = renderer.getContext();
+const pix = new Uint8Array(W * H * 4);
+
+function sceneFor(w) {
+  const s = new THREE.Scene();
+  const lay = w.missionLayout || (w.mode === 'vcop' && w.arcadeLayout);
+  if (w.mode === 'chase') buildChaseStage(s, { forward: !!w.forwardChase });
+  else if (lay) buildVcopStage(s, w.location, lay);
+  else buildLocation(s, w.location);
+  s.updateMatrixWorld(true);
+  return s;
+}
+function camFor(w) {
+  const lay = w.missionLayout || w.arcadeLayout;
+  const sc = (w.mode === 'vcop' || w.missionLayout) && lay?.scenes?.length ? lay.scenes.at(-1) : null;
+  return { cam: V(sc?.cam || w.vantage.cam), look: V(sc?.look || w.vantage.look) };
+}
+
+function stats(prev) {
+  gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, pix);
+  let r = 0, g = 0, b = 0, n = 0, br = 0, bg = 0, bb = 0, bn = 0, diff = 0, dn = 0;
+  const bottomFrom = Math.floor(H / 3) * 2; // rows 0..(H/3) are screen-bottom in GL space
+  for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) {
+    const i = (y * W + x) * 4;
+    r += pix[i]; g += pix[i + 1]; b += pix[i + 2]; n++;
+    if (y < bottomFrom) { br += pix[i]; bg += pix[i + 1]; bb += pix[i + 2]; bn++; }
+    if (prev) {
+      const j = (y * W + x) * 4;
+      diff += Math.abs(pix[i] - prev[j]) + Math.abs(pix[i + 1] - prev[j + 1]) + Math.abs(pix[i + 2] - prev[j + 2]); dn += 3;
+    }
+  }
+  const round = v => Math.round(v * 10) / 10;
+  return {
+    mean: [round(r / n), round(g / n), round(b / n)],
+    bottom: [round(br / bn), round(bg / bn), round(bb / bn)],
+    diff: dn ? round(diff / dn) : 0,
+    textures: renderer.info.memory.textures,
+    geometries: renderer.info.memory.geometries,
+    programs: renderer.info.programs?.length ?? 0,
+    calls: renderer.info.render.calls,
+    tris: renderer.info.render.triangles,
+  };
+}
+function mad(a, b) {
+  let s = 0, n = 0;
+  for (let i = 0; i < a.length; i += 16) { s += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]); n += 3; }
+  return Math.round((s / n) * 10) / 10;
+}
+
+function describe(w) {
+  const lay = w.missionLayout || (w.mode === 'vcop' && w.arcadeLayout);
+  return {
+    mode: w.mode, location: w.location, label: w.stageAreaLabel || '',
+    kind: lay?.kind || null, theme: lay?.theme || null,
+    rooms: lay?.rooms?.length || 0,
+    enclosed: lay?.rooms ? lay.rooms.map(r => r.enclosed !== false) : null,
+  };
+}
+
+const bench = {
+  ready: false,
+  seconds: 60,
+  fov: 60,
+  run: async (opts = {}) => {
+    const seed = opts.seed || 'TTRANS';
+    const i = opts.i ?? 0;
+    const nFrames = opts.frames ?? 14;
+    const contract = makeTestContract(seed, 'a');
+    const from = contract.waves[i], to = contract.waves[i + 1];
+    if (!from || !to) throw new Error(`no pair ${i}->${i + 1} in ${seed} (${contract.waves.length} waves)`);
+    const kind = transferKind(from, to);
+    const report = { ok: false, seed, i, kind, from: describe(from), to: describe(to), frames: [] };
+    let fromScene, toScene, dep, stage;
+    try {
+      await environmentArtReady;
+      fromScene = sceneFor(from);
+      toScene = sceneFor(to);
+      prepareEnvironmentSky(fromScene, from, from.location);
+      prepareEnvironmentSky(toScene, to, to.location);
+      const { cam, look } = camFor(from);
+      dep = buildDeparture(fromScene, from, to, cam, look, []);
+      if (!dep?.root || dep.points?.length < 2) throw new Error('departure route missing');
+      if (!dep.continuous && !dep.carStop && dep.root.userData.gate) trimDepartureAtGate(dep);
+      const enterA = destinationEntrance(to);
+      if (!enterA) throw new Error('destination entrance missing');
+      const localPts = destinationLocalPath(to, enterA, toScene);
+      if (!localPts?.length) throw new Error('destination path missing (obstructed)');
+      stage = createAreaTransition({
+        fromScene, toScene, fromWave: from, toWave: to, depSet: dep, kind, enterA, localPts,
+      });
+      if (!stage) throw new Error('createAreaTransition returned null');
+      report.profile = { archetype: stage.profile?.archetype, gap: stage.profile?.gap, rise: stage.profile?.rise, handoffFrac: +stage.handoffFrac?.toFixed?.(4) || stage.handoffFrac, mixStart: stage.mixStart, mixEnd: stage.mixEnd, total: stage.total };
+      const aspect = W / H;
+      const viewCam = new THREE.PerspectiveCamera(bench.fov, aspect, 0.1, 1500);
+      const tex0 = renderer.info.memory.textures, prog0 = renderer.info.programs?.length ?? 0;
+      // Production order: warm the clipped host at 48x27 via warmSharedStage,
+      // park it with suspend(), then resume() at commit.
+      const warmed = opts.warm === false ? false : warmSharedStage(renderer, stage, aspect, bench.fov);
+      const afterWarm = {
+        warmed, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries,
+        programs: renderer.info.programs?.length ?? 0, calls: renderer.info.render.calls,
+        base: { textures: tex0, programs: prog0 },
+      };
+      report.warm = afterWarm;
+      stage.suspend?.();
+      stage.resume?.();
+
+      const ks = [];
+      for (let f = 0; f < nFrames; f++) ks.push(f / (nFrames - 1));
+      const tiles = [];
+      let prev = null, activated = false, doorContinuity = null;
+      for (const k of ks) {
+        const pose = stage.sample(k);
+        const leg = pose.leg;
+        // Production activates the destination the moment the rail enters its
+        // leg, then renders the destination scene in destination-local coords.
+        if (!activated && leg === 'destination') {
+          // Continuity check at this exact rail position: host rendered from
+          // its host-space pose vs destination rendered at identity.
+          const localDir = pose.look.clone().sub(pose.cam);
+          const hostLook = pose.posHost.clone().add(stage.M.applyDir(localDir));
+          viewCam.up.set(0, 1, 0);
+          viewCam.position.copy(pose.posHost); viewCam.lookAt(hostLook); viewCam.updateMatrixWorld(true);
+          renderer.render(stage.host, viewCam);
+          const hs = stats(prev);
+          const hostBuf = new Uint8Array(pix);
+          const lightSum = () => stage.lights.reduce((a, l) => { const key = l.side + (l.local ? 'L' : 'G'); a[key] = +((a[key] || 0) + l.light.intensity).toFixed(2); return a; }, {});
+          const hostState = {
+            lights: lightSum(), envSame: stage.host.environment === stage.toScene.environment,
+            envI: [stage.host.environmentIntensity, stage.toScene.environmentIntensity],
+            fog: stage.host.fog ? [+stage.host.fog.near.toFixed(2), +stage.host.fog.far.toFixed(2)] : null,
+            destFog: stage.toScene.fog ? [stage.toScene.fog.near, stage.toScene.fog.far] : null,
+          };
+          stage.activate();
+          stage.toScene.updateMatrixWorld(true);
+          let destLightSum = 0; stage.toScene.traverse(o => { if (o.isLight) destLightSum += o.intensity; });
+          const destState = { lights: lightSum(), envI: stage.toScene.environmentIntensity, fog: stage.toScene.fog ? [stage.toScene.fog.near, stage.toScene.fog.far] : null, destLightSum: +destLightSum.toFixed(2) };
+          activated = true;
+          viewCam.position.copy(pose.cam); viewCam.lookAt(pose.look); viewCam.updateMatrixWorld(true);
+          renderer.render(stage.toScene, viewCam);
+          const as = stats(prev);
+          const destBuf = new Uint8Array(pix);
+          const doorMad = mad(hostBuf, destBuf);
+          doorContinuity = {
+            k: +k.toFixed(3), p: +(pose.mix ?? 0).toFixed(3), mad: doorMad,
+            host: { mean: hs.mean, bottom: hs.bottom, textures: hs.textures, programs: hs.programs, calls: hs.calls },
+            dest: { mean: as.mean, bottom: as.bottom, textures: as.textures, programs: as.programs, calls: as.calls },
+            texDelta: as.textures - hs.textures, progDelta: as.programs - hs.programs,
+            hostState, destState,
+          };
+          const rec = { k: +k.toFixed(3), p: +(pose.mix ?? 0).toFixed(3), leg: 'activated', ...as, mad: prev ? mad(destBuf, prev) : 0, doorMad };
+          report.frames.push(rec);
+          tiles.push({ title: `k ${k.toFixed(2)} HOST@DOOR`, buf: hostBuf, rec: { ...rec, mad: 0 } });
+          tiles.push({ title: `k ${k.toFixed(2)} ACTIVATED doorΔ${doorMad}`, buf: destBuf, rec });
+          prev = destBuf;
+          continue;
+        }
+        viewCam.up.set(0, 1, 0);
+        viewCam.position.copy(pose.cam); viewCam.lookAt(pose.look); viewCam.updateMatrixWorld(true);
+        const target = activated ? stage.toScene : stage.host;
+        renderer.render(target, viewCam);
+        const prevBuf = prev;
+        const s = stats(prevBuf);
+        const copy = new Uint8Array(pix);
+        const rec = { k: +k.toFixed(3), p: +(pose.mix ?? 0).toFixed(3), leg, ...s, mad: prevBuf ? mad(copy, prevBuf) : 0 };
+        report.frames.push(rec);
+        tiles.push({ title: `k ${k.toFixed(2)} ${leg}${activated ? '·active' : ''}`, buf: copy, rec });
+        prev = copy;
+      }
+      report.activation = doorContinuity;
+      report.end = {
+        textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries,
+        programs: renderer.info.programs?.length ?? 0,
+        lazyTextures: renderer.info.memory.textures - afterWarm.textures,
+        lazyPrograms: (renderer.info.programs?.length ?? 0) - afterWarm.programs,
+      };
+      if (opts.images) {
+        report.images = tiles.map(t => {
+          // crop the frame from our internal buffer into a 2D canvas
+          const c = document.createElement('canvas'); c.width = W; c.height = H;
+          const g = c.getContext('2d');
+          const id = new ImageData(new Uint8ClampedArray(t.buf), W, H);
+          // GL pixels are bottom-up: flip rows
+          const flipped = new Uint8ClampedArray(t.buf.length);
+          for (let y = 0; y < H; y++) flipped.set(t.buf.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4);
+          g.putImageData(new ImageData(flipped, W, H), 0, 0);
+          return { title: t.title, data: c.toDataURL('image/png') };
+        });
+      }
+      // Contact sheet for manual preview.
+      const cols = Math.min(4, tiles.length);
+      const rows = Math.ceil(tiles.length / cols);
+      sheet.width = cols * W; sheet.height = rows * (H + 22);
+      const g2 = sheet.getContext('2d');
+      g2.fillStyle = '#05060a'; g2.fillRect(0, 0, sheet.width, sheet.height);
+      g2.font = '13px ui-monospace, monospace';
+      tiles.forEach((t, idx) => {
+        const x = (idx % cols) * W, y = Math.floor(idx / cols) * (H + 22);
+        const c = document.createElement('canvas'); c.width = W; c.height = H;
+        const cg = c.getContext('2d');
+        const flipped = new Uint8ClampedArray(t.buf.length);
+        for (let row = 0; row < H; row++) flipped.set(t.buf.subarray((H - 1 - row) * W * 4, (H - row) * W * 4), row * W * 4);
+        cg.putImageData(new ImageData(flipped, W, H), 0, 0);
+        g2.drawImage(c, x, y + 22);
+        g2.fillStyle = '#0b1020'; g2.fillRect(x, y, W, 22);
+        g2.fillStyle = '#9be8ff';
+        g2.fillText(`${t.title}  mad ${t.rec.mad} tex ${t.rec.textures} prog ${t.rec.programs}`, x + 6, y + 16);
+      });
+      report.ok = true;
+    } catch (e) {
+      report.error = String(e && e.stack || e);
+    }
+    return report;
+  },
+};
+window.__bench = bench;
+bench.ready = true;
+
+const params = new URLSearchParams(location.search);
+if (params.has('seed')) {
+  const seed = params.get('seed');
+  const i = +(params.get('i') || 0);
+  bar.textContent = `rendering ${seed} ${i}→${i + 1}…`;
+  bench.run({ seed, i, frames: +(params.get('frames') || 14), warm: params.get('warm') !== '0', images: params.get('images') === '1' })
+    .then(r => { window.__benchReport = r; bar.textContent = `${r.seed} ${r.i}→${r.i + 1} ${r.kind} ${r.ok ? 'OK' : 'FAILED'}`; log.textContent = JSON.stringify(r, null, 2); })
+    .catch(e => { bar.textContent = 'failed'; log.textContent = String(e && e.stack || e); });
+}
+</script>
+</body>
+</html>

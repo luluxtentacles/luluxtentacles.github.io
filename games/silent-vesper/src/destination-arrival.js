@@ -9,7 +9,7 @@ import {finishEnvironment} from './scene-art.js?v=sv107';
 import {sampleTransfer,transferKind,transferLabel,transferEndpoint,roundTransferPath} from './mission-transit.js?v=sv124';
 import {railProgress,railTravelDuration,carStopProgress,pullAway} from './rail-motion.js?v=sv108';
 import {planVcopPath} from './vcop-nav.js?v=sv149';
-import {STAIR,buildStairwell,isContinuousClimb,clearStairwellVolume} from './stairwell.js?v=sv165';
+import {STAIR,buildStairwell,isContinuousClimb,clearStairwellVolume} from './stairwell.js?v=sv166';
 const arr=p=>[p.x,p.y,p.z];
 const V=p=>new THREE.Vector3(...p);
 const pathLength=points=>points.reduce((sum,p,i)=>sum+(i?V(p).distanceTo(V(points[i-1])):0),0);
@@ -92,17 +92,39 @@ export function buildDestinationArrival(scene,from,to,oldCam,oldLook){
    const carArrival=from?.mode==='chase',stairs=from?.mode==='sniper'&&!from?.airborne;
    const metro=to.location==='metro'&&r.enclosed&&!to.arcadeLayout.train;
    if(metro&&!from?.arcadeLayout?.train){
-     title='CENTRAL STATION';sub='Descend from street level to the ticket hall';
+     title='CENTRAL STATION';sub='Step off the braking train onto the platform and down to the ticket hall';
      const rise=STOREY,run=6.8;
-     if(carArrival){
-       car=createUrbanVehicle({color:0x465765,kind:'sedan',player:true});
-       car.position.set(4.4,rise,13.9);car.rotation.y=Math.PI/2;root.add(car);
-     }
      root.userData.floorPlan={base:r.floorY+rise,floors:3,storey:STOREY,entrance:local(0,rise,9)};
      root.userData.flightSteps=20;
      const kit=makeCityKit(52,'tower');
      box(4.2,.24,2,0,-.12,1,floor);
-     box(24,.22,7,0,rise-.11,12.3,floor);
+     // Platform deck at street level, with a real track well beside its edge.
+     box(13.2,.22,7,3.4,rise-.11,12.3,floor);
+     box(.18,.62,7,-3.2,rise-.43,12.3,trim);
+     box(.24,.03,6.8,-2.15,rise+.015,12.3,glow);
+     box(4.6,.2,7.4,-5.5,rise-.62,12.3,metal);
+     for(const x of [-6.45,-4.55])box(.09,.12,7.4,x,rise-.46,12.3,trim);
+     for(let z=8.9;z<15.8;z+=.82)box(4.3,.07,.22,-5.5,rise-.53,z,wall);
+     // Canopy and platform furniture.
+     for(const x of [1.6,7.2])for(const z of [10,14.6])box(.3,3.5,.3,x,rise+1.75,z,metal);
+     box(9.4,.18,7.1,3.6,rise+3.5,12.3,wall);
+     box(6.8,.06,.24,3.6,rise+3.38,11.4,glow);
+     box(2.4,.2,.62,5.6,rise+.5,13.6,trim);
+     box(3.4,.5,.08,4.6,rise+2.62,15.7,kit.marqueeMat('M  CENTRAL  ·  PLATFORM 2',0x76e4db,false));
+     // The train that brakes in beside the platform edge (animated in arrivalPose).
+     const train=new THREE.Group();train.position.set(-5.5,rise-.62,12.3);root.add(train);
+     for(const cz of [-4.75,4.75]){
+       const car_=new THREE.Group();car_.position.set(0,0,cz);train.add(car_);
+       const tb=(w,h,d,x,y,z,m)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);car_.add(o);return o;};
+       tb(2.62,2.9,9.05,0,1.68,0,metal);tb(2.5,.22,8.8,0,3.2,0,trim);
+       tb(1.05,.34,8.2,0,.55,0,wall);
+       for(const z of [-3.3,-1.65,0,1.65,3.3])tb(.06,.92,1.18,1.33,2.02,z,glow);
+       for(const z of [-2.5,2.5]){tb(.08,2.0,1.15,1.34,1.42,z,trim);tb(.09,1.6,.1,1.36,1.42,z,glow);}
+       tb(.06,.14,8.2,1.34,1.05,0,glow);
+       for(const z of [-3.1,3.1])tb(2.3,.5,1.6,0,.14,z,wall);
+       tb(.5,.34,.08,-1.34,.9,-4.5,glow);tb(.5,.34,.08,-1.34,.9,4.5,glow);
+     }
+     root.userData.rollingStock=train;train.userData.z0=12.3+17;train.userData.z1=12.3;train.position.z=train.userData.z1;
      for(let i=0;i<20;i++){
        const y=(i+1)*rise/20;
        box(4,y,.34,0,y/2,2+(i+.5)*.34,wall);
@@ -119,7 +141,7 @@ export function buildDestinationArrival(scene,from,to,oldCam,oldLook){
      box(4.6,.76,.22,0,6.15,9.1,metal);
      box(4.3,.62,.07,0,6.16,9.24,kit.marqueeMat('M  CENTRAL',0x76e4db,false));
      box(3.9,.55,.08,0,2.99,.28,kit.marqueeMat(addressAt(root.userData.floorPlan,r.floorY)+'  /  LINE 02',0xb8e0e5,false));
-     points=[local(1.2,1.62+rise,13.8),local(0,1.62+rise,9),local(0,1.62,2),local(0,1.62,-.9),target];
+     points=[local(-1.4,1.62+rise,12.6),local(0,1.62+rise,9.1),local(0,1.62,2),local(0,1.62,-.9),target];
    }else if(to.arcadeLayout.train){
      // Board via the lit end vestibule, across an actual platform edge.
      box(18,.22,7,0,-.11,3.5,floor);
@@ -217,10 +239,14 @@ export function buildDestinationArrival(scene,from,to,oldCam,oldLook){
    root.userData.nestArrival=true; // let the fade-in clear before the vantage
  }
  finishEnvironment(root);
- return {root,boarding:!to.airborne&&to.mode==="chase"&&kind!=="car-continuation",points:roundTransferPath(points,.18),target,look,shared,heli,heliStart,heliEnd,flightCabin,kind,title,sub,dur:to.roofLanding?5.6:to.airborne?.9:lift?4.4:heli?4.8:kind==='car-continuation'?1.1:to.mode==="chase"?4.8:root.userData.nestArrival?Math.max(1.9,railTravelDuration(pathLength(points),kind,kind.includes('stairs'))):root.userData.flightSteps?railTravelDuration(pathLength(points),kind,true):railTravelDuration(pathLength(points),kind,kind.includes('stairs')),oldLook:oldLook?arr(oldLook):look,car,lift,liftFloor};
+ return {root,boarding:!to.airborne&&to.mode==="chase"&&kind!=="car-continuation",rollingStock:root.userData.rollingStock||null,points:roundTransferPath(points,.18),target,look,shared,heli,heliStart,heliEnd,flightCabin,kind,title,sub,dur:to.roofLanding?5.6:to.airborne?.9:lift?4.4:heli?4.8:kind==='car-continuation'?1.1:to.mode==="chase"?4.8:root.userData.nestArrival?Math.max(1.9,railTravelDuration(pathLength(points),kind,kind.includes('stairs'))):root.userData.flightSteps?railTravelDuration(pathLength(points),kind,true):railTravelDuration(pathLength(points),kind,kind.includes('stairs')),oldLook:oldLook?arr(oldLook):look,car,lift,liftFloor};
 }
 export function arrivalPose(set,t){
  const stop=set.carStop,brake=stop?carStopProgress(t):null;
+ if(set.rollingStock){
+   const r=set.rollingStock, d=Math.max(0,Math.min(1,t/0.42)), e=1-Math.pow(1-d,3);
+   r.position.z=r.userData.z1+(r.userData.z0-r.userData.z1)*(1-e);
+ }
  if(stop){
    // The curb and the road use exactly the same signed travel distance.
    // Integrating the brake curve also removes frame-rate-dependent drift.

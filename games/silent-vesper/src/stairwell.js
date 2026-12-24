@@ -2,7 +2,7 @@
 // The maps swap while the camera is halfway up, so there is nothing to hide
 // with a fade. Local frame: floor entrance at the origin, climbing toward -z.
 import * as THREE from 'three';
-import {firePlan} from './fire-stairs.js?v=sv165';
+import {firePlan} from './fire-stairs.js?v=sv166';
 const plan=firePlan(3.06);
 export const STAIR={...plan,length:plan.gap,eye:1.62};
 // Roof access now rides the enclosed lift (area-streaming connectorProfile):

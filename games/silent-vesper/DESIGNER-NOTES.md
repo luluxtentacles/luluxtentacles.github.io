@@ -332,6 +332,42 @@ never fired there.
   stair still uses firePlan shape), handrail on platform stairs, P1 doors and
   connectors, backdrop/clip/crossfade pop-in, loading work, visual capture.
 
+## sv166 — transition render bench, warmup/light/floor fixes, station arrival
+
+- New headless frame bench: `test/render-bench.html` + `test/render-frames.mjs`
+  drives production scene builders + shared transition in headless Edge
+  (SwiftShader WebGL) through CDP, no full game / no navigator boot; records
+  warm vs rail texture/program counts, per-frame pixel MAD and a same-position
+  host→destination doorway continuity delta, plus optional PNG frames.
+- Warmup (`warmSharedStage`): renders through a 1x1 scissor on the live canvas
+  instead of a 48x27 WebGLRenderTarget, so programs compile with the real tone
+  mapping / sRGB output and per-material clip planes; textures are uploaded
+  with `initTexture` for both scenes + connector; destination originals are
+  warmed with their own light rig. Bench lazy texture uploads during the rail
+  are now 0 on every checked pair.
+- Doorway pops: Directional/Spot light targets with no parent are attached to
+  their own scene for the host lifetime (detached on activate/release), all
+  lights including local practicals crossfade over the mixed connector window
+  only, and the host env map is a single constant (no mid-rail shader swap).
+  Bench doorway MAD fell e.g. 7→8 office→street 46.5→4.3, 0→1 →16, 1→2 →16.
+- Connector floor is tinted from the destination floor material at the
+  entrance (color × mean map) so the floor under the eye no longer changes
+  colour when the connector is removed. Remaining measured pop: garage-exit
+  office→chase doorway MAD 46.5 (host still darker than chase scene).
+- Outside scenery buildings now use one facade system: the arcade street
+  storefronts and street sight screens use `kit.facade` (city-kit), the bespoke
+  `facadeMaps` atlas and `frontage` silhouette facade are gone from street build.
+- Destination arrival station: arriving at Central Station (metro) now lands on
+  a real platform beside a track well with canopy/signage and a two-car train
+  that brakes in beside the edge (animated in `arrivalPose` via `rollingStock`)
+  then walks the stair down to the ticket hall. Title/sub updated.
+- Tests: area-streaming local-light rule + doorway sky/children checks updated
+  for per-side crossfade, disposable blend dome, and host-lifetime targets.
+- Verified: node test/run-tests.mjs (logic.test.mjs 88 pre-existing failures
+  remain; everything else passes) and headless render bench over TTRANS pairs.
+  Not verified: live full-game browser play/frame-rate; one-storey open-well
+  dog-leg stair, handrails, P1 doors still open from the handoff.
+
 ## Rules to keep
 
 - Bump the `?v=svNN` cache-buster on every JS change.
