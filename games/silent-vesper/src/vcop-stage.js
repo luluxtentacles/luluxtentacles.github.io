@@ -1,4 +1,4 @@
-import {addRoofDistrict} from './roof-district.js?v=sv164';
+import {addRoofDistrict} from './roof-district.js?v=sv165';
 import {fillDistrictSteps,frontage} from './city-blocks.js?v=sv133';
 import {paintSign} from './signage.js?v=sv107';
 import {addUrbanGround} from './urban-ground.js?v=sv107';
@@ -684,24 +684,83 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
           const yellow = new THREE.MeshStandardMaterial({color:0xffc845,roughness:.8});
           const tunnelDark = new THREE.MeshBasicMaterial({color:0x070a0e});
           const tunnelCap = new THREE.MeshBasicMaterial({color:0x010203});
-          // Empty station: platform, safety line, open track cut and a real
-          // tunnel mouth. The Night Line carriage is the next area's own scene
-          // and rolls in during the transition, so none is parked here.
+          // Empty station: platform, safety line + tactile strip, open track cut
+          // and two continuous tunnel mouths. The carriage is parked at the kerb
+          // in its own scene; nothing is parked on the platform here.
+          const stationKit = locId === 'metro' || layout.station === true;
           const edgeX=rh-0.9, trackX=rh+3.6, trackFar=rh+7.93;
           addBox(g,.22,.025,hd*2-.65,edgeX,fy+.018,0,yellow);
           for(let z=-hd+.45;z<hd-.4;z+=.34) addBox(g,.26,.03,.12,edgeX,fy+.027,z,yellow);
-          for(const x of [trackX-.72,trackX+.72])addBox(g,.105,.10,hd*2-.3,x,fy-.48,0,chromeMat);
-          for(let z=-hd+.48;z<hd-.3;z+=2.16)addBox(g,2.3,.09,.19,trackX,fy-.54,z,darkMetal);
-          addBox(g,.24,.70,hd*2,trackFar,fy-.35,0,wm);
-          addBox(g,.18,.14,hd*2-.5,rh-.05,fy-.11,0,concreteMat);
-          const openH=4.2, mouthZ=-hd-.18, lipZ=-hd-1.25;
-          addBox(g,trackFar-rh+.15,2.2,.36,(rh+trackFar)/2,fy+openH+1.1,mouthZ,wm);
-          addBox(g,trackFar-rh+.05,.26,.34,(rh+trackFar)/2,fy+openH+.07,mouthZ+.16,concreteMat);
-          addBox(g,1.4,.10,.08,(rh+trackFar)/2,fy+openH-.30,mouthZ+.36,doorGlow);
-          addBox(g,trackFar-rh+.25,.20,2.5,(rh+trackFar)/2,fy-.67,lipZ,tunnelDark);
-          addBox(g,trackFar-rh+.25,.20,2.5,(rh+trackFar)/2,fy+4.5,lipZ,tunnelDark);
-          addBox(g,.20,5.1,2.5,trackFar+0.02,fy+2.0,lipZ,tunnelDark);
-          addBox(g,trackFar-rh+.25,5.2,.10,(rh+trackFar)/2,fy+1.95,-hd-2.55,tunnelCap);
+          const openH=4.2;
+          if(stationKit){
+            // Tactile warning strip along the platform edge.
+            addBox(g,.36,.022,hd*2-1.2,edgeX-.32,fy+.012,0,yellow);
+            for(let z=-hd+.7;z<hd-.5;z+=.42) addBox(g,.30,.028,.07,edgeX-.32,fy+.028,z,yellow);
+            // Rails and sleepers run 20 m into each tunnel mouth unless another
+            // generated room sits in the way.
+            const yw0=rm.yaw||0, cs0=Math.cos(yw0), sn0=Math.sin(yw0), RUN=20;
+            const ext={'-1':RUN,'1':RUN};
+            for(const [j,o] of (layout.rooms||[]).entries()){
+              if(j===idx||!o.center)continue;
+              const dx=o.center.x-rm.center.x, dz=o.center.z-rm.center.z;
+              const lx=dx*cs0-dz*sn0, lz=dx*sn0+dz*cs0;
+              if(lx>rh-2 && lx<trackFar+14) for(const d of [-1,1])
+                if(lz*d>hd-2) ext[d]=Math.max(0,Math.min(ext[d],lz*d-hd-15));
+            }
+            const zLo=-(hd+ext[-1])+.15, zHi=hd+ext[1]-.15;
+            for(const x of [trackX-.72,trackX+.72])addBox(g,.105,.10,zHi-zLo,x,fy-.48,(zHi+zLo)/2,0,chromeMat);
+            for(let z=-(hd+ext[-1])+.48;z<hd+ext[1]-.3;z+=2.16)addBox(g,2.3,.09,.19,trackX,fy-.54,z,darkMetal);
+            addBox(g,.24,.70,hd*2,trackFar,fy-.35,0,wm);
+            addBox(g,.18,.14,hd*2-.5,rh-.05,fy-.11,0,concreteMat);
+            for(const dir of [-1,1]){
+              const mz=dir*(hd+.18), len=ext[dir];
+              if(len<2){ addBox(g,trackFar-rh+.25,5.2,.10,(rh+trackFar)/2,fy+1.95,dir*(hd+2.55),tunnelCap); continue; }
+              addBox(g,trackFar-rh+.15,2.2,.36,(rh+trackFar)/2,fy+openH+1.1,mz,wm);
+              addBox(g,trackFar-rh+.05,.26,.34,(rh+trackFar)/2,fy+openH+.07,mz-dir*.16,concreteMat);
+              addBox(g,1.4,.10,.08,(rh+trackFar)/2,fy+openH-.30,mz-dir*.36,doorGlow);
+              const zc=dir*(hd+len/2);
+              addBox(g,trackFar-rh+.3,.20,len+.1,(rh+trackFar)/2,fy-.67,zc,tunnelDark);
+              addBox(g,.18,5.35,len+.1,trackFar+.09,fy+1.95,zc,tunnelDark);
+              addBox(g,.18,5.35,len+.1,rh-.02,fy+1.95,zc,tunnelDark);
+              addBox(g,trackFar-rh+.3,.22,len+.1,(rh+trackFar)/2,fy+4.55,zc,tunnelDark);
+              addBox(g,trackFar-rh+.5,5.6,.14,(rh+trackFar)/2,fy+1.95,dir*(hd+len+.06),tunnelCap);
+              addBox(g,trackFar-rh+.25,.20,2.5,(rh+trackFar)/2,fy-.67,dir*(hd+1.25),tunnelDark);
+              addBox(g,trackFar-rh+.25,.20,2.5,(rh+trackFar)/2,fy+4.5,dir*(hd+1.25),tunnelDark);
+              addBox(g,.20,5.1,2.5,trackFar+0.02,fy+2.0,dir*(hd+1.25),tunnelDark);
+            }
+            // End-of-platform barriers with gate leaves and warning signs.
+            const barMat=new THREE.MeshStandardMaterial({color:0x2b3a46,roughness:.55,metalness:.45});
+            for(const dir of [-1,1]){
+              const bz=dir*(hd-.42), g0=-1.25, g1=1.25;
+              for(const [x0,x1] of [[-rh+.35,g0],[g1,edgeX-.12]]){
+                const cx=(x0+x1)/2, w=x1-x0;
+                for(const h of [.55,1.05]) addBox(g,w,.07,.07,cx,fy+h,bz,barMat);
+                const n=Math.max(1,Math.round(w/1.4));
+                for(let i=0;i<=n;i++) addBox(g,.08,1.12,.08,x0+(x1-x0)*i/n,fy+.56,bz,barMat);
+              }
+              for(const px of [g0,g1]) addBox(g,.1,1.28,.1,px,fy+.64,bz,barMat);
+              for(const [hp,dirS] of [[g0,1],[g1,-1]]){
+                const gate=addBox(g,.9,.9,.05,hp+dirS*.12,fy+.55,bz+dir*.2,barMat);
+                gate.rotation.y=dirS*dir*.62;
+              }
+              signAt('WARNING',(-rh+.35+g0)/2,fy+1.52,bz-dir*.07,1.5,.3,0xffd166,0,g);
+              signAt('LIVE TRACKS',(g1+edgeX-.12)/2,fy+1.26,bz-dir*.07,1.7,.26,0xff9a3d,0,g);
+            }
+          } else {
+            // Ordinary subway-themed room: one track cut and one mouth (sv163).
+            for(const x of [trackX-.72,trackX+.72])addBox(g,.105,.10,hd*2-.3,x,fy-.48,0,chromeMat);
+            for(let z=-hd+.48;z<hd-.3;z+=2.16)addBox(g,2.3,.09,.19,trackX,fy-.54,z,darkMetal);
+            addBox(g,.24,.70,hd*2,trackFar,fy-.35,0,wm);
+            addBox(g,.18,.14,hd*2-.5,rh-.05,fy-.11,0,concreteMat);
+            const mouthZ=-hd-.18, lipZ=-hd-1.25;
+            addBox(g,trackFar-rh+.15,2.2,.36,(rh+trackFar)/2,fy+openH+1.1,mouthZ,wm);
+            addBox(g,trackFar-rh+.05,.26,.34,(rh+trackFar)/2,fy+openH+.07,mouthZ+.16,concreteMat);
+            addBox(g,1.4,.10,.08,(rh+trackFar)/2,fy+openH-.30,mouthZ+.36,doorGlow);
+            addBox(g,trackFar-rh+.25,.20,2.5,(rh+trackFar)/2,fy-.67,lipZ,tunnelDark);
+            addBox(g,trackFar-rh+.25,.20,2.5,(rh+trackFar)/2,fy+4.5,lipZ,tunnelDark);
+            addBox(g,.20,5.1,2.5,trackFar+0.02,fy+2.0,lipZ,tunnelDark);
+            addBox(g,trackFar-rh+.25,5.2,.10,(rh+trackFar)/2,fy+1.95,-hd-2.55,tunnelCap);
+          }
           g.userData.subwayPlatform=true;
           g.userData.subwaySeam={
             floor:{color:fm.color.getHex(),roughness:fm.roughness,metalness:fm.metalness},

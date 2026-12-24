@@ -300,6 +300,38 @@ never fired there.
   pop-in and all loading items. No browser capture this round; frame rate
   not assessed.
 
+## sv165 — roof access by lift, parked train, station tracks
+
+- Roof/tower access rides the enclosed lift: connectorProfile sends every climb
+  taller than one storey (> 3.4 m) to a `lift` — including stairs-up/down and
+  roof-to-street — with closed landing doors at both ends and a lit floor
+  counter. TUPSTAIRS (15.4 m) and roof climbs build no stairs any more.
+- firePlan is capped at one storey (throws above 3.4 m); the continuous
+  stairwell climb (`isContinuousClimb`) is retired (always false), so the
+  vcop->roof climb goes through the same shared lift transition. The old
+  multi-flight stairwell path is gone; transition-checks.mjs now asserts
+  one-storey firePlan routes and rejects taller climbs.
+- Platform -> train: removed sv163's 90 m train slide, rebuilt tunnel frame,
+  hidden/restored trainTunnel dressing and extra source clip. Boarding is a
+  parked carriage 75 mm off the platform edge (`gap: 0.075`, `noConnector`):
+  the train's own side doors are the only doors, no corridor/connector.
+- Subway station geometry (vcop-stage.js): rails and sleepers run 20 m into
+  BOTH tunnel mouths, both tunnels get a closing shell + far cap (no sky
+  through the mouth), a tactile strip runs inside the platform edge, and each
+  platform end has a barrier with a gate opening and WARNING / LIVE TRACKS
+  signs.
+- Tests: stair-link rewritten for lift access; transition-continuity TUPSTAIRS
+  block expects lift (closed doors, floor counter, no stair parts);
+  area-streaming handles the car-stop kerb start (brake plays in the live
+  scene) and ignores the connector floor in the room-floor check;
+  transition-loading stale gate/warmup/nav regexes follow current game.js.
+- Verified by node transition-checks.mjs and node test/run-tests.mjs only.
+  Remaining red: tests/logic.test.mjs (same pre-existing 88-failure VCOP boss
+  fixture, untouched). Not browser-rendered; no frame-rate check. Still open:
+  destination arrival station, one-storey open-well dog-leg stair (one-storey
+  stair still uses firePlan shape), handrail on platform stairs, P1 doors and
+  connectors, backdrop/clip/crossfade pop-in, loading work, visual capture.
+
 ## Rules to keep
 
 - Bump the `?v=svNN` cache-buster on every JS change.

@@ -9,7 +9,7 @@ import {finishEnvironment} from './scene-art.js?v=sv107';
 import {sampleTransfer,transferKind,transferLabel,transferEndpoint,roundTransferPath} from './mission-transit.js?v=sv124';
 import {railProgress,railTravelDuration,carStopProgress,pullAway} from './rail-motion.js?v=sv108';
 import {planVcopPath} from './vcop-nav.js?v=sv149';
-import {STAIR,buildStairwell,isContinuousClimb,clearStairwellVolume} from './stairwell.js?v=sv164';
+import {STAIR,buildStairwell,isContinuousClimb,clearStairwellVolume} from './stairwell.js?v=sv165';
 const arr=p=>[p.x,p.y,p.z];
 const V=p=>new THREE.Vector3(...p);
 const pathLength=points=>points.reduce((sum,p,i)=>sum+(i?V(p).distanceTo(V(points[i-1])):0),0);

@@ -93,29 +93,26 @@ const rigLevel = (from, to, kind) => !!((to?.airborne && !AIR_LIFT.includes(kind
   }
   assert.equal(checked, 14, `all gallery joins checked (${checked})`);
 }
-
-// Tall vertical changes become multi-flight stairwells and the camera rail
-// follows the landings rather than cutting diagonally through one flight.
+// Roof and tower climbs ride the lift now: closed doors, floor counter, one
+// smooth rail, no multi-storey stairwell.
 {
   const [from, to] = makeTestContract('TUPSTAIRS', 'a').waves;
   const {stage, dep, enterA} = pairStage(from, to);
   const rise = enterA.floorY - sourceExitAnchor(dep).floorY;
   assert.ok(rise > 12, `tower climb has real elevation (${rise.toFixed(1)} m)`);
-  assert.equal(stage.profile.archetype, 'stairs');
-  const stairFloors = stage.profile.layout.parts.filter(p => p[6] === 'floor');
-  assert.ok(stairFloors.length >= 8, 'tower climb uses multiple flights');
-  assert.ok(new Set(stairFloors.map(p => +p[4].toFixed(2))).size >= 5, 'each storey lands on its own deck');
+  assert.equal(stage.profile.archetype, 'lift');
+  assert.equal(stage.profile.closedDoors, true, 'tower lift has closed doors');
+  assert.equal(stage.profile.floorCounter, true, 'tower lift has a floor counter');
+  assert.ok(stage.profile.floors >= 2, 'floor counter counts the storeys');
+  assert.ok(!stage.profile.layout.parts, 'no stair flights are built for the tower');
   let prev = stage.sample(0).posHost, maxStep = 0;
-  const deckYs = new Set();
   for (let i = 1; i <= 360; i++) {
     const s = stage.sample(i / 360);
     const pos = s.posHost;
     maxStep = Math.max(maxStep, pos.distanceTo(prev));
-    if (s.leg === 'host' && Math.abs(pos.y - Math.round(pos.y * 2) / 2) < 0.05) deckYs.add(Math.round(pos.y));
     prev = pos;
   }
   assert.ok(maxStep < 0.6, `tower rail has no teleport (${maxStep.toFixed(2)} m/step)`);
-  assert.ok(deckYs.size >= 3, 'camera visits multiple landing elevations');
   stage.release();
 }
 

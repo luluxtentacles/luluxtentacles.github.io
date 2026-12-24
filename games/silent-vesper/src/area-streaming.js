@@ -7,7 +7,7 @@
 // Gameplay coordinates remain local to each environment: the destination is
 // transformed only while it is parented into the host, then handed back with
 // identity transforms when the player crosses its doorway.
-import {firePlan} from './fire-stairs.js?v=sv164';
+import {firePlan} from './fire-stairs.js?v=sv165';
 import * as THREE from 'three';
 import {createNightSkyDome, NIGHT_SKY_BG} from './night-sky.js?v=sv162';
 import {sampleTransfer, roundTransferPath} from './mission-transit.js?v=sv124';
@@ -354,7 +354,9 @@ export function connectorProfile(kind, opts) {
   const trainBoard = !!toWave?.arcadeLayout?.train && !fromWave?.arcadeLayout?.train
     && fromWave?.arcadeLayout?.rooms?.at(-1)?.theme === 'subway';
   const carBoard = toWave?.mode === 'chase';
-  if (trainBoard) base = {...base, archetype: 'corridor', gap: Math.min(base.gap, 1.35), half: 1.3, height: 2.72};
+  // The carriage waits at the platform: its own side doors open 75 mm off the
+  // platform edge. No corridor, no connector, no extra leaves.
+  if (trainBoard) base = {...base, archetype: 'train-boarding', gap: 0.075, half: 1.15, height: 2.45, noConnector: true};
   else if (carBoard) base = {...base, gap: Math.min(base.gap, 1.7), half: 1.2, height: 2.45};
   const airLift = toWave?.airborne && (kind === 'roof-heli' || kind === 'car-heli' || kind === 'street-heli' || kind === 'tower-heli');
   const rigLevel = (toWave?.airborne && !airLift) || toWave?.roofLanding
@@ -362,26 +364,30 @@ export function connectorProfile(kind, opts) {
   const diff = Number(opts.enterA.floorY) - Number(opts.exitA.floorY);
   if (rigLevel || !Number.isFinite(diff) || Math.abs(diff) < 0.14) return {...base, rise: 0};
   const rise = Number(diff.toFixed(3));
-  // Vertical links are not stairs to the sky: a large rise is an enclosed
-  // lift core (or the open pad a helicopter lifts off from). Real stair
-  // kinds keep their multi-flight stairwell.
-  if(base.archetype==='stairs' && Math.abs(rise)>=2.55){
-    const layout=firePlan(rise);
-    return {...base,layout,gap:layout.gap,rise,half:2.55};
+  // Roof and tower access rides the lift: any climb taller than one storey is
+  // an enclosed lift core with closed doors and a floor counter, never a stair
+  // to the sky. Only a single storey of stairs is built (fire-stairs.js).
+  const climb = Math.abs(rise) > 3.4;
+  if (climb && !airLift) {
+    const gap = Math.min(base.gap, 1.8), top = Math.abs(rise);
+    const storeys = top / 3.06;
+    return {...base, archetype: 'lift', gap, rise, closedDoors: true, floorCounter: true,
+      floors: Math.max(2, Math.round(storeys) + (Math.abs(storeys - Math.round(storeys)) > 0.2 ? 1 : 0)),
+      layout: { route: [{z: 0, y: 0}, {z: gap * 0.4, y: top}, {z: gap, y: top}] }};
   }
-  const climb = Math.abs(rise) > 4.2 && base.archetype !== 'stairs';
-  const archetype = airLift ? 'airlift' : climb ? 'lift' : base.archetype;
-  const gap = (archetype === 'lift' || archetype === 'airlift') ? Math.min(base.gap, 1.8)
-    : Math.max(base.gap, stairsGap(rise, archetype === 'stairs'));
-  const profile = {...base, archetype, gap, rise};
-  if (archetype === 'lift' || archetype === 'airlift') {
-    const top = Math.abs(rise);
-    profile.layout = { route: archetype === 'airlift'
-      ? [{z: 0, y: 0}, {z: gap * 0.3, y: top * 0.5}, {z: gap * 0.65, y: top * 0.9}, {z: gap, y: top}]
-      : [{z: 0, y: 0}, {z: gap * 0.4, y: top}, {z: gap, y: top}] };
-  } else {
-    profile.layout = staircasePlan(rise, gap);
+  if (airLift) {
+    const gap = Math.min(base.gap, 1.8), top = Math.abs(rise);
+    return {...base, archetype: 'airlift', gap, rise,
+      layout: { route: [{z: 0, y: 0}, {z: gap * 0.3, y: top * 0.5}, {z: gap * 0.65, y: top * 0.9}, {z: gap, y: top}] }};
   }
+  if (base.archetype === 'stairs' && Math.abs(rise) >= 2.55) {
+    // One storey only (<= 3.4 m): the shared one-storey fire-stairs plan.
+    const layout = firePlan(rise);
+    return {...base, layout, gap: layout.gap, rise, half: 2.55};
+  }
+  const gap = Math.max(base.gap, stairsGap(rise, base.archetype === 'stairs'));
+  const profile = {...base, gap, rise};
+  profile.layout = staircasePlan(rise, gap);
   return profile;
 }
 
@@ -405,6 +411,13 @@ export function connectorSurfaceTexture() {
 }
 function buildConnector(profile, exitA, enterA, kind) {
   const {archetype, gap, rise, half: profileHalf, height: profileHeight} = profile;
+  const floors = Math.max(2, profile.floors || 2);
+  // Train boarding has no corridor and no added leaves: the parked carriage's
+  // own side doors are the only doors.
+  if (archetype === 'train-boarding' || profile.noConnector) {
+    const group = new THREE.Group(); group.name = 'area-connector';
+    return {group, owned: [], doors: [], half: profileHalf ?? 1.15, height: profileHeight ?? 2.45, gap, rise};
+  }
   const group = new THREE.Group();
   group.name = 'area-connector';
   group.position.set(exitA.pos.x, exitA.floorY, exitA.pos.z);
@@ -566,6 +579,13 @@ function buildConnector(profile, exitA, enterA, kind) {
     const leaf = box(1.06, 2.62, 0.1, side * 0.58, rise + 1.31, gap - 0.34, leafMat);
     doors.push({leaf, side});
   }
+  if (archetype === 'lift') {
+    // Roof-access lift: closed landing doors at the lower end too, and a floor
+    // counter with one lit segment per storey beside the upper doorway.
+    for (const side of [-1, 1]) doors.push({leaf: box(1.06, 2.62, 0.1, side * 0.58, 1.31, 0.24, leafMat), side});
+    box(0.56, 0.24 + floors * 0.09, 0.05, -half + 0.5, rise + 1.62, gap - 0.36, metal);
+    for (let i = 0; i < floors; i++) box(0.3, 0.03, 0.04, -half + 0.5, rise + 1.5 + i * 0.09, gap - 0.33, lamp);
+  }
   // One soft practical light so the link reads under either lighting rig.
   const lamps=Math.max(2,Math.ceil(gap/4));
   for(let i=0;i<lamps;i++){
@@ -669,7 +689,6 @@ function createTransitionBackground(host, fromBg, toBg, fromIntensity = 1, toInt
 function createSampler(stage) {
   const {hostPts, cum, total, heading, M, kHandoff, handoffFrac, doors, gatePos, lights, fromScene, toScene, host, fromRoot, toRoot} = stage;
   const fromBg = stage.fromSky ?? fromScene.background, toBg = stage.toSky ?? toScene.background;
-  const trainArrival = stage.trainArrival || null;
   const colorLerp = (fromBg?.isColor && toBg?.isColor) ? new THREE.Color() : null;
   const mixStart = Number.isFinite(stage.mixStart) ? stage.mixStart : 0;
   const mixEnd = Number.isFinite(stage.mixEnd) && stage.mixEnd > mixStart ? stage.mixEnd : Math.max(mixStart + 1e-4, handoffFrac || 1);
@@ -744,26 +763,10 @@ function createSampler(stage) {
   }
   function sample(k) {
     const t = clamp01(k);
-    let pathT = t, ta = null;
-    if (trainArrival) {
-      // The train rolls out of the tunnel, brakes at the platform portal,
-      // opens its side doors, and only then does the camera start to board.
-      ta = t * stage.dur;
-      const a = clamp01(ta / Math.max(0.01, trainArrival.arriveDur));
-      const ease = 1 - Math.pow(1 - a, 3);
-      const offset = -trainArrival.slide * (1 - ease);
-      trainArrival.offset = offset;
-      toScene.position.z = offset;
-      if (!stage.activated) {
-        const open = smooth(clamp01((ta - trainArrival.doorsFrom) / Math.max(1e-4, trainArrival.doorsTo - trainArrival.doorsFrom)));
-        for (const {leaf, side} of doors) leaf.position.x = side * (0.58 + 1.18 * open);
-      }
-      pathT = ta <= trainArrival.boardAt ? 0 : clamp01((ta - trainArrival.boardAt) / Math.max(1e-3, trainArrival.boardDur));
-    }
-    const p = railProgress(pathT, 0.14);
+    const p = railProgress(t, 0.14);
     const posHost = V(sampleTransfer(hostPts.map(p => p.toArray()), p));
     const head = sampleHeading(heading, p);
-    const leg = pathT < kHandoff ? 'host' : 'destination';
+    const leg = t < kHandoff ? 'host' : 'destination';
     // Crossfade only from the physical exit gate to the destination threshold;
     // source lights/background stay at full strength during the whole room walk.
     const mix = clamp01((p - mixStart) / Math.max(1e-5, mixEnd - mixStart));
@@ -774,23 +777,9 @@ function createSampler(stage) {
         sourceOpen=Math.max(sourceOpen,smooth((5-posHost.distanceTo(stage.sourceGate))/3));
         for(const {leaf,side,axis='x'} of stage.sourceLeaves)leaf.position[axis]=side*(.58+1.19*sourceOpen);
       }
-      if (!trainArrival) {
-        const gateDist = posHost.distanceTo(gatePos);
-        const open = smooth((4.3 - gateDist) / 2.5);
-        for (const {leaf, side} of doors) leaf.position.x = side * (0.58 + 1.18 * open);
-      }
-    }
-    if (trainArrival && ta < trainArrival.boardAt) {
-      // The eye waits on the platform while the train arrives and its doors
-      // open: hold the departure spot and turn to watch the doorway come in.
-      const movingDoor = M.apply(new THREE.Vector3(stage.enterA.pos.x, stage.enterA.eye ?? TRANSITION_EYE, stage.enterA.pos.z + trainArrival.offset));
-      const w = smooth(clamp01((ta - 0.25) / 1.35));
-      const lookPoint = trainArrival.baseLookPoint.clone().lerp(movingDoor, w);
-      const cam = posHost;
-      const dir = lookPoint.sub(cam);
-      if (dir.lengthSq() < 1e-6) dir.copy(trainArrival.combatDir);
-      dir.normalize();
-      return { cam, look: cam.clone().add(dir), yaw: Math.atan2(dir.z, dir.x), pitch: Math.atan2(dir.y, Math.hypot(dir.x, dir.z)), leg: 'host', mix, posHost };
+      const gateDist = posHost.distanceTo(gatePos);
+      const open = smooth((4.3 - gateDist) / 2.5);
+      for (const {leaf, side} of doors) leaf.position.x = side * (0.58 + 1.18 * open);
     }
     let cam, yaw, pitch;
     if (leg === 'host') {
@@ -805,99 +794,6 @@ function createSampler(stage) {
   return {sample, setMix};
 }
 
-// Night Line boarding: the subway platform is empty and the destination's own
-// carriage scene (the one the next area is fought in) rolls out of the tunnel
-// mouth, brakes at the platform portal, opens its side doors, and only then
-// does the camera walk onboard.
-const TRAIN_SLIDE = 90, TRAIN_ARRIVE = 4.0, TRAIN_DOORS_FROM = 4.3, TRAIN_DOORS_TO = 5.1;
-function setupTrainArrival(stage, depSet, fromWave, toWave, kind, gaze) {
-  const room = fromWave?.arcadeLayout?.rooms?.at(-1);
-  if (!room || !stage?.M || !stage?.enterA || !stage?.toScene || !stage?.host) return false;
-  const {M, enterA, host, toScene} = stage;
-  const cs = Math.cos(room.yaw || 0), sn = Math.sin(room.yaw || 0);
-  const cx = room.center.x, cz = room.center.z;
-  const toRoom = v => { const dx = v.x - cx, dz = v.z - cz; return {x: dx * cs - dz * sn, z: dx * sn + dz * cs}; };
-  const at = (x, y, z) => M.apply(new THREE.Vector3(x, y, z));
-  const O = toRoom(at(0, 0, 0));
-  const rFace = toRoom(new THREE.Vector3(stage.exitA.pos.x, 0, stage.exitA.pos.z));
-  const fy = room.floorY || 0, rh = room.walkHalfW || 7.4, hd = room.halfD || 13;
-  const xC = O.x, xClip = rFace.x + 0.04, xFar = xC + 4.45, xFarC = xC + 4.30;
-  const zMouth = -hd, zEntry = hd;
-  // Reuse the platform room's own generated materials so the track cut and
-  // tunnel mouth match the source scene right at the clip plane.
-  let seam = null;
-  stage.fromScene?.traverse?.(o => { if (!seam && o.userData?.subwaySeam) seam = o.userData.subwaySeam; });
-  const own = [];
-  const std = (s, color) => { const m = new THREE.MeshStandardMaterial({color: s?.color ?? color, roughness: s?.roughness ?? .85, metalness: s?.metalness ?? .1}); own.push(m); return m; };
-  const bas = color => { const m = new THREE.MeshBasicMaterial({color}); own.push(m); return m; };
-  const mFloor = std(seam?.floor, 0x162937), mWall = std(seam?.wall, 0x556470),
-        mCeil = std(seam?.ceil, 0x0e0b16), mChrome = std(seam?.chrome, 0x6b7685),
-        mDark = std(seam?.dark, 0x1b2230), mConcrete = std(null, 0x4d5767);
-  const mTunnel = bas(0x070a0e), mCap = bas(0x010203);
-  const mLamp = new THREE.MeshBasicMaterial({color: seam?.lamp ?? 0x45bde3, toneMapped: false});
-  own.push(mLamp);
-  const frame = new THREE.Group();
-  frame.name = 'train-arrival';
-  frame.position.set(cx, 0, cz);
-  frame.rotation.y = room.yaw || 0;
-  const add = (w, h, d, x, y, z, m) => {
-    const geo = new THREE.BoxGeometry(w, h, d); own.push(geo);
-    const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); frame.add(o); return o;
-  };
-  // Platform floor reaches its real edge; the source scene was cut at the
-  // departure face, so the strip from that plane to the edge is restored.
-  const edgeW = Math.max(0.05, rh - xClip);
-  add(edgeW, 0.16, zEntry - zMouth, (xClip + rh) / 2, fy - 0.08, (zMouth + zEntry) / 2, mFloor);
-  add(0.12, 0.60, zEntry - zMouth, rh + 0.05, fy - 0.30, (zMouth + zEntry) / 2, mDark);
-  // Track bed, rails and sleepers through the platform cut.
-  const bedD = (zEntry + 0.6) - (zMouth - 0.56);
-  add(xFar - xClip, 0.20, bedD, (xClip + xFar) / 2, fy - 0.67, (zMouth - 0.56 + zEntry + 0.6) / 2, mFloor);
-  for (const x of [-0.72, 0.72]) add(0.105, 0.10, zEntry - zMouth, xC + x, fy - 0.48, (zMouth + zEntry) / 2, mChrome);
-  for (let z = zMouth + 0.48; z < zEntry - 0.3; z += 0.72) add(2.3, 0.09, 0.19, xC, fy - 0.54, z, mDark);
-  // Far station/tunnel wall, overhead soffit and the mouth headwall.
-  add(0.18, 5.0, zEntry - zMouth, xFarC, fy + 1.90, (zMouth + zEntry) / 2, mWall);
-  add(xFar - xClip + 0.05, 0.22, zEntry - zMouth, (xClip + xFar + 0.05) / 2, fy + 4.51, (zMouth + zEntry) / 2, mCeil);
-  add(xFar - xClip, 2.2, 0.36, (xClip + xFar) / 2, fy + 5.30, zMouth - 0.18, mWall);
-  add(rh - xClip, 4.8, 0.36, (xClip + rh) / 2, fy + 1.80, zMouth - 0.18, mWall);
-  add(xFar - rh + 0.05, 0.26, 0.34, (rh + xFar) / 2, fy + 4.27, zMouth - 0.02, mConcrete);
-  add(1.4, 0.10, 0.08, (rh + xFar) / 2, fy + 3.90, zMouth + 0.36, mLamp);
-  // Short dark tunnel lip and an opaque black cap: the train emerges from
-  // darkness inside a real mouth rather than appearing on the track.
-  add(xFar - xClip, 0.20, 0.56, (xClip + xFar) / 2, fy - 0.57, zMouth - 0.28, mTunnel);
-  add(xFar - xClip, 0.20, 0.56, (xClip + xFar) / 2, fy + 4.50, zMouth - 0.28, mTunnel);
-  add(0.20, 5.1, 0.56, xFarC, fy + 2.0, zMouth - 0.28, mTunnel);
-  add(xFar - xClip, 5.2, 0.10, (xClip + xFar) / 2, fy + 1.95, zMouth - 0.56, mCap);
-  host.add(frame);
-  // The carriage's own tunnel slabs/lights travel with it; hide them while it
-  // rolls in and let the static tunnel stand in until activate().
-  const dressing = [];
-  toScene.traverse(o => {
-    if (o.isMesh && o.userData?.trainTunnel) { dressing.push(o); o.visible = false; }
-  });
-  const boardDur = Math.max(1.15, stage.dur || 1.15);
-  const arrival = {
-    slide: TRAIN_SLIDE, arriveDur: TRAIN_ARRIVE,
-    doorsFrom: TRAIN_DOORS_FROM, doorsTo: TRAIN_DOORS_TO,
-    boardAt: TRAIN_DOORS_TO, boardDur, offset: -TRAIN_SLIDE, cleaned: false,
-    frame, owned: own, dressing,
-    combatDir: gaze.combatDir.clone(),
-    baseLookPoint: stage.hostPts[0].clone().add(gaze.combatDir.clone().multiplyScalar(18)),
-  };
-  stage.trainArrival = arrival;
-  stage.dur = arrival.boardAt + boardDur;
-  toScene.position.z = -TRAIN_SLIDE;
-  return true;
-}
-function cleanupTrainArrival(stage) {
-  const a = stage.trainArrival;
-  if (!a || a.cleaned) return;
-  a.cleaned = true;
-  try { stage.toScene.position.z = 0; } catch (e) { /* detached */ }
-  for (const o of a.dressing) o.visible = true;
-  a.frame.removeFromParent();
-  for (const o of a.owned) { try { o.dispose?.(); } catch (e) { /* best effort */ } }
-}
-
 // Build the shared host scene for one transition. Returns null when the pair
 // cannot be joined (the caller keeps the legacy transfer as a fallback).
 export function createAreaTransition(opts) {
@@ -910,8 +806,6 @@ export function createAreaTransition(opts) {
   const profile = opts.profile || connectorProfile(kind, {fromWave, toWave, exitA, enterA});
 
   const M = alignEntrance(exitA, enterA, profile.gap, profile.rise);
-  const trainBoardJoin = !!(depSet?.root?.userData?.trainBoard && toWave?.arcadeLayout?.train
-    && fromWave?.arcadeLayout?.rooms?.length && !fromWave.arcadeLayout.train);
 
   // Host path: actual current camera -> source exit -> connector -> dest door
   // -> dest interior -> next combat vantage.
@@ -972,13 +866,6 @@ export function createAreaTransition(opts) {
   if (fromDir.lengthSq() < 1e-6) fromDir.set(0, 0, -1);
   if(depSet.carStop && depSet.parkLook)fromDir.copy(depSet.parkLook).sub(usePts[0]);
   const combatDir = fromDir.clone();
-  if (trainBoardJoin) {
-    // The wait on the platform ends looking at the train doorway, so the walk
-    // begins from exactly that heading instead of snapping from the old aim.
-    const finalDoor = M.apply(new THREE.Vector3(enterA.pos.x, enterA.eye ?? TRANSITION_EYE, enterA.pos.z)).sub(usePts[0]);
-    if (finalDoor.lengthSq() < 1e-6) finalDoor.copy(combatDir);
-    fromDir.copy(finalDoor.normalize());
-  }
   const rawToDir = V(toWave.vantage.look).sub(toTarget);
   if (rawToDir.lengthSq() < 1e-6) rawToDir.set(0, 0, -1);
   const toDirHost = M.applyDir(rawToDir);
@@ -1036,7 +923,7 @@ export function createAreaTransition(opts) {
   const sourcePlane = new THREE.Plane().setFromNormalAndCoplanarPoint(
     axis.clone().negate(), V(exitA.pos).addScaledVector(axis, 0.04));
   const destinationPlane = new THREE.Plane().setFromNormalAndCoplanarPoint(
-    axis.clone(), M.placedPoint.clone().addScaledVector(axis, -(trainBoardJoin ? 0.09 : 0.04)));
+    axis.clone(), M.placedPoint.clone().addScaledVector(axis, -0.04));
   const clippedMeshes = [], clippedMaterials = [];
   function partition(root, plane) {
     const copies = new Map();
@@ -1131,7 +1018,6 @@ export function createAreaTransition(opts) {
     activated: false,
     owns(scn) { return scn === host || scn === fromScene || scn === toScene; },
   };
-  if (trainBoardJoin) setupTrainArrival(stage, depSet, fromWave, toWave, kind, {combatDir});
   const sourceDoorPositions=stage.sourceLeaves.map(({leaf,axis='x'})=>leaf.position[axis]);
   const sampler = createSampler(stage);
   stage.sample = sampler.sample;
@@ -1174,7 +1060,6 @@ export function createAreaTransition(opts) {
     toScene.scale.set(1, 1, 1);
     toScene.updateMatrixWorld(true);
     if (backgroundBlend) backgroundBlend.adopt(toScene);
-    cleanupTrainArrival(stage);
     return toScene;
   };
   stage.release = () => {
@@ -1191,7 +1076,6 @@ export function createAreaTransition(opts) {
       for (const owned of connector.owned) { if (owned?.dispose) owned.dispose(); }
       toScene.position.set(0, 0, 0); toScene.rotation.set(0, 0, 0); toScene.scale.set(1, 1, 1);
     }
-    cleanupTrainArrival(stage);
     if (backgroundBlend) backgroundBlend.dispose();
     host.environment = null;
   };

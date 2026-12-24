@@ -64,7 +64,7 @@ function buildPair(from, to, decorateScenes = null) {
 }
 
 function checkStage(pair, label) {
-  const {stage, exitA, enterA, profile, cam, look, to, toScene} = pair;
+  const {stage, depSet, exitA, enterA, profile, cam, look, to, toScene} = pair;
   assert(stage, `${label}: shared stage must build`);
   const {M} = stage;
   // 1. Rigid alignment: destination entrance plane sits `gap` along source exit.
@@ -103,7 +103,11 @@ function checkStage(pair, label) {
   assert(Math.abs(after.pitch - before.pitch) < 0.02, `${label}: pitch continuous across activation`);
   // 3. Start and end poses match the real cameras exactly.
   const start = stage.sample(0), end = stage.sample(1);
-  assert(start.cam.distanceTo(cam) < 0.06, `${label}: starts at the live camera`);
+  // A car-stop departure brakes to the kerb in the live scene before the walk
+  // starts, so its rail begins at the parked point; everything else starts at
+  // the live combat camera.
+  const startCam = depSet?.carStop ? V(depSet.carStop.park) : cam;
+  assert(start.cam.distanceTo(startCam) < 0.06, `${label}: starts at the live camera`);
   const startDir = start.look.clone().sub(start.cam).normalize();
   const wantStart = look.clone().sub(cam).normalize();
   assert(startDir.dot(wantStart) > 0.995, `${label}: preserves start heading`);
@@ -272,6 +276,9 @@ assert.notEqual(vcopSceneKey('tower', {...lay, id: lay.id + '-b'}), vcopSceneKey
   assert.equal(connectorFloor.material.map, null, 'connector floor is not covered by a contrasting tile texture');
   const roomFloorColors = new Set();
   pair.fromScene.traverse(o => {
+    // Full-width room slabs only: the generated indoor connector floor is the
+    // one deliberately contrasting finish.
+    if (!(o.geometry?.parameters?.width >= 10)) return;
     const mats = Array.isArray(o.material) ? o.material : [o.material];
     for (const mat of mats) if (mat?.userData?.silentVesperRoomFloor) roomFloorColors.add(mat.color.getHex());
   });
@@ -303,6 +310,9 @@ assert.notEqual(vcopSceneKey('tower', {...lay, id: lay.id + '-b'}), vcopSceneKey
     assert(stage, `repeat ${i}: stage built`);
     stage.sample(0.3); stage.sample(0.8);
     stage.activate();
+    // The background blend is adopted by the live destination on activate; it
+    // has to leave with the host so repeated joins do not pile meshes up.
+    stage.release();
     // Departure geometry owned by the source scene is the caller's to clean up.
     const dep = fromScene.getObjectByName('mission-departure');
     if (dep) fromScene.remove(dep);

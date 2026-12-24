@@ -1,6 +1,8 @@
 // Positive z points through the entrance. The third bay is the exit corridor.
+// One storey only: roof and tower access rides the enclosed lift.
 export function firePlan(rise) {
-  const floors=Math.max(1,Math.floor(Math.abs(rise)/2.65));
+  if(Math.abs(rise)>3.4)throw new Error('firePlan: taller climbs use the lift');
+  const floors=1;
   const n=Math.max(4,Math.round(Math.abs(rise)/floors/.34));
   const a=2,b=a+n*.30,gap=b+4,dy=rise/(2*floors),route=[],parts=[];
   const point=(x,y,z)=>route.push({x,y,z});

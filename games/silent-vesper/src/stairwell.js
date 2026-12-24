@@ -2,13 +2,12 @@
 // The maps swap while the camera is halfway up, so there is nothing to hide
 // with a fade. Local frame: floor entrance at the origin, climbing toward -z.
 import * as THREE from 'three';
-import {firePlan} from './fire-stairs.js?v=sv164';
+import {firePlan} from './fire-stairs.js?v=sv165';
 const plan=firePlan(3.06);
 export const STAIR={...plan,length:plan.gap,eye:1.62};
-export const isContinuousClimb=(from,to)=>{
- const r=from?.arcadeLayout?.rooms?.at(-1);
- return !!(from?.mode==='vcop'&&!from.roofExtraction&&to?.roofExtraction&&r?.enclosed&&!from.arcadeLayout.train);
-};
+// Roof access now rides the enclosed lift (area-streaming connectorProfile):
+// there is no continuous stairwell climb between areas any more.
+export const isContinuousClimb=()=>false;
 export function buildStairwell(){
  const g=new THREE.Group();g.name='stairwell';
  // Unlit, unfogged materials look the same whichever scene's lights are active.
