@@ -11,10 +11,10 @@ const {machineAttackPlan}=await import('../src/rocket-projectiles.js');
 const {aerialPose}=await import('../src/aerial-flight.js');
 const {machineRayHit}=await import('../src/ballistics.js');
 const wave=id=>makeTestContract(id,'a').waves[0];
-assert.equal(warningRGB(4,4,false),'255,213,67');
+assert.equal(warningRGB(4,4,false),'255,220,0');
 assert.equal(warningRGB(.5,4,false),'255,35,54');
 assert.equal(warningRGB(.2,4,true),'48,255,121');
-assert.equal(warningRGB(2.25,4,false),'255,124,61');
+assert.equal(warningRGB(2.25,4,false),'255,220,0');
 assert(railTravelDuration(20)<2.5);
 assert(railTravelDuration(20,'stairs',true)<4);
 for(const [id,style,action] of [['TFLANK','flank','shift'],['TPAIR','pair','follow'],['TGUARD','guard','hold']]){

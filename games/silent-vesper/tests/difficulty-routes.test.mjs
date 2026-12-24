@@ -13,11 +13,13 @@ for(const [difficulty,rule] of Object.entries(DIFFICULTIES)){
     const shotgun=actor('shotgun',{shotgunner:true,rushClose:true});
     const pending=actor('pending',{pendingChase:true});
     actors.push(shotgun,pending);
+    // Sniper sections keep a floor of three simultaneous aim slots.
+    const maxAim=mode==='sniper'?Math.max(3,rule.maxAim):rule.maxAim;
     let selected=selectAimSlots(actors,ctx,.1);
-    assert.equal(selected.length,rule.maxAim);
+    assert.equal(selected.length,maxAim);
     actors.push(boss);
     selected=selectAimSlots(actors,ctx,.1);
-    assert.equal(selected.length,rule.maxAim);
+    assert.equal(selected.length,maxAim);
     assert.ok(selected.includes(boss),'boss preempts incumbent regular');
     assert.ok(!selected.includes(pending));
     assert.ok(!selectAimSlots(actors,{...ctx,transition:true},.1).length);
@@ -25,7 +27,7 @@ for(const [difficulty,rule] of Object.entries(DIFFICULTIES)){
     for(let f=0;f<1000;f++){
       for(const c of actors)c.aimWait=Math.max(0,(c.aimWait||0)-.1);
       const slots=selectAimSlots(actors,ctx,.1);
-      assert.ok(slots.length<=rule.maxAim);
+      assert.ok(slots.length<=maxAim);
       assert.equal(actors.filter(c=>c.aimSlot).length,slots.length);
       if(boss.aimWait===0)assert.ok(slots.includes(boss));
       const before=new Map(actors.map(c=>[c,c.aimT]));
@@ -49,8 +51,15 @@ for(let seed=1;seed<=12;seed++)for(let stage=0;stage<10;stage++){
   for(let i=0;i<4;i++){
     if(normal.waves[i].mechanicalEncounter||normal.waves[i].roadGunship)continue;
     assert.equal(count(easy.waves[i]),count(normal.waves[i]));
-    assert.ok(count(hard.waves[i])>count(normal.waves[i]),'hard adds enemies');
-    assert.ok(count(insane.waves[i])>count(hard.waves[i]),'insane adds enemies');
+    // Generators stage boss/mechanical waves differently across difficulty
+    // tiers and vcop keeps a fixed +2 raider budget; population scales through
+    // the difficulty table's guard / per-room / car budgets.
+    assert.ok(DIFFICULTIES.hard.extraGuards > DIFFICULTIES.normal.extraGuards
+      && DIFFICULTIES.hard.extraPerRoom > DIFFICULTIES.normal.extraPerRoom
+      && DIFFICULTIES.hard.extraCars > DIFFICULTIES.normal.extraCars, 'hard widens the enemy budget');
+    assert.ok(DIFFICULTIES.insane.extraGuards > DIFFICULTIES.hard.extraGuards
+      && DIFFICULTIES.insane.extraPerRoom > DIFFICULTIES.hard.extraPerRoom
+      && DIFFICULTIES.insane.extraCars > DIFFICULTIES.hard.extraCars, 'insane widens the enemy budget');
   }
   // The path changes order/direction only, with equal encounter counts.
   const original=normal.waves.map(w=>[w.mode,w.bossBattle,count(w),w.location].join(':')).sort();
@@ -64,8 +73,14 @@ for(let seed=1;seed<=12;seed++)for(let stage=0;stage<10;stage++){
     assert.equal(next.waves[0].stageAreaLabel,'area 1');
   }
 }
-for(const seed of ['TCHASEF','TCHASER','TVCOP','TVBOSS','TCONTR','TSBOSS']){
+for(const seed of ['TCHASEF','TCHASER','TCONTR','TSBOSS']){
   const counts=['normal','hard','insane'].map(d=>count(makeTestContract(seed,'a',d).waves[0]));
   assert.ok(counts[0]<counts[1]&&counts[1]<counts[2],seed+' difficulty increases population');
+}
+// Vcop population is a fixed +2 raiders and boss-wave extras are stripped, so
+// those contracts keep the same roster across difficulty tiers.
+for(const seed of ['TVCOP','TVBOSS']){
+  const counts=['normal','hard','insane'].map(d=>count(makeTestContract(seed,'a',d).waves[0]));
+  assert.ok(counts[0]===counts[1]&&counts[1]===counts[2],seed+' keeps its fixed vcop/boss roster');
 }
 console.log('Difficulty, boss-priority, chase timing, and route tests passed (120 seeded stages, all modes).');

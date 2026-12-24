@@ -7,7 +7,7 @@
 // Gameplay coordinates remain local to each environment: the destination is
 // transformed only while it is parented into the host, then handed back with
 // identity transforms when the player crosses its doorway.
-import {firePlan} from './fire-stairs.js?v=sv163';
+import {firePlan} from './fire-stairs.js?v=sv164';
 import * as THREE from 'three';
 import {createNightSkyDome, NIGHT_SKY_BG} from './night-sky.js?v=sv162';
 import {sampleTransfer, roundTransferPath} from './mission-transit.js?v=sv124';
@@ -684,7 +684,9 @@ function createSampler(stage) {
     if (!Number.isFinite(t)) return;
     if (t===lastMix || (t>0 && t<1 && Math.abs(t-lastMix)<.0005)) return;
     lastMix = t;
-    for (const l of lights) l.light.intensity = l.base * (l.side === 'from' ? (1 - t) : t);
+    // Local practicals stay at full strength through the walk; only the big
+    // scene rigs crossfade. (Handoff: local lights stay on.)
+    for (const l of lights) l.light.intensity = l.local ? l.base : l.base * (l.side === 'from' ? (1 - t) : t);
     for(const light of stage.connector.children) if(light.isPointLight)
       light.intensity=22*4*t*(1-t);
     if (backgroundBlend) {

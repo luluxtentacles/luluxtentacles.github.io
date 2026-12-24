@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 
 const source = readFileSync(new URL('../src/area-streaming.js', import.meta.url), 'utf8');
-const clip = source.slice(source.indexOf('function buildTunnelClip'), source.indexOf('export function createAreaTransition'));
-assert.match(clip, /n\.negate\(\);\s*return new THREE\.Plane/);
-assert.match(clip, /new THREE\.Vector3\(0, 1, 0\), new THREE\.Vector3\(0, yLow, 0\)/);
-assert.match(clip, /new THREE\.Vector3\(0, -1, 0\), new THREE\.Vector3\(0, yHigh, 0\)/);
-assert.match(clip, /sourceCap:[\s\S]*axis\.clone\(\)/);
-assert.match(clip, /destCap:[\s\S]*axis\.clone\(\)\.negate\(\)/);
+assert.doesNotMatch(source, /function buildTunnelClip/, 'the tunnel clip prism was retired for hosted scene clipping');
+const transition = source.slice(source.indexOf('export function createAreaTransition'), source.indexOf('// Compile the real clipped-material shaders'));
+assert.match(transition, /setFromNormalAndCoplanarPoint[\s\S]{0,160}destinationPlane/, 'join partitions at the doorway planes');
+assert.match(transition, /clippingPlanes/, 'source and destination are clipped at their doorway planes');
+assert.match(transition, /stage\.suspend = \(\) => \{[\s\S]*?suspendPartitions\(\)/, 'preload suspends clipping while the old area is shown');
+assert.match(transition, /stage\.resume = \(\) => \{[\s\S]*?applyPartitions\(\)/, 'the host re-applies clipping on commit');
 
 const game = readFileSync(new URL('../src/game.js', import.meta.url), 'utf8');
 assert.match(game, /const pending = S\.routePending \? \[S\.routePending\] : \[\]/);

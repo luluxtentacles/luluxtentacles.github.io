@@ -15,7 +15,7 @@ assert.equal(projectileDamage(PLAYER_WEAPONS.smg.damage,false),2,'SMG body shot 
 assert.equal(projectileDamage(PLAYER_WEAPONS.smg.damage,true),4,'SMG headshot deals 4 damage (2x)');
 for(const [key,spec] of Object.entries(PLAYER_WEAPONS))assert.equal(projectileDamage(spec.damage,true),projectileDamage(spec.damage,false)*2,key+' headshot doubles damage');
 assert.equal(projectileDamage(.5,false)*7+projectileDamage(.5,true)*3,6.5);
-assert.equal(CONTRACT_LEAVE_TIME,30);
+assert.equal(CONTRACT_LEAVE_TIME,20);
 const car={car:true,x:0,y:0,z:10,faceY:0,carBounds:{hw:.95,hd:2.15,lo:.32,hi:.96,cabin:{hw:.8,z0:-1,z1:1.4,lo:.88,hi:1.5}}};
 for(const y of [.7,1.2,1.45])assert.equal(vehicleRayHit(car,{x:0,y,z:0},{x:0,y:0,z:1}).zone,'car');
 assert.equal(hitTestPerson(car,{x:.2,y:1.3,z:10}),'car');

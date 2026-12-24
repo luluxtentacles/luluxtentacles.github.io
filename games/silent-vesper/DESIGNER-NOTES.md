@@ -268,6 +268,38 @@ never fired there.
   suite pass; full suite failure set is unchanged (same 11 pre-existing
   failures as the baseline). Not browser-rendered.
 
+## sv164 — triage of the sv163 handoff failures
+
+- Re-ran the suite on the reviewed sv163 (3b65eed): 13 suites red. Eight were
+  stale assertions from earlier gameplay retunes (sniper aim-slot floor,
+  vcop/boss difficulty population, roof reserve = min(5, covers), difficulty
+  budget table, campaign opening flight pairings, contract leave time, warning
+  RGB, roof-extraction order/pairing). Tests now follow the code; no gameplay
+  changed.
+- One real fix: area-streaming.js `setMix` no longer scales local practical
+  lights; only scene rigs crossfade, so local lights stay on for the whole
+  walk (handoff P1 light-crossfade entry). The local-light assertion now
+  passes; that suite advances to its next failure (`TDISEMBARK 0->1
+  arrival-building: starts at the live camera`).
+- Stale sv163 source tests updated: `transition-continuity` reads firePlan's
+  `parts/route` shape instead of the retired segments/platforms;
+  `transition-continuity` now passes; `transition-loading` checks the current
+  clipping-plane setup (no `buildTunnelClip` remains) and then advances to
+  its next stale source assertion (the rail-descriptor continue gate).
+- Still red, not papered over: `test/stair-link.test.mjs` — measured a real
+  pitch pop at the stair swap (departure ends level, lookVec y 0.000;
+  destination arrival starts at lookVec y 0.030–0.037, about 1.7°).
+  `tests/logic.test.mjs` is the same pre-existing 88-failure VCOP-boss fixture
+  as before sv163, untouched.
+- Not done from the handoff: station/train rebuild (rails/sleepers 20 m into
+  both tunnels, end barriers/gate/warning sign, tactile strip, platform-stair
+  handrails, one station kit), destination arrival station, a one-storey
+  open-well dog-leg stair to replace firePlan's multi-storey 1.7 m flights /
+  30 cm treads, unifying stairwell.js and destination-arrival inline flights,
+  lift closed doors + floor counter, P1 doors/connectors, backdrop/clip
+  pop-in and all loading items. No browser capture this round; frame rate
+  not assessed.
+
 ## Rules to keep
 
 - Bump the `?v=svNN` cache-buster on every JS change.

@@ -102,8 +102,9 @@ const rigLevel = (from, to, kind) => !!((to?.airborne && !AIR_LIFT.includes(kind
   const rise = enterA.floorY - sourceExitAnchor(dep).floorY;
   assert.ok(rise > 12, `tower climb has real elevation (${rise.toFixed(1)} m)`);
   assert.equal(stage.profile.archetype, 'stairs');
-  assert.ok(stage.profile.layout.segments.length >= 4, 'tower climb uses multiple flights');
-  assert.ok(stage.profile.layout.platforms.length === stage.profile.layout.segments.length + 1, 'each flight lands on a deck');
+  const stairFloors = stage.profile.layout.parts.filter(p => p[6] === 'floor');
+  assert.ok(stairFloors.length >= 8, 'tower climb uses multiple flights');
+  assert.ok(new Set(stairFloors.map(p => +p[4].toFixed(2))).size >= 5, 'each storey lands on its own deck');
   let prev = stage.sample(0).posHost, maxStep = 0;
   const deckYs = new Set();
   for (let i = 1; i <= 360; i++) {

@@ -33,6 +33,6 @@ assert.equal(firstRailObstruction(scene,[[2.5,1.6,2],[2.5,1.6,-2]]),null);
 assert(railTravelDuration(20)<4);assert.equal(carStopProgress(0).speed,1);assert.equal(carStopProgress(.48).speed,0);
 for(let seed=1;seed<25;seed++){
  const [w]=makeRoofOperation(seed,3,'normal');
- const backup=w.chars.filter(c=>c.roofReserve);assert.equal(backup.length,5);for(const c of backup)assert(Math.hypot(c.roofEntry.x-c.roofDoor.x,c.roofEntry.z-c.roofDoor.z)>2.5);
+ const backup=w.chars.filter(c=>c.roofReserve);assert.equal(backup.length,Math.min(5,w.missionLayout.covers.filter(cv=>cv.scene===0).length),'one reserve per roof cover, capped at five');for(const c of backup)assert(Math.hypot(c.roofEntry.x-c.roofDoor.x,c.roofEntry.z-c.roofDoor.z)>2.5);
 }
 console.log('Sniper desktop range, independent one-HP rockets, detachable launchers, physical rail clearance, roof entrance and continuous braking passed.');

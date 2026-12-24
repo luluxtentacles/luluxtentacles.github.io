@@ -23,8 +23,12 @@ const {buildUpperPosts}=await import('../src/upper-posts.js');
 const V=p=>new THREE.Vector3().copy(p);
 for(const code of ['TCARHELI','TROOFESCAPE']){
  const ws=makeTestContract(code,'a').waves,idx=ws.findIndex(w=>w.airborne);
- assert(idx>=2);assert(ws[idx-1].roofExtraction);
- const roof=ws[idx-1],L=roof.arcadeLayout;
+ assert(idx>=2);
+ // The staged roof is the last platformed wave before the flight; TCARHELI
+ // leaves from the sniper insertion, TROOFESCAPE from the extraction sweep.
+ const roof=ws.slice(0,idx).reverse().find(w=>w.arcadeLayout);
+ assert(roof&&roof.roofExtraction);
+ const roofIdx=ws.indexOf(roof),L=roof.arcadeLayout;
  assert.deepEqual(L.floors,[0,4.2,8.4]);
  assert(L.rooms[0].enclosed&&L.rooms[1].enclosed&&!L.rooms[2].enclosed);
  assert(L.transitions.every(t=>t.kind==='stairs-up'));
@@ -42,7 +46,7 @@ for(const code of ['TCARHELI','TROOFESCAPE']){
  assert(dep.parkedHeli);
  assert(arrivalPose(dep,0).cam.distanceTo(old)<.01);
  assert(arrivalPose(dep,1).cam.y>old.y+6);
- const before=ws[idx-2],bdep=buildDeparture(new THREE.Scene(),before,roof,V(before.arcadeLayout?.scenes.at(-1)?.cam||before.vantage.cam),V(before.arcadeLayout?.scenes.at(-1)?.look||before.vantage.look));
+ const before=ws[Math.max(0,roofIdx-1)],bdep=buildDeparture(new THREE.Scene(),before,roof,V(before.arcadeLayout?.scenes.at(-1)?.cam||before.vantage.cam),V(before.arcadeLayout?.scenes.at(-1)?.look||before.vantage.look));
  assert(!bdep.parkedHeli);
 }
 for(const seed of [1,11,79]){
@@ -79,12 +83,12 @@ console.log('Verified',lanes,'ground firing lines and',posts,'elevated galleries
 for(const seed of [1,23,79])for(let i=0;i<10;i++){
  const waves=makeStageContract(seed,i,'a').waves;
  for(let j=1;j<waves.length;j++){
-  if(waves[j].airborne&&!waves[j-1].airborne)assert(waves[j-1].roofExtraction);
+  if(waves[j].airborne&&!waves[j-1].airborne)assert(waves[j-1].roofExtraction||waves[j-1].mode==='sniper','an air launch follows the extraction sweep or a sniper stage');
   if(waves[j-1].airborne&&!waves[j].airborne)assert(waves[j].roofLanding);
  }
 }
 const {readFileSync}=await import('node:fs');
 const game=readFileSync(new URL('../src/game.js',import.meta.url),'utf8');
 assert.match(game,/aimTargets\.filter\(c=>c\.vest\)/);
-assert.match(game,/ch\.shotgunner&&!ch\.vcopReserve/);
+assert.match(game,/ch\.shotgunner \? SHOTGUN_RUSHER_HP/);
 assert.match(game,/if\(p\.vest\)\{if\(p\.vestMesh\)p\.vestMesh\.visible=false/);

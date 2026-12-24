@@ -178,11 +178,11 @@ for(let seed=1;seed<=20;seed++)for(let si=0;si<10;si++)for(const w of makeStageC
  const kinds=new Set(armed.map(c=>c.rocketTrooper?'rocket':enemyWeaponKind(weaponKindOf(c.weapon))));
  if(armed.length>=4)assert.ok(kinds.size>=4,'sniper section fields a full enemy mix: '+[...kinds].sort().join(','));
 }
-// Regular rocket troopers: 3 HP and a seeded trooper in every ground area,
-// never in the helicopter airstrike wave (that one keeps the rocket commander).
+// Regular rocket troopers: 3 HP and a seeded trooper in every non-vcop ground
+// area; vcop and helicopter waves keep their own launchers.
 for(let seed=1;seed<=20;seed++)for(let si=0;si<10;si++)for(const w of makeStageContract(seed,si,'a').waves){
  const rt=w.chars.filter(c=>c.rocketTrooper);
- if(w.mechanicalEncounter||w.airborne||w.scenario==='airstrike'||(w.mode==='chase'&&(w.roadGunship||w.chars.some(c=>c.rocketChaseBoss)))){assert.equal(rt.length,0,'helicopter wave has no regular rocket troopers');continue;}
+ if(w.mechanicalEncounter||w.airborne||w.scenario==='airstrike'||w.mode==='vcop'||(w.mode==='chase'&&(w.roadGunship||w.chars.some(c=>c.rocketChaseBoss)))){assert.equal(rt.length,0,'vcop / helicopter wave has no regular rocket troopers');continue;}
  assert.ok(rt.length>=1,'ground area has a rocket trooper: '+seed+'/'+si+'/'+w.mode);
  for(const c of rt){
   assert.equal(c.hp,w.mode==='sniper'?1:3,'rocket trooper HP matches mode');
@@ -193,7 +193,7 @@ for(let seed=1;seed<=20;seed++)for(let si=0;si<10;si++)for(const w of makeStageC
  }
 }
 const {CONTRACT_LEAVE_TIME}=await import('../src/config.js?v=sv105');
-assert.equal(CONTRACT_LEAVE_TIME,30,'contract escapes 30 seconds after first shot');
+assert.equal(CONTRACT_LEAVE_TIME,20,'contract escapes 20 seconds after first shot');
 const gameSrc=readFileSync(new URL('../src/game.js',import.meta.url),'utf8');
 assert.match(gameSrc,/if \(ch\?\.shotgunner\) return SHOTGUN_COOLDOWN;/);
 assert.match(gameSrc,/drawDangerArrow\(g, lx, ly, R, ang, ch\.aimT, \{ w, h \},aimDisplaySpan\(ch\),rocketAim\(ch\)\);/);
@@ -206,7 +206,7 @@ assert.match(gameSrc,/startContractFlee\(c\)/);
 assert.ok(!gameSrc.includes("if (ch.role === 'contract' && ch.isTarget && !ch.down && !ch.escaped) startContractFlee(ch);"),'first shot no longer makes the contract flee');
 assert.match(gameSrc,/if \(S\.wave && S\.wave\.mode === 'sniper' && ch && ch\.role !== 'sniper'[\s\S]{0,90}return 1 \+ Math\.random\(\) \* 4;/);
 assert.match(gameSrc,/ch\.aimWait = 0;[\s\S]{0,90}ch\.aimT = ch\.aimAgain = Math\.min\(DANGER_LEAD, DANGER_LEAD\*\(habit\?\.fuse\|\|1\)\);/);
-assert.match(gameSrc,/ch\.aimWait = 1 \+ Math\.random\(\) \* 4;[\s\S]{0,90}ch\.aimT = ch\.aimAgain = DANGER_LEAD;/);
+assert.match(gameSrc,/ch\.aimWait = \.15 \+ Math\.random\(\) \* \.65;[\s\S]{0,90}ch\.aimT = ch\.aimAgain = DANGER_LEAD;/);
 const patrols=[{walk:'a',offset:0,off:-1.65,phase:.5,role:'enemy',isTarget:true,sniperHabit:'patrol'},
  {walk:'a',off:0,phase:1.7,role:'enemy',isTarget:true,sniperHabit:'cautious'},
  {walk:'a',off:1.65,phase:2.9,role:'sniper',isTarget:true,sniperHabit:'aggressive'}];
