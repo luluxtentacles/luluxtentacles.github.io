@@ -1,5 +1,5 @@
 import {addRoofDistrict} from './roof-district.js?v=sv169';
-import {fillDistrictSteps} from './city-blocks.js?v=sv174';
+import {fillDistrictSteps} from './city-blocks.js?v=sv175';
 import {paintSign} from './signage.js?v=sv107';
 import {addUrbanGround} from './urban-ground.js?v=sv107';
 import { AVENUE_STAIR } from './sniper-nav.js?v=sv107';
@@ -9,9 +9,9 @@ import {dressDistrict} from './district-detail.js?v=sv107';
 import {finishEnvironmentSteps,separateCoplanarWalls} from './scene-art.js?v=sv133';
 // ---------- textures ----------
 import * as THREE from 'three';
-import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv174';
+import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv175';
 import { makeCityKit, addVesperCityBackdrop } from './city-kit.js?v=sv169';
-import { buildSingaporeAvenue, buildSingaporeOutside } from './singapore-outside.js?v=sv174';
+import { buildSingaporeAvenue, buildSingaporeOutside } from './singapore-outside.js?v=sv175';
 
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');

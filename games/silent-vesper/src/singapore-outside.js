@@ -5,12 +5,12 @@
 // Every static part is an InstancedMesh batch, so the whole street is a few
 // dozen draw calls instead of thousands of one-off boxes.
 import * as THREE from 'three';
-import { AVENUE_SPOTS, TAU, mulberry32, REDUCED } from './config.js?v=sv174';
+import { AVENUE_SPOTS, TAU, mulberry32, REDUCED } from './config.js?v=sv175';
 import { AVENUE_STAIR } from './sniper-nav.js?v=sv107';
 import { addUrbanGround } from './urban-ground.js?v=sv107';
 import { dressDistrict } from './district-detail.js?v=sv107';
-import { getQualityTier, qualityCaps } from './quality-tier.js?v=sv174';
-import { THAI_EMBASSY_OSM } from './thai-embassy-osm.js?v=sv174';
+import { getQualityTier, qualityCaps } from './quality-tier.js?v=sv175';
+import { THAI_EMBASSY_OSM } from './thai-embassy-osm.js?v=sv175';
 
 // ---------- small helpers ----------
 function canvasTex(w, h, draw) {
@@ -569,9 +569,10 @@ function addOutsideObstacles(location, add, M) {
       }
     }
     // Gate arch + embassy signs; the 09179 bus stop sits at the world origin.
-    add('box', metal, -13.0, 3.23, 40, 0.3, 0.26, 11.0, 0, 0, 0, 0x2f5a4a);
-    add('plane', signMaterial('ROYAL THAI EMBASSY', '#f0c060'), -12.74, 3.75, 40, 7.2, 1.15, 1, Math.PI / 2, 0, 0);
-    add('plane', signMaterial('370 ORCHARD ROAD', '#f2ead8'), -12.78, 2.2, 22, 3.6, 0.46, 1, Math.PI / 2, 0, 0);
+    // Signs sit on the compound wall either side of the gate — nothing spans
+    // the opening, so every sightline across the road stays clear.
+    add('plane', signMaterial('ROYAL THAI EMBASSY', '#f0c060'), -12.78, 2.42, 20, 6.4, 1.0, 1, Math.PI / 2, 0, 0);
+    add('plane', signMaterial('370 ORCHARD ROAD', '#f2ead8'), -12.78, 2.42, 28.4, 3.6, 0.46, 1, Math.PI / 2, 0, 0);
     add('box', matte, -9.3, 2.62, -1.6, 1.9, 0.1, 3.6, 0, 0, 0, 0x8d9094);
     for (const dz of [-1.6, 1.6]) add('box', metal, -9.3, 1.31, -1.6 + dz, 0.08, 2.6, 0.08, 0, 0, 0, 0x5a6670);
     add('box', matte, -9.7, 0.5, -1.6, 0.42, 0.1, 2.6, 0, 0, 0, 0x7d8186);
@@ -868,11 +869,13 @@ export function buildSingaporeOutside(scene, location = 'avenue') {
     add('box', matte, stairX, 9.305, -30.30, 1.65, 0.20, 1.0, 0, 0, 0, 0x999a9b);
   }
 
-  // pedestrian facade trim (balconies, floor bands, columns, rails)
-  dressDistrict(group, 'avenue', AVENUE_SPOTS);
+  // pedestrian facade trim (balconies, floor bands, columns, rails) — avenue
+  // dressing for the procedural rows; a real-OSM section has no corridor rows
+  // for it to attach to, so it would just float there.
+  if (!sec.osm) dressDistrict(group, 'avenue', AVENUE_SPOTS);
 
   // window alcoves for the authored elevated spots
-  for (const sp of AVENUE_SPOTS) {
+  if (!sec.osm) for (const sp of AVENUE_SPOTS) {
     if (sp.place !== 'elevated' || sp.group !== 'window') continue;
     const sign = Math.sign(sp.x);
     add('box', glow, sign * 10.94, sp.y + 1.12, sp.z, 0.06, 2.3, 2.3, 0, 0, 0, 0xffd9a8);

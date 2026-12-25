@@ -504,6 +504,29 @@ never fired there.
   `node test/run-tests.mjs`: same 26 suites pass, same 6 pre-existing
   upstream failures. Not verified: live browser visual pass.
 
+## sv175 — TTHAI view fix: vantage across the road, looking AT the embassy
+
+- **Why:** loading TTHAI put the sniper camera behind the avenue's facade
+  trim line (dressDistrict 'avenue' at x=±11 with no building rows behind it
+  in an OSM section) and 5 m behind that floating trim — it read as being
+  inside a building. The vantage also never framed the embassy itself.
+- **Avenue-only trim now skips OSM sections**: `dressDistrict(group,'avenue',
+  AVENUE_SPOTS)` and the AVENUE_SPOTS window-alcove loop run only when
+  `!sec.osm`. Drops 4 meshes / ~41k tris from thaiembassy (41 meshes, 82k).
+- **Vantages moved across Orchard Road** (Far East side, x 21–22):
+  the embassy overlook (22, 12.5, 52), the Far East terrace (21, 15, 40),
+  the south balcony (22, 13, 36), each looking at the forecourt
+  (−39.4, 6.5, 43.4 / −40.7, 6.5, 46.2 / −39.1, 6.5, 46.4). All 19 spots
+  and the embassy front sit inside the 16:9 frame from all three.
+- **Gate arch removed; signs on the wall**: the overhead arch + ROYAL THAI
+  EMBASSY board blocked sightlines to spots behind the gate (mid-1/2, lawn-1
+  at 37–39 m). Signs now sit low on the compound wall at z 20 / 28.4.
+- Verified headless: 0/10 wall hits within 3 m of each cam; ray-cast LOS to
+  all 19 spots clear at 1.4 m and 1.8 m from all three vantages; embassy
+  centre ray first-hit = embassy wall (109.8–115.4 m); harness passes
+  (15 chars, 0 outside frustum); `node test/run-tests.mjs` — same 26 suites
+  pass, same 6 pre-existing failures. Not verified: live browser look.
+
 ## Rules to keep
 
 - Bump the `?v=svNN` cache-buster on every JS change.

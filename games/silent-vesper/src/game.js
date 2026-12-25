@@ -27,7 +27,7 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, CAST, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, CONTRACT_LEAVE_TIME, enemyWeaponKind, enemyFireMode, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv174';
+} from './config.js?v=sv175';
 import { difficultyRules, normalizeDifficulty, routeChoices } from './difficulty.js?v=sv107';
 import { aimPriority, eligibleAim, selectAimSlots, releaseAimSlot, chaseAimSeconds, aimHandoffDelay, stepAimHandoff, recordAimHandoff, arcadeThreatVisual } from './aim-budget.js?v=sv133';
 import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv169';
@@ -45,8 +45,8 @@ import { solveArm, poseRappelGrip, poseHostageGrip } from './weapons.js?v=sv108'
 import { describeAppearance } from './appearance.js?v=sv107';
 import { loadModels, createPersonRig, setAnim, poseArmedArms, updateLocomotion } from './characters.js?v=sv120';
 import {loadEnvironmentArt,applyPhotoSky} from './art-images.js?v=sv152';
-import { detectQualityTier, qualityCaps } from './quality-tier.js?v=sv174';
-import { buildLocationSteps } from './world-builders.js?v=sv174';
+import { detectQualityTier, qualityCaps } from './quality-tier.js?v=sv175';
+import { buildLocationSteps } from './world-builders.js?v=sv175';
 import { buildVcopStageSteps } from './vcop-stage.js?v=sv170';
 import { buildChaseStageSteps, chaseRoadPose } from './chase-stage.js?v=sv170';
 import { createUrbanVehicle } from './vehicle-art.js?v=sv162';

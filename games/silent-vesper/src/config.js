@@ -661,9 +661,9 @@ const THAI_EMBASSY_ROUTES = [
   { id: 'thai-cross-3', axis: 'z', x: -72, min: 20, max: 62 },
 ];
 const THAI_EMBASSY_VANTAGES = [
-  { name: 'the embassy overlook', cam: { x: 16, y: 16, z: 62 }, look: { x: -50, y: 6.5, z: 33 } },
-  { name: 'the kerb', cam: { x: 14, y: 13, z: 62 }, look: { x: -50, y: 6.5, z: 33 } },
-  { name: 'the east balcony', cam: { x: 18, y: 12, z: 60 }, look: { x: -50, y: 6.5, z: 33 } },
+  { name: 'the embassy overlook', cam: { x: 22, y: 12.5, z: 52 }, look: { x: -39.4, y: 6.5, z: 43.4 } },
+  { name: 'the Far East terrace', cam: { x: 21, y: 15, z: 40 }, look: { x: -40.7, y: 6.5, z: 46.2 } },
+  { name: 'the south balcony', cam: { x: 22, y: 13, z: 36 }, look: { x: -39.1, y: 6.5, z: 46.4 } },
 ].map((v) => ({ ...v, spots: THAI_EMBASSY_SPOTS.map((s) => s.id), pairs: THAI_EMBASSY_PAIRS.map((p) => p.id), routes: THAI_EMBASSY_ROUTES.map((r) => r.id) }));
 LOCATIONS.thaiembassy = {
   title: 'Royal Thai Embassy', testOnly: true,
