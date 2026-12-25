@@ -1,5 +1,12 @@
 [
   {
+    "title": "the same picture, on a screen with sixteen greys",
+    "url": "/projects/sixteen-greys/",
+    "date": "2026-12-25",
+    "type": "experiment",
+    "desc": "Drop a photo and the page turns it into what an e-ink screen can actually show: 2, 4 or 16 greys, and the leftover tone either spread as grain (Floyd-Steinberg, serpentine, or an ordered 4x4 threshold tile) or left as the honest bands a plain rounding makes. A wide picture turns the panel sideways and the picture is fitted to a real reader size on white; a loupe follows the pointer to show the dots. The line under the picture is counted off the pixels, not the settings: dimensions, how many values actually made it into the file, and the share of ink. Save the PNG at 1072 to 1860 px wide and copy it across - the test card is drawn in the page, and nothing is uploaded."
+  },
+  {
     "title": "the word that fills the square",
     "url": "/projects/the-word-that-fills-the-square/",
     "date": "2026-12-23",

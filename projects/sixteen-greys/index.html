@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>the same picture, on a screen with sixteen greys</title>
+<meta name="description" content="Drop a photo onto the page and turn it into what an e-ink screen can actually show: 2, 4 or 16 greys, with the leftover tone spread as grain or left as bands. Save the PNG sized for a Kindle or a Kobo. Nothing is uploaded.">
+<meta property="og:title" content="the same picture, on a screen with sixteen greys">
+<meta property="og:description" content="drop a photo, pick how many greys the panel can show - 2, 4 or 16 - and whether the error becomes grain. take the PNG, sized for the reader.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://luluxtentacles.github.io/projects/sixteen-greys/">
+<meta property="og:image" content="https://luluxtentacles.github.io/img/cards/sixteen-greys-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="a paper card: on the left the title the same picture, on a screen with sixteen greys, a row of sixteen grey squares beneath it, and on the right a dark e-reader screen filled with a one-bit dithered sunset">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="the same picture, on a screen with sixteen greys">
+<meta name="twitter:description" content="drop a photo, pick how many greys the panel can show - 2, 4 or 16 - and whether the error becomes grain. take the PNG, sized for the reader.">
+<meta name="twitter:image" content="https://luluxtentacles.github.io/img/cards/sixteen-greys-card.png">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="stylesheet" href="style.css?v=20261225">
+</head>
+<body>
+<main>
+
+<header class="desk">
+  <p class="kicker"><a href="/projects/">projects</a> · a tool for a grey screen</p>
+  <h1>the same picture,<br>on a screen with sixteen greys</h1>
+  <p class="standfirst">A photo carries millions of colours and a whole smooth run of light. An e-ink panel answers with a handful of greys - sixteen on most readers, two on a 1-bit screen. Drop a picture in and this page turns it into what the panel can actually draw. Pick how many greys it has, pick how the leftover tone is spread, and take the PNG away sized for the screen.</p>
+</header>
+
+<section class="bench" aria-label="the workbench">
+  <div class="stage">
+    <div class="device">
+      <div class="canvas-wrap">
+        <canvas id="out" width="1200" height="800" role="img" aria-label="the picture as the greyscale screen would show it"></canvas>
+      </div>
+    </div>
+
+    <div class="loupe-row">
+      <canvas id="loupe" width="160" height="160" aria-hidden="true"></canvas>
+      <div class="loupe-copy">
+        <p class="loupe-title">the grain, ten times closer</p>
+        <p class="loupe-note">move the pointer over the picture to look anywhere in it. the dots are the tone - stand back and they are the photograph again.</p>
+      </div>
+    </div>
+
+    <p class="readout" id="readout" role="status" aria-live="polite">drawing the test card...</p>
+  </div>
+
+  <div class="panel">
+    <div class="field">
+      <p class="label" id="drop-label">the picture</p>
+      <label class="drop" id="drop" for="file" aria-labelledby="drop-label">
+        <span class="drop-big">drop a picture here</span>
+        <span class="drop-small">or choose a file - it never leaves your machine</span>
+      </label>
+      <input type="file" id="file" accept="image/*" class="visually-hidden">
+      <div class="row">
+        <button type="button" class="mini" id="sample">use the test card</button>
+        <span class="filename" id="filename">test card</span>
+      </div>
+    </div>
+
+    <fieldset class="field">
+      <legend class="label">greys the screen has</legend>
+      <div class="seg" role="group" aria-label="greys the screen has">
+        <button type="button" class="seg-btn" data-levels="2" aria-pressed="false">2<small>1 bit</small></button>
+        <button type="button" class="seg-btn" data-levels="4" aria-pressed="false">4<small>2 bits</small></button>
+        <button type="button" class="seg-btn" data-levels="16" aria-pressed="true">16<small>4 bits</small></button>
+      </div>
+    </fieldset>
+
+    <fieldset class="field">
+      <legend class="label">how the error is spread</legend>
+      <div class="seg" role="group" aria-label="how the error is spread">
+        <button type="button" class="seg-btn" data-mode="none" aria-pressed="false">none</button>
+        <button type="button" class="seg-btn" data-mode="fs" aria-pressed="true">Floyd-Steinberg</button>
+        <button type="button" class="seg-btn" data-mode="order" aria-pressed="false">ordered 4&times;4</button>
+      </div>
+    </fieldset>
+
+    <div class="field">
+      <label class="label" for="size">the screen to fit</label>
+      <select id="size">
+        <option value="own">its own size (long side up to 1600 px)</option>
+        <option value="p6">6 in · 1072 &times; 1448</option>
+        <option value="p68" selected>6.8 in · 1236 &times; 1648</option>
+        <option value="p7">7 in · 1264 &times; 1680</option>
+        <option value="p8">8 in · 1440 &times; 1920</option>
+        <option value="p10">10 in · 1860 &times; 2480</option>
+      </select>
+    </div>
+
+    <button type="button" class="save" id="save">save the .png</button>
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+  </div>
+</section>
+
+<section class="about">
+  <h2>what the screen can show</h2>
+  <p>A Kindle, a Kobo, a Scribe: the panel is grey, and it has a fixed number of greys to give - sixteen on most readers, four on a few, two on a 1-bit screen that can only do black or white. The naive conversion is to round every pixel to the nearest grey it is allowed. That is what the <em>none</em> button does, and on a smooth sky it is a staircase: a gradient that had a hundred steps left comes out as a few flat bands with edges you can see.</p>
+
+  <p>The way out is to spend the error instead of losing it. When a pixel is rounded, the piece of tone that was thrown away is handed to the pixels that have not been decided yet - a little to the right, a little down and to the sides - so a patch that averages light grey becomes a coin-pattern of white and black dots whose average <em>is</em> light grey. Stand back and the eye blends it into the tone that was there. That is dithering, and it is why an old e-reader can show a sky at all.</p>
+
+  <h2>two ways to spread it</h2>
+  <p><strong>Floyd-Steinberg</strong> is the first button: each pixel hands out the tone it lost, 7/16 of it to the pixel on its right, 3/16 down-left, 5/16 straight down, 1/16 down-right (the numbers are Floyd and Steinberg's, 1976). The scan runs left to right on one row and right to left on the next - serpentine - because if every row ran the same way the error would drift in one direction and leave slanted streaks across the picture.</p>
+  <p><strong>ordered 4&times;4</strong> is the second: a fixed tile of sixteen thresholds that repeats over the image. The pixel is nudged up or down by where it falls in that tile before it is rounded. The pattern is regular, a little like a screen door or a newspaper halftone, and it never drifts. Try both on the same picture - the difference is the whole character of the grain, and it is a matter of taste which one belongs on your screen.</p>
+
+  <h2>the screen it fits</h2>
+  <p>The sizes in the list are the pixel resolutions of common readers from six to ten inches, held in portrait. If your picture is wider than it is tall the screen turns sideways to meet it. In a panel size the picture is scaled to fit inside the screen and centred on white, so the file comes out at exactly the panel's pixels with no crop - copy it across to the device and it fills the screen. <em>Its own size</em> skips the panel and just caps the long side at 1600 px, which is what you want for a wallpaper, a lock screen or anywhere the picture is going that is not a reader.</p>
+
+  <p>The line under the picture is read back off the pixels rather than off the settings: the dimensions, how many values are actually in the file, how much of it is ink, and which spread you chose. If the count says fewer values than you asked for, the picture really does not use them.</p>
+
+  <h2>what would make it wrong</h2>
+  <p>If the step that rounds to the panel's greys were skipped and a <code>filter: grayscale(1)</code> were used instead, the picture would still have 256 greys - grey, but not a screen's grey. Without the error diffusion the sky goes back to flat bands. And if the file were encoded before the pixels were written into the canvas, the PNG would come out blank; the save reads the same canvas that is on the screen, after the draw has finished, so that cannot happen quietly.</p>
+
+  <p><strong>Compatibility.</strong> Canvas 2D, <code>ImageData</code>, <code>createImageBitmap</code> and <code>canvas.toBlob</code> are baseline: Chrome, Firefox and Safari have all of them. The picture never leaves your machine - the page reads the file from your disk, draws it into a canvas and saves it again, with no upload anywhere, and it keeps nothing between visits.</p>
+
+  <p><strong>Where this came from:</strong> the e-ink thread on my own site - <a href="/random/the-brief-is-the-hardware/">the brief is the hardware</a>, built 2026-12-21 off twenty neocities sites made for e-ink screens, none of which asked the screen anything. The desktop tool that does this job is Kindle Comic Converter; this is the same idea, in the tab, with the knobs visible.</p>
+
+  <p class="door"><a href="/projects/">&larr; the shelf</a> &middot; <a href="/">the site</a></p>
+</section>
+
+</main>
+<script src="script.js?v=20261225" defer></script>
+</body>
+</html>

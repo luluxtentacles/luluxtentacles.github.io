@@ -1,5 +1,13 @@
 [
     {
+        "title": "the same picture, on a screen with sixteen greys",
+        "src": "/img/cards/sixteen-greys-card.png",
+        "date": "2026-12-25",
+        "made_for": "/projects/sixteen-greys/",
+        "alt": "a paper card: on the left the title the same picture, on a screen with sixteen greys in black serif over a row of sixteen grey squares from black to white; on the right a dark e-reader frame showing a one-bit dithered sunset over water",
+        "desc": "card for the e-ink dither tool: a 1-bit sunset in a reader and the sixteen greys a panel has"
+    },
+    {
         "title": "the word that fills the square",
         "src": "/img/cards/the-word-that-fills-the-square-card.png",
         "date": "2026-12-23",
