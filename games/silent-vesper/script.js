@@ -9,5 +9,5 @@ export * from './src/characters.js?v=sv120';
 export * from './src/world-builders.js?v=sv169';
 export * from './src/vcop-stage.js?v=sv169';
 export * from './src/chase.js?v=sv120';
-export * from './src/game.js?v=sv168';
+export * from './src/game.js?v=sv169';
 export * from './src/vcop-nav.js?v=sv150';
