@@ -478,7 +478,7 @@ const METRO_ROUTES = [
 // cuts to a fresh vantage after a run of kills. Spot/pair/route ids below were probed
 // for on-screen projection and line of sight from each camera.
 export const GROUP_LABELS = {
-  avenue: { corner: 'the corner', arcade: 'the arcade front', cross: 'the crosswalk', hotel: 'the hotel steps', plaza: 'the plaza', market: 'the market row', balcony: 'a balcony', window: 'a lit window', bridge: 'the skybridge', walk: 'on the move' },
+  avenue: { corner: 'the corner', arcade: 'the shophouse arcade', cross: 'the crossing', hotel: 'Raffles Hotel steps', plaza: 'the fountain plaza', market: 'the hawker row', balcony: 'a balcony', window: 'a lit window', bridge: 'the overhead bridge', walk: 'on the move' },
   rooftop: { pool: 'the pool', bar: 'the bar', cabana: 'the cabanas', lounge: 'the lounge', rear: 'the rear walk', elevator: 'the glass elevator', vip: 'the VIP terrace', walk: 'on the move' },
   tower: { floor: 'the floor', desk: 'the executive desk', elevator: 'the elevator', console: 'the console bar', stair: 'the stair', mezzanine: 'the mezzanine', gallery: 'the upper gallery', walk: 'on the move' },
   docks: { quay: 'the quay', lane: 'the loading lane', rear: 'the warehouse wall', dock: 'the loading dock', container: 'a container stack', walk: 'on the move' },
@@ -490,7 +490,7 @@ export const GROUP_LABELS = {
 
 export const LOCATIONS = {
   avenue: {
-    title: 'Neon Mile', cam: { x: 0, y: 20, z: 105 }, look: { x: 0, y: 1.2, z: -18 },
+    title: 'Orchard Road', cam: { x: 0, y: 20, z: 105 }, look: { x: 0, y: 1.2, z: -18 },
     spots: AVENUE_SPOTS, pairs: AVENUE_PAIRS, routes: AVENUE_ROUTES,
     vantages: [
       { name: 'the corner roof', cam: { x: 0, y: 20, z: 105 }, look: { x: 0, y: 1.2, z: -18 },
@@ -627,7 +627,7 @@ Object.assign(GROUP_LABELS,NEW_GROUP_LABELS);
 // scenes by check-sv41).
 const LOCATION_ROADS = {
   avenue: {
-    name: 'Neon Mile street',
+    name: 'Orchard Road',
     stops: [{ x: 0, y: 1.7, z: 80.4 }, { x: 0, y: 1.7, z: 60.7 }, { x: 0, y: 1.7, z: 41.0 }],
     spots: ['corner-l', 'corner-r', 'arcade-l', 'arcade-r', 'cross-1', 'cross-2', 'hotel-l', 'hotel-r', 'plaza-1', 'plaza-2', 'plaza-3', 'market-l', 'market-r'],
     pairs: ['pair-corner', 'pair-arcade', 'pair-hotel', 'pair-plaza', 'pair-market'],
@@ -808,9 +808,9 @@ export function scaleAllLocations(factor) {
 // ---------- story stages ----------
 export const STAGES = [
   {
-    id: 'ambush', location: 'avenue', tag: 'STAGE 1', title: 'the ambush', place: 'Neon Mile',
+    id: 'ambush', location: 'avenue', tag: 'STAGE 1', title: 'the ambush', place: 'Orchard Road',
     weathers: ['drizzle', 'clear', 'storm'],
-    storyIn: '03:00. The Mayor\'s convoy was hit on the Neon Mile. Armed gunmen are moving through the crowd with the First Family. Clear the street, wave by wave, and leave the civilians alone.',
+    storyIn: '03:00. The Mayor\'s convoy was hit on Orchard Road. Armed gunmen are moving through the crowd with the First Family. Clear the street, wave by wave, and leave the civilians alone.',
     storyOut: 'The Broker is down and the Mayor\'s daughter is safe. The rest of the kidnappers have holed up on the roof of Hotel Vesper with the Mayor\'s wife.',
     waves: [
       { gunmen: 3, boss: 0, subboss: 0, civilians: 24, hostage: false, contract: true, scenario: 'contract', time: 96 },
@@ -894,7 +894,7 @@ export const STAGES = [
   {
     id: 'metro', location: 'metro', tag: 'STAGE 8', title: 'the last train', place: 'Vesper Central',
     storyIn: '05:15. Vesper Central, the last train. The Conductor is holding the platform with the ransom on board. End the night under the departure board.',
-    storyOut: 'The Conductor is down on the platform, the station charge is dead and the ransom is recovered. From the Neon Mile to Vesper Central, the city finally exhales.',
+    storyOut: 'The Conductor is down on the platform, the station charge is dead and the ransom is recovered. From Orchard Road to Vesper Central, the city finally exhales.',
     weathers: ['storm', 'rain', 'clear'],
     waves: [
       { gunmen: 4, boss: 0, subboss: 0, sniper: 0, civilians: 22, hostage: true, captors: 2, contract: true, scenario: 'rescue', time: 98 },
@@ -904,8 +904,8 @@ export const STAGES = [
     note: 'the last platform: protect the hostage, out-duel the train-roof sniper, then stop the Conductor and kill the charge.',
   },
   {
-    id: 'violet-hour', location: 'avenue', tag: 'STAGE 9', title: 'the violet hour', place: 'Neon Mile · after the rain',
-    storyIn: '03:40. The Neon Mile has gone quiet under a second wave of gunmen. Someone is cleaning up the witnesses — hold the street and pull the last of them out of the neon.',
+    id: 'violet-hour', location: 'avenue', tag: 'STAGE 9', title: 'the violet hour', place: 'Orchard Road · after the rain',
+    storyIn: '03:40. Orchard Road has gone quiet under a second wave of gunmen. Someone is cleaning up the witnesses — hold the street and pull the last of them out of the neon.',
     storyOut: 'The violet hour breaks over an empty avenue. The Curator\'s ledger points across town to a locked ballroom on the top floor.',
     weathers: ['clear', 'rain', 'drizzle'],
     waves: [

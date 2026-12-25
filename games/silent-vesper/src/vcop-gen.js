@@ -6,7 +6,7 @@ import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv107';
 // stairs/escalators/corridors), 6 cover props per section (each with a gunman
 // spot behind it), civilians off the firing lanes, and scene-0 pairs for
 // hostage / charge / medkit placement.
-import { VCOP_FOV, mulberry32 } from './config.js?v=sv107';
+import { VCOP_FOV, mulberry32 } from './config.js?v=sv172';
 import { vcopFloorAt, vcopObstacleBoxes, vcopPointBlocked } from './vcop-nav.js?v=sv107';
 
 export const VCOP_LABELS = {

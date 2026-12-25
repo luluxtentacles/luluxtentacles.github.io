@@ -124,6 +124,7 @@ export function* fillDistrictSteps(ground,loc,rooms,id){
    if(j===-19)yield;
    const x=(i+.5)*s,z=(j+.5)*s,X=x+ground.position.x,Z=z+ground.position.z;
    const distance=Math.hypot(X,Z),key=hash(i,j,seed);
+   if(ground.userData.exclude&&ground.userData.exclude.some(r=>X>r.x0&&X<r.x1&&Z>r.z0&&Z<r.z1))continue;
    if(distance>510||coast&&Z>-60||Math.abs(X)<(id==='concourse'?55:33)&&Z>-52&&Z<105)continue;
    if(loc&&Math.abs(X)<106&&Math.abs(Z-39)<22)continue;
    if(id==='canal'&&Math.abs(X)<48&&Z>-54&&Z<104)continue;

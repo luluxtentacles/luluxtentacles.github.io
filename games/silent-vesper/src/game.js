@@ -27,7 +27,7 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, CAST, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, CONTRACT_LEAVE_TIME, enemyWeaponKind, enemyFireMode, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv116';
+} from './config.js?v=sv172';
 import { difficultyRules, normalizeDifficulty, routeChoices } from './difficulty.js?v=sv107';
 import { aimPriority, eligibleAim, selectAimSlots, releaseAimSlot, chaseAimSeconds, aimHandoffDelay, stepAimHandoff, recordAimHandoff, arcadeThreatVisual } from './aim-budget.js?v=sv133';
 import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv169';
@@ -45,7 +45,8 @@ import { solveArm, poseRappelGrip, poseHostageGrip } from './weapons.js?v=sv108'
 import { describeAppearance } from './appearance.js?v=sv107';
 import { loadModels, createPersonRig, setAnim, poseArmedArms, updateLocomotion } from './characters.js?v=sv120';
 import {loadEnvironmentArt,applyPhotoSky} from './art-images.js?v=sv152';
-import { buildLocationSteps } from './world-builders.js?v=sv170';
+import { detectQualityTier, qualityCaps } from './quality-tier.js?v=sv172';
+import { buildLocationSteps } from './world-builders.js?v=sv172';
 import { buildVcopStageSteps } from './vcop-stage.js?v=sv170';
 import { buildChaseStageSteps, chaseRoadPose } from './chase-stage.js?v=sv170';
 import { createUrbanVehicle } from './vehicle-art.js?v=sv162';
@@ -679,6 +680,7 @@ const S = {
   streak: 0,
   wind: 0,
   touchMode: false,
+  quality: 'full',
   zoom: ZOOM_DEFAULT,
   dangerSoon: 99,
   pointer: { x: 0, y: 0 },
@@ -7223,6 +7225,7 @@ function resize() {
   S.cssW = Math.max(1, r.width);
   S.cssH = Math.max(1, r.height);
   S.dpr = dpr;
+  const qc = qualityCaps(S.quality, S.touchMode);
   S.pointer.x = clamp(S.pointer.x, 2, Math.max(2, S.cssW - 2));
   S.pointer.y = clamp(S.pointer.y, 2, Math.max(2, S.cssH - 2));
   S.lensR = S.touchMode
@@ -7232,7 +7235,7 @@ function resize() {
   canvasEl.width = Math.round(S.cssW * dpr);
   canvasEl.height = Math.round(S.cssH * dpr);
 
-  rendererW.setPixelRatio(Math.min(window.devicePixelRatio || 1, S.touchMode ? 1.05 : 1.35));
+  rendererW.setPixelRatio(Math.min(window.devicePixelRatio || 1, qc.pixelRatio.world));
   rendererW.setSize(S.cssW, S.cssH, false);
   wideCam.aspect = S.cssW / S.cssH;
   applyWideFov();
@@ -7240,14 +7243,14 @@ function resize() {
   wideCam.updateMatrixWorld(true);
 
   const size = Math.round(S.lensR * 2);
-  rendererL.setPixelRatio(Math.min(window.devicePixelRatio || 1, S.touchMode ? 1.1 : 1.35));
+  rendererL.setPixelRatio(Math.min(window.devicePixelRatio || 1, qc.pixelRatio.lens));
   rendererL.setSize(size, size, false);
   if (composerW) {
-    composerW.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.2));
+    composerW.setPixelRatio(Math.min(window.devicePixelRatio || 1, qc.pixelRatio.composerW));
     composerW.setSize(S.cssW, S.cssH);
   }
   if (composerL) {
-    composerL.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.3));
+    composerL.setPixelRatio(Math.min(window.devicePixelRatio || 1, qc.pixelRatio.composerL));
     composerL.setSize(size, size);
   }
   lensEl.style.width = size + 'px';
@@ -8994,6 +8997,7 @@ async function init() {
   try {
     S.touchMode = !!((window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || (navigator.maxTouchPoints || 0) > 0);
   } catch (e) { S.touchMode = false; }
+  S.quality = detectQualityTier({ touch: S.touchMode });
   if (stageEl && S.touchMode) {stageEl.classList.add('touch-mode');stageEl.closest('.stage-wrap')?.classList.add('touch-only-controls');}
   ui = {
     contractNum: document.getElementById('contract-num'),
@@ -9105,22 +9109,24 @@ async function init() {
   ui.bestLine.textContent = String(S.best);
 
   try {
+    const qc = qualityCaps(S.quality, S.touchMode);
+    const shadowType = qc.shadowType === 'soft' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     const worldCanvas = document.getElementById('world');
-    rendererW = new THREE.WebGLRenderer({ canvas: worldCanvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+    rendererW = new THREE.WebGLRenderer({ canvas: worldCanvas, antialias: qc.antialias, alpha: false, powerPreference: 'high-performance' });
     rendererW.localClippingEnabled = true;
     rendererW.toneMapping = THREE.ACESFilmicToneMapping;
     rendererW.toneMappingExposure = 1.1;
     rendererW.outputColorSpace = THREE.SRGBColorSpace;
-    rendererW.shadowMap.enabled = true;
-    rendererW.shadowMap.type = THREE.PCFSoftShadowMap;
+    rendererW.shadowMap.enabled = qc.shadows;
+    rendererW.shadowMap.type = shadowType;
 
-    rendererL = new THREE.WebGLRenderer({ canvas: lensEl, antialias: true, alpha: false, powerPreference: 'high-performance' });
+    rendererL = new THREE.WebGLRenderer({ canvas: lensEl, antialias: qc.antialias, alpha: false, powerPreference: 'high-performance' });
     rendererL.localClippingEnabled = true;
     rendererL.toneMapping = THREE.ACESFilmicToneMapping;
     rendererL.toneMappingExposure = 1.1;
     rendererL.outputColorSpace = THREE.SRGBColorSpace;
-    rendererL.shadowMap.enabled = true;
-    rendererL.shadowMap.type = THREE.PCFSoftShadowMap;
+    rendererL.shadowMap.enabled = qc.shadows;
+    rendererL.shadowMap.type = shadowType;
   } catch (err) {
     showBootFailure('WebGL is unavailable. Enable browser graphics acceleration or try another browser.', err);
     return;
@@ -9137,6 +9143,7 @@ async function init() {
   // two extra sets of large HDR render targets on mobile GPUs.
   try {
     if (S.touchMode) throw new Error('mobile direct rendering');
+    if (!qualityCaps(S.quality, S.touchMode).bloom) throw new Error('light quality tier: direct rendering');
     renderPassW = new RenderPass(new THREE.Scene(), wideCam);
     composerW = new EffectComposer(rendererW);
     composerW.addPass(renderPassW);
@@ -9151,7 +9158,7 @@ async function init() {
     composerL.addPass(bloomL);
     composerL.addPass(new OutputPass());
   } catch (err) {
-    if (!S.touchMode) console.warn('post-processing unavailable, rendering directly', err);
+    if (!S.touchMode && S.quality !== 'light') console.warn('post-processing unavailable, rendering directly', err);
     composerW = null; composerL = null; renderPassW = null; renderPassL = null; bloomW = null; bloomL = null;
   }
 

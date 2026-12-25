@@ -416,6 +416,34 @@ never fired there.
 - Verified: geometry dump (0 items left in the cut band), bench arrival TCITY
   0→1, `node test/run-tests.mjs` all suites passed.
 
+## sv172 — Singapore outside world, instanced avenue, device quality tiers
+
+- **Orchard Road (avenue) is the Singapore outside world** (`singapore-outside.js`):
+  rebuilt the open-air avenue from the Bus 106 route — shophouse rows and glass
+  malls, pastel HDB slabs, a white colonial Raffles Hotel frontage, an MRT
+  entrance, an SBS 106 double-decker at the kerb, the Singapore Flyer,
+  Supertrees, Marina Bay Sands and the Fountain of Wealth. Every gameplay
+  anchor is unchanged: road, sidewalks, skybridge, stair coordinates
+  (AVENUE_STAIR), spots/pairs/routes and the hotel/arcade entrances.
+- **Draw calls**: every static part is an InstancedMesh batch. Avenue measured
+  through `buildLocation`: 1784 meshes → 8, ~2027 draw calls → 62, 451
+  materials → 53, 1794 geometries → 22, 9 lights (was 10). The avenue no
+  longer pays the city-kit facade atlas build.
+- **Device quality tiers** (`quality-tier.js`, `?quality=light|reduced|full`):
+  boot GPU fill-rate benchmark + deviceMemory + screen size pick light / reduced
+  / full; an explicit choice persists in localStorage `silent-vesper-quality`.
+  Tier drives antialias, shadow map type/on-off, bloom (off on light), pixel
+  ratio caps (on top of sv171's lower defaults) and rain density.
+- **District filler** honours `ground.userData.exclude`, keeping generic parcels
+  out of the Marina Bay landmark zone.
+- Placement names: Neon Mile → Orchard Road (title/place/story + group labels).
+- Verified: `node test/run-tests.mjs` — 26 suites pass including world-armour and
+  route-loading; the 6 failing suites (mission-transfer, mission-routes,
+  npc-mechanical, stage-preload, staging, transition-handoff) fail identically on
+  clean origin/main (sv171) before this change — pre-existing upstream breakage,
+  not from this build. Draw-call counts from the real Three.js build; tier logic
+  spot-checked. Not verified: live browser framerate pass.
+
 ## Rules to keep
 
 - Bump the `?v=svNN` cache-buster on every JS change.
