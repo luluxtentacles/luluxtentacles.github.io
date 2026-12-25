@@ -444,6 +444,35 @@ never fired there.
   not from this build. Draw-call counts from the real Three.js build; tier logic
   spot-checked. Not verified: live browser framerate pass.
 
+## sv173 — one Singapore corridor for every outdoor district; only section + obstacles change
+
+- **All outdoor sniper districts now build on the shared Orchard corridor**
+  (`singapore-outside.js` → `buildSingaporeOutside(scene, id)`): docks, bridge,
+  bazaar and the nine field-op expansions (concourse, canal, foundry, datahub,
+  terminal, skyport, glassgarden, archive, estate) join avenue. Same street
+  geometry, lights, skyline and landmarks; `buildLocationSteps` routes these
+  ids through `OUTSIDE_SECTIONS` and skips their old enrich/dress passes.
+- **Where we are = a section record**: per-id `shift` (rotates building style
+  and tint along the row), `seed`, signage set, gateway sign labels, MRT sign
+  and fog/hemi/sun palette. Avenue keeps its sv172 values exactly.
+- **What's in the way = the obstacle pack** (`addOutsideObstacles`): docks get
+  container stacks + loading ledge; bridge gets the stalled van, two kerbside
+  perch towers and raised walk strips; bazaar gets the three ledges + stall
+  roof; expansions get the overhead gallery walkway at z -13.6 (top y 3.5).
+  Pack props sit under the authored elevated spots so spots stay valid.
+- Docks spots that sat outside the corridor moved onto the sidewalk:
+  dock-front-r x 11.4→9.6, dock-lane-lm -13→-9.7 (z 2.6), dock-lane-rr
+  13→9.7 (z 4.6), dock-ledge -11→-10.2.
+- Measured via `buildLocation` (real Three.js): all 13 outdoor districts =
+  8 meshes / 49–54 instanced batches / 58–63 draw calls / 9 lights / 22
+  geometries, 0 non-finite matrices, ground + sky dome present; every
+  authored spot has a support box within 0.35 m of its y. (Old bespoke
+  docks/bridge/bazaar/expansion builders remain in the file, unused.)
+- Verified: build check across all 13 ids, `node test/run-tests.mjs` —
+  same 26 suites pass; the 6 pre-existing upstream failures (mission-transfer,
+  mission-routes, npc-mechanical, stage-preload, staging, transition-handoff)
+  are unchanged from sv171. Not verified: live browser visual pass.
+
 ## Rules to keep
 
 - Bump the `?v=svNN` cache-buster on every JS change.

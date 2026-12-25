@@ -1,5 +1,5 @@
 import {addRoofDistrict} from './roof-district.js?v=sv169';
-import {fillDistrictSteps} from './city-blocks.js?v=sv172';
+import {fillDistrictSteps} from './city-blocks.js?v=sv173';
 import {paintSign} from './signage.js?v=sv107';
 import {addUrbanGround} from './urban-ground.js?v=sv107';
 import {streetSightScreens} from './vcop-connectors.js?v=sv107';
@@ -11,7 +11,7 @@ import {finishEnvironmentSteps,separateCoplanarWalls,cargoCrate,ventilationUnit}
 // (vcop-gen.js). All cover props are placed from layout.covers; all camera
 // scene data comes from layout.scenes. One scene per generated layout.
 import * as THREE from 'three';
-import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv172';
+import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv173';
 import { makeCityKit, addVesperCityBackdrop } from './city-kit.js?v=sv169';
 
 function hashStr(s) {

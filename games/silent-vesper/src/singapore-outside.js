@@ -5,11 +5,11 @@
 // Every static part is an InstancedMesh batch, so the whole street is a few
 // dozen draw calls instead of thousands of one-off boxes.
 import * as THREE from 'three';
-import { AVENUE_SPOTS, TAU, mulberry32, REDUCED } from './config.js?v=sv172';
+import { AVENUE_SPOTS, TAU, mulberry32, REDUCED } from './config.js?v=sv173';
 import { AVENUE_STAIR } from './sniper-nav.js?v=sv107';
 import { addUrbanGround } from './urban-ground.js?v=sv107';
 import { dressDistrict } from './district-detail.js?v=sv107';
-import { getQualityTier, qualityCaps } from './quality-tier.js?v=sv172';
+import { getQualityTier, qualityCaps } from './quality-tier.js?v=sv173';
 
 // ---------- small helpers ----------
 function canvasTex(w, h, draw) {
@@ -422,6 +422,120 @@ const SIGNS = [
   ['LAU PA SAT', '#ff8a7a'], ['SBS 106', '#7fe08a'], ['KOPI', '#ffd9a0'], ['LION CITY', '#b388ff'],
 ];
 
+// ---------- outdoor sections: same corridor, different stretch + obstacle pack ----------
+const SIGN_COLS = ['#ffb347', '#4fe6ff', '#ffd166', '#ffcf8a', '#ff6ad5', '#6bf0d0', '#5fe0ff', '#ffb15c'];
+const signSet = (texts) => texts.map((t, i) => [t, SIGN_COLS[i % SIGN_COLS.length]]);
+const EXPANSION_GATES = {
+  concourse: 'MARINA SQUARE', canal: 'CLARKE QUAY', foundry: 'JURONG', datahub: 'ONE NORTH',
+  terminal: 'NORTHLINE', skyport: 'CHANGI AIRPORT', glassgarden: 'GARDENS BY THE BAY',
+  archive: 'BRAS BASAH', estate: 'TOA PAYOH',
+};
+const SECTIONS = {
+  orchard: {
+    shift: 0, seed: 0, expansion: false, signs: SIGNS,
+    gates: [[-72, 'ORCHARD ROAD', '#ffb347'], [-142, 'MARINA BAY', '#5fe0ff']], mrt: 'MRT ORCHARD',
+    bg: 0x0a0c1e, fog: [0x231a48, 130, 640], hemi: 0x8ea0ff, ground: 0x1a1426, sun: 0xffd2b0,
+  },
+  docks: {
+    shift: 5, seed: 11, expansion: false,
+    signs: signSet(['KEPPEL', 'HARBOURFRONT', 'PSA', 'VIVOCITY', 'SENTOSA', 'TUAS', 'FERRY', 'BERTH 9', 'COLD STORE', 'DOCKYARD', 'PORT', 'SINGAPORE']),
+    gates: [[-72, 'KEPPEL ROAD', '#7fe6ff'], [-142, 'HARBOURFRONT', '#ffb347']], mrt: 'MRT HARBOURFRONT',
+    bg: 0x050c1c, fog: [0x0e1c38, 110, 600], hemi: 0x8fb4ff, ground: 0x101828, sun: 0xffd8b8,
+  },
+  bridge: {
+    shift: 9, seed: 23, expansion: false,
+    signs: signSet(['HELIX', 'ESPLANADE', 'MERLION', 'CAVENAGH', 'ANDERSON', 'BOAT QUAY', 'CLARKE QUAY', 'MARINA', 'RIVER', 'CITY HALL', 'RAFFLES', 'SINGAPORE']),
+    gates: [[-72, 'HELIX BRIDGE', '#ff8fd0'], [-142, 'MARINA BAY', '#5fe0ff']], mrt: 'MRT CITY HALL',
+    bg: 0x0a0620, fog: [0x241844, 120, 620], hemi: 0xa08cff, ground: 0x17122c, sun: 0xffd2c2,
+  },
+  bazaar: {
+    shift: 2, seed: 37, expansion: false,
+    signs: signSet(['LAU PA SAT', 'MAXWELL', 'CHINATOWN', 'TEKKA', 'HAWKER', 'SATAY', 'LAKSA', 'TEH TARIK', 'DIM SUM', 'BAK KUT TEH', 'DURIAN', 'PASAR']),
+    gates: [[-72, 'CHINATOWN', '#ffb347'], [-142, 'TELOK AYER', '#ff8a7a']], mrt: 'MRT CHINATOWN',
+    bg: 0x10061a, fog: [0x2a1236, 100, 560], hemi: 0xffa87a, ground: 0x140a20, sun: 0xffc48a,
+  },
+};
+const EXPANSION_SIGNS = {
+  concourse: signSet(['SUNTEC', 'MARINA SQUARE', 'CITY HALL', 'RAFFLES CITY', 'BUGIS', 'BRAS BASAH', 'CONCOURSE', 'SINGAPORE']),
+  canal: signSet(['CLARKE QUAY', 'ROBERTSON', 'BOAT QUAY', 'KALLANG', 'RIVERSIDE', 'CANAL', 'MARINA', 'SINGAPORE']),
+  foundry: signSet(['JURONG', 'TUAS', 'KEPPEL', 'STEELWORKS', 'TURBINE', 'FOUNDRY', 'DOCKYARD', 'SINGAPORE']),
+  datahub: signSet(['ONE NORTH', 'PAYA LEBAR', 'FUSIONOPOLIS', 'BIOPOLIS', 'SERVER', 'DATA', 'CLOUD', 'SINGAPORE']),
+  terminal: signSet(['JURONG EAST', 'BUONA VISTA', 'LAKESIDE', 'CHINESE GARDEN', 'INTERCHANGE', 'NORTHLINE', 'TERMINAL', 'SINGAPORE']),
+  skyport: signSet(['CHANGI', 'JEWEL', 'TERMINAL 3', 'T4', 'CARGO', 'APRON', 'AIRPORT', 'SINGAPORE']),
+  glassgarden: signSet(['GARDENS', 'BOTANIC', 'SUPERTREE', 'FLOWER DOME', 'ORCHID', 'CLOUD FOREST', 'FERN', 'SINGAPORE']),
+  archive: signSet(['MUSEUM', 'NATIONAL', 'CIVIC', 'BRAS BASAH', 'HERITAGE', 'ARCHIVE', 'GALLERY', 'SINGAPORE']),
+  estate: signSet(['HDB', 'TOA PAYOH', 'BISHAN', 'TAMPINES', 'BEDOK', 'ANG MO KIO', 'WOODLANDS', 'SINGAPORE']),
+};
+for (const [id, signs] of Object.entries(EXPANSION_SIGNS)) {
+  SECTIONS[id] = {
+    shift: 3 + (id.length % 11), seed: 41 + id.length * 7, expansion: true, signs,
+    gates: [[-72, EXPANSION_GATES[id], '#ffb347'], [-142, 'SINGAPORE', '#5fe0ff']],
+    mrt: 'MRT ' + id.toUpperCase(),
+    bg: 0x0c1220, fog: [0x1c2844, 120, 600], hemi: 0xddebf7, ground: 0x655e5a, sun: 0xe8d6cb,
+  };
+}
+
+// Obstacle packs are the only per-location geometry: support props under the
+// authored elevated spots plus location-specific cover objects.
+function addOutsideObstacles(location, add, M) {
+  const { matte, gloss, metal, glow } = M;
+  const container = (cx, cz, col, levels = 1) => {
+    for (let k = 0; k < levels; k++) {
+      const cy = k * 2.6;
+      add('box', gloss, cx, cy + 1.3, cz, 2.5, 2.6, 6.0, 0, 0, 0, col);
+      add('box', matte, cx, cy + 2.62, cz, 2.56, 0.08, 6.06, 0, 0, 0, 0x0d1220);
+      add('box', matte, cx, cy + 1.3, cz + 3.03, 2.2, 0.08, 0.06, 0, 0, 0, 0x9ff0ff);
+      add('box', matte, cx, cy + 1.3, cz - 3.03, 2.2, 0.08, 0.06, 0, 0, 0, 0x0d1220);
+    }
+  };
+  if (location === 'docks') {
+    container(-9.35, -8.3, 0x2f8fa8, 2);
+    container(9.35, -8.3, 0x6b45c9, 2);
+    container(-9.6, -1.2, 0xb85a3a, 1);
+    container(9.6, 1.0, 0x2f7a5a, 1);
+    add('box', matte, -10.2, 0.6, -12.3, 1.8, 1.2, 3.0, 0, 0, 0, 0x222a40);
+    add('box', glow, -10.2, 1.23, -10.82, 1.8, 0.05, 0.08, 0, 0, 0, 0xffb15c);
+  } else if (location === 'bridge') {
+    add('box', gloss, -4.4, 1.45, -2, 2.2, 2.7, 4.6, 0, 0, 0, 0xe6efe0);
+    add('box', gloss, -4.4, 2.0, 0.31, 1.7, 0.7, 0.06, 0, 0, 0, 0x1b2b36);
+    for (const sx of [-1, 1]) add('box', gloss, -4.4 + sx * 1.11, 2.0, -2, 0.06, 0.7, 2.8, 0, 0, 0, 0x1b2b36);
+    for (const wz of [-3.4, 0.6]) for (const dx of [-1.12, 1.12]) {
+      add('cyl', matte, -4.4 + dx, 0.5, -2 + wz, 1.0, 0.28, 1.0, 0, 0, Math.PI / 2, 0x14171b);
+    }
+    for (const sx of [-1, 1]) {
+      const px = sx * 6.4;
+      for (const [dx, dz] of [[-0.55, -0.55], [0.55, -0.55], [-0.55, 0.55], [0.55, 0.55]]) {
+        add('cyl', metal, px + dx, 1.5, -7 + dz, 0.1, 3.0, 0.1, 0, 0, 0, 0x5a6670);
+      }
+      add('box', matte, px, 3.12, -7, 1.5, 0.16, 1.5, 0, 0, 0, 0x8d9094);
+      add('box', metal, px, 3.55, -7.68, 1.4, 0.06, 0.06, 0, 0, 0, 0x5a6670);
+      for (const dx of [-0.68, 0.68]) add('box', metal, px + dx, 3.36, -7.68, 0.05, 0.42, 0.05, 0, 0, 0, 0x5a6670);
+    }
+    for (const sx of [-1, 1]) add('box', matte, sx * 4.4, 0.07, 3.4, 1.3, 0.14, 6.0, 0, 0, 0, 0x1c2140);
+  } else if (location === 'bazaar') {
+    const ledge = (cx, top, cz, w, d) => {
+      add('box', matte, cx, top - 0.13, cz, w, 0.26, d, 0, 0, 0, 0x6b4a3c);
+      add('box', metal, cx, top + 0.45, cz - d / 2 + 0.05, w, 0.05, 0.05, 0, 0, 0, 0x5a6670);
+      add('box', metal, cx, top + 0.45, cz + d / 2 - 0.05, w, 0.05, 0.05, 0, 0, 0, 0x5a6670);
+      for (const sx of [-1, 1]) add('box', metal, cx + sx * (w / 2 - 0.04), top + 0.22, cz - d / 2 + 0.05, 0.05, 0.5, 0.05, 0, 0, 0, 0x5a6670);
+    };
+    ledge(-9.75, 3.0, -5.2, 2.5, 2.4);
+    ledge(9.75, 3.2, -12.6, 2.5, 2.4);
+    ledge(-9.8, 5.4, -11.2, 2.4, 2.2);
+    add('box', gloss, 8.95, 2.12, 1.2, 2.3, 0.16, 2.8, 0, 0, 0, 0xc8447a);
+    for (const dz of [-1.25, 1.25]) for (const dx of [7.95, 9.95]) {
+      add('cyl', metal, dx, 1.05, 1.2 + dz, 0.08, 2.1, 0.08, 0, 0, 0, 0x5a6670);
+    }
+    add('box', matte, 8.95, 0.5, 1.2, 1.1, 0.9, 2.4, 0, 0, 0, 0x8d9094);
+  } else if (SECTIONS[location]?.expansion) {
+    add('box', matte, 0, 3.35, -13.6, 22.2, 0.3, 2.6, 0, 0, 0, 0x8d9094);
+    add('box', metal, 0, 4.45, -14.87, 21.8, 0.06, 0.06, 0, 0, 0, 0x5a6670);
+    for (let x = -10.6; x <= 10.61; x += 1.77) add('box', metal, x, 4.0, -14.87, 0.06, 0.9, 0.06, 0, 0, 0, 0x5a6670);
+    add('box', glow, 0, 3.36, -12.28, 21.4, 0.05, 0.07, 0, 0, 0, 0xffe0b0);
+    for (const sx of [-1, 1]) add('box', matte, sx * 9.9, 1.6, -13.6, 0.4, 3.2, 0.4, 0, 0, 0, 0x343d47);
+  }
+}
+
 function styleFor(side, b) {
   if (side < 0) {
     if (b >= 13 && b <= 16) return 'colonial';     // Raffles Hotel frontage (z -0.8 .. -35.6)
@@ -436,9 +550,13 @@ function styleFor(side, b) {
   return 'hdb';
 }
 
-export function buildSingaporeAvenue(scene) {
+export function buildSingaporeAvenue(scene) { return buildSingaporeOutside(scene, 'avenue'); }
+
+export function buildSingaporeOutside(scene, location = 'avenue') {
   const out = { decor: [], updaters: [] };
-  const rand = mulberry32(0x5161a7e);
+  const sec = SECTIONS[location] || SECTIONS.orchard;
+  const shift = sec.shift || 0;
+  const rand = mulberry32(0x5161a7e ^ (sec.seed || 0));
   const tier = getQualityTier();
   const rainScale = qualityCaps(tier, false).rain || 1;
 
@@ -461,17 +579,17 @@ export function buildSingaporeAvenue(scene) {
   });
 
   const group = new THREE.Group();
-  group.name = 'singapore-avenue';
+  group.name = 'singapore-outside-' + location;
   scene.add(group);
   const batch = new Batch();
   const add = (kind, mat, ...rest) => batch.add(kind, mat, ...rest);
   const facade = (style) => facadeMaterial(style);
 
   // ---- atmosphere ----
-  scene.background = new THREE.Color(0x0a0c1e);
-  scene.fog = new THREE.Fog(0x231a48, 130, 640);
-  scene.add(new THREE.HemisphereLight(0x8ea0ff, 0x1a1426, 1.15));
-  const sun = new THREE.DirectionalLight(0xffd2b0, 2.2);
+  scene.background = new THREE.Color(sec.bg);
+  scene.fog = new THREE.Fog(sec.fog[0], sec.fog[1], sec.fog[2]);
+  scene.add(new THREE.HemisphereLight(sec.hemi, sec.ground, 1.15));
+  const sun = new THREE.DirectionalLight(sec.sun, 2.2);
   sun.position.set(12, 28, 8);
   sun.target.position.set(0, 0, -16);
   sun.castShadow = true;
@@ -527,9 +645,9 @@ export function buildSingaporeAvenue(scene) {
     for (let b = 0; b < ROW_N; b++) {
       const zc = ROW_START - b * ROW_STEP;
       const h = HEIGHTS[(b + (side > 0 ? 3 : 0)) % 8];
-      const style = styleFor(side, b);
+      const style = styleFor(side, b + shift);
       const pal = TINTS[style];
-      const tint = pal[(b * 3 + (side > 0 ? 5 : 0)) % pal.length];
+      const tint = pal[(b * 3 + shift * 2 + (side > 0 ? 5 : 0)) % pal.length];
       add('box', facade(style), side * 16, h / 2, zc, 10, h, 10.9, 0, 0, 0, tint);
       add('box', matte, side * 16, h + 0.17, zc, 10.5, 0.34, 11.4, 0, 0, 0, style === 'shophouse' ? 0xa8533a : 0x343d47);
       // roof clutter (instanced)
@@ -555,7 +673,7 @@ export function buildSingaporeAvenue(scene) {
       }
       // shop signs (Singapore names), batched per material
       if (b % 2 === 0 || b % 4 === 3) {
-        const [text, col] = SIGNS[signI % SIGNS.length];
+        const [text, col] = sec.signs[signI % sec.signs.length];
         add('plane', signMaterial(text, col), side * 10.92, Math.min(h - 1.2, 13.3 + (b % 3) * 1.25),
           zc + (side > 0 ? -1.1 : 1.1) * (b % 2 ? 1 : 0.2), 5.8, 1.5, 1, side > 0 ? -Math.PI / 2 : Math.PI / 2, 0, 0);
         signI++;
@@ -568,16 +686,19 @@ export function buildSingaporeAvenue(scene) {
     }
   }
 
-  // ---- Orchard Road / Marina Bay gateways + MRT marker ----
-  for (const [gz, label, col] of [[-72, 'ORCHARD ROAD', '#ffb347'], [-142, 'MARINA BAY', '#5fe0ff']]) {
+  // ---- obstacle pack for this stretch of the corridor (elevated spot supports + cover) ----
+  addOutsideObstacles(location, add, { matte, gloss, metal, glow });
+
+  // ---- district gateways + MRT marker ----
+  for (const [gz, label, col] of sec.gates) {
     for (const sx of [-1, 1]) add('cyl', metal, sx * 6.92, 3.1, gz, 0.24, 6.2, 0.24, 0, 0, 0, 0x9aa6b0);
     add('box', metal, 0, 6.25, gz, 14.4, 0.24, 0.24, 0, 0, 0, 0x9aa6b0);
     add('plane', signMaterial(label, col), 0, 5.34, gz + 0.02, 6.4, 1.35, 1, 0, 0, 0);
   }
-  // MRT entrance canopy + sign beside Orchard station
+  // MRT entrance canopy + sign
   add('box', metal, -10.2, 2.74, 4.2, 1.7, 0.16, 3.0, 0, 0, 0, 0xbfc9d2);
   for (const dz of [-1.3, 1.3]) add('cyl', metal, -10.95, 1.37, 4.2 + dz, 0.14, 2.74, 0.14, 0, 0, 0, 0x8d99a3);
-  add('plane', signMaterial('MRT ORCHARD', '#ff9b1c'), -10.4, 3.32, 4.2, 2.6, 0.68, 1, Math.PI / 2, 0, 0);
+  add('plane', signMaterial(sec.mrt || 'MRT ORCHARD', '#ff9b1c'), -10.4, 3.32, 4.2, 2.6, 0.68, 1, Math.PI / 2, 0, 0);
 
   // ---- bus stop + SBS Transit double-decker 106 ----
   add('box', matte, -9.0, 2.62, 12.4, 1.9, 0.1, 3.4, 0, 0, 0, 0x8d9094);

@@ -1,5 +1,5 @@
 import {addRoofDistrict} from './roof-district.js?v=sv169';
-import {fillDistrictSteps} from './city-blocks.js?v=sv172';
+import {fillDistrictSteps} from './city-blocks.js?v=sv173';
 import {paintSign} from './signage.js?v=sv107';
 import {addUrbanGround} from './urban-ground.js?v=sv107';
 import { AVENUE_STAIR } from './sniper-nav.js?v=sv107';
@@ -9,9 +9,9 @@ import {dressDistrict} from './district-detail.js?v=sv107';
 import {finishEnvironmentSteps,separateCoplanarWalls} from './scene-art.js?v=sv133';
 // ---------- textures ----------
 import * as THREE from 'three';
-import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv172';
+import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv173';
 import { makeCityKit, addVesperCityBackdrop } from './city-kit.js?v=sv169';
-import { buildSingaporeAvenue } from './singapore-outside.js?v=sv172';
+import { buildSingaporeAvenue, buildSingaporeOutside } from './singapore-outside.js?v=sv173';
 
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');
@@ -1363,6 +1363,7 @@ function enrichDistrict(scene,id){
     }
   }
 }
+const OUTSIDE_SECTIONS = new Set(['avenue', 'docks', 'bridge', 'bazaar', ...Object.keys(EXPANSION_SPECS)]);
 export function buildLocation(scene,id){
  const work=buildLocationSteps(scene,id);let step;
  do{step=work.next();}while(!step.done);return step.value;
@@ -1370,21 +1371,19 @@ export function buildLocation(scene,id){
 export function* buildLocationSteps(scene, id) {
   yield;
   let ref;
-  if(EXPANSION_SPECS[id])ref=buildExpansionDistrict(scene,id);
+  const sharedOutside = OUTSIDE_SECTIONS.has(id);
+  if (sharedOutside) ref = buildSingaporeOutside(scene, id);
   else if (id === 'rooftop') ref = buildRooftop(scene);
   else if (id === 'tower') ref = buildTower(scene);
-  else if (id === 'docks') ref = buildDocks(scene);
-  else if (id === 'bridge') ref = buildBridge(scene);
   else if (id === 'skyline') ref = buildSkyline(scene);
-  else if (id === 'bazaar') ref = buildBazaar(scene);
   else if (id === 'metro') ref = buildMetro(scene);
   else ref = buildAvenue(scene);
   yield;
   finishSkyBackground(scene);
   yield;
-  enrichDistrict(scene,id);
+  if (!sharedOutside) enrichDistrict(scene, id);
   yield;
-  if(id!=='avenue')dressDistrict(scene,id,LOCATIONS[id]?.spots||[]);
+  if (!sharedOutside) dressDistrict(scene, id, LOCATIONS[id]?.spots || []);
   yield;
   pruneToVantageViews(scene, id);
   const ground=scene.getObjectByName('urban-ground');
