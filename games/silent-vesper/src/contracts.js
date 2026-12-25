@@ -5,7 +5,7 @@ import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SUBBOSS_CAST_FEMALE, SNIPER_CAST, SNIPER_CAST_FEMALE, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES, BOSS_HP,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, WAVES_PER_STAGE, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SNIPER_LOOK_DROP, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel, hashSeed,
-} from './config.js?v=sv173';
+} from './config.js?v=sv174';
 import {assignEnemyArmour,rocketTrooperHp} from './enemy-armour.js?v=sv107';
 import {hostagePairPose} from './npc-behaviour.js?v=sv107';
 import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv107';
@@ -1130,6 +1130,7 @@ const TEST_SCENARIOS = {
   TCHASER:{label:'Test: rear pursuit',mode:'chase',locId:'avenue',forward:false},
   TCANAL:{label:'Test: Aster Canal sniper',mode:'sniper',locId:'canal',contract:true},
   TIRON:{label:'Ironwake overlook',mode:'sniper',locId:'foundry'},
+  TTHAI:{label:'Royal Thai Embassy sniper',mode:'sniper',locId:'thaiembassy',contract:true},
   TCITY:{label:'City to subway',sequence:['TVCOPO','TPLATFORM','TTRAIN','TOFFICE','TCHASER'],locId:'metro'},
   TTRANS:{label:'Test: all transitions loop',sequence:['TLINEOUT','TCARHELI','TSTREETENTRY','TBOARD','TELEVATOR','TUPSTAIRS'],locId:'avenue'},
   TFOUNDRY:{label:'Test: Ironwake Foundry rooms',mode:'vcop',style:'rooms',locId:'foundry'},

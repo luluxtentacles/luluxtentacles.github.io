@@ -621,6 +621,57 @@ export const LOCATIONS = {
 Object.assign(LOCATIONS,NEW_LOCATIONS);
 Object.assign(GROUP_LABELS,NEW_GROUP_LABELS);
 
+// ---------- test district: Royal Thai Embassy, Orchard Road ----------
+// Built from real OpenStreetMap footprints (src/thai-embassy-osm.js). Origin = the
+// Royal Thai Embassy bus stop 09179; the embassy compound lies to the left (-x),
+// the vantages look across Orchard Road at the forecourt. testOnly: never drafted
+// into campaign routes.
+const THAI_EMBASSY_SPOTS = [
+  { id: 'thai-gate-1', group: 'gate', place: 'street', x: -24, y: 0, z: 30, faceY: 0.90 },
+  { id: 'thai-gate-2', group: 'gate', place: 'street', x: -24, y: 0, z: 40, faceY: 1.07 },
+  { id: 'thai-gate-3', group: 'gate', place: 'street', x: -24, y: 0, z: 50, faceY: 1.28 },
+  { id: 'thai-mid-1', group: 'mid', place: 'street', x: -36, y: 0, z: 24, faceY: 0.94 },
+  { id: 'thai-mid-2', group: 'mid', place: 'street', x: -36, y: 0, z: 36, faceY: 1.11 },
+  { id: 'thai-mid-3', group: 'mid', place: 'street', x: -36, y: 0, z: 48, faceY: 1.31 },
+  { id: 'thai-mid-4', group: 'mid', place: 'street', x: -36, y: 0, z: 58, faceY: 1.49 },
+  { id: 'thai-lawn-1', group: 'lawn', place: 'street', x: -50, y: 0, z: 26, faceY: 1.07 },
+  { id: 'thai-lawn-2', group: 'lawn', place: 'street', x: -50, y: 0, z: 40, faceY: 1.25 },
+  { id: 'thai-lawn-3', group: 'lawn', place: 'street', x: -50, y: 0, z: 54, faceY: 1.45 },
+  { id: 'thai-deep-1', group: 'deep', place: 'street', x: -64, y: 0, z: 30, faceY: 1.19 },
+  { id: 'thai-deep-2', group: 'deep', place: 'street', x: -64, y: 0, z: 42, faceY: 1.33 },
+  { id: 'thai-deep-3', group: 'deep', place: 'street', x: -64, y: 0, z: 54, faceY: 1.47 },
+  { id: 'thai-step-1', group: 'steps', place: 'street', x: -80, y: 0, z: 30, faceY: 1.25 },
+  { id: 'thai-step-2', group: 'steps', place: 'street', x: -80, y: 0, z: 40, faceY: 1.35 },
+  { id: 'thai-step-3', group: 'steps', place: 'street', x: -80, y: 0, z: 50, faceY: 1.45 },
+  { id: 'thai-pillar-l', group: 'pillar', place: 'elevated', x: -13, y: 3.1, z: 34, faceY: 0.80 },
+  { id: 'thai-pillar-r', group: 'pillar', place: 'elevated', x: -13, y: 3.1, z: 46, faceY: 1.07 },
+  { id: 'thai-guard', group: 'roof', place: 'elevated', x: -18, y: 2.8, z: 60, faceY: 1.51 },
+];
+const THAI_EMBASSY_PAIRS = [
+  { id: 'thai-pair-1', group: 'mid', x: -34, y: 0, z: 33, faceY: 0.2 },
+  { id: 'thai-pair-2', group: 'lawn', x: -46, y: 0, z: 46, faceY: -0.15 },
+  { id: 'thai-pair-3', group: 'deep', x: -66, y: 0, z: 35, faceY: 0.1 },
+];
+const THAI_EMBASSY_ROUTES = [
+  { id: 'thai-lane-1', axis: 'x', z: 28, min: -86, max: -16 },
+  { id: 'thai-lane-2', axis: 'x', z: 40, min: -86, max: -16 },
+  { id: 'thai-lane-3', axis: 'x', z: 52, min: -86, max: -16 },
+  { id: 'thai-cross-1', axis: 'z', x: -30, min: 20, max: 62 },
+  { id: 'thai-cross-2', axis: 'z', x: -52, min: 20, max: 62 },
+  { id: 'thai-cross-3', axis: 'z', x: -72, min: 20, max: 62 },
+];
+const THAI_EMBASSY_VANTAGES = [
+  { name: 'the embassy overlook', cam: { x: 16, y: 16, z: 62 }, look: { x: -50, y: 6.5, z: 33 } },
+  { name: 'the kerb', cam: { x: 14, y: 13, z: 62 }, look: { x: -50, y: 6.5, z: 33 } },
+  { name: 'the east balcony', cam: { x: 18, y: 12, z: 60 }, look: { x: -50, y: 6.5, z: 33 } },
+].map((v) => ({ ...v, spots: THAI_EMBASSY_SPOTS.map((s) => s.id), pairs: THAI_EMBASSY_PAIRS.map((p) => p.id), routes: THAI_EMBASSY_ROUTES.map((r) => r.id) }));
+LOCATIONS.thaiembassy = {
+  title: 'Royal Thai Embassy', testOnly: true,
+  cam: { ...THAI_EMBASSY_VANTAGES[0].cam }, look: { ...THAI_EMBASSY_VANTAGES[0].look },
+  spots: THAI_EMBASSY_SPOTS, pairs: THAI_EMBASSY_PAIRS, routes: THAI_EMBASSY_ROUTES, vantages: THAI_EMBASSY_VANTAGES,
+};
+GROUP_LABELS.thaiembassy = { gate: 'the embassy gate', mid: 'the forecourt', lawn: 'the front lawn', deep: 'the embassy walk', steps: 'the embassy steps', pillar: 'a gate pillar', roof: 'the guard post roof', walk: 'on the move' };
+
 // Virtua Cop style cover-to-cover road advance: three eye-level camera stops
 // down the district's approach road, plus the ground spots/pairs/routes that
 // stay on-screen and unblocked from every stop (measured against the built
@@ -974,7 +1025,7 @@ export function runStageOrder(seed) {
 // walks automatically between areas.
 export function stageRoute(seed, poolIndex, homeLoc, road) {
   const home = LOCATIONS[homeLoc] ? homeLoc : 'avenue';
-  const others = Object.keys(LOCATIONS).filter((id) => id !== home);
+  const others = Object.keys(LOCATIONS).filter((id) => id !== home && !LOCATIONS[id].testOnly);
   const r = mulberry32((((seed >>> 0) ^ Math.imul(poolIndex + 1, 0x85ebca6b) ^ 0x2f6e2b1)) >>> 0);
   shuffle(others, r);
   const offset = road === 'b' ? 3 : 0;

@@ -473,6 +473,37 @@ never fired there.
   mission-routes, npc-mechanical, stage-preload, staging, transition-handoff)
   are unchanged from sv171. Not verified: live browser visual pass.
 
+## sv174 — test district: Royal Thai Embassy, Orchard Road (real OSM footprints)
+
+- **Test-only sniper district `thaiembassy`** built from real OpenStreetMap
+  building footprints around the Royal Thai Embassy bus stop 09179 (origin
+  1.305835, 103.830463; -z runs along Orchard Rd toward Dhoby Ghaut; +x is
+  the south-west side). Data: `src/thai-embassy-osm.js` — 36 oriented
+  footprint boxes (x, z, w, d, ry, h, style), ODbL attribution in the header.
+- **Same corridor, real blocks**: the shared road/pavement/lamps stay; the
+  procedural building rows and the random far skyline are skipped for this
+  section and the 36 OSM boxes stand in their place. OSM area is excluded
+  from the parcel filler (`urban-ground` exclude rect, x ±285, z -275..125).
+  `SECTIONS.thaiembassy.osm` turns this on.
+- **Obstacle pack** (`thaiembassy`): forecourt slab (top y 0) from the
+  pavement to the embassy steps, compound wall with gate gap z 34..46, two
+  gate pillars (top y 3.1), guard house at (-18, 60) (roof y 2.8), Thai
+  tricolour flagpoles, ROYAL THAI EMBASSY + 370 ORCHARD ROAD signs, the
+  09179 bus-stop shelter at the origin, six forecourt trees.
+- **LOCATIONS.thaiembassy**: 19 spots (16 forecourt y 0, 2 gate pillars
+  y 3.1, 1 guard roof y 2.8), 3 pairs, 6 routes, 3 vantages looking across
+  Orchard Rd at the forecourt (cams 16/16/62, 14/13/62, 18/12/60; look
+  -50, 6.5, 33; effective look y 1.5 after the sniper drop).
+  `testOnly: true` — `stageRoute` filters it out, so campaigns never draft it.
+- **Seed `TTHAI`** = `{label:'Royal Thai Embassy sniper', mode:'sniper',
+  locId:'thaiembassy', contract:true}`.
+- Verified headless: `makeTestContract('TTHAI')` = 15 chars, 0 outside the
+  16:9 frustum, 0 thaiembassy leaks over 400 seeds × 2 roads;
+  `buildLocation('thaiembassy')` = 45 meshes / ~123.5k tris / 0 non-finite
+  matrices, ray-cast support check passes for all 19 spots.
+  `node test/run-tests.mjs`: same 26 suites pass, same 6 pre-existing
+  upstream failures. Not verified: live browser visual pass.
+
 ## Rules to keep
 
 - Bump the `?v=svNN` cache-buster on every JS change.

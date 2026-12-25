@@ -1,5 +1,5 @@
 import {addRoofDistrict} from './roof-district.js?v=sv169';
-import {fillDistrictSteps} from './city-blocks.js?v=sv173';
+import {fillDistrictSteps} from './city-blocks.js?v=sv174';
 import {paintSign} from './signage.js?v=sv107';
 import {addUrbanGround} from './urban-ground.js?v=sv107';
 import { AVENUE_STAIR } from './sniper-nav.js?v=sv107';
@@ -9,9 +9,9 @@ import {dressDistrict} from './district-detail.js?v=sv107';
 import {finishEnvironmentSteps,separateCoplanarWalls} from './scene-art.js?v=sv133';
 // ---------- textures ----------
 import * as THREE from 'three';
-import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv173';
+import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv174';
 import { makeCityKit, addVesperCityBackdrop } from './city-kit.js?v=sv169';
-import { buildSingaporeAvenue, buildSingaporeOutside } from './singapore-outside.js?v=sv173';
+import { buildSingaporeAvenue, buildSingaporeOutside } from './singapore-outside.js?v=sv174';
 
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');
@@ -1363,7 +1363,7 @@ function enrichDistrict(scene,id){
     }
   }
 }
-const OUTSIDE_SECTIONS = new Set(['avenue', 'docks', 'bridge', 'bazaar', ...Object.keys(EXPANSION_SPECS)]);
+const OUTSIDE_SECTIONS = new Set(['avenue', 'docks', 'bridge', 'bazaar', 'thaiembassy', ...Object.keys(EXPANSION_SPECS)]);
 export function buildLocation(scene,id){
  const work=buildLocationSteps(scene,id);let step;
  do{step=work.next();}while(!step.done);return step.value;

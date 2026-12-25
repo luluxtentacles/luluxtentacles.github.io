@@ -5,11 +5,12 @@
 // Every static part is an InstancedMesh batch, so the whole street is a few
 // dozen draw calls instead of thousands of one-off boxes.
 import * as THREE from 'three';
-import { AVENUE_SPOTS, TAU, mulberry32, REDUCED } from './config.js?v=sv173';
+import { AVENUE_SPOTS, TAU, mulberry32, REDUCED } from './config.js?v=sv174';
 import { AVENUE_STAIR } from './sniper-nav.js?v=sv107';
 import { addUrbanGround } from './urban-ground.js?v=sv107';
 import { dressDistrict } from './district-detail.js?v=sv107';
-import { getQualityTier, qualityCaps } from './quality-tier.js?v=sv173';
+import { getQualityTier, qualityCaps } from './quality-tier.js?v=sv174';
+import { THAI_EMBASSY_OSM } from './thai-embassy-osm.js?v=sv174';
 
 // ---------- small helpers ----------
 function canvasTex(w, h, draw) {
@@ -454,6 +455,12 @@ const SECTIONS = {
     gates: [[-72, 'CHINATOWN', '#ffb347'], [-142, 'TELOK AYER', '#ff8a7a']], mrt: 'MRT CHINATOWN',
     bg: 0x10061a, fog: [0x2a1236, 100, 560], hemi: 0xffa87a, ground: 0x140a20, sun: 0xffc48a,
   },
+  thaiembassy: {
+    shift: 0, seed: 77, expansion: false, osm: true,
+    signs: signSet(['ROYAL THAI EMBASSY', 'ORCHARD RD', 'SHAW HOUSE', 'FAR EAST', 'LIAT TOWERS', 'SHAW CENTRE', 'YOTEL', 'THAI PAVILION', 'ORCHARD', 'TANGS', 'SINGAPORE', 'LION CITY']),
+    gates: [[-72, 'ORCHARD ROAD', '#ffb347'], [-142, 'DHOBY GHAUT', '#5fe0ff']], mrt: 'MRT ORCHARD',
+    bg: 0x0a0c1e, fog: [0x231a48, 130, 640], hemi: 0x8ea0ff, ground: 0x1a1426, sun: 0xffd2b0,
+  },
 };
 const EXPANSION_SIGNS = {
   concourse: signSet(['SUNTEC', 'MARINA SQUARE', 'CITY HALL', 'RAFFLES CITY', 'BUGIS', 'BRAS BASAH', 'CONCOURSE', 'SINGAPORE']),
@@ -478,7 +485,7 @@ for (const [id, signs] of Object.entries(EXPANSION_SIGNS)) {
 // Obstacle packs are the only per-location geometry: support props under the
 // authored elevated spots plus location-specific cover objects.
 function addOutsideObstacles(location, add, M) {
-  const { matte, gloss, metal, glow } = M;
+  const { matte, gloss, metal, glow, foliage } = M;
   const container = (cx, cz, col, levels = 1) => {
     for (let k = 0; k < levels; k++) {
       const cy = k * 2.6;
@@ -533,7 +540,60 @@ function addOutsideObstacles(location, add, M) {
     for (let x = -10.6; x <= 10.61; x += 1.77) add('box', metal, x, 4.0, -14.87, 0.06, 0.9, 0.06, 0, 0, 0, 0x5a6670);
     add('box', glow, 0, 3.36, -12.28, 21.4, 0.05, 0.07, 0, 0, 0, 0xffe0b0);
     for (const sx of [-1, 1]) add('box', matte, sx * 9.9, 1.6, -13.6, 0.4, 3.2, 0.4, 0, 0, 0, 0x343d47);
+  } else if (location === 'thaiembassy') {
+    // Embassy forecourt between Orchard Road and the embassy steps (top y = 0).
+    add('box', matte, -52.5, -0.035, 38, 82, 0.07, 62, 0, 0, 0, 0xbdb5a4);
+    add('box', matte, -50, -0.02, 40, 80, 0.04, 6.0, 0, 0, 0, 0x4b5156);
+    // Compound wall along the pavement with a gate gap at z 34..46.
+    for (const [z0, z1] of [[8, 33.4], [46.6, 68]]) {
+      const mid = (z0 + z1) / 2, len = z1 - z0;
+      add('box', matte, -13.0, 0.9, mid, 0.35, 1.8, len, 0, 0, 0, 0xe6dfcf);
+      add('box', matte, -13.0, 1.86, mid, 0.5, 0.12, len, 0, 0, 0, 0x2f5a4a);
+    }
+    // Gate pillars (top y = 3.1) carry the elevated pillar spots.
+    for (const z of [34, 46]) {
+      add('box', matte, -13.0, 1.49, z, 0.9, 2.98, 0.9, 0, 0, 0, 0xf1ead8);
+      add('box', matte, -13.0, 3.04, z, 1.1, 0.12, 1.1, 0, 0, 0, 0x2f5a4a);
+      add('box', glow, -12.46, 2.9, z, 0.06, 0.26, 0.36, 0, 0, 0, 0xffd166);
+    }
+    // Guard house at the gate (roof top y = 2.8) carries the roof spot.
+    add('box', matte, -18, 1.4, 60, 2.4, 2.8, 3.0, 0, 0, 0, 0xe4dccb);
+    add('box', gloss, -18, 2.0, 61.52, 1.4, 0.8, 0.05, 0, 0, 0, 0x1b2b36);
+    add('box', matte, -18, 2.73, 60, 2.8, 0.14, 3.4, 0, 0, 0, 0x2f5a4a);
+    // Flags in front of the embassy steps: Thai tricolour red-white-blue-white-red.
+    for (const z of [34, 40, 46]) {
+      add('cyl', metal, -88.5, 4.2, z, 0.1, 8.4, 0.1, 0, 0, 0, 0xcfd3d8);
+      for (let k = 0; k < 5; k++) {
+        const col = k === 0 || k === 4 ? 0xa5192e : k === 2 ? 0x1b2a5e : 0xf4f5f8;
+        add('box', matte, -87.6, 8.0 - k * 0.2, z, 1.6, 0.2, 0.06, 0, 0, 0, col);
+      }
+    }
+    // Gate arch + embassy signs; the 09179 bus stop sits at the world origin.
+    add('box', metal, -13.0, 3.23, 40, 0.3, 0.26, 11.0, 0, 0, 0, 0x2f5a4a);
+    add('plane', signMaterial('ROYAL THAI EMBASSY', '#f0c060'), -12.74, 3.75, 40, 7.2, 1.15, 1, Math.PI / 2, 0, 0);
+    add('plane', signMaterial('370 ORCHARD ROAD', '#f2ead8'), -12.78, 2.2, 22, 3.6, 0.46, 1, Math.PI / 2, 0, 0);
+    add('box', matte, -9.3, 2.62, -1.6, 1.9, 0.1, 3.6, 0, 0, 0, 0x8d9094);
+    for (const dz of [-1.6, 1.6]) add('box', metal, -9.3, 1.31, -1.6 + dz, 0.08, 2.6, 0.08, 0, 0, 0, 0x5a6670);
+    add('box', matte, -9.7, 0.5, -1.6, 0.42, 0.1, 2.6, 0, 0, 0, 0x7d8186);
+    add('cyl', metal, -10.2, 1.5, 1.4, 0.1, 3.0, 0.1, 0, 0, 0, 0x5a6670);
+    add('box', glow, -10.2, 2.78, 1.4, 0.09, 0.74, 0.62, 0, 0, 0, 0xff9b1c);
+    add('plane', signMaterial('BUS 09179', '#ff9b1c'), -10.15, 3.32, 1.4, 1.5, 0.42, 1, Math.PI / 2, 0, 0);
+    // Forecourt trees.
+    for (const [tx, tz] of [[-26, 19], [-26, 63], [-46, 18], [-46, 63], [-70, 22], [-70, 60]]) {
+      add('cyl', matte, tx, 2.7, tz, 0.34, 5.4, 0.34, 0, 0, 0, 0x4a3a2c);
+      for (let j = 0; j < 3; j++) add('sphere', foliage, tx + Math.sin(j * 2.4) * 0.95, 5.6 + j * 0.42, tz + Math.cos(j * 2.1) * 0.9, 3.5, 2.0, 3.5, 0, 0, 0, [0x2e6b4f, 0x3c7d4a, 0x4c8f52][j % 3]);
+    }
   }
+}
+
+// Real OSM footprints (Orchard Road around the Royal Thai Embassy) replace
+// the procedural rows for the thaiembassy section.
+function addOsmBuildings(add, facade, matte) {
+  THAI_EMBASSY_OSM.buildings.forEach(([x, z, w, d, ry, h, style], i) => {
+    const pal = TINTS[style] || TINTS.mall;
+    add('box', facade(style), x, h / 2, z, w, h, d, ry, 0, 0, pal[i % pal.length]);
+    add('box', matte, x, h + 0.16, z, w + 0.4, 0.32, d + 0.4, ry, 0, 0, 0x343d47);
+  });
 }
 
 function styleFor(side, b) {
@@ -617,7 +677,10 @@ export function buildSingaporeOutside(scene, location = 'avenue') {
   // ---- ground + roadway ----
   addUrbanGround(scene, { y: -0.28, extent: 900, detailExtent: 450, spacing: 28, centerZ: -10 });
   const ground = scene.getObjectByName('urban-ground');
-  if (ground) ground.userData.exclude = [{ x0: -108, x1: 108, z0: -340, z1: -146 }];
+  if (ground) {
+    ground.userData.exclude = [{ x0: -108, x1: 108, z0: -340, z1: -146 }];
+    if (sec.osm) ground.userData.exclude.push({ x0: -285, x1: 285, z0: -275, z1: 125 });
+  }
 
   const roadMat = new THREE.MeshStandardMaterial({ color: 0x33373a, roughness: 0.78, metalness: 0.08 });
   const road = new THREE.Mesh(new THREE.PlaneGeometry(13, 320), roadMat);
@@ -639,9 +702,10 @@ export function buildSingaporeOutside(scene, location = 'avenue') {
   // bus-lane edge dashes (SBS 106 curb lane)
   for (let z = 140; z > -150; z -= 4) add('plane', glow, 3.1, 0.02, z, 0.12, 2.0, 1, 0, -Math.PI / 2, 0, 0xff9b3c);
 
-  // ---- building rows ----
+  // ---- building rows (procedural) or real OSM footprints ----
+  if (sec.osm) addOsmBuildings(add, facade, matte);
   let signI = 0;
-  for (const side of [-1, 1]) {
+  for (const side of sec.osm ? [] : [-1, 1]) {
     for (let b = 0; b < ROW_N; b++) {
       const zc = ROW_START - b * ROW_STEP;
       const h = HEIGHTS[(b + (side > 0 ? 3 : 0)) % 8];
@@ -687,7 +751,7 @@ export function buildSingaporeOutside(scene, location = 'avenue') {
   }
 
   // ---- obstacle pack for this stretch of the corridor (elevated spot supports + cover) ----
-  addOutsideObstacles(location, add, { matte, gloss, metal, glow });
+  addOutsideObstacles(location, add, { matte, gloss, metal, glow, foliage });
 
   // ---- district gateways + MRT marker ----
   for (const [gz, label, col] of sec.gates) {
@@ -845,7 +909,7 @@ export function buildSingaporeOutside(scene, location = 'avenue') {
   }
 
   // ---- far city skyline ----
-  for (let i = 0; i < 44; i++) {
+  for (let i = 0; i < (sec.osm ? 0 : 44); i++) {
     const side = i % 2 ? 1 : -1;
     const x = side * (34 + rand() * 96);
     const z = -112 - rand() * 190;
