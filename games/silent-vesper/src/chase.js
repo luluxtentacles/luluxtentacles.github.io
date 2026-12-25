@@ -9,7 +9,7 @@ import {clamp} from './config.js?v=sv107';
 import {createUrbanVehicle,mountConvoyGun} from './vehicle-art.js?v=sv162';
 import {createPersonRig,setAnim} from './characters.js?v=sv120';
 import {initChaseDurability,chaseDurability,convoyRetreatOffset,CONVOY_PHASES} from './chase-damage.js?v=sv107';
-import {chaseRoadPose} from './chase-stage.js?v=sv107';
+import {chaseRoadPose} from './chase-stage.js?v=sv170';
 export function loadChaseModel(){return Promise.resolve();}
 export function seatDriver(vehicle,driver){
  const {root,bones,mixer}=driver;

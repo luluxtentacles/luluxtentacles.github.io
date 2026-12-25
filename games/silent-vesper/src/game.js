@@ -45,12 +45,12 @@ import { solveArm, poseRappelGrip, poseHostageGrip } from './weapons.js?v=sv108'
 import { describeAppearance } from './appearance.js?v=sv107';
 import { loadModels, createPersonRig, setAnim, poseArmedArms, updateLocomotion } from './characters.js?v=sv120';
 import {loadEnvironmentArt,applyPhotoSky} from './art-images.js?v=sv152';
-import { buildLocationSteps } from './world-builders.js?v=sv169';
-import { buildVcopStageSteps } from './vcop-stage.js?v=sv169';
-import { buildChaseStageSteps, chaseRoadPose } from './chase-stage.js?v=sv133';
+import { buildLocationSteps } from './world-builders.js?v=sv170';
+import { buildVcopStageSteps } from './vcop-stage.js?v=sv170';
+import { buildChaseStageSteps, chaseRoadPose } from './chase-stage.js?v=sv170';
 import { createUrbanVehicle } from './vehicle-art.js?v=sv162';
 import { chaseDurability, initChaseDurability, damageChaseHealth, canRetreatConvoy, CONVOY_PHASES } from './chase-damage.js?v=sv107';
-import { seatDriver, loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart, beginConvoyRetreat } from './chase.js?v=sv120';
+import { seatDriver, loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart, beginConvoyRetreat } from './chase.js?v=sv170';
 import {streetSightScreens} from './vcop-connectors.js?v=sv107';
 import { wingBox, planVcopPath, planVcopVaultPath, planVcopRailPath, vcopFloorAt, vcopLocalToWorld, vcopObstacleBoxes, vcopPointBlocked } from './vcop-nav.js?v=sv150';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';

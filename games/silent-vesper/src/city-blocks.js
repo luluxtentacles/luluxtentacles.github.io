@@ -81,8 +81,8 @@ function batch(parent){
  return {put,finish};
 }
 function block(put,x,z,key,near,limit=150){
- const style=key%4,w=11+(key>>>5)%6,d=11+(key>>>10)%6;
- const floors=Math.min(Math.floor((limit-4)/3.3),3+(key>>>15)%(style%2?7:24));
+ const shape=key%4,style=0,w=11+(key>>>5)%6,d=11+(key>>>10)%6;
+ const floors=Math.min(Math.floor((limit-4)/3.3),3+(key>>>15)%(shape%2?7:24));
  if(floors<1)return;
  const h=floors*STOREY,setback=floors>10&&key%3===0,base=setback?13.2:0;
  if(setback)put(x,0,z,w+2,base,d+2,0xc4c9cc,1);
@@ -95,7 +95,7 @@ function block(put,x,z,key,near,limit=150){
  const accent=[0x87cacf,0xe4ae75,0x9aaddf,0xd89773][style];
  put(x,3.15,z,w+.64,.24,d+.64,0x252d37);
  put(x,3.38,z,w+.51,.09,d+.51,accent);
- if(style===2){put(x,h+.32,z,.13,3,.13,0x828f98);put(x,h+3.32,z,.22,.25,.22,0xff634e);}
+ if(shape===2){put(x,h+.32,z,.13,3,.13,0x828f98);put(x,h+3.32,z,.22,.25,.22,0xff634e);}
  return parcel;
 }
 // Reserve the entire line of sight, including lateral NPC movement.
@@ -150,13 +150,13 @@ export function highwayDistrict(scene,pose,forward){
  const matrix=new THREE.Matrix4(),color=new THREE.Color();
  function rebuild(row,address){
    row.userData.address=address;
-   const counts=[0,0,0,0,0];
-   if(!row.children.length)for(let i=0;i<5;i++){
-     const m=new THREE.InstancedMesh(new THREE.BoxGeometry(),i===4?plain():elevation(i),i===4?112:16);
+   const counts=[0,0];
+   if(!row.children.length)for(let i=0;i<2;i++){
+     const m=new THREE.InstancedMesh(new THREE.BoxGeometry(),i===1?plain():elevation(0),i===1?112:16);
      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);row.add(m);
    }
    function put(x,y,z,w,h,d,tint,style=4){
-     const m=row.children[style],i=counts[style]++;
+     const slot=style===4?1:0,m=row.children[slot],i=counts[slot]++;
      matrix.makeScale(w,h,d);matrix.setPosition(x,y+h/2,z);m.setMatrixAt(i,matrix);m.setColorAt(i,color.setHex(tint));
    }
    for(const side of [-1,1]){
