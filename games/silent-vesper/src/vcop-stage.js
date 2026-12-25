@@ -1,4 +1,4 @@
-import {addRoofDistrict} from './roof-district.js?v=sv168';
+import {addRoofDistrict} from './roof-district.js?v=sv169';
 import {fillDistrictSteps} from './city-blocks.js?v=sv133';
 import {paintSign} from './signage.js?v=sv107';
 import {addUrbanGround} from './urban-ground.js?v=sv107';
@@ -12,7 +12,7 @@ import {finishEnvironmentSteps,separateCoplanarWalls,cargoCrate,ventilationUnit}
 // scene data comes from layout.scenes. One scene per generated layout.
 import * as THREE from 'three';
 import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv107';
-import { makeCityKit } from './city-kit.js?v=sv107';
+import { makeCityKit, addVesperCityBackdrop } from './city-kit.js?v=sv169';
 
 function hashStr(s) {
   let h = 2166136261 >>> 0;
@@ -82,6 +82,7 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
   scene.add(stageRoot);
   scene = stageRoot;
   const indoors = layout.kind === 'rooms';
+  if (!indoors && !layout.train) addVesperCityBackdrop(scene);
   const seed = (((layout && layout.seed) || hashStr('vcop-' + locId)) ^ 0x51a6e5c3) >>> 0;
   const rand = mulberry32(seed);
   const theme = indoors ? (layout.theme || 'arcade') : (layout.theme || THEME_BY_LOC[locId] || 'avenue');
@@ -366,7 +367,14 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
           addBox(g,.12,.05,20.9,s*.82,2.84,0,warm);
           addBox(g,.046,.012,20.9,s*.65,.009,0,signal);
           addBox(g,.058,.06,20.4,s*1.48,2.28,0,chromeMat);
-          addBox(g,.16,2.95,21,s*4.3,1.47,0,dark).userData.trainTunnel=true;
+          if(s===rm.portal.side){
+            // Cut the platform doorway through the outer carriage shell.
+            const doorZ=rm.portal.threshold.z-rm.center.z,doorHalf=(rm.portal.width||2)*.5;
+            const rearLen=Math.max(0,doorZ-doorHalf+10.5),frontLen=Math.max(0,10.5-doorZ-doorHalf);
+            if(rearLen>.05)addBox(g,.16,2.95,rearLen,s*4.3,1.47,-10.5+rearLen/2,dark).userData.trainTunnel=true;
+            if(frontLen>.05)addBox(g,.16,2.95,frontLen,s*4.3,1.47,doorZ+doorHalf+frontLen/2,dark).userData.trainTunnel=true;
+            addBox(g,.16,.28,doorHalf*2,s*4.3,2.81,doorZ,dark).userData.trainTunnel=true;
+          }else addBox(g,.16,2.95,21,s*4.3,1.47,0,dark).userData.trainTunnel=true;
           // Window apertures expose moving tunnel lights beyond the glass.
           for(const sign of [-1,1]){
             const doorZ=s===rm.portal.side?rm.portal.threshold.z-rm.center.z:0;
@@ -432,12 +440,14 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
           for(const sd of [-1,1])seatRowAt(sd,(idx?lx:0)+lfx*1.35+rx*sd*1.72,lz+lfz*1.35+rz*sd*1.72,rot);
         }
         if(idx===2){
-          addBox(g,4,.2,3.55,0,-.1,-12.275,chromeMat);
-          for(const side of [-1,1])addBox(g,.2,3.4,3.55,side*1.92,1.7,-12.275,shell);
-          addBox(g,4,.2,3.55,0,3.36,-12.275,dark);
-          worldScene.userData.exitLeaves=[-1,1].map(side=>({side,leaf:addBox(g,1.16,2.84,.13,side*.58,1.42,-13.86,shell)}));
-          for(const side of [-1,1])addBox(g,.8,3.4,.18,side*1.57,1.7,-14,dark);
-          addBox(g,2.4,.52,.18,0,3.1,-14,dark);
+          // Sealed front cab bulkhead and windscreen: this is not a passage.
+          addBox(g,5.76,1.0,.22,0,.50,-10.42,shell);
+          addBox(g,1.48,1.28,.22,-2.14,1.64,-10.42,shell);
+          addBox(g,1.48,1.28,.22,2.14,1.64,-10.42,shell);
+          addBox(g,5.76,.62,.22,0,2.81,-10.42,shell);
+          addBox(g,2.8,1.22,.07,0,1.64,-10.30,windowMat);
+          addBox(g,2.9,.07,.08,0,2.29,-10.28,signal);
+          worldScene.userData.exitLeaves=[];
         }
         continue;
       }

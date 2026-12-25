@@ -684,3 +684,19 @@ export function makeCityKit(seed, themeName) {
     addSkyline, addWetReflections, addRain, addSkyTraffic, addSearchlight, addHoloFish, addHorizonGlow,
   };
 }
+
+
+// Shared distant skyline for every exterior district. Foreground architecture
+// stays area-specific; the city beyond it uses one seeded facade texture/style.
+export function addVesperCityBackdrop(scene) {
+  const kit = makeCityKit(0x56535052, 'avenue');
+  kit.addSkyline(scene, {
+    zNear: -48, zFar: -258, xNear: 20, xFar: 118,
+    perSide: 15, minH: 34, maxH: 146, adChance: 0.32,
+    center: true, centerCount: 14,
+  });
+  kit.addSpire(scene, 0, -218, 22, 50, {
+    tiers: 5, neonA: 0xff4fd8, neonB: 0x4fe6ff,
+  });
+  return kit;
+}

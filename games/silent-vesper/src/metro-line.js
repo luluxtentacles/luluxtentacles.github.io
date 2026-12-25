@@ -5,7 +5,7 @@ export function metroLine(seed=1){
  const point=(x,z)=>({x,y:0,z});
  for(let i=0;i<3;i++){
    const z=-23*i,side=i%2?1:-1,doorZ=i?z:z+9.25,inside=point(side*2,doorZ);
-   const portal={id:'train-door-'+i,scene:i,side,kind:'vestibule',width:2,depth:1.4,inside,threshold:point(side*2.8,doorZ),end:point(side*3.85,doorZ)};
+   const portal={id:'train-door-'+i,scene:i,side,kind:'vestibule',width:2,depth:2.1,inside,threshold:point(side*2.8,doorZ),end:point(side*4.55,doorZ)};
    rooms.push({scene:i,center:point(0,z),yaw:0,dir:'forward',dirVec:{x:0,z:-1},halfD:10.5,halfW:2.8,walkHalfW:2.8,geoHalfW:2.8,x0:-2.8,x1:2.8,z0:z-10.5,z1:z+10.5,floorY:0,theme:'train',enclosed:true,portal,entryDoor:point(0,z+10.5),entryInside:point(0,z+9.5),exitDoor:point(0,z-10.5),exitInside:point(0,z-9.5),fleeLeft:point(-2,z),fleeRight:point(2,z)});
    scenes.push({seatSide:i?side:(seed&1?1:-1),cam:{x:i?side*.24:(seed&1?1:-1)*1.35,y:1.59,z:z+8.9},look:{x:i?0:(seed&1?1:-1)*.65,y:1.32,z:z-6}});
    areas.push({scene:i,name:['Westbound local','Quiet carriage','Front carriage'][i],floorY:0,theme:'train'});
@@ -21,4 +21,24 @@ export function metroLine(seed=1){
    }
  }
  return {id:'night-line-'+seed,name:'Night Line · Westbound',seed,train:true,chain:true,kind:'rooms',theme:'train',yaw:0,rooms,scenes,areas,covers,enemySpots,civSpots,spots:[...enemySpots,...civSpots],labels:{'vc-shelf':'behind a seat',passenger:'in the carriage'},pairs:[],routes:[],portals:rooms.map(r=>r.portal),transitions,railCtrl:transitions.map(t=>t.corner),floors:[0,0,0],floorBands:rooms.map(r=>[r.z0,r.z1]),roomHalf:2.8,doorHalf:1.14,roomHeight:2.92,bounds:{xMin:-5,xMax:5,zMin:-60,zMax:12}};
+}
+
+
+// Resolve the side-platform door of the carriage that contains the live camera.
+// The last room is not always the active carriage during a multi-car train run.
+export function nearestTrainSideExit(layout, position) {
+  const rooms = Array.isArray(layout?.rooms) ? layout.rooms : [];
+  if (!position || !Number.isFinite(position.x) || !Number.isFinite(position.z)) return null;
+  let best = null, bestDistance = Infinity;
+  for (const room of rooms) {
+    const portal = room?.portal;
+    if (!portal?.inside || !portal?.threshold || !portal?.end) continue;
+    const dx = position.x - portal.inside.x, dz = position.z - portal.inside.z;
+    const distance = dx * dx + dz * dz;
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = { room, portal, distanceSq: distance };
+    }
+  }
+  return best;
 }

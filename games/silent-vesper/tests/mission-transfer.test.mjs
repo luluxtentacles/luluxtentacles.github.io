@@ -4,6 +4,22 @@ register('./three-loader.mjs',import.meta.url);
 const {routeChoices,reorderForEntry,entryMode}=await import('../src/difficulty.js');
 const {AVENUE_STAIR,avenueStairPath,bridgeEscape,onAvenueBridge,sniperNavPath}=await import('../src/sniper-nav.js');
 const mode=m=>({mode:m});
+const {metroLine,nearestTrainSideExit}=await import('../src/metro-line.js');
+const {transferKind}=await import('../src/mission-transit.js');
+for(const seed of [1,2,17]){
+ const layout=metroLine(seed);
+ for(const [i,stop] of layout.scenes.entries()){
+  const exit=nearestTrainSideExit(layout,stop.cam);
+  assert.ok(exit,'every carriage has a platform-side exit');
+  assert.equal(exit.room.scene,i,'exit belongs to camera carriage');
+  assert.equal(exit.portal.side,i%2?1:-1,'uses authored side door');
+  assert.equal(exit.portal.end.x,exit.portal.side*4.55,'camera clears train shell');
+  assert.equal(exit.portal.depth,2.1,'navigation reaches outside shell');
+ }
+ const street={mode:'vcop',arcadeLayout:{rooms:[{enclosed:false}]}};
+ assert.equal(transferKind({mode:'vcop',arcadeLayout:layout},street),'exit-side-street');
+}
+console.log('Night Line carriage-side exit selection and station-to-street routing passed.');
 for(const from of ['vcop','sniper','chase'])for(let stage=0;stage<10;stage++){
  const options=routeChoices(39,stage,from);
  assert.equal(options.length,2);assert.notEqual(entryMode(options[0]),entryMode(options[1]));

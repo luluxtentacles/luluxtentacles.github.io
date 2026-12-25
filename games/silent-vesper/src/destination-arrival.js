@@ -10,6 +10,7 @@ import {sampleTransfer,transferKind,transferLabel,transferEndpoint,roundTransfer
 import {railProgress,railTravelDuration,carStopProgress,pullAway} from './rail-motion.js?v=sv108';
 import {planVcopPath} from './vcop-nav.js?v=sv149';
 import {STAIR,buildStairwell,isContinuousClimb,clearStairwellVolume} from './stairwell.js?v=sv168';
+import {nearestTrainSideExit} from './metro-line.js?v=sv169';
 const arr=p=>[p.x,p.y,p.z];
 const V=p=>new THREE.Vector3(...p);
 const pathLength=points=>points.reduce((sum,p,i)=>sum+(i?V(p).distanceTo(V(points[i-1])):0),0);
@@ -389,6 +390,28 @@ export function buildDeparture(scene,from,to,oldCam,oldLook,obstacles=[]){
    rope.position.set(padLocal.x,4.45,padLocal.z);root.add(rope);
    dur=railTravelDuration(pathLength(points),kind,false)+1.8;
  }else if(from.mode==='vcop'&&from.arcadeLayout?.rooms?.length){
+   // The train is left through its side platform door, not its nose/coupling.
+   // Pick the carriage from the live camera so a three-car consist exits at
+   // the carriage actually occupied by the player.
+   if(from.arcadeLayout.train&&!to.arcadeLayout?.train){
+     const selected=nearestTrainSideExit(from.arcadeLayout,{x:oldCam.x,z:oldCam.z});
+     if(!selected)return blockedDeparture();
+     const {room:r,portal}=selected,fy=r.floorY||0;
+     const path=planVcopPath(from.arcadeLayout,{x:oldCam.x,y:fy,z:oldCam.z},{x:portal.inside.x,y:fy,z:portal.inside.z},obstacles);
+     if(!path||!path.length)return blockedDeparture();
+     const eye=oldCam.y-fy,at=p=>[p.x,fy+eye,p.z];
+     points=[a,...path.slice(1).map(p=>[p.x,(p.y??fy)+eye,p.z])];
+     for(const p of [portal.inside,portal.threshold,portal.end]){
+       const next=at(p),last=points.at(-1);
+       if(Math.hypot(next[0]-last[0],next[2]-last[2])>.04)points.push(next);
+     }
+     root.userData.gate=at(portal.end);
+     root.userData.exitLeaves=[];
+     title='CENTRAL STATION';
+     sub='Leave the carriage through its side door, cross the platform and climb the stairs to street level';
+     dur=railTravelDuration(pathLength(points),kind,false);
+     return {root,points:roundTransferPath(points,.18),target:points.at(-1),look:V(points.at(-1)).add(f).toArray(),oldLook:arr(oldLook),departure:true,kind,title,sub,dur,gateWidth:portal.width||2.4,stationExit:true};
+   }
    const r=from.arcadeLayout.rooms.at(-1),sidePortal=r.portal&&!r.enclosed;
    // The station platform boards the parked train through its nearest side
    // door at the platform-facing carriage face. The old end-wall exit walked

@@ -3,7 +3,7 @@ import {CAST} from './config.js?v=sv107';
 import {frontage} from './city-blocks.js?v=sv107';
 import * as THREE from 'three';
 import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv107';
-import {makeCityKit} from './city-kit.js?v=sv107';
+import {makeCityKit,addVesperCityBackdrop} from './city-kit.js?v=sv169';
 import {tileMaterial,cargoCrate} from './scene-art.js?v=sv107';
 import {facadeTexture} from './art-images.js?v=sv152';
 import {addUrbanGround} from './urban-ground.js?v=sv107';
@@ -89,7 +89,7 @@ export function buildExpansionDistrict(scene,id){
    for(const side of [-1,1])for(let j=0;j<6;j++){
      const h=[17,34,12,53,28,40][j];box(12,h,13,side*(34+j*2),h/2,-14+j*15,kit.facade(j+1,12,h));
    }
-   kit.addSkyline(scene,{zNear:-42,zFar:-190,xNear:8,xFar:95,perSide:15,minH:15,maxH:97,center:true,centerCount:6});
+   addVesperCityBackdrop(scene);
    return {decor:[],updaters:[],rain:null};
  }
  const updaters=[];
