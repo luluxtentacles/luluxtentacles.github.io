@@ -68,3 +68,40 @@ export function carStopProgress(t){
 export function pullAway(t){
  return {board:smooth(t/.29),offset:5.1*(1-smooth((t-.32)/.62)),speed:smooth((t-.30)/.70),gap:168*(1-smooth((t-.34)/.86))};
 }
+
+
+// Build a car-stop exit on the side the player sees as RIGHT, then continue
+// forward along the shoulder before turning gently into the building approach.
+// The road direction can reverse; this keeps the exit on the actual open door.
+export function roadsideCarExitPlan(start,direction) {
+  let fx=Number(direction?.x)||0, fz=Number(direction?.z)||0;
+  const length=Math.hypot(fx,fz)||1;
+  fx/=length;fz/=length;
+  const rx=-fz,rz=fx;
+  const park=[
+    start.x+rx*6.6+fx*1.0,
+    start.y,
+    start.z+rz*6.6+fz*1.0,
+  ];
+  const at=(side,advance,y=1.65)=>[
+    park[0]+rx*side+fx*advance,
+    y,
+    park[2]+rz*side+fz*advance,
+  ];
+  const points=[
+    park,
+    at(2.15,0),
+    at(2.4,2.0),
+    at(2.4,7.2),
+    at(4.0,9.6),
+    at(6.7,11.0),
+  ];
+  return {
+    park,points,
+    right:{x:rx,z:rz},
+    forward:{x:fx,z:fz},
+    yaw:Math.atan2(-fx,-fz),
+    pavementCenter:at(6.0,6.0,0),
+    entrance:points.at(-1),
+  };
+}

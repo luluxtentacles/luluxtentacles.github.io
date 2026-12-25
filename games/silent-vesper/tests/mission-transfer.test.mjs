@@ -20,6 +20,25 @@ for(const seed of [1,2,17]){
  assert.equal(transferKind({mode:'vcop',arcadeLayout:layout},street),'exit-side-street');
 }
 console.log('Night Line carriage-side exit selection and station-to-street routing passed.');
+const {roadsideCarExitPlan}=await import('../src/rail-motion.js?v=sv171');
+for(const direction of [{x:0,z:-1},{x:0,z:1}]){
+ const start={x:0,y:1.31,z:0};
+ const plan=roadsideCarExitPlan(start,direction);
+ const screenRight=direction.z<0?1:-1;
+ assert.equal(Math.sign(plan.park[0]-start.x),screenRight,'park on the open, screen-right side of the car');
+ assert.ok(plan.points[2][2]*direction.z>plan.points[1][2]*direction.z,'step forward after exiting the car');
+ assert.ok(plan.points.at(-1)[0]*screenRight>plan.park[0]*screenRight,'building approach stays on the same pavement side');
+ assert.ok(plan.points.at(-1)[0]*screenRight>12,'entrance threshold sits outside the carriageway');
+ assert.ok(Math.abs(plan.points.at(-1)[2]-plan.points.at(-2)[2])<3,'final approach does not make a sudden backwards turn');
+}
+console.log('Both chase directions use the screen-right car door and a forward, off-road building approach.');
+const {selectAimSlots}=await import('../src/aim-budget.js?v=sv171');
+const freshTarget={isTarget:true,role:'enemy',aimWait:0,down:false,escaped:false,hidden:false,openingHidden:false,car:false};
+const aimContext={mode:'chase',difficulty:'normal',handoffWait:1.8,transition:false,awake:true,canSee:()=>true};
+assert.equal(selectAimSlots([freshTarget],aimContext,.016).length,0,'fresh enemies cannot aim during area handoff grace');
+aimContext.handoffWait=0;
+assert.equal(selectAimSlots([freshTarget],aimContext,.016).length,1,'enemies resume normal aiming after handoff grace');
+console.log('New-area enemy aim grace blocks instant first-frame damage.');
 for(const from of ['vcop','sniper','chase'])for(let stage=0;stage<10;stage++){
  const options=routeChoices(39,stage,from);
  assert.equal(options.length,2);assert.notEqual(entryMode(options[0]),entryMode(options[1]));

@@ -7,7 +7,7 @@ import {vehicleMesh} from './asset-models.js?v=sv124';
 import {createUrbanVehicle} from './vehicle-art.js?v=sv162';
 import {finishEnvironment} from './scene-art.js?v=sv107';
 import {sampleTransfer,transferKind,transferLabel,transferEndpoint,roundTransferPath} from './mission-transit.js?v=sv124';
-import {railProgress,railTravelDuration,carStopProgress,pullAway} from './rail-motion.js?v=sv108';
+import {railProgress,railTravelDuration,carStopProgress,pullAway,roadsideCarExitPlan} from './rail-motion.js?v=sv171';
 import {planVcopPath} from './vcop-nav.js?v=sv149';
 import {STAIR,buildStairwell,isContinuousClimb,clearStairwellVolume} from './stairwell.js?v=sv168';
 import {nearestTrainSideExit} from './metro-line.js?v=sv169';
@@ -503,37 +503,64 @@ export function buildDeparture(scene,from,to,oldCam,oldLook,obstacles=[]){
  }else if(from.mode==='chase'&&!from.airborne){
    if(kind==='car-continuation'){points=[a,a];dur=1.1;}
    else{
-     const park=[7.15,a[1],a[2]-1.1],x=park[0],z=park[2];
-     carStop={start:a,park,startClock:scene.userData.chaseClock||0,forward:!!from.forwardChase};
-     points=[park,[x+.65,a[1]+.08,z],[x+1.75,1.65,z],[x+2.85,1.65,z-.85],[x+2.85,1.65,z-3.9]];
-     // Stay inside the kerb. Turn along the shoulder into a lit service bay.
-     if(kind==='arrival-building'||kind==='car-heli'||kind==='arrival-roof'){
-       const center=x+2.85,frontZ=z-2.3;
-       const kit=makeCityKit(83,'tower');
-       // A real tower frontage on the kerb instead of a metal box: a tall
-       // windowed facade with the lit doorway cut into it, a canopy and a
-       // lobby corridor that runs to the connector gate.
-       box(11,.14,3.4,center,-.04,z-1.2,floor);
+     if(kind==='arrival-building'){
+       // Park at the actual open side of the player's cabin. Screen-right is
+       // derived from the live look vector, so both chase orientations leave
+       // through their passenger door and continue forward along the pavement.
+       const exitPlan=roadsideCarExitPlan(oldCam,f);
+       const {park}=exitPlan;
+       carStop={start:a,park,startClock:scene.userData.chaseClock||0,forward:!!from.forwardChase};
+       points=exitPlan.points;
+       root.userData.gate=exitPlan.entrance;
+       title='BUILDING ENTRY';
+       sub='Step out on the pavement and continue forward through the building entrance';
+       // Only a pavement apron and wayfinding frame are authored here. The
+       // destination's real facade and its actual door supply the building;
+       // no oversized placeholder facade is placed over the traffic lane.
+       const pavement=box(5.6,.14,14,exitPlan.pavementCenter[0],-.06,exitPlan.pavementCenter[2],floor);
+       pavement.rotation.y=exitPlan.yaw;
        for(const side of [-1,1]){
-         const fw=side<0?.52:4.6;
-         box(fw,13.6,.5,center+side*(1.42+fw/2),6.85,frontZ,kit.facade(side<0?kit.pickFacade(.55):kit.pickFacade(.5),fw,13.6));
-         box(.24,3.2,5.4,center+side*1.46,1.6,z-5.0,wall);
-         box(.08,.07,5.2,center+side*1.32,2.92,z-5.0,lamp);
-         box(.24,2.9,.3,center+side*1.58,1.45,z-2.02,metal);
-         box(.1,2.5,.1,center+side*1.42,1.3,z-1.9,lamp);
+         const edge=box(.13,.13,13.6,
+           exitPlan.pavementCenter[0]+exitPlan.right.x*2.68,.025,
+           exitPlan.pavementCenter[2]+exitPlan.right.z*2.68,lamp);
+         edge.rotation.y=exitPlan.yaw;
        }
-       box(2.86,10.6,.5,center,8.3,frontZ,kit.facade(kit.pickFacade(.35),2.86,10.6));
-       box(3.08,.34,.36,center,3.1,z-2.2,metal);
-       box(4.2,.16,1.6,center,3.46,z-1.45,metal);
-       box(3.6,.07,.16,center,3.36,z-.95,lamp);
-       box(2.5,.1,.12,center,3.24,z-2.08,lamp);
-       box(3.2,.55,.1,center,4.02,z-2.12,kit.marqueeMat(kind==='arrival-roof'?'ROOF ACCESS':'NIGHT ENTRY',0xffd9a0,false));
-       box(3.08,.2,5.2,center,3.24,z-5.0,metal);
-       box(3.2,.12,5.4,center,-.02,z-5.0,floor);
-       // The shared connector starts here. Leave its doorway clear.
-       box(2.2,.07,1.4,center,3.06,z-4.4,lamp);
-       points.push([center,1.65,z-7.6]);
-       box(1.65,.09,.5,center,3.12,z-3.8,lamp);
+       const signPos=exitPlan.entrance;
+       const sign=box(.12,.42,2.6,signPos[0],3.02,signPos[2],new THREE.MeshBasicMaterial({color:0xffd9a0,toneMapped:false}));
+       sign.rotation.y=exitPlan.yaw;
+       const postL=box(.12,2.8,.12,signPos[0]-exitPlan.forward.x*1.28,1.4,signPos[2]-exitPlan.forward.z*1.28,metal);
+       const postR=box(.12,2.8,.12,signPos[0]+exitPlan.forward.x*1.28,1.4,signPos[2]+exitPlan.forward.z*1.28,metal);
+       postL.rotation.y=postR.rotation.y=exitPlan.yaw;
+       const glow=box(.08,.055,2.25,signPos[0],2.68,signPos[2],lamp);
+       glow.rotation.y=exitPlan.yaw;
+     }else{
+       const park=[7.15,a[1],a[2]-1.1],x=park[0],z=park[2];
+       carStop={start:a,park,startClock:scene.userData.chaseClock||0,forward:!!from.forwardChase};
+       points=[park,[x+.65,a[1]+.08,z],[x+1.75,1.65,z],[x+2.85,1.65,z-.85],[x+2.85,1.65,z-3.9]];
+       if(kind==='car-heli'||kind==='arrival-roof'){
+         const center=x+2.85,frontZ=z-2.3;
+         const kit=makeCityKit(83,'tower');
+         box(11,.14,3.4,center,-.04,z-1.2,floor);
+         for(const side of [-1,1]){
+           const fw=side<0?.52:4.6;
+           box(fw,13.6,.5,center+side*(1.42+fw/2),6.85,frontZ,kit.facade(side<0?kit.pickFacade(.55):kit.pickFacade(.5),fw,13.6));
+           box(.24,3.2,5.4,center+side*1.46,1.6,z-5.0,wall);
+           box(.08,.07,5.2,center+side*1.32,2.92,z-5.0,lamp);
+           box(.24,2.9,.3,center+side*1.58,1.45,z-2.02,metal);
+           box(.1,2.5,.1,center+side*1.42,1.3,z-1.9,lamp);
+         }
+         box(2.86,10.6,.5,center,8.3,frontZ,kit.facade(kit.pickFacade(.35),2.86,10.6));
+         box(3.08,.34,.36,center,3.1,z-2.2,metal);
+         box(4.2,.16,1.6,center,3.46,z-1.45,metal);
+         box(3.6,.07,.16,center,3.36,z-.95,lamp);
+         box(2.5,.1,.12,center,3.24,z-2.08,lamp);
+         box(3.2,.55,.1,center,4.02,z-2.12,kit.marqueeMat(kind==='arrival-roof'?'ROOF ACCESS':'NIGHT ENTRY',0xffd9a0,false));
+         box(3.08,.2,5.2,center,3.24,z-5.0,metal);
+         box(3.2,.12,5.4,center,-.02,z-5.0,floor);
+         box(2.2,.07,1.4,center,3.06,z-4.4,lamp);
+         points.push([center,1.65,z-7.6]);
+         box(1.65,.09,.5,center,3.12,z-3.8,lamp);
+       }
      }
      dur=Math.max(4.2,railTravelDuration(pathLength(points),kind,!!root.userData.flightSteps)/.52);
    }
@@ -574,5 +601,6 @@ export function buildDeparture(scene,from,to,oldCam,oldLook,obstacles=[]){
    }
  }
  root.updateMatrixWorld(true);finishEnvironment(root);
- return {root,points:roundTransferPath(points,.18),target:points.at(-1),look:V(points.at(-1)).add(f).toArray(),oldLook:arr(oldLook),departure:true,kind,title,sub,dur,flightCabin,parkedHeli,carStop};
+ const end=V(points.at(-1)),prev=V(points.at(-2)||points.at(-1)),finalDir=end.clone().sub(prev).normalize();
+ return {root,points:roundTransferPath(points,.18),target:points.at(-1),look:end.add(finalDir).toArray(),oldLook:arr(oldLook),departure:true,kind,title,sub,dur,flightCabin,parkedHeli,carStop,gateWidth:kind==='arrival-building'?2.8:undefined};
 }

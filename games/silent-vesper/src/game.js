@@ -7,7 +7,7 @@ import {roundTransferPath, transferKind} from './mission-transit.js?v=sv124';
 import {firstRailObstruction,stopShortOf} from './rail-clearance.js?v=sv126';
 import {applyNightSky,NIGHT_SKY_BG} from './night-sky.js?v=sv162';
 import {createAreaTransition, destinationEntrance, destinationLocalPath, connectorSurfaceTexture, vcopSceneKey, trimDepartureAtGate, warmSharedStage} from './area-streaming.js?v=sv168';
-import {planStageLayout, applyStageLayout, STAGE_AREA_GAP} from './stage-layout.js?v=sv153';
+// Stage scenes remain isolated; don't scan thousands of meshes for unused offsets.
 import {desktopAim} from './desktop-aim.js?v=sv107';
 import {loadVehicleArt} from './asset-models.js?v=sv124';
 import {barragePattern,makeRocket,stepRocket,rocketHit,damageRocket,launcherDamage,machineAttackPlan} from './rocket-projectiles.js?v=sv108';
@@ -34,7 +34,7 @@ import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, 
 import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=sv107';
 import { rushViews, rushInFrame, rushDestinations, rushArrived, addHitStagger, markProximity, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv107';
 import { rocketCommander, isRocketActor, rocketLockSeconds, chasePeekFuse } from './aim-budget.js?v=sv133';
-import { buildDestinationArrival, buildDeparture, arrivalPose, buildInsertionHelicopter } from './destination-arrival.js?v=sv169';
+import { buildDestinationArrival, buildDeparture, arrivalPose, buildInsertionHelicopter } from './destination-arrival.js?v=sv171';
 import { aerialPose } from './aerial-flight.js?v=sv108';
 import { avenueWalkable, avenueStairPath, bridgeEscape, onAvenueBridge, sniperNavPath, sniperExitPortals, sniperExitPath } from './sniper-nav.js?v=sv107';
 import {railHeading,sampleHeading,railProgress,railTravelDuration,carStopProgress,pullAway} from './rail-motion.js?v=sv108';
@@ -1527,36 +1527,11 @@ let galleryHold = 0;
 function stagePreloaded(contract) {
   return !!(contract && stagePreload?.contract === contract && stagePreload.done);
 }
-function stageAreaScenes(contract) {
-  const out = new Map();
-  for (let i = 0; i < (contract?.waves?.length || 0); i++) {
-    const wave = contract.waves[i];
-    if (!wave) continue;
-    const locId = wave.location || contract.location;
-    let scene = null;
-    if (wave.mechanicalEncounter) scene = WORLD_SCENES['machine-' + wave.mechanicalEncounter]?.scene || null;
-    else if (wave.mode === 'chase') scene = CHASE_SCENES[wave.forwardChase ? 'forward' : 'rear']?.scene || null;
-    else if (wave.missionLayout || (!wave.airSniper && (wave.mode === 'vcop' || wave.arcade || wave.vantage?.arcade))) {
-      const prepared = preparedVcop.get(wave);
-      if (prepared?.scene) scene = prepared.scene;
-      else {
-        const active = VCOP_SCENES[locId];
-        const lay = wave.missionLayout || wave.arcadeLayout || VCOP_LAYOUT;
-        if (active?.scene && active.key === vcopSceneKey(locId, lay)) scene = active.scene;
-      }
-    } else scene = WORLD_SCENES[locId]?.scene || null;
-    if (scene && !out.has(scene)) out.set(scene, { id: i, scene });
-  }
-  return [...out.values()];
-}
 function prepareStageLayout(contract, job) {
-  if (!job || job.layout) return job?.layout || null;
-  try {
-    job.layout = applyStageLayout(planStageLayout(stageAreaScenes(contract), STAGE_AREA_GAP));
-  } catch (e) {
-    console.warn('Stage separation layout skipped', e);
-    job.layout = [];
-  }
+  if (!job) return null;
+  // Active gameplay swaps between independent scenes. Their world-space bounds
+  // are not used, so a full Box3 scan here only creates a post-load frame hitch.
+  job.layout = [];
   return job.layout;
 }
 function pumpStagePreload(frameStarted) {
@@ -2213,7 +2188,9 @@ function loadWave(wave, opts) {
   S.flank=0;S.flankX=0;
   S.waveT = 0;
   S.reserveReleasePending=null;S.roofLandingPending=null;S.roofReserveRoutePending=null;pendingHostageEscapes.clear();
-  S.aimHandoff = 0;
+  // Give the player a short, visible reorientation window at every new area.
+  // The clock begins on the first free-play frames, not during the arrival rail.
+  S.aimHandoff = 1.8;
   S.nextEntryAt=0;S.roofReleaseT=0;S.lastChaseArrival=0;S.chasePhase=0;S.chasePhaseT=0;S.convoyRetreat=null;S.chaseElapsed=0;S.boardingTime=null;S.chaseLaunch=0;S.fleePlanAfter=0;S.navAfter=0;S.reserveCheckAfter=0;
   S.waveShot = false;
   S.sniperAwake = false;S.roofReleaseT=0;
@@ -7255,7 +7232,7 @@ function resize() {
   canvasEl.width = Math.round(S.cssW * dpr);
   canvasEl.height = Math.round(S.cssH * dpr);
 
-  rendererW.setPixelRatio(Math.min(window.devicePixelRatio || 1, S.touchMode ? 1.15 : 1.75));
+  rendererW.setPixelRatio(Math.min(window.devicePixelRatio || 1, S.touchMode ? 1.05 : 1.35));
   rendererW.setSize(S.cssW, S.cssH, false);
   wideCam.aspect = S.cssW / S.cssH;
   applyWideFov();
@@ -7263,14 +7240,14 @@ function resize() {
   wideCam.updateMatrixWorld(true);
 
   const size = Math.round(S.lensR * 2);
-  rendererL.setPixelRatio(Math.min(window.devicePixelRatio || 1, S.touchMode ? 1.2 : 2));
+  rendererL.setPixelRatio(Math.min(window.devicePixelRatio || 1, S.touchMode ? 1.1 : 1.35));
   rendererL.setSize(size, size, false);
   if (composerW) {
-    composerW.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    composerW.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.2));
     composerW.setSize(S.cssW, S.cssH);
   }
   if (composerL) {
-    composerL.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
+    composerL.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.3));
     composerL.setSize(size, size);
   }
   lensEl.style.width = size + 'px';
