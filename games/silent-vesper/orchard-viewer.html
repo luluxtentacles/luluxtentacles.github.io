@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Orchard • Silent Vesper</title>
+<style>
+body{margin:0;background:#101620;color:white;font:14px/1.6 system-ui}
+canvas{display:block;touch-action:none;cursor:grab}
+section,footer{position:fixed;background:#09131ee6;padding:12px 18px;border-radius:6px;left:16px}
+section{top:16px}footer{bottom:16px}a,output{color:#91e9db}button{padding:6px 10px;background:#293b50;border:none;color:white;cursor:pointer}output{display:block;font:14px monospace;margin:8px 0}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
+<section><strong>ORCHARD &nbsp; / &nbsp; LOCATION SCOUT</strong><br>
+Drag to look · WASD to fly · Q/E down/up · Shift for speed
+<output>Loading district…</output>
+<button>Embassy</button> <button>Avenue</button> <button>Overhead</button> <button>Copy camera</button></section>
+<footer><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · ODbL · <a href="./src/orchard-map.js">Map data</a></footer>
+<script type="module">
+import * as T from 'three';
+import {buildSingaporeOutside,orchardStations} from './src/singapore-outside.js?v=orchard1';
+const r=new T.WebGLRenderer({antialias:true}),canvas=r.domElement;
+document.body.append(canvas);
+const camera=new T.PerspectiveCamera(65,1,.12,2000),scene=new T.Scene(),clock=new T.Clock();
+camera.rotation.order='YXZ';
+let station=0,level;
+function resize(){
+ r.setPixelRatio(Math.min(devicePixelRatio,1.5));r.setSize(innerWidth,innerHeight);
+ camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+}
+resize();onresize=resize;
+function load(id){
+ station=orchardStations[id];
+ level=buildSingaporeOutside(scene,id);
+ scene.fog.far=1150;
+}
+const avenue=location.search==='?avenue';
+load(avenue?'avenue':'thaiembassy');
+function pose(x,y,z,a,b,c){
+ camera.position.set(x,y,z-station);camera.lookAt(a,b,c-station);
+}
+if(avenue)pose(0,8,-215,0,6,-275);else pose(22,12.5,52,-39,6,43);
+const buttons=document.querySelectorAll('button');
+buttons[0].onclick=()=>location.href=location.pathname;
+buttons[1].onclick=()=>location.search='avenue';
+buttons[2].onclick=()=>pose(0,790,1,0,0,0);
+buttons[3].onclick=async()=>{
+ try{await navigator.clipboard.writeText(JSON.stringify({position:camera.position.toArray(),rotation:camera.rotation.toArray(),station}));buttons[3].textContent='Copied'}
+ catch{buttons[3].textContent='Clipboard unavailable'}
+};
+const keys=new Set(),output=document.querySelector('output');
+onkeydown=e=>keys.add(e.code);onkeyup=e=>keys.delete(e.code);onblur=()=>keys.clear();
+canvas.onpointerdown=e=>canvas.setPointerCapture(e.pointerId);
+canvas.onpointermove=e=>{
+ if(!canvas.hasPointerCapture(e.pointerId))return;
+ camera.rotation.y-=e.movementX*.004;
+ camera.rotation.x=T.MathUtils.clamp(camera.rotation.x-e.movementY*.004,-1.57,1.57);
+};
+const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
+r.setAnimationLoop(()=>{
+ const dt=Math.min(.05,clock.getDelta()),d=dt*(keys.has('ShiftLeft')?85:15);
+ camera.translateZ(d*axis('KeyS','KeyW'));camera.translateX(d*axis('KeyD','KeyA'));
+ const p=camera.position;p.y=Math.max(1,p.y+d*axis('KeyE','KeyQ'));
+ output.value='Map metres   X '+p.x.toFixed(1)+'   Y '+p.y.toFixed(1)+'   Z '+(p.z+station).toFixed(1);
+ r.render(scene,camera);
+});
+</script></html>
