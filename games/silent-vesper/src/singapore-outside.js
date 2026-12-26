@@ -33,7 +33,7 @@ const rect = (g, x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
 // ---------- facade atlases (4 bays x 8 storeys) ----------
 // Canvas top = top of the building; bottom row is the ground storey.
 const BAYS = 4, FLOORS = 8;
-const FAS = 256, FAH = 512;
+const FAS = REDUCED ? 256 : 512, FAH = REDUCED ? 512 : 1024;
 
 function facilityCells(seed) {
   const rand = mulberry32(seed);
@@ -179,6 +179,35 @@ function paintFacade(g, w, h, cells, style, emissive) {
           }
         }
       }
+      // Keep frame shadows and blinds registered across both passes.
+      if (style === 'mall' || style === 'tower') {
+        const mall = style === 'mall';
+        const x = mall ? 8 : 4, y = mall ? 18 : 9;
+        const width = 128 - 2*x;
+        const shadow = g.createLinearGradient(0,y,0,122);
+        shadow.addColorStop(0,'rgba(4,10,17,.72)');
+        shadow.addColorStop(.13,'rgba(4,10,17,.15)');
+        shadow.addColorStop(.66,'rgba(5,14,24,.04)');
+        shadow.addColorStop(1,'rgba(5,12,18,.56)');
+        rect(g,x,y,width,122-y,shadow);
+        const frame = emissive ? '#000' : '#344452';
+        for(let j=0;j<3;j++){
+          const left=x+j*width/3;
+          const pane=cells[(r*BAYS+c+j*7)%cells.length];
+          if(pane.open){
+            for(let k=0;k<4+pane.tone*3;k++)
+              rect(g,left,y+k*3,width/3,2,emissive?'rgba(0,0,0,.67)':'rgba(168,173,167,.76)');
+          }
+          rect(g,left,y,3,122-y,frame);
+          if(!emissive) rect(g,left+3,y,1,122-y,'#a9b9bf');
+        }
+        rect(g,x,122,width,4,frame);
+        if(!emissive) rect(g,0,126,128,2,'#96a5ac');
+      }
+      if(!emissive){
+        const noise=mulberry32(1931+r*BAYS+c);
+        for(let j=0;j<90;j++) rect(g,noise()*128,noise()*128,1,1+noise()*4,'rgba(9,18,31,.065)');
+      }
       g.restore();
     }
   }
@@ -187,7 +216,7 @@ function paintFacade(g, w, h, cells, style, emissive) {
 const _facadeTex = new Map();
 function facadeAtlas(style) {
   if (_facadeTex.has(style)) return _facadeTex.get(style);
-  const cells = facilityCells(0x5161 + style.length * 977);
+  const cells = facilityCells(0x5161 + style.charCodeAt(0) * 977 + style.length);
   const map = canvasTex(FAS, FAH, (g, w, h) => paintFacade(g, w, h, cells, style, false));
   const emissive = canvasTex(FAS, FAH, (g, w, h) => paintFacade(g, w, h, cells, style, true));
   const out = { map, emissive };
@@ -207,7 +236,7 @@ function facadeMaterial(style) {
     map: tex.map,
     emissive: 0xffffff,
     emissiveMap: tex.emissive,
-    emissiveIntensity: glassy ? 0.95 : 1.0,
+    emissiveIntensity: glassy ? 0.52 : 0.68,
   });
   if (tex.map && tex.emissive) {
     // Per-instance tiling: bays by building width, storeys by building height.
@@ -215,7 +244,10 @@ function facadeMaterial(style) {
       sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
         #ifdef USE_INSTANCING
           vec3 sgSize = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
-          vec2 sgUv = vec2(max(1., floor((abs(normal.x) > .5 ? sgSize.z : sgSize.x) / 3.2)) / ${BAYS}., sgSize.y / 24.);
+          float span = abs(normal.x) > .5 ? sgSize.z : sgSize.x;
+          vec2 modules = max(vec2(1.), floor(vec2(span / 3.2, sgSize.y / 3.3) + .5));
+          float seed = dot(instanceMatrix[3].xz, vec2(.317,.583)) + dot(normal.xz,vec2(.27,.61));
+          vec2 sgUv = (uv * modules + vec2(floor(fract(seed)*${BAYS}.),0.)) / vec2(${BAYS}.,${FLOORS}.);
           #ifdef USE_MAP
             vMapUv = sgUv;
           #endif
@@ -593,6 +625,30 @@ function addOsmBuildings(add, facade, matte) {
   THAI_EMBASSY_OSM.buildings.forEach(([x, z, w, d, ry, h, style], i) => {
     const pal = TINTS[style] || TINTS.mall;
     add('box', facade(style), x, h / 2, z, w, h, d, ry, 0, 0, pal[i % pal.length]);
+    // Local axes follow the surveyed parcel, including oblique streets.
+    const part = (u,y,v,a,b,c,color) => add('box', matte,
+      x+u*Math.cos(ry)+v*Math.sin(ry), y, z-u*Math.sin(ry)+v*Math.cos(ry),
+      a,b,c,ry,0,0,color);
+    const trim = [0x86929c,0xb1aea3,0x647583][i%3];
+    if(h>12 && Math.min(w,d)>8){
+      const ph=Math.min(4,h*.12);
+      part(-w*.13,h+.32+ph/2,d*.1,w*.32,ph,d*.34,trim);
+      for(let k=0;k<3;k++){
+        part(w*.21,h+.84,(k-1)*d*.18,2,1.04,1.4,0x818b90);
+        part(w*.21,h+1.4,(k-1)*d*.18,1.7,.08,1.1,0x26323b);
+      }
+    }
+    for(const sign of [-1,1]){
+      part(sign*w/2,h+.55,0,.22,.5,d,trim);
+      part(0,h+.55,sign*d/2,w,.5,.22,trim);
+    }
+    if(!REDUCED && Math.hypot(x,z)<185){
+      const floors=Math.max(1,Math.round(h/3.3));
+      for(let f=1;f<floors;f+=style==='tower'?4:1)
+        part(0,f*h/floors,0,w+.38,.18,d+.38,trim);
+      for(const side of [-1,1]) for(const end of [-1,1])
+        part(side*(w/2-.14),h/2,end*(d/2-.14),.55,h,.55,trim);
+    }
     add('box', matte, x, h + 0.16, z, w + 0.4, 0.32, d + 0.4, ry, 0, 0, 0x343d47);
   });
 }
