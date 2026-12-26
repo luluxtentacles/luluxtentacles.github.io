@@ -5,10 +5,29 @@ const waves=[
  [[-3.5,3],[10.5,4],[-10.5,2],[3.5,0]],
  [[-10.5,5],[-3.5,4,5],[10.5,3],[3.5,5],[-3.5,1]]
 ]
-const names=['Lobby wing','Sky suites','Penthouse']
-const id='glasshouse',title='Siam Residences'
+const names=['Lobby wing','Operations','Executive floor']
+const id='glasshouse',title='Siam Exchange'
 const vantages=names.map((name,i)=>({name,cam:{x:[0,7,-6][i],y:37,z:73},look:{x:0,y:5,z:0}}))
 LOCATIONS[id]={title,testOnly:true,vantages,...vantages[0],routes:[],spots:[],pairs:[]}
+const aisle=-13.12
+const officeSeed=new Uint32Array(1)
+globalThis.crypto?.getRandomValues(officeSeed)
+export function furnishing(f,n){
+ let v=(officeSeed[0]^(f*4+n+1)*0x9e3779b9)>>>0
+ const rand=()=>((v=Math.imul(1664525,v)+1013904223>>>0)/4294967296)
+ return {x:-10.5+n*7+(rand()-.5)*2.45,width:1.65+rand()*.55,height:1.31+rand()*.09,kind:Math.floor(rand()*3)}
+}
+export function officePath(ch,exit=false){
+ const y=ch.y,f=Math.round(y/3.6),side=ch.x<0?-1:1
+ const path=[{x:ch.x,y,z:ch.z}]
+ if(Math.abs(ch.z-aisle)>.01)path.push({x:ch.x,y,z:aisle})
+ if(exit){path.push({x:side*14.65,y,z:aisle});return path}
+ const choices=[0,1,2,3].map(n=>furnishing(f,n).x)
+ const to=choices.filter(x=>Math.abs(x-ch.x)>(ch.z>aisle+.2?3:0)).sort((a,b)=>Math.abs(a-ch.x)-Math.abs(b-ch.x))[0]
+ if(Math.abs(to-ch.x)>.01)path.push({x:to,y,z:aisle})
+ path.push({x:to,y,z:-11.85})
+ return path
+}
 export function contract(difficulty){
  const areas=waves.map((slots,index)=>{
  const chars=[],walkGroups={},targets=[],targetsInfo=[]
@@ -21,17 +40,30 @@ export function contract(difficulty){
  const sniper=role==='sniper',hp=role==='subboss'?5:1
  Object.assign(ch,{sniper,tag,hp,maxHp:hp,aimAgain:AIM_AGAIN,name:role==='subboss'?'Commander':sniper?'Sniper':'Raider'})
  targets.push(chars.length)
- targetsInfo.push({tag,key:role,cast,name:ch.name,sniper,label:targetLabel(cast),place:'in the suites',short:ch.name})
+ targetsInfo.push({tag,key:role,cast,name:ch.name,sniper,label:targetLabel(cast),place:'office floor '+(1+Math.round(y/3.6)),contract:role==='contract',short:ch.name})
  }
  chars.push(ch);return ch
  }
  slots.forEach(([x,f,hp],i)=>{
  const sniper=i===slots.length-1
- add(hp?SUBBOSS_CAST:sniper?SNIPER_CAST:ENEMY_CASTS[(i+index)%ENEMY_CASTS.length],x,f*3.6+.045,-11.85,hp?'subboss':sniper?'sniper':'enemy')
+ add(hp?SUBBOSS_CAST:sniper?SNIPER_CAST:ENEMY_CASTS[(i+index)%ENEMY_CASTS.length],furnishing(f,(x+10.5)/7).x,f*3.6+.045,-11.85,hp?'subboss':sniper?'sniper':'enemy')
  })
- const local=(x,y,z)=>add(CAST[chars.length%CAST.length],x,y,z)
- for(let f=0;f<6;f++)for(const x of [-10.5,-3.5,3.5,10.5]){
- if(!waves.some(w=>w.some(([u,v])=>u===x&&v===f)))local(x,.05+f*3.6,-12.25)
+ const targetFloor=[3,5,2][index],identity=CAST[index]
+ const local=(x,y,z)=>add(CAST[3+chars.length%(CAST.length-3)],x,y,z)
+ for(let f=0;f<6;f++){
+ for(const side of [-1,1]){
+ const isMark=f===targetFloor&&side===(index===1?1:-1)
+ const x=side*(4.2+(f*3+index)%6),y=.05+f*3.6
+ const p=isMark?add(identity,x,y,aisle,'contract'):local(x,y,aisle)
+ if(isMark){
+ p.name=['The Broker','The Director','The Auditor'][index]
+ const info=targetsInfo.at(-1);info.name=p.name;info.short='contract'
+ }
+ const key='office-'+p.id
+ p.walk=key;p.activity=['phone','look','talk'][(f+side+1)%3]
+ walkGroups[key]={axis:'x',routeId:key,speed:.82+.09*((f+index+side+1)%4),
+ min:side<0?-11.3:2.6,max:side<0?-2.6:11.3,dir:side,pos:x,fixedX:x,fixedZ:aisle,lateral:0}
+ }
  }
  for(const side of [-1,1]){
  for(const [x,y,z,r] of [[8,.215,15.66,6],[10,.025,6.27,5]]){
@@ -40,13 +72,13 @@ export function contract(difficulty){
  }
  local(side*2.1,.025,1);local(side*2.1,.025,2.13).faceY=Math.PI;local(side*13,.13,3.66)
  }
- const objective='Clear the armed raiders. Protect the residents.'
+ const objective='Identify the contract and clear the raiders. Spare office staff.'
  return {chars,targets,targetsInfo,walkGroups,time:195,difficulty,mode:'sniper',modeLabel:'SNIPER',modeShort:'sniper',
- scenario:'assault',scenarioLabel:'Glasshouse',scenarioMult:1.2,objective,objectiveShort:objective,objectives:[objective],note:objective,
+ contract:true,scenario:'contract',scenarioLabel:'Glasshouse',scenarioMult:1.2,objective,objectiveShort:objective,objectives:[objective],note:objective,
  hostageCount:0,hostageTime:0,bomb:null,medkit:null,vantage:vantages[index],location:id,locationTitle:title,
  stageAreaLabel:'Area '+(index+1),weather:'clear',rangeMin:70,rangeMax:100}
  })
- return {stage:0,id,title:'Glasshouse',tag:'GLASSHOUSE',location:id,place:title,storyIn:'Watch the suites across the avenue.',storyOut:'Residences secured.',def:STAGES[0],
+ return {stage:0,id,title:'Glasshouse',tag:'GLASSHOUSE',location:id,place:title,storyIn:'Watch the offices across the avenue.',storyOut:'Offices secured.',def:STAGES[0],
  routeLocations:areas.map(()=>id),routeTitles:areas.map(()=>title),routeVantages:names,routeVantageOrder:[0,1,2],modeOrder:areas.map(()=>'sniper'),modes:areas.map(()=>'sniper'),wind:0,waves:areas,route:'a',difficulty,rangeMin:70,rangeMax:100}
 }
 export function build(scene){
@@ -206,62 +238,61 @@ const bays=[-10.5,-3.5,3.5,10.5]
 for(let floor=0;floor<6;floor++){
  const y=floor*3.6
  solid(concrete,0,y-.12,-14,28.6,.24,7)
- for(let j=0;j<=4;j++)solid(j===2?frame:concrete,-14+j*7,y+1.68,-14,.39,3.36,7.3)
+ // All five partitions have aligned clear openings, including both stair exits.
+ for(let j=0;j<=4;j++){
+ const x=-14+j*7
+ for(const [a,b] of [[-17.5,aisle-.94],[aisle+.94,-10.5]]){
+ solid(j%2?0x788d98:concrete,x,y+1.68,(a+b)/2,.23,3.36,b-a)
+ }
+ solid(frame,x,y+2.91,aisle,.27,.9,1.9)
+ for(const s of [-1,1])solid(frame,x,y+1.23,aisle+s*.92,.27,2.46,.08)
+ if(j===0||j===4){
+ const side=j?1:-1
+ solid(frame,x+side*.72,y-.12,aisle,1.5,.24,2.1)
+ solid(frame,x+side*.72,y+1.66,aisle+1,1.5,3.32,.19)
+ box(cyan,x,y+2.7,aisle+.18,.34,.09,1.1)
+ }
+ }
  for(const [n,x] of bays.entries()){
  const tone=(floor+n)%3
  solid([0xbda589,0x94aaad,0xe4c89c][tone],x,y+1.68,-17.36,6.7,3.36,.22)
  solid(0x78503b,x,y+.02,-14,6.6,.04,6.8)
- const style=(floor+2*n)%6,flip=n%2?1:-1
- const accent=[0x9c563e,0x27615d,0x4b6484,0xc49351][(floor+n)%4]
- const prop=(m,u,v,w,a,b,c)=>solid(m,x+u*flip,y+v,-14+w,a,b,c)
- prop(accent,0,.055,-.5,4.3,.024,2.6)
- if(style===0){ // lounge
- prop(accent,0,.41,-1.8,3.5,.7,1.2)
- prop(ivory,0,.96,-2.29,3.5,.69,.22)
- for(const s of [-1,1])prop(wood,s*1.65,.63,-1.8,.28,.8,1.2)
- prop(wood,0,.3,-.1,2,.48,.75)
- prop(frame,0,2,-3.15,2.7,1.3,.09)
- }else if(style===1){ // workstation
- prop(wood,0,.83,-1.38,3.7,.12,1.1)
- for(const s of [-1,1]){
- prop(slate,s*1.6,.42,-1.4,.12,.82,1)
- prop(frame,s*.69,1.37,-1.55,1.29,.8,.1)
- prop(cyan,s*.69,1.37,-1.48,1.17,.68,.04)
+ const style=(floor+n*3)%5
+ const accent=[0x387579,0xaa6039,0x41567b,0x795064][(floor+n)%4]
+ const prop=(m,u,v,w,a,b,c)=>solid(m,x+u,y+v,w,a,b,c)
+ // Keep all furniture behind the through aisle or in front of it.
+ prop(accent,0,.061,-15.76,5.7,.035,2.83)
+ prop(frame,0,2.21,-17.16,3.8,1.4,.08)
+ prop(style===2?carving:ivory,0,2.21,-17.1,3.64,1.24,.045)
+ for(let j=0;j<5;j++)prop(accent,-1.3+j*.61,2.02+j*.055,-17.06,.36,.4+j*.11,.035)
+ if(style===0||style===1){
+ for(const u of (style?[0]:[-1.46,1.46])){
+ prop(wood,u,.83,-15.88,2.55,.12,1.05)
+ for(const k of [-1,1])prop(slate,u+k*1.08,.46,-15.88,.1,.77,.92)
+ prop(frame,u,1.33,-15.98,1.16,.81,.09)
+ prop(0x518a98,u,1.36,-15.92,1.02,.61,.04)
+ prop(slate,u,.48,-14.91,.68,.14,.69)
+ prop(slate,u,.84,-14.65,.68,.82,.1)
  }
- prop(slate,0,.65,-.37,.87,1.2,.65)
- }else if(style===2){ // bedroom
- prop(wood,-.35,.4,-1.52,2.5,.65,3)
- prop(ivory,-.35,.81,-1.52,2.4,.24,3)
- prop(accent,-.35,.95,-1,2.43,.11,1.91)
- for(const u of [-.9,.2])prop(ivory,u,1.04,-2.57,.98,.27,.56)
- prop(wood,-.35,1,-3,2.55,1.8,.2)
- }else if(style===3){ // dining
- prop(wood,0,.86,-1.44,2.5,.14,1.2)
- prop(frame,0,.46,-1.44,.48,.8,.58)
- for(const u of [-1,1])for(const w of [-2.4,-.48]){
- prop(accent,u,.59,w,.61,.94,.45)
- prop(ivory,u*.69,.96,-1.44+(w+1.44)*.32,.44,.04,.39)
+ }else if(style===2){
+ prop(wood,0,.85,-15.72,3.4,.13,1.18)
+ prop(frame,0,.49,-15.72,1.45,.74,.7)
+ for(const k of [-1,1])for(const z of [-16.72,-14.68])prop(accent,k,.59,z,.67,1,.46)
+ }else if(style===3){
+ for(const u of [-2,0,2]){
+ prop(slate,u,1.33,-16.19,1.39,2.55,1.2)
+ for(let i=0;i<6;i++)prop(i%2?cyan:frame,u,.48+i*.34,-15.56,1.18,.06,.05)
  }
- }else if(style===4){ // kitchen
- prop(wood,0,.57,-2.6,5,1,.93)
- prop(ivory,0,1.1,-2.6,5.1,.1,1)
- for(let j=-2;j<=2;j++)prop(j===0?slate:accent,j,2.39,-2.84,.96,1,.63)
- prop(slate,0,.56,-.6,2.82,1,.68)
- prop(ivory,0,1.1,-.6,3,.1,.83)
- }else{ // library
- for(let j=-2;j<=2;j++){
- prop(wood,j,1.25,-2.8,.99,2.5,.6)
- for(let k=0;k<4;k++)prop((j+k)%2?accent:carving,j,.38+k*.58,-2.46,.91,.44,.1)
- }
- prop(accent,-.9,.6,-.82,1.31,1.08,1.14)
- }
- if(n<2){
- col(gold,x-2.14*flip,y+.85,-13.8,.04,1.65,.04)
- col(warm,x-2.14*flip,y+1.7,-13.8,.36,.47,.36)
  }else{
- prop(ivory,-2,.47,-.15,.56,.86,.56)
- for(let k=0;k<3;k++)part(card,sprays[k],x-2*flip,y+1.43,-14.15,1.4,1.7,1,0,k)
+ prop(accent,0,.49,-16.24,4.5,.8,1.05)
+ prop(wood,0,1,-16.74,4.55,1,.16)
+ prop(ivory,0,.31,-14.86,2.42,.45,.61)
  }
+ // The cabinet's actual mesh supplies both ballistic and sight collision.
+ const cover=furnishing(floor,n),u=cover.x-x,h=cover.height,w=cover.width
+ prop([slate,wood,accent][cover.kind],u,h/2+.05,-11.14,w,h,.45)
+ prop(cover.kind===1?wood:ivory,u,h+.06,-11.14,w+.06,.06,.51)
+ for(let i=0;i<3;i++)prop(frame,u,.33+i*.38,-10.90,w*.78,.038,.04)
  box(warm,x,y+3.31,-13,4.1,.06,.14)
  for(const side of [-1,1]){
  solid(n===1||n===2?frame:concrete,x+side*3.05,y+1.68,-10.47,.6,3.36,.38)
