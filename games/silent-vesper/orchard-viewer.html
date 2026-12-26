@@ -15,7 +15,7 @@ Drag to look · WASD to fly · Q/E down/up · Shift for speed
 <footer><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · ODbL · <a href="./src/orchard-map.js">Map data</a></footer>
 <script type="module">
 import * as T from 'three';
-import {buildSingaporeOutside,orchardStations} from './src/singapore-outside.js?v=orchard1';
+import {buildSingaporeOutside,orchardStations} from './src/singapore-outside.js?v=orchard2';
 const r=new T.WebGLRenderer({antialias:true}),canvas=r.domElement;
 document.body.append(canvas);
 const camera=new T.PerspectiveCamera(65,1,.12,2000),scene=new T.Scene(),clock=new T.Clock();
@@ -29,7 +29,7 @@ resize();onresize=resize;
 function load(id){
  station=orchardStations[id];
  level=buildSingaporeOutside(scene,id);
- scene.fog.far=1150;
+ if(scene.fog?.isFog)scene.fog.far=1150;
 }
 const avenue=location.search==='?avenue';
 load(avenue?'avenue':'thaiembassy');
