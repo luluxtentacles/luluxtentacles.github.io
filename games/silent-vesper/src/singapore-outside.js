@@ -1,3 +1,4 @@
+import {profiles} from './orchard-profiles.js?v=1';
 // Singapore outside world — the open-air avenue district.
 // Built from the Bus 106 route: Orchard Road shophouses and malls, an HDB
 // skyline, Raffles Hotel's white colonnade, an SBS Transit double-decker,
@@ -807,6 +808,183 @@ function plantOrchard(add,matte,metal,station){
   for(const x of [-26,-46,-70])for(const z of [18,63])tree(x,z-station,station===0?.03:-.21,1.05);
 }
 
+// Original bay elevations. Each family has its own glazing ratio, pier spacing,
+// sill height and finish. Building ids belong to the fixed Orchard extract.
+const elevations=[
+  ['#466579','#284458','#96bac9',3,5,3.1], // blue curtain wall
+  ['#e2d9c5','#384e58','#78929a',15,24,3.7], // apartment
+  ['#ab835d','#433a36','#a89277',7,14,2.5], // bronze screen
+  ['#f4e8c9','#453735','#886c54',26,20,3.4], // arcade
+  ['#b3b1a3','#3c5056','#85959a',8,29,4.6], // concrete ribbon
+  ['#a9c2cb','#19384c','#5795a7',2,4,4.8], // silver lattice
+  ['#d9d3bb','#254343','#629181',7,16,4.1], // garden
+  ['#ab6043','#463733','#a29b87',17,18,2.8], // terracotta
+  ['#263849','#182e43','#607f97',4,9,2.3], // fluted
+  ['#dcc8a4','#514b43','#928975',19,14,3.1] // limestone
+];
+function elevationMaterial(index){
+  const [wall,dark,sky,pier,sill]=elevations[index];
+  const random=mulberry32(6601+index);
+  const map=canvasTex(REDUCED?256:512,REDUCED?512:1024,(g,w,h)=>{
+    g.scale(w/512,h/1024);
+    for(let row=0;row<8;row++)for(let col=0;col<4;col++){
+      g.save();g.translate(col*128,row*128);
+      rect(g,0,0,128,128,wall);
+      const x=pier,y=sill*.62,width=128-2*x,height=128-sill*1.55;
+      const glass=g.createLinearGradient(0,y,0,y+height);
+      glass.addColorStop(0,dark);glass.addColorStop(.19,sky);glass.addColorStop(1,dark);
+      rect(g,x,y,width,height,glass);
+      g.save();g.beginPath();g.rect(x,y,width,height);g.clip();
+      const panes=[3,2,2,2,4,3,3,2,2,2][index];
+      for(let k=0;k<panes;k++){
+        const left=x+k*width/panes,span=width/panes;
+        if(random()<.27){
+          const drop=random()*height*.86;
+          rect(g,left,y,span,drop,'rgba(229,219,191,.46)');
+          for(let t=0;t<drop;t+=4)rect(g,left,y+t,span,1,'rgba(26,29,29,.22)');
+        }else{
+          rect(g,left,y,span,height,random()<.45?'rgba(10,18,32,.22)':'rgba(197,218,229,.08)');
+          if(random()<.25)rect(g,left+3,y+height*.23,span-6,2,'#dfceac');
+          rect(g,left+4,y+height*.78,span*.42,18,'rgba(19,22,26,.34)');
+        }
+        rect(g,left,y,2,height,dark);
+        rect(g,left+2,y,1,height,'rgba(244,248,247,.46)');
+      }
+      if(index===3){
+        g.fillStyle=wall;g.beginPath();g.moveTo(x,y);g.lineTo(x+width,y);
+        g.lineTo(x+width,y+width/2);g.arc(64,y+width/2,width/2,0,Math.PI,true);g.fill();
+      }
+      if(index===5){
+        g.strokeStyle='#c2d2d1';g.lineWidth=3;g.beginPath();
+        g.moveTo(0,64);g.lineTo(64,0);g.lineTo(128,64);g.lineTo(64,128);g.closePath();g.stroke();
+      }
+      g.restore();
+      rect(g,x,y,width,6,'rgba(9,17,26,.42)');
+      rect(g,x,y,4,height,'rgba(9,17,26,.32)');
+      rect(g,x,y+height,width,2,'rgba(255,255,246,.66)');
+      rect(g,0,124,128,4,'rgba(14,18,20,.28)');
+      for(let j=0;j<70;j++)rect(g,random()*128,random()*128,1,random()*8,'rgba(18,19,15,.055)');
+      g.restore();
+    }
+  });
+  return new THREE.MeshStandardMaterial({map,roughness:[.32,.78,.51,.79,.87,.29,.51,.85,.36,.72][index],metalness:.08});
+}
+
+function dressElevation(add,matte,a,b,len,lo,hi,levels,family,id,near){
+  const yaw=Math.atan2(a.y-b.y,b.x-a.x),dx=(b.x-a.x)/len,dz=(b.y-a.y)/len;
+  const height=hi-lo;
+  const trim=[0xaac3ce,0xe8dfc6,0xb18455,0xece3cd,0xb8b7ad,0xc5d6dd,0xdfdac9,0xc7825b,0x758999,0xe1cfac][family];
+  function piece(t,y,depth,width,h,d,color,rz=0){
+    add('box',matte,a.x+t*dx-dz*depth,y,a.y+t*dz+dx*depth,width,h,d,yaw,0,rz,color);
+  }
+  const strip=(y,h,d,color)=>piece(len/2,y,0,len,h,d,color);
+  strip(hi+.12,.32,family===5?1.7:.58,trim);
+  if(!near||REDUCED)return;
+  const bays=Math.max(1,Math.round(len/elevations[family][5]));
+  const pitch=len/bays;
+  if([0,2,8,9].includes(family)){
+    const step=family===2?1:family===8?1:2;
+    for(let n=0;n<bays;n+=step){
+      const depth=family===2?.85:family===8?.58:.36;
+      piece(pitch*n,lo+height/2,.1,family===9?.62:.17,height,depth,trim);
+      if(family===2)piece(pitch*n+.29,lo+height/2,.15,.095,height,.49,0x66482e);
+    }
+  }
+  if(family===5){
+    const segments=Math.ceil(len/6),stride=len/segments;
+    for(let j=0;j<segments;j++){
+      const t=(j+.5)*stride;
+      const rise=height*.87;
+      for(const sign of [-1,1])piece(t,lo+height/2,.29,Math.hypot(stride,rise),.22,.32,trim,sign*Math.atan2(rise,stride));
+    }
+  }
+  for(let f=1;f<levels;f++){
+    const y=lo+f*height/levels;
+    if(family===6 && f%3===0){
+      strip(y,.55,3.1,trim);
+      piece(len/2,y+.45,1.05,len,.57,.8,0x45643b);
+    }else if(family===1){
+      for(let n=f%2;n<bays;n+=2){
+        piece((n+.5)*pitch,y,.55,pitch-.18,.18,1.45,trim);
+        piece((n+.5)*pitch,y+.58,1.19,pitch-.18,1,.1,0x557481);
+      }
+    }else if([3,4,7,9].includes(family)||f%4===0)strip(y,family===4?.64:.22,family===3?1.42:.79,trim);
+  }
+  if(lo<0 && len>9 && height>4 && id!==238){
+    const mid=len/2,wide=Math.min(len*.7,family===5?18:9);
+    piece(mid,3.63,1.02,wide,.32,2.55,trim);
+    for(const side of [-1,1])piece(mid+side*(wide/2-.34),1.73,1.88,.27,3.51,.32,trim);
+    piece(mid,1.68,.18,3.35,3.43,.27,0x223d47);
+    for(const side of [-1,1])piece(mid+side*.8,1.63,.34,1.5,3,.07,0x5c797e);
+    if(family===3||family===6)return;
+    for(let n=0;n<bays;n++){
+      const t=(n+.5)*pitch;
+      if(Math.abs(t-mid)<pitch/2+1.7)continue;
+      add('plane',shopMaterial(id+Math.floor(n/3)),a.x+t*dx-.1*dz,1.48,a.y+t*dz+.1*dx,pitch-.13,3,1,yaw);
+    }
+  }
+}
+
+// Site-specific additions in survey coordinates. These are artistic interpretations.
+function orchardLandmarks(group,station,add,matte){
+  const tile=new THREE.MeshStandardMaterial({color:0xa44b33,roughness:.8,side:THREE.DoubleSide});
+  const canopy=new THREE.MeshStandardMaterial({color:0x8ab0bc,metalness:.26,roughness:.32,side:THREE.DoubleSide});
+  const plate=(x,y,z,w,h,d,c,yaw=0,rx=0,rz=0)=>add('box',matte,x,y,z-station,w,h,d,yaw,rx,rz,c);
+  function panels(points,indices,material){
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(points.flat(),3));
+    g.setIndex(indices);g.computeVertexNormals();g.computeBoundingSphere();
+    const obj=new THREE.Mesh(g,material);obj.position.z=-station;group.add(obj);
+  }
+  // Hipped tile roofs, deep eaves and a projecting central portico.
+  function hip(x,y,z,w,d,rise){
+    const l=x-w/2,r=x+w/2,s=z-d/2,e=z+d/2,b=Math.min(w,d)*.36;
+    panels([[l,y,s],[r,y,s],[r,y,e],[l,y,e],[x,y+rise,s+b],[x,y+rise,e-b]],
+      [0,1,4,1,2,5,1,5,4,2,3,5,3,0,4,3,4,5],tile);
+    plate(x,y-.1,z,w,.25,d,0xf1d9ac);
+    plate(x,y+rise,z,.24,.23,d-2*b+.4,0x753224);
+  }
+  hip(-98.9,10.33,38,12,51.3,3.15);
+  hip(-98.9,12.2,38,8.6,44,2.7);
+  hip(-93.8,10.6,38,8.5,13,3.35);
+  for(const z of [32.6,35,41,43.4]){
+    plate(-90.6,5.24,z,.65,10.5,.65,0xf5e2b9);
+    plate(-90.6,9.93,z,1,.64,1,0xc69952);
+  }
+  plate(-91.9,5.2,38,4.5,.35,12,0xe5d7b5);
+  for(let k=0;k<4;k++)plate(-90+k*.38,.41-k*.1,38,.55,.83-k*.2,11,0xd7c6a7);
+  plate(-93.94,2.14,38,.3,3.53,4.5,0x4f3829);
+  for(const dz of [-1,1]){
+    plate(-93.7,2.1,38+dz,.23,3.34,1.86,0x785037);
+    plate(-93.53,2.05,38+.23*dz,.12,.64,.09,0xd6a952);
+  }
+  // Ribbed glass wave over the mall's west entrance. The outer edge
+  // sweeps forward in plan, with a raised arch at the centre.
+  const verts=[],faces=[];
+  for(let j=0;j<=28;j++){
+    const t=j/28,z=-241+t*34,r=Math.sin(Math.PI*t),w=3+8*r;
+    const y=5.6+3.8*r;
+    verts.push([44.6,5.8,z],[44.6-w,y,z]);
+    if(j){const a=2*j;faces.push(a-2,a-1,a,a,a-1,a+1);}
+    plate(44.6-w/2,(5.8+y)/2,z,Math.hypot(w,y-5.8),.22,.16,0xe8e5d6,0,0,Math.atan2(5.8-y,w));
+    if(j%7===0)plate(44.9-w,y/2,z,.24,y,.24,0xc5d2da);
+  }
+  panels(verts,faces,canopy);
+  plate(44.05,2.03,-231,.54,4.5,7.3,0x1c3039);
+  for(let j=-2;j<=2;j++)plate(43.68,1.88,-231+j*1.4,.22,3.95,1.28,0x507587);
+  plate(43.61,4.35,-231,.35,.35,7.65,0xcbdad6);
+  // Bronze vertical shade screen with a scalloped edge on Shaw House.
+  for(let j=0;j<23;j++){
+    const z=-126+j*2.7,x=-19.4+(z+128.6)*.038;
+    const d=.85+1.7*(1+Math.cos(j*.57));
+    plate(x+d/2,7.35,z,d,7.5,.19,0xad7946,-.038);
+  }
+  // Off-centre rooftop lantern and paired aerials on the tall western tower.
+  plate(-130,161.4,-259,23,4,33,0x41596a);
+  for(let i=0;i<8;i++)plate(-130,163.7+i*.49,-259,24-i*.9,.29,34-i*.85,0x8fa8b8);
+  for(const dx of [-6,6])plate(-130+dx,172,-259,.42,17,.42,0xd0d6db);
+}
+
 function buildOrchard(group, station, add, matte, facade) {
   const styles=['tower','condo','mall','shophouse','hdb'];
   const base=new THREE.Mesh(new THREE.PlaneGeometry(1900,1900),
@@ -816,6 +994,7 @@ function buildOrchard(group, station, add, matte, facade) {
   shadeSurface(base.material,station);
   group.add(base);
   group.userData.orchardStation=station;
+  orchardLandmarks(group,station,add,matte);
   group.userData.attribution='© OpenStreetMap contributors (ODbL)';
   const unpack = flat => {
     const ring=[];
@@ -834,12 +1013,7 @@ function buildOrchard(group, station, add, matte, facade) {
     for(let j=10;j<64;j+=6){g.beginPath();g.arc(0,0,j,0,TAU);g.stroke();}
   })});
   const batches=new Map();
-  const materials=styles.map(style=>{
-    const m=facade(style).clone();
-    m.emissiveIntensity=.11;
-    m.roughness=.56;
-    return m;
-  });
+  const materials=elevations.map((_,i)=>elevationMaterial(i));
   const roof=surface("roof",1,1);
   roof.side=THREE.DoubleSide;
   roof.color.setHex(0xc6ced2);
@@ -849,15 +1023,22 @@ function buildOrchard(group, station, add, matte, facade) {
     return batches.get(key);
   }
   buildings.forEach(([height,style,...rings],id)=>{
-    const h=height/10, [outer,...holes]=rings.map(unpack);
+    const [family,...steps]=profiles[id];
+    const stack=[[0,[rings]],...steps];
+    stack.forEach(([bottom,polys],level)=>{
+    const lo=level?bottom:-.24, h=stack[level+1]?.[0]??height/10;
+    const last=level===stack.length-1;
+    for(const shape of polys){
+    const [outer,...holes]=shape.map(unpack);
     const center=new THREE.Box2().setFromPoints(outer).getCenter(new THREE.Vector2());
-    const cell=Math.floor(center.x/200)+','+Math.floor((center.y+station)/200);
-    const near=center.length()<(REDUCED?85:175);
+    const cell=Math.floor(center.x/280)+','+Math.floor((center.y+station)/280);
+    const near=center.length()<(REDUCED?85:175) || [0,33,34,48,51,53,126,238].includes(id);
     const kind=styles[style],palette=TINTS[kind], tint=new THREE.Color(palette[id%palette.length]);
-    const wall=buffer(cell,materials[style]),top=buffer(cell,roof);
+    const skin=id===240?0:level>0 && family===2?8:level>0 && family===9?0:family;
+    const wall=buffer(cell,materials[skin]),top=buffer(cell,roof);
     const triangles=THREE.ShapeUtils.triangulateShape(outer,holes);
     // A triangle's incircle keeps mechanical equipment inside concave roofs.
-    if(center.length()<315 && h>8 && !REDUCED){
+    if(last && id!==238 && center.length()<315 && h>8 && !REDUCED){
       const points=[outer,...holes].flat();
       let best=0,anchor;
       for(const tri of triangles){
@@ -884,54 +1065,27 @@ function buildOrchard(group, station, add, matte, facade) {
     const offset=top.p.length/3;
     for(const ring of [outer,...holes]) for(const v of ring) {top.p.push(v.x,h,v.y);top.uv.push(v.x/14,v.y/14);}
     for(const [a,b,c] of triangles) top.ix.push(offset+a,offset+c,offset+b);
-    const floors=Math.max(1,Math.round(h/3.3));
+    const floors=Math.max(1,Math.round((h-lo)/(family===5?4.6:3.4)));
     for(const ring of [outer,...holes]){
       if(THREE.ShapeUtils.isClockWise(ring)!==(ring===outer)) ring.reverse();
       for(let j=0;j<ring.length;j++){
         const a=ring[j],b=ring[(j+1)%ring.length],len=a.distanceTo(b);
         if(len<.05)continue;
         const start=wall.p.length/3;
-        wall.p.push(a.x,-.24,a.y,b.x,-.24,b.y,b.x,h,b.y,a.x,h,a.y);
-        const u=(id%4)/BAYS,end=u+Math.max(1,Math.round(len/3.2))/BAYS;
-        wall.uv.push(u,0,end,0,end,floors/FLOORS,u,floors/FLOORS);
+        wall.p.push(a.x,lo,a.y,b.x,lo,b.y,b.x,h,b.y,a.x,h,a.y);
+        const u=(id%4)/4,end=u+Math.max(1,Math.round(len/elevations[skin][5]))/4;
+        wall.uv.push(u,0,end,0,end,floors/8,u,floors/8);
         wall.ix.push(start,start+1,start+2,start,start+2,start+3);
         for(let k=0;k<4;k++){
-          const ao=k<2?.51:1.13;
+          const ao=k<2?(level ? .83 : .6):1.16;
           wall.colors.push(tint.r*ao,tint.g*ao,tint.b*ao);
         }
-        if(!near||len<2)continue;
-        const ry=Math.atan2(a.y-b.y,b.x-a.x);
-        const band=(y,thickness,depth,col)=>add('box',matte,(a.x+b.x)/2,y,(a.y+b.y)/2,len,thickness,depth,ry,0,0,col);
-        band(h+.12,.3,.33,0x929ca1);
-        if(REDUCED)continue;
-        for(let f=1;f<floors;f+=style===0?4:1)band(h*f/floors,.14,.35,0x71808b);
-        if(len>7 && h>5 && (style===2||style===3))band(3.05,.21,1.65,0x384c58);
-        if(len>5 && h>4 && (style===2||style===3||style===0) && Math.hypot(a.x,a.y)<125){
-          const n=Math.round(len/5);
-          band(3.35,.45,1.35,0x69777e);
-          for(let k=0;k<=n;k++){
-            const t=k/n;
-            add('box',matte,a.x+t*(b.x-a.x),1.55,a.y+t*(b.y-a.y),.28,3.55,.74,ry,0,0,0xa19c91);
-          }
-          for(let k=0;k<n;k++){
-            const t=(k+.5)/n;
-            add('plane',shopMaterial(id+Math.floor(k/3)),a.x+t*(b.x-a.x)+.08*Math.sin(ry),1.41,
-              a.y+t*(b.y-a.y)+.08*Math.cos(ry),len/n-.12,2.94,1,ry);
-          }
-        }
-        if(style===1 && len>5 && len<45 && Math.hypot(a.x,a.y)<115){
-          for(let f=1;f<floors;f++){
-            const y=h*f/floors;
-            band(y,.19,1.75,0xd9d4c7);
-            add('box',matte,(a.x+b.x)/2+.79*Math.sin(ry),y+.57,(a.y+b.y)/2+.79*Math.cos(ry),len,.93,.09,ry,0,0,0x607c86);
-          }
-        }
-        if(len>6 && style===0)for(let k=0,n=Math.round(len/3.2);k<n;k++){
-          const t=k/n;
-          add('box',matte,a.x+(b.x-a.x)*t,h/2,a.y+(b.y-a.y)*t,.14,h,.35,ry,0,0,0x738996);
-        }
+        if(len>=2 && (near||center.length()<310 && last && len>7))
+          dressElevation(add,matte,a,b,len,lo,h,floors,skin,id,near);
       }
     }
+    }
+    });
   });
   for(const {material,p,uv,ix,colors} of batches.values()){
     if(!ix.length)continue;
