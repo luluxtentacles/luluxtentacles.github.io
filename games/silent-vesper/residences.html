@@ -80,7 +80,7 @@
         <div class="card" id="start-screen">
           <p class="eyebrow">arcade rail-shooter</p>
           <h2>Glasshouse</h2>
-          <p class="start-blurb">Clear three waves at Siam Residences. Aim, shoot, reload &mdash; and don't hit civilians.</p>
+          <p class="start-blurb">Clear three waves at Siam Exchange. Aim, shoot, reload &mdash; and don't hit civilians.</p>
           <div class="start-row">
             <button id="start-btn" class="btn start-btn-main" type="button" disabled>loading game…</button>
             <label style="display:none" class="stage-pick" for="stage-select">start at
@@ -190,7 +190,7 @@
   <p class="door"><a href="/games/">&larr; the arcade</a> &middot; <a href="/">the site</a></p>
 </main>
 <script type="module">
-  import('./src/game.js?v=glasshouse1').catch(error => {
+  import('./src/game.js?v=glasshouse2').catch(error => {
     console.error('Game modules failed to load', error);
     document.getElementById('boot-status').textContent = 'Could not load game files. Reload to retry. (' + error.message + ')';
     const button = document.getElementById('start-btn');
