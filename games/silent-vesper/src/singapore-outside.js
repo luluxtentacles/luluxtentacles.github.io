@@ -10,7 +10,7 @@ import { AVENUE_STAIR } from './sniper-nav.js?v=sv107';
 import { addUrbanGround } from './urban-ground.js?v=sv107';
 import { dressDistrict } from './district-detail.js?v=sv107';
 import { getQualityTier, qualityCaps } from './quality-tier.js?v=sv175';
-import { THAI_EMBASSY_OSM } from './thai-embassy-osm.js?v=sv175';
+import { buildings, streets, lawns } from './orchard-map.js?v=1';
 
 // ---------- small helpers ----------
 function canvasTex(w, h, draw) {
@@ -30,17 +30,17 @@ function canvasTex(w, h, draw) {
 }
 const rect = (g, x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
 
-// ---------- facade atlases (4 bays x 8 storeys) ----------
+// ---------- facade atlases (up to 8 bays x 16 storeys) ----------
 // Canvas top = top of the building; bottom row is the ground storey.
-const BAYS = 4, FLOORS = 8;
-const FAS = REDUCED ? 256 : 512, FAH = REDUCED ? 512 : 1024;
+const BAYS = REDUCED ? 4 : 8, FLOORS = REDUCED ? 8 : 16;
+const FAS = REDUCED ? 256 : 1024, FAH = REDUCED ? 512 : 2048;
 
 function facilityCells(seed) {
   const rand = mulberry32(seed);
   const cells = [];
   for (let i = 0; i < BAYS * FLOORS; i++) {
     cells.push({
-      lit: rand() < 0.5, warm: rand() < 0.62, dim: rand() < 0.3,
+      lit: rand() < 0.37, warm: rand() < 0.62, dim: rand() < 0.3,
       ac: rand() < 0.35, tone: Math.floor(rand() * 5), open: rand() < 0.4,
     });
   }
@@ -168,7 +168,7 @@ function paintFacade(g, w, h, cells, style, emissive) {
         }
         const cols = 3, rows = 2, pw = 38, ph = 52;
         for (let ry = 0; ry < rows; ry++) for (let cx = 0; cx < cols; cx++) {
-          const piece = cells[(r * BAYS + c + ry * cols + cx) % cells.length];
+          const piece = cells[((r * BAYS + c) * 37 + ry * cols + cx) % cells.length];
           const x = 6 + cx * 40, y = 10 + ry * 58;
           if (!emissive) {
             g.fillStyle = piece.lit ? (piece.warm ? '#ffe2b0' : '#bfe4f2') : '#1d3040';
@@ -203,6 +203,19 @@ function paintFacade(g, w, h, cells, style, emissive) {
         }
         rect(g,x,122,width,4,frame);
         if(!emissive) rect(g,0,126,128,2,'#96a5ac');
+      }
+      if(style==='tower'||style==='mall'){
+        const rnd=mulberry32(291+r*57+c);
+        for(let pane=0;pane<3;pane++){
+          const x=8+pane*38;
+          const shade=emissive?'rgba(0,0,0,.82)':'rgba(13,25,36,.72)';
+          const y=85+rnd()*18;
+          rect(g,x,y,32,3,shade);
+          rect(g,x+3,y-13,14,11,shade);
+          rect(g,x+8,y-2,3,3,shade);
+          if(rnd()<.5)rect(g,x+24,y-22,6,22,shade);
+          if(!emissive)rect(g,x,24,31,2,'rgba(231,246,255,.34)');
+        }
       }
       if(!emissive){
         const noise=mulberry32(1931+r*BAYS+c);
@@ -297,7 +310,9 @@ function shopMaterial(variant) {
     grad.addColorStop(0, glow); grad.addColorStop(0.55, deep); grad.addColorStop(1, '#0c1016');
     g.fillStyle = grad; g.fillRect(10, 38, w - 20, h - 50);
     rect(g, 0, 0, w, 34, '#151b23');
-    rect(g, 16, 10, 84, 14, glow);
+    g.fillStyle=glow;
+    g.font='bold 17px sans-serif';
+    g.fillText(['KOPI','ATELIER','LOTUS','VERDE'][i],12,23);
     rect(g, 118, 10, 52, 14, 'rgba(255,255,255,.55)');
     rect(g, 186, 10, 48, 14, glow);
     for (let k = 0; k < 4; k++) rect(g, 20 + k * 58, 44, 4, h - 58, trim);
@@ -576,6 +591,14 @@ function addOutsideObstacles(location, add, M) {
     // Embassy forecourt between Orchard Road and the embassy steps (top y = 0).
     add('box', matte, -52.5, -0.035, 38, 82, 0.07, 62, 0, 0, 0, 0xbdb5a4);
     add('box', matte, -50, -0.02, 40, 80, 0.04, 6.0, 0, 0, 0, 0x4b5156);
+    for(const side of [-1,1]){
+      for(const x of [-28,-48,-68,-85]){
+        const z=40+side*16;
+        add('box',matte,x,.012,z,15,.025,19,0,0,0,0x425841);
+        for(const edge of [-1,1])add('box',matte,x,.045,z+9.45*edge,15,.09,.12,0,0,0,0x979789);
+        add('box',foliage,x,.32,z+side*8.6,14,.58,1.35,0,0,0,0x284738);
+      }
+    }
     // Compound wall along the pavement with a gate gap at z 34..46.
     for (const [z0, z1] of [[8, 33.4], [46.6, 68]]) {
       const mid = (z0 + z1) / 2, len = z1 - z0;
@@ -619,38 +642,114 @@ function addOutsideObstacles(location, add, M) {
   }
 }
 
-// Real OSM footprints (Orchard Road around the Royal Thai Embassy) replace
-// the procedural rows for the thaiembassy section.
-function addOsmBuildings(add, facade, matte) {
-  THAI_EMBASSY_OSM.buildings.forEach(([x, z, w, d, ry, h, style], i) => {
-    const pal = TINTS[style] || TINTS.mall;
-    add('box', facade(style), x, h / 2, z, w, h, d, ry, 0, 0, pal[i % pal.length]);
-    // Local axes follow the surveyed parcel, including oblique streets.
-    const part = (u,y,v,a,b,c,color) => add('box', matte,
-      x+u*Math.cos(ry)+v*Math.sin(ry), y, z-u*Math.sin(ry)+v*Math.cos(ry),
-      a,b,c,ry,0,0,color);
-    const trim = [0x86929c,0xb1aea3,0x647583][i%3];
-    if(h>12 && Math.min(w,d)>8){
-      const ph=Math.min(4,h*.12);
-      part(-w*.13,h+.32+ph/2,d*.1,w*.32,ph,d*.34,trim);
-      for(let k=0;k<3;k++){
-        part(w*.21,h+.84,(k-1)*d*.18,2,1.04,1.4,0x818b90);
-        part(w*.21,h+1.4,(k-1)*d*.18,1.7,.08,1.1,0x26323b);
+// Local station offsets along the same Orchard Road axis, in metres.
+export const orchardStations = {thaiembassy:0, avenue:-235};
+
+function buildOrchard(group, station, add, matte, facade) {
+  const styles=['tower','condo','mall','shophouse','hdb'];
+  const base=new THREE.Mesh(new THREE.PlaneGeometry(1900,1900),
+    new THREE.MeshStandardMaterial({color:0x494d47,roughness:1}));
+  base.rotation.x=-Math.PI/2;
+  base.position.set(0,-.23,-station);
+  group.add(base);
+  group.userData.orchardStation=station;
+  group.userData.attribution='© OpenStreetMap contributors (ODbL)';
+  const unpack = flat => {
+    const ring=[];
+    for(let j=0;j<flat.length;j+=2) ring.push(new THREE.Vector2(flat[j]/10,flat[j+1]/10-station));
+    return ring;
+  };
+  // Combine walls by material and spatial cell for frustum culling.
+  const batches=new Map();
+  const materials=styles.map(style=>facade(style).clone());
+  const roof=new THREE.MeshStandardMaterial({color:0x636c72,side:THREE.DoubleSide});
+  function buffer(cell,material){
+    const key=cell+':'+material.uuid;
+    if(!batches.has(key)) batches.set(key,{material,p:[],uv:[],ix:[],colors:[]});
+    return batches.get(key);
+  }
+  buildings.forEach(([height,style,...rings],id)=>{
+    const h=height/10, [outer,...holes]=rings.map(unpack);
+    const center=new THREE.Box2().setFromPoints(outer).getCenter(new THREE.Vector2());
+    const cell=Math.floor(center.x/200)+','+Math.floor((center.y+station)/200);
+    const near=center.length()<175;
+    const kind=styles[style],palette=TINTS[kind], tint=new THREE.Color(palette[id%palette.length]);
+    const wall=buffer(cell,materials[style]),top=buffer(cell,roof);
+    const triangles=THREE.ShapeUtils.triangulateShape(outer,holes);
+    const offset=top.p.length/3;
+    for(const ring of [outer,...holes]) for(const v of ring) top.p.push(v.x,h,v.y);
+    for(const [a,b,c] of triangles) top.ix.push(offset+a,offset+c,offset+b);
+    const floors=Math.max(1,Math.round(h/3.3));
+    for(const ring of [outer,...holes]){
+      if(THREE.ShapeUtils.isClockWise(ring)!==(ring===outer)) ring.reverse();
+      for(let j=0;j<ring.length;j++){
+        const a=ring[j],b=ring[(j+1)%ring.length],len=a.distanceTo(b);
+        if(len<.05)continue;
+        const start=wall.p.length/3;
+        wall.p.push(a.x,-.24,a.y,b.x,-.24,b.y,b.x,h,b.y,a.x,h,a.y);
+        const u=(id%4)/BAYS,end=u+Math.max(1,Math.round(len/3.2))/BAYS;
+        wall.uv.push(u,0,end,0,end,floors/FLOORS,u,floors/FLOORS);
+        wall.ix.push(start,start+1,start+2,start,start+2,start+3);
+        for(let k=0;k<4;k++)wall.colors.push(tint.r,tint.g,tint.b);
+        if(!near||len<2)continue;
+        const ry=Math.atan2(a.y-b.y,b.x-a.x);
+        const band=(y,thickness,depth,col)=>add('box',matte,(a.x+b.x)/2,y,(a.y+b.y)/2,len,thickness,depth,ry,0,0,col);
+        band(h+.12,.3,.33,0x929ca1);
+        if(REDUCED)continue;
+        for(let f=1;f<floors;f+=style===0?4:1)band(h*f/floors,.14,.35,0x71808b);
+        if(len>7 && h>5 && (style===2||style===3))band(3.05,.21,1.65,0x384c58);
+        if(len>5 && h>4 && (style===2||style===3) && Math.hypot(a.x,a.y)<125){
+          const n=Math.round(len/5);
+          for(let k=0;k<n;k++){
+            const t=(k+.5)/n;
+            add('plane',shopMaterial(id+Math.floor(k/3)),a.x+t*(b.x-a.x)+.08*Math.sin(ry),1.41,
+              a.y+t*(b.y-a.y)+.08*Math.cos(ry),len/n-.12,2.94,1,ry);
+          }
+        }
+        if(len>6 && style===0)for(let k=0,n=Math.round(len/3.2);k<n;k++){
+          const t=k/n;
+          add('box',matte,a.x+(b.x-a.x)*t,h/2,a.y+(b.y-a.y)*t,.14,h,.35,ry,0,0,0x738996);
+        }
       }
     }
-    for(const sign of [-1,1]){
-      part(sign*w/2,h+.55,0,.22,.5,d,trim);
-      part(0,h+.55,sign*d/2,w,.5,.22,trim);
-    }
-    if(!REDUCED && Math.hypot(x,z)<185){
-      const floors=Math.max(1,Math.round(h/3.3));
-      for(let f=1;f<floors;f+=style==='tower'?4:1)
-        part(0,f*h/floors,0,w+.38,.18,d+.38,trim);
-      for(const side of [-1,1]) for(const end of [-1,1])
-        part(side*(w/2-.14),h/2,end*(d/2-.14),.55,h,.55,trim);
-    }
-    add('box', matte, x, h + 0.16, z, w + 0.4, 0.32, d + 0.4, ry, 0, 0, 0x343d47);
   });
+  for(const {material,p,uv,ix,colors} of batches.values()){
+    if(!ix.length)continue;
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+    if(uv.length){
+      geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+      geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+      material.vertexColors=true;
+    }
+    geo.setIndex(ix);
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
+    const mesh=new THREE.Mesh(geo,material);
+    mesh.name='orchard-'+(uv.length?'walls':'roofs');
+    group.add(mesh);
+  }
+  const grass=new THREE.MeshStandardMaterial({color:0x39543c,roughness:1,side:THREE.DoubleSide});
+  for(const line of lawns){
+    const ring=unpack(line);
+    const geo=new THREE.BufferGeometry().setFromPoints(ring.map(v=>new THREE.Vector3(v.x,-.21,v.y)));
+    geo.setIndex(THREE.ShapeUtils.triangulateShape(ring,[]).flat());
+    geo.computeVertexNormals();
+    group.add(new THREE.Mesh(geo,grass));
+  }
+  for(const [width,line] of streets){
+    const points=unpack(line),w=width/10;
+    for(let j=1;j<points.length;j++){
+      const a=points[j-1],b=points[j],len=a.distanceTo(b);
+      if(len<.1)continue;
+      const angle=Math.atan2(a.y-b.y,b.x-a.x);
+      const x=(a.x+b.x)/2,z=(a.y+b.y)/2;
+      // Slight depth separation at overlapping junctions.
+      const y=-.19+Math.min(w,16)*.004+(j%3)*.001;
+      add('box',matte,x,y,z,len+Math.min(.65,w*.15),.04,w,angle,0,0,w<3?0x818079:0x30363c);
+      if(w>=8 && len>5) add('box',matte,x,y+.027,z,len,.01,.09,angle,0,0,0xbcb8a4);
+    }
+  }
 }
 
 function styleFor(side, b) {
@@ -671,7 +770,7 @@ export function buildSingaporeAvenue(scene) { return buildSingaporeOutside(scene
 
 export function buildSingaporeOutside(scene, location = 'avenue') {
   const out = { decor: [], updaters: [] };
-  const sec = SECTIONS[location] || SECTIONS.orchard;
+  const sec = location === 'avenue' ? {...SECTIONS.orchard,osm:true} : SECTIONS[location] || SECTIONS.orchard;
   const shift = sec.shift || 0;
   const rand = mulberry32(0x5161a7e ^ (sec.seed || 0));
   const tier = getQualityTier();
@@ -732,7 +831,7 @@ export function buildSingaporeOutside(scene, location = 'avenue') {
   scene.add(sky);
 
   // ---- ground + roadway ----
-  addUrbanGround(scene, { y: -0.28, extent: 900, detailExtent: 450, spacing: 28, centerZ: -10 });
+  if (!sec.osm) addUrbanGround(scene, { y: -0.28, extent: 900, detailExtent: 450, spacing: 28, centerZ: -10 });
   const ground = scene.getObjectByName('urban-ground');
   if (ground) {
     ground.userData.exclude = [{ x0: -108, x1: 108, z0: -340, z1: -146 }];
@@ -760,7 +859,7 @@ export function buildSingaporeOutside(scene, location = 'avenue') {
   for (let z = 140; z > -150; z -= 4) add('plane', glow, 3.1, 0.02, z, 0.12, 2.0, 1, 0, -Math.PI / 2, 0, 0xff9b3c);
 
   // ---- building rows (procedural) or real OSM footprints ----
-  if (sec.osm) addOsmBuildings(add, facade, matte);
+  if (sec.osm) buildOrchard(group, orchardStations[location], add, matte, facade);
   let signI = 0;
   for (const side of sec.osm ? [] : [-1, 1]) {
     for (let b = 0; b < ROW_N; b++) {
@@ -931,9 +1030,10 @@ export function buildSingaporeOutside(scene, location = 'avenue') {
   if (!sec.osm) dressDistrict(group, 'avenue', AVENUE_SPOTS);
 
   // window alcoves for the authored elevated spots
-  if (!sec.osm) for (const sp of AVENUE_SPOTS) {
+  if (location !== "thaiembassy") for (const sp of AVENUE_SPOTS) {
     if (sp.place !== 'elevated' || sp.group !== 'window') continue;
     const sign = Math.sign(sp.x);
+    if (sec.osm) add('box', matte, sign*12.5, (sp.y+3)/2, sp.z, 3,sp.y+3,3,0,0,0,0x56616a);
     add('box', glow, sign * 10.94, sp.y + 1.12, sp.z, 0.06, 2.3, 2.3, 0, 0, 0, 0xffd9a8);
     for (const dz of [-1.2, 1.2]) add('box', matte, sign * 10.6, sp.y + 1.12, sp.z + dz, 0.72, 2.3, 0.1, 0, 0, 0, 0x2c3440);
     add('box', matte, sign * 10.6, sp.y + 2.26, sp.z, 0.76, 0.12, 2.5, 0, 0, 0, 0x2c3440);
@@ -981,7 +1081,7 @@ export function buildSingaporeOutside(scene, location = 'avenue') {
   }
 
   // ---- Marina Bay landmarks ----
-  {
+  if (!sec.osm) {
     // Marina Bay Sands: three towers under one boat-shaped SkyPark.
     const mx = -64, mz = -246;
     for (let k = -1; k <= 1; k++) {
@@ -1061,3 +1161,4 @@ export function buildSingaporeOutside(scene, location = 'avenue') {
   }
   return out;
 }
+
