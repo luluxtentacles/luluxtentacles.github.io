@@ -2584,7 +2584,7 @@ function loadWave(wave, opts) {
   if(scene.userData.suiteBoxes)losBoxes.push(...scene.userData.suiteBoxes);
   S.losBoxes = losBoxes;
   S.wave = wave;
-  if(areaMode==='sniper'&&!wave.airborne&&!wave.mechanicalEncounter)for(const c of S.chars.filter(c=>c.role==='contract')){
+  if(areaMode==='sniper'&&wave.location!=='glasshouse'&&!wave.airborne&&!wave.mechanicalEncounter)for(const c of S.chars.filter(c=>c.role==='contract')){
     const ay=c.y||0,cam=wave.vantage.cam;
     if(ay>.55)continue;
     // Provide useful real shelter in otherwise open courtyards. The kiosk is
@@ -3888,7 +3888,7 @@ function vcopFleePlan(c, gx, gz, lay) {
   return { path: path && path.length >= 2 ? path : [], mode };
 }
 function sniperFleePlan(c, gx, gz) {
-  if(S.wave?.location==='glasshouse'&&c.z<0)return {path:[{x:c.x,y:c.y,z:c.z},{x:c.homeX,y:c.y,z:-13.25}],mode:'platform'};
+  if(S.wave?.location==='glasshouse'&&c.z<0)return {path:glasshouse.officePath(c,true),mode:'door'};
   const locId=S.wave?.location,loc=LOCATIONS[locId]||{},portals=sniperExitPortals(locId,loc.routes||[]);
   const stairs=(c.y||0)>.55?bridgeEscape(locId,c):null;
   if(stairs){c.stairPatrol=null;const last=stairs.at(-1),rest=sniperExitPath(last,portals,gx,gz);return {path:rest.length?stairs.concat(rest.slice(1)):stairs,mode:rest.length?'door':'platform'};}
@@ -3932,12 +3932,13 @@ function startCivilianFlee(c, gx, gz, minT, now=false) {
   return true;
 }
 
-function panicCiviliansAt(x, z, radius) {
+function panicCiviliansAt(x, z, radius, floorY) {
   if (!S.wave) return 0;
   const rad = radius || 9.5;
   let n = 0;
   for (const c of S.chars) {
     if (c.role !== 'civilian' || c.down || c.escaped || c.escaping) continue;
+    if (S.wave.location==='glasshouse' && Number.isFinite(floorY) && Math.abs(c.y-floorY)>1) continue;
     if (Math.hypot(c.x - x, c.z - z) > rad) continue;
     n++;
     startCivilianFlee(c, x, z, 3.0 + Math.random() * 1.5);
@@ -3973,7 +3974,7 @@ function shelterContract(ch,relocate=false){
   const start={x:ch.x,y:ch.y||0,z:ch.z};
   const allowed=p=>S.wave.location!=='avenue'||start.y>.55||(avenueWalkable(p)&&Math.sign(p.x)===Math.sign(start.x));
   const occupied=p=>(relocate&&Math.hypot(p.x-start.x,p.z-start.z)<1.8)||S.chars.some(c=>c!==ch&&!c.down&&Math.hypot(c.x-p.x,c.z-p.z)<.62&&Math.abs((c.y||0)-p.y)<.7);
-  const result=shelterRoute(start,CAM_V,S.losBoxes||[],allowed,(a,b)=>sniperNavPath(S.wave.location,a,b),occupied);
+  const result=S.wave.location==='glasshouse'?{path:glasshouse.officePath(ch)}:shelterRoute(start,CAM_V,S.losBoxes||[],allowed,(a,b)=>sniperNavPath(S.wave.location,a,b),occupied);
   const route=result?.path;
   ch.contractShelter={move:route?pathMove(route,1):null,crouch:0,protected:!!route,beat:0};
   if(ch.contractShelter.move){const m=ch.contractShelter.move;m.dur=Math.max(.3,m.len/3.4);}
@@ -5214,7 +5215,7 @@ function endRun() {
       ? 'The gunmen got the upper hand tonight. The family is still out there, and the avenue is still waiting.'
       : (lastDef.storyOut || '');
   }
-  if(glasshouse && ui.overStory)ui.overStory.textContent=S.cleared?'The residences are secure.':'Return to the watch and try again.';
+  if(glasshouse && ui.overStory)ui.overStory.textContent=S.cleared?'The offices are secure.':'Return to the watch and try again.';
   const rows = [
     ['rank', `${rank.rank} \u00b7 ${rank.comment}`],
     ['score', String(S.score)],
@@ -5533,7 +5534,7 @@ function enemyShoot(ch) {
   if(rocketAim(ch))return launchIncomingRocket(ch);
   startCombatPanic();
   const rp = charHitXZ(ch);
-  panicCiviliansAt(rp.x, rp.z, 9.5);
+  panicCiviliansAt(rp.x, rp.z, 9.5,ch.y);
   ch.kick = 1;
   sfxEnemyShot(ch.shotgunner ? 'shotgun' : enemyWeaponKind(enemyWeaponSpec(ch)));
   const { muzzle, endpoint, blocked } = enemyShotGeometry(ch);
@@ -6234,7 +6235,7 @@ function resolveShot(){
       S.flash = Math.max(S.flash, 0.4);
       sfxBad();
       hitCivilian = true;
-      panicCiviliansAt(ch.x, ch.z, 11);
+      panicCiviliansAt(ch.x, ch.z, 11,ch.y);
       if (S.strikes >= MAX_HP) {
         S.strikes = MAX_HP;
         S.banner = { text: label, sub: 'that was your last health', t: 0, life: 1.5, kind: 'bad' };
@@ -6499,7 +6500,7 @@ function resolveShot(){
       }
     }
     if (typeof onAllyDown === 'function') onAllyDown(ch);
-    panicCiviliansAt(ch.x, ch.z, 10);
+    panicCiviliansAt(ch.x, ch.z, 10,ch.y);
     spawnImpactFx(hit.point, 'good');
     S.hits++;
     S.targetsDown++;
@@ -7498,7 +7499,7 @@ function update(dt) {
     const civilianLane=S.chars.some(c=>c.walk===key&&isAmbientCivilian(c));
     // Every lane takes a beat at its ends; armed patrols get a shorter, varied
     // pause so they do not march in lockstep.
-    const lanePause=()=>g.habits?habitTime(g.habits.hide):civilianLane?0.9+Math.random()*1.1:0.55+Math.random()*1.25;
+    const lanePause=()=>key.startsWith('office-')?3+Math.random()*3:g.habits?habitTime(g.habits.hide):civilianLane?0.9+Math.random()*1.1:0.55+Math.random()*1.25;
     if (g.pos < g.min) { g.pos = g.min; g.dir = 1; g.pause=lanePause(); }
     if (g.pos > g.max) { g.pos = g.max; g.dir = -1; g.pause=lanePause(); }
   }
@@ -9169,7 +9170,7 @@ async function init() {
     composerW = null; composerL = null; renderPassW = null; renderPassL = null; bloomW = null; bloomL = null;
   }
 
-  if (document.body.dataset.mission === 'glasshouse') glasshouse = await import('./glasshouse.js?v=1');
+  if (document.body.dataset.mission === 'glasshouse') glasshouse = await import('./glasshouse.js?v=2');
   WORLD_SCENES = {};
   VCOP_SCENES = {};
   CHASE_SCENE = null; CHASE_SCENES={};
