@@ -11,7 +11,7 @@ import {finishEnvironmentSteps,separateCoplanarWalls} from './scene-art.js?v=sv1
 import * as THREE from 'three';
 import { AVENUE_SPOTS, TAU, mulberry32, LOCATIONS, FOV_WIDE, REDUCED } from './config.js?v=sv175';
 import { makeCityKit, addVesperCityBackdrop } from './city-kit.js?v=sv169';
-import { buildSingaporeAvenue, buildSingaporeOutside } from './singapore-outside.js?v=sv175';
+import { buildSingaporeAvenue, buildSingaporeOutside } from './singapore-outside.js?v=orchard2';
 
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');
@@ -1379,7 +1379,7 @@ export function* buildLocationSteps(scene, id) {
   else if (id === 'metro') ref = buildMetro(scene);
   else ref = buildAvenue(scene);
   yield;
-  finishSkyBackground(scene);
+  if (!scene.userData.orchardSky) finishSkyBackground(scene);
   yield;
   if (!sharedOutside) enrichDistrict(scene, id);
   yield;
