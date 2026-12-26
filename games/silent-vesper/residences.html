@@ -20,10 +20,10 @@ button{background:#102028dc;border:1px solid #eac88f88;padding:12px;pointer-even
 @media(max-width:750px),(max-height:510px){small{display:none}button{font-size:10px;padding:9px}#intro{padding:10px;bottom:16%;font-size:12px}#intro h1{font-size:22px}#stats{font-size:13px}b{font-size:10px}#play{margin:0;padding:10px}}
 </style>
 <div id="hud">
-<header><div><b>SILENT VESPER　 /　 SG 106</b><h1>Siam Residences</h1></div><div id="stats"></div></header>
+<header><div><b>SILENT VESPER　 /　 SG 106</b><h1>Siam Residences</h1><a href="./index.html" style="pointer-events:auto;color:#ffdfaa;font:12px monospace">← MAIN MENU</a></div><div id="stats"></div></header>
 <div id="msg"></div>
 <div id="cross" hidden>+</div>
-<section id="intro"><b>01　/　ORCHARD DISTRICT</b><h1>Glasshouse</h1><p>Find the armed raiders inside the suites. Shots pass through windows and shatter the glass. Walls stop shots. Gold markers turn red just before an attack. Take cover or interrupt the shot.</p><p>Three encounters · Five rounds per magazine<br>Drag to aim on touchscreens, release to fire.</p><button id="play">BEGIN MISSION　→</button></section>
+<section id="intro"><b>01　/　ORCHARD DISTRICT</b><h1>Glasshouse</h1><p>Across the avenue, find the marked raiders. Spare residents and park visitors. Shots pass through windows and shatter the glass. Walls stop shots. Gold markers turn red just before an attack. Take cover or interrupt the shot.</p><p>Three encounters · Five rounds per magazine<br>Drag to aim on touchscreens, release to fire.</p><button id="play">BEGIN MISSION　→</button></section>
 <footer><div><button id="scope">SCOPE</button> <button id="cover">COVER</button> <button id="reload">RELOAD</button></div><small>Click to fire　 /　 Right click to zoom　 /　 Hold Space for cover　 /　 R reload</small><b id="ammo"></b></footer>
 </div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
@@ -37,7 +37,7 @@ renderer.shadowMap.enabled=true
 renderer.shadowMap.type=T.PCFSoftShadowMap
 renderer.shadowMap.autoUpdate=false
 renderer.shadowMap.needsUpdate=true
-scene.fog=new T.FogExp2(0xb1bdc4,.0095)
+scene.fog=new T.FogExp2(0xb1bdc4,.0052)
 scene.background=new T.Color(0xc5d7e1)
 scene.add(new T.HemisphereLight(0xeaf4ff,0x958473,1.19))
 const sun=new T.DirectionalLight(0xffe4c1,2.46)
@@ -197,15 +197,57 @@ for(let floor=0;floor<6;floor++){
  const tone=(floor+n)%3
  solid([0xbda589,0x94aaad,0xe4c89c][tone],x,y+1.68,-17.36,6.7,3.36,.22)
  solid(0x78503b,x,y+.02,-14,6.6,.04,6.8)
- // Rear wall art, seating, bookcase and recessed ceiling lights.
- solid(frame,x,y+1.93,-17.18,2.68,1.35,.1)
- solid(tone===1?carving:facadeMaterial(),x,y+1.93,-17.1,2.54,1.21,.07)
- solid(tone===2?0x346060:0x674942,x,y+.38,-16,3.5,.68,1.28)
- solid(0xd6bba0,x,y+.8,-16.4,3.5,.71,.38)
- solid(wood,x+2.64,y+1.2,-16.5,.89,2.4,.68)
- for(let i=0;i<5;i++)solid(carving,x+2.64,y+.29+i*.45,-16.12,.81,.35,.08)
- col(gold,x-2.46,y+.75,-15.7,.04,1.5,.04)
- col(warm,x-2.46,y+1.6,-15.7,.34,.46,.34)
+ const style=(floor+2*n)%6,flip=n%2?1:-1
+ const accent=[0x9c563e,0x27615d,0x4b6484,0xc49351][(floor+n)%4]
+ const prop=(m,u,v,w,a,b,c)=>solid(m,x+u*flip,y+v,-14+w,a,b,c)
+ prop(accent,0,.055,-.5,4.3,.024,2.6)
+ if(style===0){ // lounge
+ prop(accent,0,.41,-1.8,3.5,.7,1.2)
+ prop(ivory,0,.96,-2.29,3.5,.69,.22)
+ for(const s of [-1,1])prop(wood,s*1.65,.63,-1.8,.28,.8,1.2)
+ prop(wood,0,.3,-.1,2,.48,.75)
+ prop(frame,0,2,-3.15,2.7,1.3,.09)
+ }else if(style===1){ // workstation
+ prop(wood,0,.83,-1.38,3.7,.12,1.1)
+ for(const s of [-1,1]){
+ prop(slate,s*1.6,.42,-1.4,.12,.82,1)
+ prop(frame,s*.69,1.37,-1.55,1.29,.8,.1)
+ prop(cyan,s*.69,1.37,-1.48,1.17,.68,.04)
+ }
+ prop(slate,0,.65,-.37,.87,1.2,.65)
+ }else if(style===2){ // bedroom
+ prop(wood,-.35,.4,-1.52,2.5,.65,3)
+ prop(ivory,-.35,.81,-1.52,2.4,.24,3)
+ prop(accent,-.35,.95,-1,2.43,.11,1.91)
+ for(const u of [-.9,.2])prop(ivory,u,1.04,-2.57,.98,.27,.56)
+ prop(wood,-.35,1,-3,2.55,1.8,.2)
+ }else if(style===3){ // dining
+ prop(wood,0,.86,-1.44,2.5,.14,1.2)
+ prop(frame,0,.46,-1.44,.48,.8,.58)
+ for(const u of [-1,1])for(const w of [-2.4,-.48]){
+ prop(accent,u,.59,w,.61,.94,.45)
+ prop(ivory,u*.69,.96,-1.44+(w+1.44)*.32,.44,.04,.39)
+ }
+ }else if(style===4){ // kitchen
+ prop(wood,0,.57,-2.6,5,1,.93)
+ prop(ivory,0,1.1,-2.6,5.1,.1,1)
+ for(let j=-2;j<=2;j++)prop(j===0?slate:accent,j,2.39,-2.84,.96,1,.63)
+ prop(slate,0,.56,-.6,2.82,1,.68)
+ prop(ivory,0,1.1,-.6,3,.1,.83)
+ }else{ // library
+ for(let j=-2;j<=2;j++){
+ prop(wood,j,1.25,-2.8,.99,2.5,.6)
+ for(let k=0;k<4;k++)prop((j+k)%2?accent:carving,j,.38+k*.58,-2.46,.91,.44,.1)
+ }
+ prop(accent,-.9,.6,-.82,1.31,1.08,1.14)
+ }
+ if(n<2){
+ col(gold,x-2.14*flip,y+.85,-13.8,.04,1.65,.04)
+ col(warm,x-2.14*flip,y+1.7,-13.8,.36,.47,.36)
+ }else{
+ prop(ivory,-2,.47,-.15,.56,.86,.56)
+ for(let k=0;k<3;k++)part(card,sprays[k],x-2*flip,y+1.43,-14.15,1.4,1.7,1,0,k)
+ }
  box(warm,x,y+3.31,-13,4.1,.06,.14)
  for(const side of [-1,1]){
  solid(n===1||n===2?frame:concrete,x+side*3.05,y+1.68,-10.47,.6,3.36,.38)
@@ -324,6 +366,51 @@ function tower(x,z,w,h,i){
 for(let i=0;i<10;i++)tower(-92+i*20,-65-random()*14,13+random()*6,1+Math.floor(random()*4),i)
 for(let i=0;i<5;i++)tower(-48+i*24,-42,16,1+(i===2?0:i%3),i)
 for(const s of [-1,1])tower(s*36,-12,14,4,1)
+// Park edge and split carriageway
+box(0x343a43,0,.025,22,175,.12,11)
+for(const z of [15.35,28.8]){
+ box(0xaaa9a2,0,.095,z,175,.23,2.62)
+ for(let i=-32;i<=32;i++)box(0x777570,2*i,.216,z,.024,.01,2.6)
+}
+for(const z of [17,21.88,22.12,27])box(0xe2c692,0,.098,z,175,.014,.08)
+for(let i=-18;i<=18;i++)for(const z of [19.5,24.5])box(ivory,i*5,.1,z,2.65,.016,.09)
+for(const x of [-20,-7,7,20]){
+ box(wood,x,.67,14.14,2.6,.14,.62)
+ box(wood,x,1,13.84,2.6,.62,.1)
+ for(const s of [-1,1])box(slate,x+s,.42,14.14,.13,.44,.55)
+}
+for(let i=-6;i<=6;i++){
+ tree(i*8,33,4+random()*2)
+ if(i%2===0){
+ col(slate,i*8,2.8,28.2,.075,5.6,.075)
+ box(slate,i*8,5.55,27.4,.14,.12,1.68)
+ box(warm,i*8,5.43,26.84,.34,.08,.83)
+ }
+}
+const traffic=[]
+function attach(group,g,c,x,y,z,w,h,d){
+ const mesh=new T.Mesh(g,mat(c));mesh.position.set(x,y,z);mesh.scale.set(w,h,d);group.add(mesh);return mesh
+}
+const tire=new T.CylinderGeometry(.34,.34,.23,14)
+tire.rotateX(Math.PI/2)
+for(let i=0;i<16;i++){
+ const car=new T.Group(),lane=i%4,tall=i%3===0,paint=[0x9d493e,0xe9e2d2,0x476589,0x35383d,0xcda338][i%5]
+ const body=(c,...a)=>attach(car,cube,c,...a)
+ body(paint,0,.79,0,4.43,.7,1.83)
+ body(0x1d303e,-.19,1.32,0,tall?3.28:2.59,tall?.78:.62,1.66)
+ body(paint,-.19,tall?1.74:1.65,0,tall?3.19:2.46,.1,1.67)
+ body(paint,-.27,1.32,0,.12,.71,1.69)
+ body(slate,2.22,.69,0,.03,.32,.92)
+ for(const s of [-1,1]){
+ body(warm,2.22,.91,s*.65,.04,.16,.44)
+ body(rose,-2.22,.9,s*.66,.04,.2,.43)
+ for(const u of [-1,1])attach(car,tire,0x151921,1.42*u,.44,s*.86,1,1,1)
+ }
+ const dir=lane<2?1:-1
+ car.rotation.y=dir>0?0:Math.PI
+ car.position.z=18.27+lane*2.49
+ scene.add(car);traffic.push({car,dir,speed:[10,13,11,9][lane],start:Math.floor(i/4)*34+lane*9})
+}
 for(const {g,m,list} of batches.values()){
  const mesh=new T.InstancedMesh(g,m,list.length)
  list.forEach((a,i)=>mesh.setMatrixAt(i,a))
@@ -416,10 +503,10 @@ function aim(e){
 function view(){
  const ratio=innerWidth/innerHeight
  cam.aspect=ratio
- cam.position.set(offset,13-(cover?2:0),34)
- cam.lookAt(0,10,-12)
- const k=zoom?3.3:1
- cam.fov=2*Math.atan(Math.max(.32,.41/ratio)/k)*180/Math.PI
+ cam.position.set(offset,37-(cover?2:0),73)
+ cam.lookAt(0,5,0)
+ const k=zoom?5.5:1
+ cam.fov=2*Math.atan(Math.max(.303,.36/ratio)/k)*180/Math.PI
  if(zoom)cam.setViewOffset(innerWidth,innerHeight,(k-1)*pointer.x*innerWidth/2,-(k-1)*pointer.y*innerHeight/2,innerWidth,innerHeight)
  else cam.clearViewOffset()
  cam.updateProjectionMatrix();cam.updateMatrixWorld()
@@ -442,6 +529,11 @@ function fire(){
  if(distance<nearest&&ray.ray.distanceToPoint(p)<r){hit=a;nearest=distance;head=h>1.6;break}
  }
  }
+ const civilian=residents.find(a=>{
+ const p=a.root.position.clone();p.y+=1.05
+ return p.distanceTo(cam.position)<nearest&&ray.ray.distanceSqToSegment(p.clone().add(V(0,-.7,0)),p.add(V(0,.57,0)))<.083
+ })
+ if(civilian){score=Math.max(0,score-250);say('CIVILIAN  ·  PENALTY');hit=null}
  if(hit){
  hit.hp=Math.max(0,hit.hp-(head?2:1));score+=head?200:100
  hit.deadline=Math.max(hit.deadline,time+1.25)
@@ -462,7 +554,55 @@ onkeydown=e=>{if(e.repeat)return;if(e.code==='Space'){e.preventDefault();duck(tr
 onkeyup=e=>{if(e.code==='Space')duck(false)}
 window.onblur=()=>duck(true)
 const clock=new T.Clock()
+const residents=[]
+function localVisitor(i){
+ const root=new T.Group(),limbs=[]
+ const shirt=[0xddd0bb,0x37847d,0xcd9150,0x799dcc][i%4],skin=[0x915737,0xc28c65,0xf2cfa7][i%3]
+ attach(root,sphere,shirt,0,1.1,0,.29,.46,.2)
+ attach(root,sphere,skin,0,1.63,0,.164,.213,.18)
+ attach(root,sphere,0x312826,0,1.743,-.03,.18,.139,.188)
+ for(const s of [-1,1])for(const arm of [false,true]){
+ const joint=new T.Group()
+ joint.position.set(s*(arm?.29:.127),arm?1.4:.85,0)
+ attach(joint,sphere,arm?shirt:slate,0,arm?-.31:-.41,0,.095,arm?.36:.43,.105)
+ root.add(joint);limbs.push(joint)
+ }
+ return {root,limbs}
+}
+function visitor(x,y,z,activity,range=0){
+ const i=residents.length,body=localVisitor(i)
+ scene.add(body.root)
+ residents.push({...body,x,y,z,activity,range,i})
+}
+for(let f=0;f<6;f++)for(const x of bays){
+ if(!waves.some(w=>w.some(([u,v])=>u===x&&v===f)))visitor(x,.05+f*3.6,-12.25,['IdleCheck','IdleLook','IdleTalk'][residents.length%3])
+}
+for(const side of [-1,1]){
+ visitor(side*8,.215,15.66,'Walk',6)
+ visitor(side*10,.025,6.27,'Walk',5)
+ visitor(side*2.1,.025,1,'IdleTalk')
+ visitor(side*2.1,.025,2.13,'IdleLook')
+ visitor(side*13,.13,3.66,'IdleCheck')
+}
+function cityTick(dt){
+ for(const {car,start,dir,speed} of traffic)car.position.x=dir*((start+time*speed)%136-68)
+ for(const a of residents){
+ if(cast&&!a.tried){
+ a.tried=true
+ try{
+ const rig=cast.createPersonRig(cast.CAST[a.i%cast.CAST.length],1.76,{armed:false,charScale:1})
+ if(rig){scene.remove(a.root);a.root=rig.root;scene.add(a.root);a.rig=rig;cast.setAnim(rig,rig.actions[a.activity]?a.activity:'Idle')}
+ }catch(e){console.warn(e)}
+ }
+ const t=time+a.i*1.9,walk=a.range>0,u=walk?(t*1.35)%(4*a.range):0
+ a.root.position.set(a.x+(walk?a.range-Math.abs(u-2*a.range):0),a.y,a.z)
+ a.root.rotation.y=walk?(u<2*a.range?1:-1)*Math.PI/2:(a.z===2.13?Math.PI:0)+Math.sin(t*.83)*.36
+ if(a.rig)a.rig.mixer.update(dt)
+ else a.limbs.forEach((joint,i)=>joint.rotation.x=walk?Math.sin(t*5.4)*[.52,-.45,-.52,.45][i]:i===3?-.75-.55*Math.sin(t*1.7):0)
+ }
+}
 function tick(dt){
+ cityTick(dt)
  for(let i=debris.length-1;i>=0;i--){
  const d=debris[i];d.age+=dt;d.v.y-=12*dt;d.shard.position.addScaledVector(d.v,dt);d.shard.rotation.x+=dt*9;d.shard.rotation.z+=dt*7
  if(d.age>.58){scene.remove(d.shard);debris.splice(i,1)}
