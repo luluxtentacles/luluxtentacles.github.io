@@ -11,11 +11,11 @@ section{top:16px}footer{bottom:16px}a,output{color:#91e9db}button{padding:6px 10
 <section><strong>ORCHARD &nbsp; / &nbsp; LOCATION SCOUT</strong><br>
 Drag to look · WASD to fly · Q/E down/up · Shift for speed
 <output>Loading district…</output>
-<button>Embassy</button> <button>Avenue</button> <button>Overhead</button> <button>Copy camera</button></section>
+<button>Embassy</button> <button>Avenue</button> <button>Overhead</button> <button>Copy camera</button><br><button>Glass arcade</button> <button>Portico</button> <button>Shaw terraces</button> <button>Skyline</button></section>
 <footer><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · ODbL · <a href="./src/orchard-map.js">Map data</a></footer>
 <script type="module">
 import * as T from 'three';
-import {buildSingaporeOutside,orchardStations} from './src/singapore-outside.js?v=orchard2';
+import {buildSingaporeOutside,orchardStations} from './src/singapore-outside.js?v=orchard3';
 const r=new T.WebGLRenderer({antialias:true}),canvas=r.domElement;
 document.body.append(canvas);
 const camera=new T.PerspectiveCamera(65,1,.12,2000),scene=new T.Scene(),clock=new T.Clock();
@@ -41,6 +41,10 @@ const buttons=document.querySelectorAll('button');
 buttons[0].onclick=()=>location.href=location.pathname;
 buttons[1].onclick=()=>location.search='avenue';
 buttons[2].onclick=()=>pose(0,790,1,0,0,0);
+buttons[4].onclick=()=>pose(20,9,-243,44,11,-223);
+buttons[5].onclick=()=>pose(-53,5,48,-96,6,38);
+buttons[6].onclick=()=>pose(7,22,-44,-47,15,-107);
+buttons[7].onclick=()=>pose(65,87,135,-39,6,43);
 buttons[3].onclick=async()=>{
  try{await navigator.clipboard.writeText(JSON.stringify({position:camera.position.toArray(),rotation:camera.rotation.toArray(),station}));buttons[3].textContent='Copied'}
  catch{buttons[3].textContent='Clipboard unavailable'}
