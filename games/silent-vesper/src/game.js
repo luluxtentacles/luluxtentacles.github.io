@@ -1379,7 +1379,7 @@ function* ensureWorldSceneSteps(locId) {
   const id = LOCATIONS[locId] ? locId : 'avenue';
   if (!WORLD_SCENES[id]) {
     const sc = new THREE.Scene();
-    const ref = yield* buildLocationSteps(sc, id);
+    const ref = id==='glasshouse' ? glasshouse.build(sc) : yield* buildLocationSteps(sc, id);
     if(WORLD_SCENES[id])disposeOwned(sc);
     else WORLD_SCENES[id] = { scene: sc, decor: ref.decor || [], updaters: ref.updaters || [], rain: ref.rain || null };
   }
@@ -1393,6 +1393,7 @@ function applyFlightSky(scn){
   applyNightSky(scn);
 }
 function prepareEnvironmentSky(scn,wave,locId){
+  if(locId==='glasshouse')return;
   applyNightSky(scn);
   if(wave?.airborne||wave?.airSniper||wave?.roofLanding||wave?.roofExtraction||wave?.missionLayout?.rooftop||['pursuit','heliv'].includes(wave?.mechanicalEncounter)){
     scn.environment=null;return;
@@ -2219,7 +2220,7 @@ function loadWave(wave, opts) {
   applyWeather(wave.weather || 'clear');
   S.crowdGroup = new THREE.Group();
   scene.add(S.crowdGroup);
-  if(areaMode==='sniper'&&!wave.airborne&&!wave.mechanicalEncounter)buildSniperExitProps(wave.location);
+  if(areaMode==='sniper'&&wave.location!=='glasshouse'&&!wave.airborne&&!wave.mechanicalEncounter)buildSniperExitProps(wave.location);
 
   S.walkGroups = {};
   for (const k of Object.keys(wave.walkGroups || {})) {
@@ -2482,7 +2483,7 @@ function loadWave(wave, opts) {
       const variant = (ch.y||0)>.55 ? 'barrier' : coverVariants[Math.abs(Math.round(ch.x * 3.1 + ch.z * 1.7 + (ch.y || 0) * 2.3 + ci * 1.9)) % coverVariants.length];
       ch.coverStyle = variant;
       setCoverMeta(ch);
-      if((ch.y||0)<=.55){
+      if(wave.location!=='glasshouse'&&(ch.y||0)<=.55){
         const barrier = buildCoverBarrier(ch, wave.vantage.cam, variant);
         if (S.crowdGroup) S.crowdGroup.add(barrier);
         S.impactCovers.push(barrier);
@@ -2580,6 +2581,7 @@ function loadWave(wave, opts) {
   if(areaMode==='vcop')for(const post of scene.userData.upperPosts||[])if(post)losBoxes.push(...post.boxes);
   losBoxes.push(...streetSightScreens(wave.arcadeLayout));
   losBoxes.push(...roofShell(wave.missionLayout||wave.arcadeLayout));
+  if(scene.userData.suiteBoxes)losBoxes.push(...scene.userData.suiteBoxes);
   S.losBoxes = losBoxes;
   S.wave = wave;
   if(areaMode==='sniper'&&!wave.airborne&&!wave.mechanicalEncounter)for(const c of S.chars.filter(c=>c.role==='contract')){
@@ -3886,6 +3888,7 @@ function vcopFleePlan(c, gx, gz, lay) {
   return { path: path && path.length >= 2 ? path : [], mode };
 }
 function sniperFleePlan(c, gx, gz) {
+  if(S.wave?.location==='glasshouse'&&c.z<0)return {path:[{x:c.x,y:c.y,z:c.z},{x:c.homeX,y:c.y,z:-13.25}],mode:'platform'};
   const locId=S.wave?.location,loc=LOCATIONS[locId]||{},portals=sniperExitPortals(locId,loc.routes||[]);
   const stairs=(c.y||0)>.55?bridgeEscape(locId,c):null;
   if(stairs){c.stairPatrol=null;const last=stairs.at(-1),rest=sniperExitPath(last,portals,gx,gz);return {path:rest.length?stairs.concat(rest.slice(1)):stairs,mode:rest.length?'door':'platform'};}
@@ -4569,7 +4572,7 @@ function startStage(i, preparedContract = null) {
   const fromWave=S.phase==='route'?S.wave:null;
   const testCode = testScenarioForSeed(S.seedStr);
   const cachedJob = S.routeContracts?.[S.route];
-  const c = preparedContract || (testCode ? makeTestContract(S.seedStr, S.route, S.difficulty)
+  const c = preparedContract || glasshouse?.contract(S.difficulty) || (testCode ? makeTestContract(S.seedStr, S.route, S.difficulty)
     : (cachedJob && cachedJob.stage === i ? cachedJob.contract : makeStageContract(S.seed, i, S.route, S.difficulty)));
   if (cachedJob && cachedJob.stage !== i) S.routeContracts = null;
   if (!stagePreloaded(c)) stagePreload = null;
@@ -4797,7 +4800,7 @@ function advanceAfterResolve() {
     return;
   }
   if (act === 'stage') {
-    if (S.contract && S.contract.testMode) { endRun(); return; }
+    if (glasshouse || S.contract?.testMode) { endRun(); return; }
     const next = S.contractIdx + 1;
     if (next >= STAGE_COUNT) { endRun(); return; }
     S.pendingStage = next;
@@ -4840,7 +4843,7 @@ function* buildRailSteps(nextIdx, opts) {
   if (!nextWave) return null;
   const toCam = new THREE.Vector3(nextWave.vantage.cam.x, nextWave.vantage.cam.y, nextWave.vantage.cam.z);
   const toLook = new THREE.Vector3(nextWave.vantage.look.x, nextWave.vantage.look.y, nextWave.vantage.look.z);
-  if (opts.intro) return {intro:true, nextIdx, toCam, toLook, opts};
+  if (opts.intro || nextWave.location==='glasshouse') return {intro:true, nextIdx, toCam, toLook, opts};
   const fromWave=opts.fromWave||S.wave,oldCam=CAM_V.clone(),oldLook=LOOK_V.clone();
   const linkedRoof=!!(fromWave?.airborne&&nextWave.roofLanding&&fromWave.linkedRoof&&fromWave.linkedRoof===nextWave.linkedRoof);
   if(!(fromWave&&scene&&!linkedRoof)) return {nextIdx,opts,fromWave,oldCam,oldLook,toCam,toLook};
@@ -5199,6 +5202,7 @@ function endRun() {
   const rank = rankForScore(S.score);
   let eyebrow, title;
   if (S.strikes >= MAX_HP) { eyebrow = 'no health left'; title = 'the watch is broken'; }
+  else if (glasshouse && S.cleared) { eyebrow='mission complete'; title='Glasshouse secured'; }
   else if (S.cleared >= STAGE_COUNT) { eyebrow = 'watch complete'; title = 'the avenue is quiet until morning'; }
   else { eyebrow = 'the night got away'; title = 'dawn came early'; }
   ui.overEyebrow.textContent = eyebrow;
@@ -5210,10 +5214,11 @@ function endRun() {
       ? 'The gunmen got the upper hand tonight. The family is still out there, and the avenue is still waiting.'
       : (lastDef.storyOut || '');
   }
+  if(glasshouse && ui.overStory)ui.overStory.textContent=S.cleared?'The residences are secure.':'Return to the watch and try again.';
   const rows = [
     ['rank', `${rank.rank} \u00b7 ${rank.comment}`],
     ['score', String(S.score)],
-    ['stages cleared', `${S.cleared} / ${STAGE_COUNT}`],
+    ['stages cleared', `${S.cleared} / ${glasshouse?1:STAGE_COUNT}`],
     ['accuracy', `${acc}%  (${S.hits} / ${S.shots})`],
     ['accuracy bonus', `+${S.accBonus || 0}`],
     ['headshots', String(S.heads)],
@@ -5828,7 +5833,7 @@ function finishWaveIfClear() {
     // Preload every offered route's first area under the stats card so the
     // click-to-continue gate can wait for a fully loaded next stage.
     S.pendingStage = S.contractIdx + 1;
-    const hasNextStage = !S.contract?.testMode && S.pendingStage < STAGE_COUNT;
+    const hasNextStage = !glasshouse && !S.contract?.testMode && S.pendingStage < STAGE_COUNT;
     S.routeOptions = hasNextStage
       ? routeChoices(S.seed, S.pendingStage, S.wave?.mode)
       : [];
@@ -6082,6 +6087,7 @@ function resolveShot(){
   const shot=S.shot;if(!shot)return;
   const shotCam=shot.cam||CAM_V;
   let {hits,blockT}=traceShot(shot);
+  scene.userData.windowHit?.(shotCam,shot.dir);
   if(shot.rays){
     const grouped=new Map(), props=new Set();
     shot.pelletEnds=[];
@@ -8975,7 +8981,7 @@ function startSelectedStage(index) {
   stagePreload = null;
   releasePreparedOutside(null);
   const stageIndex = clamp(index, 0, STAGE_COUNT - 1);
-  const contract = testScenarioForSeed(S.seedStr)
+  const contract = glasshouse ? glasshouse.contract(S.difficulty) : testScenarioForSeed(S.seedStr)
     ? makeTestContract(S.seedStr, 'a', S.difficulty)
     : makeStageContract(S.seed, stageIndex, 'a', S.difficulty);
   if (contract.gallery) {
@@ -8989,6 +8995,7 @@ function startSelectedStage(index) {
   }
   stagePreload = { index: stageIndex, contract, done: false, progress: 0, work: null };
 }
+let glasshouse = null;
 async function init() {
   stageEl = document.getElementById('stage');
   canvasEl = document.getElementById('game');
@@ -9162,6 +9169,7 @@ async function init() {
     composerW = null; composerL = null; renderPassW = null; renderPassL = null; bloomW = null; bloomL = null;
   }
 
+  if (document.body.dataset.mission === 'glasshouse') glasshouse = await import('./glasshouse.js?v=1');
   WORLD_SCENES = {};
   VCOP_SCENES = {};
   CHASE_SCENE = null; CHASE_SCENES={};
@@ -9208,7 +9216,7 @@ async function init() {
     // The modular pursuit car requires no additional download.
     void loadChaseModel();
     requestAnimationFrame(frame);
-    if (autoPlay) startSelectedStage(startAt);
+    if (autoPlay || glasshouse) startSelectedStage(startAt);
   } catch (err) {
     showBootFailure('Could not load the cast.', err);
   } finally {
