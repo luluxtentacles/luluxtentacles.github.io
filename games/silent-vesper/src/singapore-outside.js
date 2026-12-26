@@ -307,13 +307,23 @@ function shopMaterial(variant) {
   const map = canvasTex(256, 192, (g, w, h) => {
     rect(g, 0, 0, w, h, trim);
     const grad = g.createLinearGradient(0, 34, 0, h);
-    grad.addColorStop(0, glow); grad.addColorStop(0.55, deep); grad.addColorStop(1, '#0c1016');
+    grad.addColorStop(0, '#47545b'); grad.addColorStop(0.55, '#24313b'); grad.addColorStop(1, '#0c1016');
     g.fillStyle = grad; g.fillRect(10, 38, w - 20, h - 50);
     rect(g, 0, 0, w, 34, '#151b23');
     g.fillStyle=glow;
     g.font='bold 17px sans-serif';
     g.fillText(['KOPI','ATELIER','LOTUS','VERDE'][i],12,23);
-    rect(g, 118, 10, 52, 14, 'rgba(255,255,255,.55)');
+    const seed=mulberry32(i*93+1);
+    for(let shelf=0;shelf<3;shelf++){
+      const y=87+shelf*32;
+      rect(g,14,y,137,4,'#a88762');
+      for(let k=0;k<13;k++){
+        const height=6+seed()*17;
+        rect(g,18+k*10,y-height,7,height,['#b7aa88','#80473b','#66807a','#dbba74'][Math.floor(seed()*4)]);
+      }
+    }
+    for(let k=0;k<4;k++)rect(g,22+58*k,51,38,3,'#fce6b4');
+    for(let k=0;k<50;k++)rect(g,10+k*4,38,3,138,'rgba(169,204,219,.14)');
     rect(g, 186, 10, 48, 14, glow);
     for (let k = 0; k < 4; k++) rect(g, 20 + k * 58, 44, 4, h - 58, trim);
     rect(g, w * 0.62, 70, 46, h - 82, '#0a0e13');
@@ -330,6 +340,7 @@ const _geo = {};
 function unitGeo(kind) {
   if (_geo[kind]) return _geo[kind];
   if (kind === 'box') _geo[kind] = new THREE.BoxGeometry(1, 1, 1);
+  else if (kind === 'slim') _geo[kind] = new THREE.CylinderGeometry(.5,.5,1,6);
   else if (kind === 'cyl') _geo[kind] = new THREE.CylinderGeometry(0.5, 0.5, 1, 12);
   else if (kind === 'cone') _geo[kind] = new THREE.ConeGeometry(0.5, 1, 10);
   else if (kind === 'sphere') _geo[kind] = new THREE.IcosahedronGeometry(0.5, 1);
@@ -588,13 +599,17 @@ function addOutsideObstacles(location, add, M) {
     add('box', glow, 0, 3.36, -12.28, 21.4, 0.05, 0.07, 0, 0, 0, 0xffe0b0);
     for (const sx of [-1, 1]) add('box', matte, sx * 9.9, 1.6, -13.6, 0.4, 3.2, 0.4, 0, 0, 0, 0x343d47);
   } else if (location === 'thaiembassy') {
+    const lawn=surface("turf",3,4);
+    const pavers=surface("paving",17,13);
+    add('plane',pavers,-52.5,.003,38,82,62,1,0,-Math.PI/2);
+    shadeSurface(lawn,0);shadeSurface(pavers,0);
     // Embassy forecourt between Orchard Road and the embassy steps (top y = 0).
     add('box', matte, -52.5, -0.035, 38, 82, 0.07, 62, 0, 0, 0, 0xbdb5a4);
-    add('box', matte, -50, -0.02, 40, 80, 0.04, 6.0, 0, 0, 0, 0x4b5156);
+    add('box', matte, -50, -0.012, 40, 80, 0.04, 6.0, 0, 0, 0, 0x4b5156);
     for(const side of [-1,1]){
       for(const x of [-28,-48,-68,-85]){
         const z=40+side*16;
-        add('box',matte,x,.012,z,15,.025,19,0,0,0,0x425841);
+        add('plane',lawn,x,.025,z,15,19,1,0,-Math.PI/2);
         for(const edge of [-1,1])add('box',matte,x,.045,z+9.45*edge,15,.09,.12,0,0,0,0x979789);
         add('box',foliage,x,.32,z+side*8.6,14,.58,1.35,0,0,0,0x284738);
       }
@@ -634,23 +649,171 @@ function addOutsideObstacles(location, add, M) {
     add('cyl', metal, -10.2, 1.5, 1.4, 0.1, 3.0, 0.1, 0, 0, 0, 0x5a6670);
     add('box', glow, -10.2, 2.78, 1.4, 0.09, 0.74, 0.62, 0, 0, 0, 0xff9b1c);
     add('plane', signMaterial('BUS 09179', '#ff9b1c'), -10.15, 3.32, 1.4, 1.5, 0.42, 1, Math.PI / 2, 0, 0);
-    // Forecourt trees.
-    for (const [tx, tz] of [[-26, 19], [-26, 63], [-46, 18], [-46, 63], [-70, 22], [-70, 60]]) {
-      add('cyl', matte, tx, 2.7, tz, 0.34, 5.4, 0.34, 0, 0, 0, 0x4a3a2c);
-      for (let j = 0; j < 3; j++) add('sphere', foliage, tx + Math.sin(j * 2.4) * 0.95, 5.6 + j * 0.42, tz + Math.cos(j * 2.1) * 0.9, 3.5, 2.0, 3.5, 0, 0, 0, [0x2e6b4f, 0x3c7d4a, 0x4c8f52][j % 3]);
-    }
+
   }
 }
 
 // Local station offsets along the same Orchard Road axis, in metres.
 export const orchardStations = {thaiembassy:0, avenue:-235};
 
+// Static sun occlusion, generated once in district space. It stays anchored
+// when a mission shifts its local origin and needs no extra shadow pass.
+let orchardShade;
+function shadeSurface(material,station){
+  if(!orchardShade){
+    const size=REDUCED?1024:2048;
+    orchardShade=canvasTex(size,size,(g,w,h)=>{
+      rect(g,0,0,w,h,'white');
+      g.translate(w/2,h/2);g.scale(w/1440,h/1440);
+      g.fillStyle='#929292';
+      for(const [height,,outer] of buildings){
+        const dx=-height*.052,dz=-height*.069;
+        for(let j=0;j<outer.length;j+=2){
+          const k=(j+2)%outer.length,x=outer[j]/10,z=outer[j+1]/10,u=outer[k]/10,v=outer[k+1]/10;
+          g.beginPath();g.moveTo(x,z);g.lineTo(u,v);g.lineTo(u+dx,v+dz);g.lineTo(x+dx,z+dz);g.closePath();g.fill();
+        }
+      }
+    });
+  }
+  if(orchardShade)material.onBeforeCompile=shader=>{
+    shader.uniforms.sunMask={value:orchardShade};
+    shader.uniforms.stationZ={value:station};
+    shader.vertexShader='varying vec2 districtUV;uniform float stationZ;\n'+shader.vertexShader.replace('#include <project_vertex>',`#include <project_vertex>
+      vec4 groundPoint=vec4(transformed,1.);
+      #ifdef USE_INSTANCING
+        groundPoint=instanceMatrix*groundPoint;
+      #endif
+      districtUV=((modelMatrix*groundPoint).xz+vec2(0.,stationZ))*vec2(1.,-1.)/1440.+.5;`);
+    shader.fragmentShader='varying vec2 districtUV;uniform sampler2D sunMask;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      diffuseColor.rgb*=mix(vec3(.40,.49,.62),vec3(1.),texture2D(sunMask,districtUV).r);`);
+  };
+  return material;
+}
+
+// Orchard surface library. Texture repeats are expressed in metres at the call site.
+function surface(kind, across, along) {
+  const rnd=mulberry32(817+kind.length);
+  const map=canvasTex(512,512,(g,w,h)=>{
+    const paving=kind==='paving', turf=kind==='turf';
+    rect(g,0,0,w,h,paving?'#696861':turf?'#708149':kind==='roof'?'#a19f99':'#555958');
+    if(paving)for(let y=0;y<h;y+=64)for(let x=0;x<w;x+=64){
+      const v=155+Math.floor(rnd()*20);
+      rect(g,x+1,y+1,62,62,'rgb('+v+','+(v-3)+','+(v-11)+')');
+      rect(g,x+1,y+1,62,1,'#cac6bb');
+    }
+    for(let n=0;n<65;n++){
+      const x=rnd()*w,y=rnd()*h,r=6+rnd()*90;
+      const cloud=g.createRadialGradient(x,y,0,x,y,r);
+      cloud.addColorStop(0,rnd()>.5?'rgba(0,0,0,.12)':'rgba(225,215,173,.09)');
+      cloud.addColorStop(1,'rgba(0,0,0,0)');
+      rect(g,x-r,y-r,2*r,2*r,cloud);
+    }
+    for(let i=0;i<47000;i++)rect(g,rnd()*w,rnd()*h,.6+rnd()*1.6,turf?4:1.6,
+      rnd()>.5?'rgba(235,233,201,.17)':'rgba(15,19,24,.24)');
+    if(kind==='roof')for(let k=0;k<512;k+=128){
+      rect(g,k,0,2,512,'#716f6b');rect(g,0,k,512,2,'#716f6b');
+      rect(g,k+2,0,2,512,'#b2b3ad');
+    }
+    if(kind==='asphalt')for(const x of [48,113,175,235,284,346,411,469]){
+      for(let j=0;j<75;j++)rect(g,x+rnd()*14,rnd()*h,1+rnd()*3,12+rnd()*90,'rgba(10,13,18,.045)');
+    }
+  });
+  if(map)map.repeat.set(across,along);
+  return new THREE.MeshStandardMaterial({map,roughness:.87,bumpMap:REDUCED?null:map,bumpScale:.018});
+}
+
+function orchardSky(scene){
+  const sky=canvasTex(1024,512,(g,w,h)=>{
+    const grad=g.createLinearGradient(0,0,0,290);
+    for(const [stop,col] of [[0,'#264b76'],[.54,'#6098bf'],[.78,'#b0cedc'],[.89,'#ffe1ba'],[1,'#c3cdd2']])grad.addColorStop(stop,col);
+    rect(g,0,0,w,h,grad);
+    const rnd=mulberry32(3451);
+    for(let i=0;i<85;i++){
+      const x=rnd()*w,y=125+rnd()*121;
+      for(let j=0;j<12;j++){
+        const a=x+rnd()*90,b=y+rnd()*11,r=5+rnd()*21;
+        for(const dx of [0,-w,w]){
+          const haze=g.createRadialGradient(a+dx,b,0,a+dx,b,r);
+          haze.addColorStop(0,'rgba(255,248,236,.17)');haze.addColorStop(1,'rgba(255,255,255,0)');
+          rect(g,a+dx-r,b-r,2*r,2*r,haze);
+        }
+      }
+    }
+  });
+  if(sky){sky.mapping=THREE.EquirectangularReflectionMapping;scene.background=sky;}
+  scene.fog=new THREE.FogExp2(0xbccbd0,.00295);
+}
+
+// Branches and crossed cutout leaf clusters share a single canopy material.
+function plantOrchard(add,matte,metal,station){
+  const rnd=mulberry32(2402);
+  const leaves=canvasTex(512,512,g=>{
+    for(let i=0;i<95;i++){
+      const a=rnd()*TAU,r=Math.sqrt(rnd())*194,x=256+Math.cos(a)*r,y=256+Math.sin(a)*r;
+      const light=(1-y/512)*.55+rnd()*.45;
+      for(let k=0;k<58;k++){
+        const t=rnd()*TAU,d=rnd()*52;
+        g.fillStyle='hsl('+(81+rnd()*37)+',39%,'+(12+light*37+rnd()*12)+'%)';
+        g.beginPath();g.ellipse(x+Math.cos(t)*d,y+Math.sin(t)*d,5+rnd()*11,3+rnd()*4,t,0,TAU);g.fill();
+      }
+    }
+  });
+  const crown=new THREE.MeshBasicMaterial({map:leaves,side:THREE.DoubleSide,alphaTest:.43});
+  const shade=new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,map:canvasTex(128,128,g=>{
+    const fall=g.createRadialGradient(64,64,0,64,64,64);
+    fall.addColorStop(0,'rgba(14,22,25,.65)');fall.addColorStop(.7,'rgba(10,14,24,.23)');fall.addColorStop(1,'rgba(10,14,24,0)');
+    rect(g,0,0,128,128,fall);
+  })});
+  const grate=new THREE.MeshStandardMaterial({map:canvasTex(128,128,g=>{
+    rect(g,0,0,128,128,'#232b30');
+    for(let i=4;i<128;i+=13)rect(g,4,i,120,4,'#797f80');
+    for(let i=0;i<128;i+=41)rect(g,i,0,5,128,'#646c70');
+  })});
+  function tree(x,z,y,scale){
+    const h=scale*(4.1+rnd()*1.8);
+    add('cyl',matte,x,y+h/2,z,.33*scale,h,.33*scale,0,0,0,0x655444);
+    add('plane',shade,x+.6,y+.016,z+.4,7*scale,5*scale,1,0,-Math.PI/2);
+    for(let i=0;i<5;i++){
+      const t=i*TAU/5+rnd()*.42,l=(1.7+rnd()*.85)*scale;
+      const dx=Math.sin(t)*l*.707,dz=Math.cos(t)*l*.707;
+      add('cyl',matte,x+dx/2,y+h-.85+ l*.354,z+dz/2,.14*scale,l,.14*scale,t,.785,0,0x584d41);
+      for(let j=0;j<(REDUCED?2:4);j++)add('plane',crown,x+dx,y+h-1+l*.707+rnd()*.86,z+dz,
+        4.6*scale,3.7*scale,1,t+j*1.45+rnd()*.45,j===3?-.84:rnd()*1.1-.55,rnd()*.52-.26,[0xb3c3ac,0xdfe7bb,0xcdddac,0xa4bca2][j]);
+    }
+  }
+  for(const side of [-1,1]){
+    for(let z=-151;z<150;z+=13){
+      if(side<0 && ((z>5&&z<23)||(z>29&&z<48)))continue;
+      tree(side*9.55,z,.06,.81+rnd()*.35);
+      const x=side*6.05;
+
+      add('plane',grate,x,.017,z,.51,.83,1,0,-Math.PI/2);
+      for(let i=0;i<3;i++){
+        const u=z+3+i*1.35;
+        add('cyl',metal,side*7,.48,u,.13,.86,.13,0,0,0,0x34434a);
+        add('cyl',metal,side*7,.79,u,.136,.075,.136,0,0,0,0xd3b570);
+      }
+    }
+  }
+  // Plant the edges of the pedestrian plaza, keeping the central gate clear.
+  if(station===0)for(const z of [11,65]){
+    for(const x of [-20,-33,-54,-78]){
+      const y=.04;
+      add('box',matte,x,y+.21,z,5.6,.42,1.3,0,0,0,0x908b7f);
+      for(let k=0;k<11;k++)for(let j=0;j<2;j++)
+        add('plane',crown,x-2.45+k*.49,y+.7,z,1.35,1.12,1,j*1.6,.24,rnd()*.5,0xb2c480);
+    }
+  }
+  for(const x of [-26,-46,-70])for(const z of [18,63])tree(x,z-station,station===0?.03:-.21,1.05);
+}
+
 function buildOrchard(group, station, add, matte, facade) {
   const styles=['tower','condo','mall','shophouse','hdb'];
   const base=new THREE.Mesh(new THREE.PlaneGeometry(1900,1900),
-    new THREE.MeshStandardMaterial({color:0x494d47,roughness:1}));
+    surface('paving',390,390));
   base.rotation.x=-Math.PI/2;
   base.position.set(0,-.23,-station);
+  shadeSurface(base.material,station);
   group.add(base);
   group.userData.orchardStation=station;
   group.userData.attribution='© OpenStreetMap contributors (ODbL)';
@@ -660,9 +823,26 @@ function buildOrchard(group, station, add, matte, facade) {
     return ring;
   };
   // Combine walls by material and spatial cell for frustum culling.
+  const fan=new THREE.MeshStandardMaterial({map:canvasTex(128,128,g=>{
+    rect(g,0,0,128,128,'#8b9495');
+    g.translate(64,64);
+    g.beginPath();g.arc(0,0,62,0,TAU);g.fillStyle='#243238';g.fill();
+    for(let j=0;j<8;j++){
+      g.rotate(TAU/8);g.beginPath();g.ellipse(26,4,29,10,.34,0,TAU);g.fillStyle='#637478';g.fill();
+    }
+    g.strokeStyle='#a5b4b9';g.lineWidth=2;
+    for(let j=10;j<64;j+=6){g.beginPath();g.arc(0,0,j,0,TAU);g.stroke();}
+  })});
   const batches=new Map();
-  const materials=styles.map(style=>facade(style).clone());
-  const roof=new THREE.MeshStandardMaterial({color:0x636c72,side:THREE.DoubleSide});
+  const materials=styles.map(style=>{
+    const m=facade(style).clone();
+    m.emissiveIntensity=.11;
+    m.roughness=.56;
+    return m;
+  });
+  const roof=surface("roof",1,1);
+  roof.side=THREE.DoubleSide;
+  roof.color.setHex(0xc6ced2);
   function buffer(cell,material){
     const key=cell+':'+material.uuid;
     if(!batches.has(key)) batches.set(key,{material,p:[],uv:[],ix:[],colors:[]});
@@ -672,12 +852,37 @@ function buildOrchard(group, station, add, matte, facade) {
     const h=height/10, [outer,...holes]=rings.map(unpack);
     const center=new THREE.Box2().setFromPoints(outer).getCenter(new THREE.Vector2());
     const cell=Math.floor(center.x/200)+','+Math.floor((center.y+station)/200);
-    const near=center.length()<175;
+    const near=center.length()<(REDUCED?85:175);
     const kind=styles[style],palette=TINTS[kind], tint=new THREE.Color(palette[id%palette.length]);
     const wall=buffer(cell,materials[style]),top=buffer(cell,roof);
     const triangles=THREE.ShapeUtils.triangulateShape(outer,holes);
+    // A triangle's incircle keeps mechanical equipment inside concave roofs.
+    if(center.length()<315 && h>8 && !REDUCED){
+      const points=[outer,...holes].flat();
+      let best=0,anchor;
+      for(const tri of triangles){
+        const [a,b,c]=tri.map(i=>points[i]),u=b.distanceTo(c),v=c.distanceTo(a),w=a.distanceTo(b),p=u+v+w;
+        const radius=Math.abs((b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x))/p;
+        if(radius>best){best=radius;anchor=[(a.x*u+b.x*v+c.x*w)/p,(a.y*u+b.y*v+c.y*w)/p];}
+      }
+      if(best>3){
+        const [x,z]=anchor;
+        if(best>6){
+          const w=Math.min(best*.78,10);
+          add('box',matte,x,h+1.5,z-w*.54,w,3,w*.49,0,0,0,0x868882);
+          add('box',matte,x,h+3.07,z-w*.54,w+.26,.14,w*.49+.26,0,0,0,0xb5b7b6);
+          for(let i=0;i<7;i++)add('box',matte,x,h+1+i*.2,z-w*.29,w*.65,.12,.12,0,0,0,0x454949);
+          add('box',matte,x+2.35,h+.24,z,.44,.48,w,0,0,0,0xbabdc0);
+        }
+        add('box',matte,x,h+.85,z,3.8,1.7,3,0,0,0,0x8b9495);
+        for(const dx of [-.95,.95]){
+          add('plane',fan,x+dx,h+1.72,z,1.52,1.52,1,0,-Math.PI/2);
+
+        }
+      }
+    }
     const offset=top.p.length/3;
-    for(const ring of [outer,...holes]) for(const v of ring) top.p.push(v.x,h,v.y);
+    for(const ring of [outer,...holes]) for(const v of ring) {top.p.push(v.x,h,v.y);top.uv.push(v.x/14,v.y/14);}
     for(const [a,b,c] of triangles) top.ix.push(offset+a,offset+c,offset+b);
     const floors=Math.max(1,Math.round(h/3.3));
     for(const ring of [outer,...holes]){
@@ -690,7 +895,10 @@ function buildOrchard(group, station, add, matte, facade) {
         const u=(id%4)/BAYS,end=u+Math.max(1,Math.round(len/3.2))/BAYS;
         wall.uv.push(u,0,end,0,end,floors/FLOORS,u,floors/FLOORS);
         wall.ix.push(start,start+1,start+2,start,start+2,start+3);
-        for(let k=0;k<4;k++)wall.colors.push(tint.r,tint.g,tint.b);
+        for(let k=0;k<4;k++){
+          const ao=k<2?.51:1.13;
+          wall.colors.push(tint.r*ao,tint.g*ao,tint.b*ao);
+        }
         if(!near||len<2)continue;
         const ry=Math.atan2(a.y-b.y,b.x-a.x);
         const band=(y,thickness,depth,col)=>add('box',matte,(a.x+b.x)/2,y,(a.y+b.y)/2,len,thickness,depth,ry,0,0,col);
@@ -698,12 +906,24 @@ function buildOrchard(group, station, add, matte, facade) {
         if(REDUCED)continue;
         for(let f=1;f<floors;f+=style===0?4:1)band(h*f/floors,.14,.35,0x71808b);
         if(len>7 && h>5 && (style===2||style===3))band(3.05,.21,1.65,0x384c58);
-        if(len>5 && h>4 && (style===2||style===3) && Math.hypot(a.x,a.y)<125){
+        if(len>5 && h>4 && (style===2||style===3||style===0) && Math.hypot(a.x,a.y)<125){
           const n=Math.round(len/5);
+          band(3.35,.45,1.35,0x69777e);
+          for(let k=0;k<=n;k++){
+            const t=k/n;
+            add('box',matte,a.x+t*(b.x-a.x),1.55,a.y+t*(b.y-a.y),.28,3.55,.74,ry,0,0,0xa19c91);
+          }
           for(let k=0;k<n;k++){
             const t=(k+.5)/n;
             add('plane',shopMaterial(id+Math.floor(k/3)),a.x+t*(b.x-a.x)+.08*Math.sin(ry),1.41,
               a.y+t*(b.y-a.y)+.08*Math.cos(ry),len/n-.12,2.94,1,ry);
+          }
+        }
+        if(style===1 && len>5 && len<45 && Math.hypot(a.x,a.y)<115){
+          for(let f=1;f<floors;f++){
+            const y=h*f/floors;
+            band(y,.19,1.75,0xd9d4c7);
+            add('box',matte,(a.x+b.x)/2+.79*Math.sin(ry),y+.57,(a.y+b.y)/2+.79*Math.cos(ry),len,.93,.09,ry,0,0,0x607c86);
           }
         }
         if(len>6 && style===0)for(let k=0,n=Math.round(len/3.2);k<n;k++){
@@ -719,6 +939,8 @@ function buildOrchard(group, station, add, matte, facade) {
     geo.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
     if(uv.length){
       geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+    }
+    if(colors.length){
       geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
       material.vertexColors=true;
     }
@@ -726,17 +948,19 @@ function buildOrchard(group, station, add, matte, facade) {
     geo.computeVertexNormals();
     geo.computeBoundingSphere();
     const mesh=new THREE.Mesh(geo,material);
-    mesh.name='orchard-'+(uv.length?'walls':'roofs');
+    mesh.name='orchard-'+(colors.length?'walls':'roofs');
     group.add(mesh);
   }
-  const grass=new THREE.MeshStandardMaterial({color:0x39543c,roughness:1,side:THREE.DoubleSide});
+  const grass=shadeSurface(surface("turf",1,1),station);grass.side=THREE.DoubleSide;
   for(const line of lawns){
     const ring=unpack(line);
     const geo=new THREE.BufferGeometry().setFromPoints(ring.map(v=>new THREE.Vector3(v.x,-.21,v.y)));
+    geo.setAttribute("uv",new THREE.Float32BufferAttribute(ring.flatMap(v=>[v.x/5,v.y/5]),2));
     geo.setIndex(THREE.ShapeUtils.triangulateShape(ring,[]).flat());
     geo.computeVertexNormals();
     group.add(new THREE.Mesh(geo,grass));
   }
+  const streetSurface=shadeSurface(new THREE.MeshStandardMaterial({roughness:.86}),station);
   for(const [width,line] of streets){
     const points=unpack(line),w=width/10;
     for(let j=1;j<points.length;j++){
@@ -746,7 +970,7 @@ function buildOrchard(group, station, add, matte, facade) {
       const x=(a.x+b.x)/2,z=(a.y+b.y)/2;
       // Slight depth separation at overlapping junctions.
       const y=-.19+Math.min(w,16)*.004+(j%3)*.001;
-      add('box',matte,x,y,z,len+Math.min(.65,w*.15),.04,w,angle,0,0,w<3?0x818079:0x30363c);
+      add('box',streetSurface,x,y,z,len+Math.min(.65,w*.15),.04,w,angle,0,0,w<3?0x818079:0x30363c);
       if(w>=8 && len>5) add('box',matte,x,y+.027,z,len,.01,.09,angle,0,0,0xbcb8a4);
     }
   }
@@ -798,7 +1022,10 @@ export function buildSingaporeOutside(scene, location = 'avenue') {
   group.name = 'singapore-outside-' + location;
   scene.add(group);
   const batch = new Batch();
-  const add = (kind, mat, ...rest) => batch.add(kind, mat, ...rest);
+  const add = (kind, mat, ...rest) => {
+    const small=sec.osm && kind==='cyl' && rest[3]<.42;
+    batch.add(small?'slim':kind,mat,...rest);
+  };
   const facade = (style) => facadeMaterial(style);
 
   // ---- atmosphere ----
@@ -818,17 +1045,26 @@ export function buildSingaporeOutside(scene, location = 'avenue') {
   sun.shadow.camera.far = 90;
   sun.shadow.bias = -0.0008;
   scene.add(sun, sun.target);
+  if(!sec.osm){
   // two warm practicals down the street instead of four big point lights
   const pl1 = new THREE.PointLight(0xffa86a, 74, 36, 2); pl1.position.set(-7, 5, 6); scene.add(pl1);
   const pl2 = new THREE.PointLight(0x66e0ff, 74, 36, 2); pl2.position.set(7, 5, -12); scene.add(pl2);
   const pl3 = new THREE.PointLight(0xffb46a, 74, 38, 2); pl3.position.set(-6, 5, -34); scene.add(pl3);
+  }
 
+  if(sec.osm){
+    orchardSky(scene);
+    sun.position.set(28,42,27);
+    sun.intensity=2.65;
+    scene.add(new THREE.HemisphereLight(0xdaf0ff,0xbca591,1.18));
+  } else {
   const sky = new THREE.Mesh(
     new THREE.PlaneGeometry(420, 210),
     new THREE.MeshBasicMaterial({ map: makeSkyTexture(), fog: false, depthWrite: false, toneMapped: false })
   );
   sky.position.set(0, 88, -188);
   scene.add(sky);
+  }
 
   // ---- ground + roadway ----
   if (!sec.osm) addUrbanGround(scene, { y: -0.28, extent: 900, detailExtent: 450, spacing: 28, centerZ: -10 });
@@ -838,16 +1074,18 @@ export function buildSingaporeOutside(scene, location = 'avenue') {
     if (sec.osm) ground.userData.exclude.push({ x0: -285, x1: 285, z0: -275, z1: 125 });
   }
 
-  const roadMat = new THREE.MeshStandardMaterial({ color: 0x33373a, roughness: 0.78, metalness: 0.08 });
+  const roadMat = sec.osm ? surface("asphalt",1,25) : new THREE.MeshStandardMaterial({ color: 0x33373a, roughness: 0.78, metalness: 0.08 });
+  if(sec.osm)shadeSurface(roadMat,orchardStations[location]);
   const road = new THREE.Mesh(new THREE.PlaneGeometry(13, 320), roadMat);
   road.rotation.x = -Math.PI / 2; road.position.set(0, 0, -10); road.receiveShadow = true;
   scene.add(road);
-  const walkMat = new THREE.MeshStandardMaterial({ color: 0x57544d, roughness: 0.84, metalness: 0.05 });
+  const walkMat = sec.osm ? surface("paving",1,70) : new THREE.MeshStandardMaterial({ color: 0x57544d, roughness: 0.84, metalness: 0.05 });
+  if(sec.osm)shadeSurface(walkMat,orchardStations[location]);
   for (const side of [-1, 1]) {
     const walk = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 320), walkMat);
     walk.rotation.x = -Math.PI / 2; walk.position.set(side * 8.8, 0.06, -10); walk.receiveShadow = true;
     scene.add(walk);
-    add('box', glow, side * 6.5, 0.07, -10, 0.09, 0.09, 320, 0, 0, 0, side < 0 ? 0x6be6d8 : 0xffb56a);
+    if(!sec.osm)add('box', glow, side * 6.5, 0.07, -10, 0.09, 0.09, 320, 0, 0, 0, side < 0 ? 0x6be6d8 : 0xffb56a);
     // kerb
     add('box', matte, side * 6.62, 0.07, -10, 0.22, 0.15, 320, 0, 0, 0, 0x8b9290);
   }
@@ -954,7 +1192,7 @@ export function buildSingaporeOutside(scene, location = 'avenue') {
   add('box', glow, -10.95, 1.2, -23.6, 0.08, 2.3, 1.7, 0, 0, 0, 0xffd9a0);
   for (const dz of [-1.4, 1.4]) add('cyl', metal, -9.2, 0.4, -23.6 + dz, 0.17, 0.75, 0.17, 0, 0, 0, 0xc9a04a);
   // arcade front
-  add('box', glow, 10.95, 1.15, 0.4, 0.08, 2.2, 2.0, 0, 0, 0, 0xff5fa2);
+  add('box', sec.osm?matte:glow, 10.95, 1.15, 0.4, 0.08, 2.2, 2.0, 0, 0, 0, sec.osm?0x4c6067:0xff5fa2);
   add('box', glow, 10.93, 2.5, 0.4, 0.09, 0.09, 2.4, 0, 0, 0, 0x4fe6ff);
   for (const dz of [-1.15, 1.15]) add('box', metal, 10.85, 1.3, 0.4 + dz, 0.2, 2.6, 0.16, 0, 0, 0, 0x5a6670);
 
@@ -1033,18 +1271,19 @@ export function buildSingaporeOutside(scene, location = 'avenue') {
   if (location !== "thaiembassy") for (const sp of AVENUE_SPOTS) {
     if (sp.place !== 'elevated' || sp.group !== 'window') continue;
     const sign = Math.sign(sp.x);
-    if (sec.osm) add('box', matte, sign*12.5, (sp.y+3)/2, sp.z, 3,sp.y+3,3,0,0,0,0x56616a);
+    if (sec.osm) add('box', facade("condo"), sign*12.5, (sp.y+3)/2, sp.z, 3,sp.y+3,3,0,0,0,0x56616a);
     add('box', glow, sign * 10.94, sp.y + 1.12, sp.z, 0.06, 2.3, 2.3, 0, 0, 0, 0xffd9a8);
     for (const dz of [-1.2, 1.2]) add('box', matte, sign * 10.6, sp.y + 1.12, sp.z + dz, 0.72, 2.3, 0.1, 0, 0, 0, 0x2c3440);
     add('box', matte, sign * 10.6, sp.y + 2.26, sp.z, 0.76, 0.12, 2.5, 0, 0, 0, 0x2c3440);
     add('box', matte, sign * 10.25, sp.y - 0.06, sp.z, 1.75, 0.12, 2.5, 0, 0, 0, 0x999a9b);
     const wl = new THREE.PointLight(0xffd9a8, 6, 8, 2);
     wl.position.set(sign * 8.2, sp.y + 1.5, sp.z);
-    scene.add(wl);
+    if(!sec.osm)scene.add(wl);
   }
 
   // ---- tropical street trees + street lamps (instanced) ----
-  for (const [x, z] of [[-8.7, 15], [-8.7, 2], [-8.7, -11], [-8.7, -24], [-8.7, -37], [-8.7, -50], [-8.7, -61],
+  if(sec.osm)plantOrchard(add,matte,metal,orchardStations[location]);
+  else for (const [x, z] of [[-8.7, 15], [-8.7, 2], [-8.7, -11], [-8.7, -24], [-8.7, -37], [-8.7, -50], [-8.7, -61],
     [8.7, 9.5], [8.7, -3.5], [8.7, -16.5], [8.7, -29.5], [8.7, -42.5], [8.7, -55.5], [8.7, -66.5]]) {
     add('cyl', matte, x, 2.7, z, 0.34, 5.4, 0.34, 0, 0, 0, 0x4a3a2c);
     for (let j = 0; j < 3; j++) {
@@ -1061,7 +1300,7 @@ export function buildSingaporeOutside(scene, location = 'avenue') {
   }
 
   // ---- wet-road neon reflections (one instanced plane batch) ----
-  for (let i = 0; i < 34; i++) {
+  if(!sec.osm) for (let i = 0; i < 34; i++) {
     const w = 0.7 + rand() * 1.6, l = 5 + rand() * 15;
     add('plane', reflect, -5.8 + rand() * 11.6, 0.035 + (i % 4) * 0.004, 46 - rand() * 188,
       w, l, 1, 0, -Math.PI / 2, 0, NEON[i % NEON.length]);
@@ -1142,6 +1381,10 @@ export function buildSingaporeOutside(scene, location = 'avenue') {
   batch.flush(group);
 
   // ---- moving pieces: rain, two bay searchlights ----
+  if(sec.osm){
+    scene.userData.orchardSky=true;
+    return out;
+  }
   const rainCount = Math.round((REDUCED ? 0 : 700) * rainScale);
   if (rainCount > 0) {
     out.rain = addRain(scene, { count: rainCount, xHalf: 28, yMax: 84, zNear: 62, zFar: -152, opacity: 0.17, len: 1.4, wind: 2.4, speedMin: 27, speedMax: 44 });
