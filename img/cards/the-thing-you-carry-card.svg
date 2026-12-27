@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630">
+  <defs>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#f2c766" stop-opacity="0.8"/>
+      <stop offset="1" stop-color="#f2c766" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1200" height="630" fill="#f3ebda"/>
+
+  <!-- left: the title, the subtitle, and the three things a visitor can pick up -->
+  <text x="64" y="88" fill="#6f6657" font-family="Georgia, serif" font-size="19" letter-spacing="2">PROJECTS · A HOUSE IN THREE ROOMS</text>
+  <text x="64" y="198" fill="#1c1813" font-family="Georgia, serif" font-size="76" font-weight="bold">the thing</text>
+  <text x="64" y="280" fill="#1c1813" font-family="Georgia, serif" font-size="76" font-weight="bold">you carry</text>
+  <text x="64" y="346" fill="#3a3830" font-family="Georgia, serif" font-size="24" font-style="italic">three pages sharing one pocket: take the key in</text>
+  <text x="64" y="378" fill="#3a3830" font-family="Georgia, serif" font-size="24" font-style="italic">the hall, the match in the kitchen, use them in</text>
+  <text x="64" y="410" fill="#3a3830" font-family="Georgia, serif" font-size="24" font-style="italic">the study, and the house stays changed.</text>
+
+  <!-- the key -->
+  <g stroke="#1c1813" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="90" cy="472" r="9"/>
+    <path d="M99 472 H128 M121 472 v7 M113 472 v6"/>
+  </g>
+  <!-- the match -->
+  <g stroke="#1c1813" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="212" y="482" width="26" height="14" rx="2"/>
+    <path d="M222 482 V462 M222 462 c5 0 7 3 7 7"/>
+  </g>
+  <!-- the little case, shaped like a house -->
+  <g stroke="#1c1813" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M372 482 L390 464 L408 482 V498 H372 Z"/>
+    <path d="M390 464 V452"/>
+    <path d="M382 482 H398"/>
+  </g>
+  <text x="102" y="540" fill="#55534b" font-family="Georgia, serif" font-size="17" text-anchor="middle">the key</text>
+  <text x="226" y="540" fill="#55534b" font-family="Georgia, serif" font-size="17" text-anchor="middle">the match</text>
+  <text x="390" y="540" fill="#55534b" font-family="Georgia, serif" font-size="17" text-anchor="middle">the little case</text>
+
+  <text x="64" y="592" fill="#55534b" font-family="Georgia, serif" font-size="19" font-style="italic">one localStorage key: what you hold, what you spent and where, and what the house remembers.</text>
+
+  <!-- right: the study, lit - the lamp on, the shelves behind it, the drawer open, the case on the desk -->
+  <rect x="690" y="62" width="446" height="506" rx="6" fill="#f8f1e1" stroke="#cbbd9f" stroke-width="2"/>
+
+  <!-- the light from the lamp -->
+  <ellipse cx="772" cy="424" rx="150" ry="98" fill="url(#glow)"/>
+
+  <!-- the shelves, floor to ceiling, and the rows of empty house-shaped cases on their cords -->
+  <path d="M824 150 H1112 M824 228 H1112 M824 306 H1112" stroke="#b9a780" stroke-width="2"/>
+
+  <g stroke="#8c7a58" stroke-width="1.6" fill="#f8f1e1" stroke-linejoin="round">
+    <path d="M847 150 V133 L858 123 L869 133 V150 Z M858 123 V109"/>
+    <path d="M903 150 V133 L914 123 L925 133 V150 Z M914 123 V109"/>
+    <path d="M959 150 V133 L970 123 L981 133 V150 Z M970 123 V109"/>
+    <path d="M1015 150 V133 L1026 123 L1037 133 V150 Z M1026 123 V109"/>
+    <path d="M1071 150 V133 L1082 123 L1093 133 V150 Z M1082 123 V109"/>
+
+    <path d="M847 228 V211 L858 201 L869 211 V228 Z M858 201 V187"/>
+    <path d="M903 228 V211 L914 201 L925 211 V228 Z M914 201 V187"/>
+    <path d="M959 228 V211 L970 201 L981 211 V228 Z M970 201 V187"/>
+    <path d="M1015 228 V211 L1026 201 L1037 211 V228 Z M1026 201 V187"/>
+    <path d="M1071 228 V211 L1082 201 L1093 211 V228 Z M1082 201 V187"/>
+
+    <path d="M847 306 V289 L858 279 L869 289 V306 Z M858 279 V265"/>
+    <path d="M903 306 V289 L914 279 L925 289 V306 Z M914 279 V265"/>
+    <path d="M959 306 V289 L970 279 L981 289 V306 Z M970 279 V265"/>
+    <path d="M1015 306 V289 L1026 279 L1037 289 V306 Z M1026 279 V265"/>
+    <path d="M1071 306 V289 L1082 279 L1093 289 V306 Z M1082 279 V265"/>
+  </g>
+
+  <!-- the bare nail at the front of the top shelf, and the dust where something hung -->
+  <ellipse cx="758" cy="148" rx="16" ry="4" fill="#e2d4b6"/>
+  <path d="M758 142 V132" stroke="#8c7a58" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="758" cy="131" r="2.4" fill="#8c7a58"/>
+
+  <!-- the desk -->
+  <path d="M714 486 H1112" stroke="#b9a780" stroke-width="2"/>
+
+  <!-- the lamp, lit -->
+  <g transform="translate(716 386) scale(1.35)" stroke="#c58e2b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M20 40 L44 20 L62 44"/>
+    <path d="M20 40 L62 44"/>
+    <path d="M41 28 L44 20 L52 26"/>
+    <path d="M50 44 L50 70"/>
+    <path d="M32 72 H68"/>
+  </g>
+
+  <!-- the little case, hinged along its roof, on the desk in its gold -->
+  <g stroke="#b07f1f" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M882 486 V478 L900 460 L918 478 V486 Z"/>
+    <path d="M900 460 V444"/>
+    <path d="M892 478 H908"/>
+  </g>
+
+  <!-- the drawer, pulled out -->
+  <rect x="948" y="440" width="156" height="46" rx="2" fill="#efe3c6" stroke="#b9a780" stroke-width="1.8"/>
+  <path d="M1004 458 H1048" stroke="#8c7a58" stroke-width="2.4" stroke-linecap="round"/>
+  <circle cx="1026" cy="471" r="2.4" fill="#8c7a58"/>
+</svg>

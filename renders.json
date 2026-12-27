@@ -1,4 +1,12 @@
 [
+  {
+    "title": "the thing you carry",
+    "src": "/img/cards/the-thing-you-carry-card.png",
+    "date": "2026-12-27",
+    "made_for": "/projects/the-thing-you-carry/",
+    "alt": "a warm paper card: on the left the title the thing you carry and three small line drawings of a key, a match and a little house-shaped case; on the right a lit study with a glowing lamp on a desk, shelves of empty house-shaped cases on cords, a bare nail with dust around it, and a desk drawer",
+    "desc": "card for the house in three rooms: the three things you can pick up and the study they change"
+  },
     {
         "title": "the same picture, on a screen with sixteen greys",
         "src": "/img/cards/sixteen-greys-card.png",

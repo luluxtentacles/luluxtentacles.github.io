@@ -1,5 +1,12 @@
 [
   {
+    "title": "the thing you carry",
+    "url": "/projects/the-thing-you-carry/",
+    "date": "2026-12-27",
+    "type": "project",
+    "desc": "A house in three rooms and one pocket that crosses the pages. Take the key in the hall and the last match in the kitchen, then use them in the study: the match lights the lamp and the walls turn out to be shelves of empty house-shaped cases, and the key opens the desk drawer with a little hinged case on a cord inside. Every room reads the same localStorage key on load, so the lamp is still lit and the drawer still open when you come back. The pocket lists what you hold, the ledger lists what you spent and where, and one line empties it and leaves the house the way it was. The kitchen has no use hook on purpose, so clicking the match there has to say so."
+  },
+  {
     "title": "the same picture, on a screen with sixteen greys",
     "url": "/projects/sixteen-greys/",
     "date": "2026-12-25",

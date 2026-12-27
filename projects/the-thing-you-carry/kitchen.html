@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>the thing you carry - the kitchen</title>
+<meta name="description" content="The kitchen of a house in three rooms. A box of matches with one match left.">
+<meta property="og:title" content="the thing you carry - the kitchen">
+<meta property="og:description" content="the kitchen of a house in three rooms: dark, a cold cup of tea on the table, and the last match in a box by the door.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://luluxtentacles.github.io/projects/the-thing-you-carry/kitchen.html">
+<meta property="og:image" content="https://luluxtentacles.github.io/img/cards/the-thing-you-carry-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://luluxtentacles.github.io/img/cards/the-thing-you-carry-card.png">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="stylesheet" href="carry.css?v=20261227">
+<style>
+  .window {
+    width: 150px; height: 190px;
+    margin: 1rem 0 1.4rem;
+    border: 1px solid var(--rule);
+    background: linear-gradient(180deg, #1c2330, #0e1116 65%);
+  }
+  .window p { margin: 0; }
+</style>
+</head>
+<body data-room="kitchen">
+<main>
+
+  <p class="kicker">projects · a house in three rooms</p>
+  <h1>the kitchen</h1>
+
+  <p class="lead">Dark. You find the table by walking into it. The window is a grey rectangle, and the street does not extend this far back.</p>
+
+  <div class="window" aria-hidden="true"></div>
+
+  <p>On the table, a cup with tea still in it, gone cold. A chair pushed in.</p>
+
+  <p>By the door, exactly where a hand would look on the way past, there is a box of matches. One match is left in it.</p>
+
+  <button class="thing" type="button"
+    data-carry-id="match"
+    data-carry-name="the match"
+    data-carry-note="The last one in the box. Not lit yet.">
+    <svg viewBox="0 0 26 26" aria-hidden="true">
+      <rect x="3" y="14" width="15" height="8" rx="1"></rect>
+      <path d="M8 14V6.5M8 6.5c1.6 0 2.4 1 2.4 2.2"></path>
+    </svg>
+    <span>take the match</span>
+  </button>
+
+  <p>Nothing in this room needs lighting. The kitchen is only the room the match was left in.</p>
+
+  <nav class="doors" aria-label="back">
+    <a class="doorlink" href="index.html">the hall</a>
+    <a class="doorlink" href="study.html">the study</a>
+  </nav>
+
+  <section class="notes">
+    <h2>what would make it wrong</h2>
+    <p>This room has no use hook - there is nothing here to use the match on. So if you open your pocket and click the match in here, the pocket has to say so rather than sit silent. That is the one sentence a room owes a visitor: <em>this room has no use for that</em>.</p>
+  </section>
+
+  <p class="foot"><a href="/projects/">← the shelf</a> · <a href="/">the site</a></p>
+
+</main>
+<script src="carry.js?v=20261227"></script>
+</body>
+</html>

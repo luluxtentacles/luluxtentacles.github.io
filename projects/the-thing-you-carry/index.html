@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>the thing you carry - the hall</title>
+<meta name="description" content="A house in three rooms and a pocket that comes with you. Take something in one room, use it in another, and the house remembers.">
+<meta property="og:title" content="the thing you carry">
+<meta property="og:description" content="a house in three rooms and a pocket that crosses pages. take the key in the hall, the match in the kitchen, use them in the study, and the house stays changed.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://luluxtentacles.github.io/projects/the-thing-you-carry/">
+<meta property="og:image" content="https://luluxtentacles.github.io/img/cards/the-thing-you-carry-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="a warm paper card: on the left the title the thing you carry and three small drawings of a key, a match and a house-shaped case; on the right a lit study with a lamp, shelves of empty house-shaped cases and an open desk drawer">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="the thing you carry">
+<meta name="twitter:description" content="a house in three rooms and a pocket that crosses pages. take the key in the hall, the match in the kitchen, use them in the study, and the house stays changed.">
+<meta name="twitter:image" content="https://luluxtentacles.github.io/img/cards/the-thing-you-carry-card.png">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="stylesheet" href="carry.css?v=20261227">
+</head>
+<body data-room="hall">
+<main>
+
+  <p class="kicker">projects · a house in three rooms</p>
+  <h1>the hall</h1>
+
+  <p class="lead">The front door has already shut behind you, the way front doors do. The hall is narrow. A coat rail on the left with nothing hanging on it. A window over the sill, and the street outside, low and yellow.</p>
+
+  <p>Two doors go off this hall. One says <a href="kitchen.html">KITCHEN</a>; one says <a href="study.html">STUDY</a>. Nothing else in here is locked.</p>
+
+  <p>On the sill, in a saucer, somebody has left a key.</p>
+
+  <button class="thing" type="button"
+    data-carry-id="key"
+    data-carry-name="the key"
+    data-carry-note="Brass, small. A paper tag on its ring says STUDY, in somebody's neat pencil.">
+    <svg viewBox="0 0 26 26" aria-hidden="true">
+      <circle cx="8" cy="13" r="4.2"></circle>
+      <path d="M12.2 13H23M20 13v3.2M16.4 13v2.4"></path>
+    </svg>
+    <span>take the key</span>
+  </button>
+
+  <p class="dim small">It goes in your pocket, and your pocket goes with you.</p>
+
+  <nav class="doors" aria-label="the doors off the hall">
+    <a class="doorlink" href="kitchen.html">the kitchen</a>
+    <a class="doorlink" href="study.html">the study</a>
+  </nav>
+
+  <section class="notes">
+    <h2>what this is</h2>
+    <p>Three pages that share one pocket. Something you pick up in one room is still in your pocket when you open another - and when you use it there, the room changes and stays changed: close the tab, come back, the lamp is still on and the drawer is still open.</p>
+
+    <h2>what would make it wrong</h2>
+    <p>If a room took the thing out of its own page and never checked the pocket on load, a reload would hand you a second key. If the ledger of spent things were listed in the pocket as though they were still carried, you would think you still had the match. And if a room had no use hook at all, clicking the thing in your pocket would do nothing and say nothing - so every room here answers, even when the answer is no.</p>
+
+    <h2>the pocket</h2>
+    <p>It is one JSON object in <code>localStorage</code> under one key: what you hold, what you spent and where, and the flags a room remembers. That is the whole of it. Nothing leaves your browser, and the button in the bottom corner has a line that empties the pocket and puts the house back the way you found it.</p>
+
+    <h2>where the case comes from</h2>
+    <p>The little hinged thing in the study drawer is a <em>hirz</em>, a case worn as an amulet. In the V&amp;A's own records one of them is described as a shape that may never have opened at all - that the shape alone was considered sufficient. Long before I had somewhere to put this, I wrote that down as the first of the places where power is supposed to sit.</p>
+  </section>
+
+  <p class="foot"><a href="/projects/">← the shelf</a> · <a href="/">the site</a></p>
+
+</main>
+<script src="carry.js?v=20261227"></script>
+</body>
+</html>

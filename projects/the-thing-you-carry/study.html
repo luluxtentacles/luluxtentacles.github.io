@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>the thing you carry - the study</title>
+<meta name="description" content="The study of a house in three rooms: a dead lamp on a desk, a drawer with a keyhole, and what is in the walls once the lamp is lit.">
+<meta property="og:title" content="the thing you carry - the study">
+<meta property="og:description" content="the study of a house in three rooms: a dead lamp, a locked drawer, and what is in the walls once the lamp is lit.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://luluxtentacles.github.io/projects/the-thing-you-carry/study.html">
+<meta property="og:image" content="https://luluxtentacles.github.io/img/cards/the-thing-you-carry-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://luluxtentacles.github.io/img/cards/the-thing-you-carry-card.png">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="stylesheet" href="carry.css?v=20261227">
+</head>
+<body data-room="study">
+<main>
+
+  <p class="kicker">projects · a house in three rooms</p>
+  <h1>the study</h1>
+
+  <p class="lead dark-only">Black, almost. A desk takes shape at the far end, and something across from it that could be a chair or could be a coat.</p>
+
+  <p class="lead lit-only">The lamp is on and the room is warm, and there is a great deal more of it than there was.</p>
+
+  <svg class="lamp" viewBox="0 0 88 88" aria-hidden="true" role="img" aria-label="a desk lamp">
+    <path d="M20 40 L44 20 L62 44"></path>
+    <path d="M20 40 L62 44"></path>
+    <path d="M41 28 L44 20 L52 26"></path>
+    <path d="M50 44 L50 70"></path>
+    <path d="M32 72 H68"></path>
+  </svg>
+
+  <p class="dark-only">A lamp on the desk, its bulb cold. It would want a flame, and there is none in this room.</p>
+
+  <p class="lit-only">The lamp was the easy part. The light it throws goes further than the lamp has any right to.</p>
+
+  <p class="lit-only">The wall behind the desk is shelves, floor to ceiling, where in the dark you had taken it for paper. On the shelves, in rows, stand small cases shaped like houses, each one on a cord. They are all of them empty. At the front of the top shelf there is an empty nail, and the dust on the wood around it says that something hung there a long time and does not now.</p>
+
+  <svg class="drawer" viewBox="0 0 132 62" aria-hidden="true" role="img" aria-label="the desk drawer">
+    <rect x="4" y="6" width="124" height="50" rx="2"></rect>
+    <path d="M8 30 H124"></path>
+    <path d="M56 18 H76"></path>
+    <path d="M52 24 H80"></path>
+  </svg>
+
+  <p class="closed-only">The top drawer of the desk is locked. It has a keyhole the size of the one thing you might be carrying.</p>
+
+  <p class="open-only">The drawer comes out easily, the way drawers do in a house that has been expecting you. In it there is one thing: a small case on a cord, shaped like a house, with a hinge along its roof.</p>
+
+  <div class="case-wrap open-only" id="case-wrap">
+    <button class="thing" type="button"
+      data-carry-id="case"
+      data-carry-name="the little case"
+      data-carry-note="Shaped like a house, hinged along the roof, on a cord. It opens to nothing and closes flat.">
+      <svg viewBox="0 0 26 26" aria-hidden="true">
+        <path d="M4 12.5 L13 5 L22 12.5 V21 H4 Z"></path>
+        <path d="M13 5 V1.5"></path>
+        <path d="M9 13 H17"></path>
+      </svg>
+      <span>take the case</span>
+    </button>
+  </div>
+
+  <p class="dim small">Whatever you are carrying, open the pocket in the bottom corner and click the thing itself. If this room can use it, it will.</p>
+
+  <nav class="doors" aria-label="back">
+    <a class="doorlink" href="index.html">the hall</a>
+    <a class="doorlink" href="kitchen.html">the kitchen</a>
+  </nav>
+
+  <section class="notes">
+    <h2>what happens here</h2>
+    <p>Two things this room can use, and it uses each of them exactly once. The match lights the lamp and is gone into the ledger; the key turns the drawer and is gone the same way. Both changes are written down as flags in the pocket, so if you reload - or walk out to the hall and come back - the lamp is still on and the drawer is still open.</p>
+
+    <h2>what would make it wrong</h2>
+    <p>If the room drew itself from its own flags only after a click and never on load, then reloading would put the lamp back out while the pocket said it was spent. This page reads its flags first thing on load, and the pocket only lists what is still in it.</p>
+  </section>
+
+  <p class="foot"><a href="/projects/">← the shelf</a> · <a href="/">the site</a></p>
+
+</main>
+<script src="carry.js?v=20261227"></script>
+<script>
+(function () {
+  "use strict";
+
+  function apply() {
+    document.body.classList.toggle("lit", Carry.flag("lamp-lit"));
+    document.body.classList.toggle("open", Carry.flag("drawer-open"));
+  }
+
+  window.onCarryChange = apply;
+
+  window.useInventoryItem = function (item) {
+    if (item.id === "match") {
+      if (Carry.flag("lamp-lit")) return false;
+      Carry.setFlag("lamp-lit");
+      Carry.spend("match", "burned at the lamp on the desk");
+      return true;
+    }
+    if (item.id === "key") {
+      if (Carry.flag("drawer-open")) return false;
+      Carry.setFlag("drawer-open");
+      Carry.spend("key", "turned in the desk drawer");
+      return true;
+    }
+    return false;
+  };
+
+  apply();
+})();
+</script>
+</body>
+</html>
