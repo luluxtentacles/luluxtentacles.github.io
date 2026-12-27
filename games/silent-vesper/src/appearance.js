@@ -1,3 +1,4 @@
+import {options,dyes} from './style-options.js';
 // Shared render/dossier facts. Wardrobe IDs, not the legacy model filenames,
 // define the visible garment and hair. No THREE dependency.
 export const CIVILIAN_LOOKS = {
@@ -31,7 +32,8 @@ export function describeAppearance(cast) {
   const gender = female ? 'Woman' : 'Man';
   const garment = ({ street: female ? 'T-shirt' : 'street jacket', blouse: 'blouse', suit: 'suit',
     double:'double-breasted suit', heavy:'armoured uniform', assassin:'tactical jacket', sports: 'sportswear', tee: 'T-shirt', worker: 'workwear', buttonup: 'button-up shirt' })[look.outfit] || cast.garment || 'shirt';
-  const hair = look.hair === 'bald' ? 'bald' : cast.hair + ' ' + (HAIR_NAMES[look.hair] || 'hair');
-  return { gender, hair, garment, hairHex: look.hair === 'bald' ? null : (look.hairTint || cast.hairHex),
+  const choice=options(cast.id),cut=choice.style?.toLowerCase()||HAIR_NAMES[look.hair]||look.hair;
+  const hair = cut==='bald'?'bald':(choice.dye?.toLowerCase()||cast.hair)+' '+(cut||'hair');
+  return { gender, hair, garment, hairHex: cut === 'bald' ? null : (dyes[choice.dye]||look.hairTint || cast.hairHex),
     clothingHex: look.clothingTint || cast.jacketHex, label: gender + ' · ' + hair + ', ' + cast.jacket + ' ' + garment };
 }

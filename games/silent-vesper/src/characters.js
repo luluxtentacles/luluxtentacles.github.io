@@ -1,4 +1,5 @@
-import {detail,portraits,portraitTone,uniform,helmet} from './urban-cast.js?v=slider1';
+import {options,styled} from './style-options.js';
+import {detail,portraits,portraitTone,uniform,helmet} from './urban-cast.js?v=mix1';
 // V5 modular cast service: preloads the fitted character/weapon templates in
 // loadModels(), then spawns clones synchronously from createPersonRig().
 import * as THREE from 'three';
@@ -93,7 +94,7 @@ export function loadModels(onProgress = () => {}) {
         weaponTemplates.set(id, await weaponLib.create(id));
       }),
       ...Array.from(entries.values(), ({ cast, role }) => async () => {
-        const look = looks.get(cast.id);
+        const baseLook = looks.get(cast.id),look=styled(baseLook,options(cast.id));
         const person = await wardrobe.create(look.body, { outfit: look.outfit, hair: look.hair, tone: portraitTone(cast,look) });
         person.setColors({ hair: look.hairTint, clothing: look.clothingTint });
         person.styleFace(look.face, look.hairShape);
@@ -121,7 +122,7 @@ export function loadModels(onProgress = () => {}) {
         }
         const gait = gaitByBody.get(look.body);
         Object.assign(clips,gait.clips);
-        templates.set(cast.id, { wardrobe, person, look, height, clips, gait:gait.speeds, crouch:gait.crouch });
+        templates.set(cast.id, { wardrobe, person, baseLook, look, height, clips, gait:gait.speeds, crouch:gait.crouch });
       }),
     ];
     onProgress(done, total);
@@ -169,9 +170,18 @@ function applySoldierArmour(model,bones,body,tier,cast,look){
  old.removeFromParent();model.add(fitted);
  detail({root:fitted},cast,look);
 }
+// Build only the edited preview. Gameplay continues using its cached templates.
+export async function previewTemplate(cast,selection){
+ const tpl=templates.get(cast.id),look=styled(tpl.baseLook,selection);
+ const person=await tpl.wardrobe.create(look.body,{outfit:look.outfit,hair:look.hair,tone:portraitTone(cast,look)});
+ person.setColors({hair:look.hairTint,clothing:look.clothingTint});
+ person.styleFace(look.face,look.hairShape);
+ applyCivilianTextile(person.root,look.pattern);detail(person,cast,look);
+ return {...tpl,person,look}
+}
 export function createPersonRig(cast, height, opts = {}) {
   if (!loaded || !cast) return null;
-  const tpl = templates.get(cast.id);
+  const tpl = opts.preview || templates.get(cast.id);
   if (!tpl) return null;
   const root = new THREE.Group();
   root.rotation.order = 'YXZ';

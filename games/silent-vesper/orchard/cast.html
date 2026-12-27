@@ -7,14 +7,17 @@ body{margin:0;background:#1b2530;color:#f6f2e8;font:14px system-ui;overflow:hidd
 #editor button{padding:6px 5px;font-size:12px}#save{background:#176d61}#notice{color:#a4cfcc;font-size:12px;width:100%}
 #fields label{display:grid;grid-template-columns:94px 1fr 31px;align-items:center;min-height:30px;font-size:13px}#fields input{min-width:0;width:100%;accent-color:#ffbd60}output{text-align:right;font-variant-numeric:tabular-nums}
 @media(max-width:740px){#editor{top:auto;bottom:19%;max-height:32vh;width:94%}body:has(#editor:not([hidden])) #label{display:none}footer{bottom:1%}button,select,a{padding:6px}select{max-width:39vw}header{top:1%}}
+#choices label{display:grid;grid-template-columns:94px 1fr;align-items:center;font-size:13px;margin:4px 0}
+#choices select{width:100%;max-width:none;padding:5px 7px}#choices{border-bottom:1px solid #496374;padding-bottom:7px;margin-bottom:6px}
+#save:disabled{opacity:.45}
 </style>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="importmap">{"imports":{"../src/appearance.js?v=sv107":"../src/appearance.js?v=mix1","three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <header><b>VESPER / WARDROBE</b><nav><a href="./">Map</a><a href="mission.html?section=hotel">Hotel</a><a href="mission.html?section=station">MRT</a></nav></header>
 <footer><span id="label">Loading fitted models…</span><nav hidden id="panel"><button id="prev">←</button><select id="list" aria-label="Character"></select><button id="next">→</button><button id="walk">Walk</button><button id="crop">Face</button><button id="edit">Features</button><button id="clay" aria-pressed="false">Clay</button><button id="gear">Armour</button></nav></footer>
-<aside id="editor" hidden><nav><button id="random">Randomize</button><button id="undo">Revert</button><button id="save">Save face</button><button id="reset" title="Preview original character settings">Default</button><span id="notice" role="status"></span></nav><div id="fields"></div></aside>
+<aside id="editor" hidden><nav><button id="random">Randomize</button><button id="undo">Revert</button><button id="save">Save face</button><button id="reset" title="Preview original character settings">Default</button><span id="notice" role="status"></span></nav><div id="choices"></div><div id="fields"></div></aside>
 <script type="module">
 import * as T from 'three';
-import {loadModels,createPersonRig,setAnim,poseArmedArms} from '../src/characters.js?v=slider1';
+import {previewTemplate,loadModels,createPersonRig,setAnim,poseArmedArms} from '../src/characters.js?v=mix1';
 import {ROLES} from '../src/cast-looks.js?v=sv107';
 import {describeAppearance} from '../src/appearance.js?v=sv107';
 const $=id=>document.getElementById(id),label=$('label'),list=$('list');
@@ -50,15 +53,70 @@ const editor=$('editor'),fields=controls.map((title,i)=>{
 });
 function updateFace(note='Preview only'){
  fields.forEach((row,i)=>{row.children[0].value=values[i];row.children[1].value=values[i]});
- previewFace(rig.root,values);
+ syncChoices();previewFace(rig.root,values);
  $('notice').textContent=note
 }
-$('random').onclick=()=>{values=rollFace();updateFace()};
-$('reset').onclick=()=>{values=defaultFace(activeId);updateFace('Default preview · Save to apply')};
-$('undo').onclick=()=>{values=faceSettings(activeId);updateFace('Current game face')};
+import {styles,dyes,irises,presets,options} from '../src/style-options.js';
+let selection={},revision=0,custom=false;
+const choices={style:['Hair',styles],dye:['Hair colour',dyes],iris:['Iris',irises]};
+function pick(key,title,items,fn){
+ const row=document.createElement('label'),select=document.createElement('select');
+ row.append(title,select);select.id='pick'+key;select.add(new Option('Original',''));
+ for(const item of Object.keys(items))select.add(new Option(item,item));
+ select.onchange=()=>fn(select.value);
+ $('choices').append(row)
+}
+for(const [key,[title,items]] of Object.entries(choices))pick(key,title,items,value=>{selection[key]=value;refresh()});
+for(const [key,[start,items]] of Object.entries(presets)){
+ pick(key,key,items,value=>{
+  const group=items[value]||defaultFace(activeId).slice(start,start+Object.values(items)[0].length);
+  values.splice(start,group.length,...group);updateFace()
+ });
+ $('pick'+key).options[0].text='Custom';
+}
+function syncChoices(){
+ for(const key in choices)$('pick'+key).value=selection[key]||'';
+ for(const [key,[start,items]] of Object.entries(presets)){
+  $('pick'+key).value=Object.keys(items).find(k=>items[k].every((v,i)=>values[start+i]===v))||''
+ }
+}
+function release(){
+ if(!rig)return;
+ rig.root.removeFromParent();rig.mixer.stopAllAction();
+ rig.root.traverse(o=>{
+  o.skeleton?.dispose();
+  if(custom&&o.isSkinnedMesh&&/^(SkinBody|Hair_|Eyes_|Eyelashes_|Eyebrows_)/.test(o.name)){
+   o.geometry.dispose();
+   for(const m of [original.get(o)||o.material].flat())m.dispose()
+  }
+ })
+}
+async function refresh(note='Preview only'){
+ const token=++revision,{cast,role}=roles[list.selectedIndex];
+ syncChoices();$('save').disabled=true;$('notice').textContent='Fitting…';
+ try{
+  const preview=await previewTemplate(cast,selection);
+  if(token!==revision)return;
+  release();custom=true;
+  rig=createPersonRig(cast,cast.height||1.76,{armed,armourClass:role==='enemy'?tiers[tier]:null,preview});
+  scene.add(rig.root);inspect();setAnim(rig,walking?'Walk':'Idle');rig.mixer.update(.3);
+  updateFace(note);$('save').disabled=false
+ }catch(e){if(token===revision)$('notice').textContent='Fit failed · Revert to retry';console.error(e)}
+}
+const choose=items=>{const keys=Object.keys(items);return keys[Math.floor(Math.random()*keys.length)]};
+$('random').onclick=()=>{
+ values=rollFace();
+ for(const key in choices)selection[key]=choose(choices[key][1]);
+ refresh()
+};
+$('reset').onclick=()=>{values=defaultFace(activeId);selection={};refresh('Default preview · Save to apply')};
+$('undo').onclick=()=>{values=faceSettings(activeId);selection=options(activeId);refresh('Current game face')};
 $('save').onclick=()=>{
- try{saveFace(activeId,values);$('notice').textContent='Saved in this browser'}
- catch{$('notice').textContent='Storage unavailable'}
+ try{
+  localStorage.setItem('vesper.style.'+activeId,JSON.stringify(selection));saveFace(activeId,values);
+  label.textContent=describeAppearance(roles[list.selectedIndex].cast).label+' · Drag to rotate';
+  $('notice').textContent='Saved in this browser'
+ }catch{$('notice').textContent='Storage unavailable'}
 };
 $('edit').onclick=()=>{
  editor.hidden=!editor.hidden;
@@ -68,13 +126,14 @@ $('edit').onclick=()=>{
 };
 function show(n){
  if(rig)previewFace(rig.root,faceSettings(activeId));
- if(rig){rig.root.removeFromParent();rig.mixer.stopAllAction();rig.root.traverse(o=>o.skeleton?.dispose())}
+ ++revision;release();custom=false;$('save').disabled=false;
  list.selectedIndex=(n+roles.length)%roles.length;
  const {cast,role}=roles[list.selectedIndex];
  armed=['enemy','sniper','boss','subboss'].includes(role);
  rig=createPersonRig(cast,cast.height||1.76,{armed,armourClass:role==='enemy'?tiers[tier]:null});
- activeId=cast.id;values=faceSettings(activeId);updateFace('Current game face');
+ activeId=cast.id;selection=options(activeId);values=faceSettings(activeId);updateFace('Current game face');
  scene.add(rig.root);inspect();setAnim(rig,walking?'Walk':'Idle');rig.mixer.update(.3);
+ if(Object.values(selection).some(Boolean))refresh('Current game face');
  $('gear').hidden=role!=='enemy';$('gear').textContent=tiers[tier]+' armour';
  label.textContent=(rig.model.userData.uniform||describeAppearance(cast).label)+'  ·  Drag to rotate';
 }
@@ -89,7 +148,7 @@ async function init(){
  $('walk').onclick=()=>{walking=!walking;setAnim(rig,walking?'Walk':'Idle');$('walk').textContent=walking?'Idle':'Walk'};
  $('crop').onclick=()=>{face=!face;$('crop').textContent=face?'Full body':'Face'};
  $('clay').onclick=()=>{clay=!clay;if(clay)face=true;inspect()};
- $('gear').onclick=()=>{tier=(tier+1)%3;show(list.selectedIndex)};
+ $('gear').onclick=()=>{tier=(tier+1)%3;$('gear').textContent=tiers[tier]+' armour';refresh()};
  const requested=new URLSearchParams(location.search).get('face');
  const selected=roles.findIndex(r=>r.cast.id===requested);
  face=selected>=0;
