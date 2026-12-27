@@ -10,8 +10,8 @@ try {
  const bytes=await new Response(new Blob(parts).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
  if(hash!=='2fb098688da057eba8a43701a9ee1205ab5f36e4bd772ae9a8c19e3124243e69')throw Error('Incomplete download');
- const html=new TextDecoder().decode(bytes);
- const navigation = `<script>document.addEventListener("click",e=>{const id=e.target.id;if(["sniper","play","retry"].includes(id)){e.stopImmediatePropagation();location.assign("mission.html?section="+(id==="sniper"?"hotel":"station"))}},true)<\/script>`;
+ const html=new TextDecoder().decode(bytes).replace("Vesper cast · 27 looks","Vesper wardrobe");
+ const navigation = `<script>document.addEventListener("click",e=>{const id=e.target.id;if(["sniper","play","retry","castOpen"].includes(id)){e.stopImmediatePropagation();location.assign(id==="castOpen"?"cast.html":"mission.html?section="+(id==="sniper"?"hotel":"station"))}},true)<\/script>`;
 
  document.open();document.write(html.replace("<meta charset=\"utf-8\">","<meta charset=\"utf-8\">"+navigation));document.close();
 } catch(e){el.textContent=e.message+' · Refresh to retry.'}

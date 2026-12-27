@@ -1,0 +1,176 @@
+// Fitted V5 variations. All deformations use bind-space coordinates and preserve skin weights.
+import * as T from 'three';
+import {CAST} from './config.js?v=sv175';
+import {ROLES} from './cast-looks.js?v=sv107';
+const rows=[
+ ['m_urban','buttonup','short02','sweep','black',0x251e22,'teal',0x398687,'plaid'],
+ ['f_urban','blouse','long01','curl','brown',0x63382a,'mustard',0xd59e41,'petal'],
+ ['m_heavy','tee','short03','crest','auburn',0x773523,'navy',0x284363,'band'],
+ ['f_professional','suit','bob01','wedge','black',0x211b22,'wine',0x84384c,'chalk'],
+ ['m_veteran','street','short01','quiff','grey',0xb7b5b3,'rust',0xa34d32,'tweed'],
+ ['f_athletic','sports','ponytail01','high-tail','black',0x211d1e,'blue',0x3682b9,'chevron'],
+ ['m_urban','suit','short04','fade','brown',0x502d1b,'slate',0x516278,'chalk'],
+ ['f_urban','street','bob02','wedge','blonde',0xe6b76d,'coral',0xe07164,'band'],
+ ['m_urban','worker','short03','sweep','black',0x1e1817,'ochre',0xb77932,'tweed'],
+ ['f_professional','blouse','braid01','side-braid','auburn',0x91432c,'mint',0x76b4a5,'chevron'],
+ ['m_heavy','buttonup','short01','crest','grey',0xa5a7a7,'blue',0x417db1,'plaid'],
+ ['f_athletic','street','long01','curl','black',0x261f21,'lavender',0x9374b5,'petal']
+];
+const hex=v=>'#'+v.toString(16).padStart(6,'0');
+export const additions=rows.map(([body,outfit,hair,hairShape,hairName,tint,jacket,dye,pattern],i)=>{
+ const id='city'+i,base=CAST[[0,1,17,3,2,5,18,9,4,8,17,13][i]];
+ const cast={...base,id,hair:hairName,hairHex:hex(tint),jacket,jacketHex:hex(dye),wardrobe:{body,outfit,hair,hairShape,pattern,face:id,tone:[.28,.51,.78,.19,.39,.71,.67,.12,.86,.33,.52,.91][i]}};
+ if(!CAST.some(c=>c.id===id)){CAST.push(cast);ROLES.push({cast,role:'civilian'})}
+ return cast
+});
+export const palettes=[
+ ['Harbour navy',0x3e5a76,0x344b66,0x242d37],
+ ['Concrete grey',0x89949a,0x545c64,0x343a40],
+ ['Graphite',0x42474f,0x34363e,0x20232a],
+ ['Sandstone',0xb2a184,0x82735d,0x4a433c],
+ ['Steel blue',0x647988,0x4b6072,0x28323b],
+ ['Dust olive',0x757963,0x504f45,0x37382e]
+];
+export function scheme(id){return (/^e\d+$/.test(id)?Number(id.slice(1))-1:id.endsWith('-f')?4:2)%palettes.length}
+const hash=s=>Array.from(s).reduce((v,c)=>Math.imul(v^c.charCodeAt(0),16777619),2166136261)>>>0;
+const fall=(v,a,b)=>T.MathUtils.smoothstep(v,a,b);
+const wave=(v,c,w)=>Math.exp(-(((v-c)/w)**2));
+const textures=new WeakMap();
+function fabric(map,pattern){
+ if(!map?.image)return map;
+ if(!textures.has(map))textures.set(map,new Map());
+ const bank=textures.get(map);
+ if(bank.has(pattern))return bank.get(pattern);
+ const cv=document.createElement('canvas');cv.width=cv.height=512;
+ const g=cv.getContext('2d');g.drawImage(map.image,0,0,512,512);
+ const px=g.getImageData(0,0,512,512),a=px.data;
+ const line=(u,b)=>Math.abs(Math.round(u)-u)<b?1:0;
+ const noise=(x,y)=>((Math.imul(x,3571)^Math.imul(y,1777)^Math.imul(x*y,673))>>>0)%113/113;
+ for(let y=0,i=0;y<512;y++)for(let x=0;x<512;x++,i+=4){
+  let u=x/36,v=y/36,k=1;
+  if(pattern==='urban'){
+   const n=noise(x>>4,y>>4)*.59+noise(x>>3,y>>3)*.3+noise(x>>2,y>>2)*.11;
+   k=n<.25?.61:n<.45?.84:n<.71?1.03:1.22;
+  }else if(pattern==='plaid')k=1-.23*(line(u,.14)+line(v,.14))+.1*line(u*2,.04);
+  else if(pattern==='band')k=1-.28*line(v,.22)-.13*line(v+.32,.04);
+  else if(pattern==='chevron')k=1-.24*line(v+Math.abs(Math.round(u)-u),.12);
+  else if(pattern==='chalk')k=1+.28*line(u*2,.045);
+  else if(pattern==='petal')k=1-.33*Math.max(0,Math.sin(u*6.28)*Math.cos(v*6.28));
+  else if(pattern==='tweed')k=1-.18*line((u+v)*4,.21)-.12*line((u-v)*3,.12);
+  k+=.055*(noise(x,y)-.5)+((x+y)%2?.016:-.016);
+  for(let j=0;j<3;j++)a[i+j]*=k
+ }
+ g.putImageData(px,0,0);const t=map.clone();t.source=new T.Source(cv);t.needsUpdate=true;bank.set(pattern,t);return t
+}
+export function detail(person,cast,look){
+ const seed=hash(cast.id+'-vesper'),val=n=>((seed>>>n)&31)/15.5-1;
+ let top=0;
+ person.root.traverse(o=>{if(o.name.startsWith('SkinBody')){o.geometry.computeBoundingBox();top=Math.max(top,o.geometry.boundingBox.max.y)}});
+ const male=look.body.startsWith('m_');
+ const style=look.hairShape||(['sweep','crest','quiff','fade','curl','wedge'][seed%6]);
+ person.root.traverse(o=>{
+  if(!o.isSkinnedMesh)return;
+  if(o.name.startsWith('Outfit_')&&cast.wardrobe?.pattern){
+   // Some fitted sets share a single atlas for shirt and trousers.
+   // Assign a second dye below the waist in bind space, before animation.
+   const shape=o.geometry=o.geometry.clone(),pos=shape.attributes.position;
+   const color=new T.Color(look.clothingTint),lower=new T.Color([0x333c49,0x5d504c,0x3e5068,0x3d3640][seed%4]);
+   const dyes=new Float32Array(pos.count*3);
+   for(let j=0;j<pos.count;j++){
+    const mix=fall(pos.getY(j)/top,.505,.531);
+    dyes[j*3]=lower.r*(1-mix)+color.r*mix;
+    dyes[j*3+1]=lower.g*(1-mix)+color.g*mix;
+    dyes[j*3+2]=lower.b*(1-mix)+color.b*mix
+   }
+   shape.setAttribute('color',new T.BufferAttribute(dyes,3));
+   for(const m of [o.material].flat()){m.color.set(0xffffff);m.vertexColors=true;m.map=fabric(m.map,cast.wardrobe.pattern);m.needsUpdate=true}
+  }
+  const hair=o.name.startsWith('Hair_'),skin=o.name.startsWith('SkinBody');
+  if(!top||!(skin||hair||/^(Eyes_|Eyebrows_|Eyelashes_)/.test(o.name)))return;
+  if(hair&&look.hair.includes('cap'))return;
+  const geo=o.geometry=o.geometry.clone(),p=geo.attributes.position,colors=skin?new Float32Array(p.count*3).fill(1):null;
+  for(let i=0;i<p.count;i++){
+   let x=p.getX(i),y=p.getY(i),z=p.getZ(i),h=(top-y)/top;
+   if(hair){
+    const crown=fall(y/top,.932,1.006),tip=fall(h,.045,.17),front=fall(z,.04,.145);
+    if(style==='sweep'){x+=.027*crown*front;y+=.02*crown*fall(x,-.06,.06)}
+    if(style==='quiff'){y+=.032*crown*front;z-=.023*crown*front}
+    if(style==='crest'){y+=.028*crown*wave(x,0,.045);x*=1-.055*crown}
+    if(style==='fade'){y-=.007*crown;x*=.987}
+    if(style==='curl'){x+=.014*Math.sin(52*y+14*z)*tip;z+=.012*Math.sin(49*y)*tip}
+    if(style==='wedge'){y+=.38*x*tip;x*=1+.13*tip}
+    if(style==='high-tail'){y+=.062*tip*(1-front);z-=.046*tip*(1-front)}
+    if(style==='side-braid')x+=.085*tip*(1-front)
+   }else if(h<.15){
+    const face=fall(z,.025,.116),eye=wave(h,.064,.017)*face,jaw=wave(h,.107,.02)*face,cheek=wave(h,.079,.024)*face;
+    x*=1+.091*val(0)*jaw+.055*val(5)*cheek+.068*val(10)*eye;
+    y+=.004*val(15)*eye+.006*val(20)*jaw;
+    z+=.009*val(25)*jaw+.004*val(5)*cheek;
+    if(skin){
+     const beard=male&&seed%3!==0?fall(h,.091,.11)*(1-fall(h,.12,.135))*face*(.34+.14*val(5)):0;
+     const blush=cheek*wave(Math.abs(x),.043,.022)*(.12+.08*val(10));
+     const shade=1-beard-.09*eye;
+     colors.set([shade,shade-blush,shade-blush*.87],i*3)
+    }
+   }
+   p.setXYZ(i,x,y,z)
+  }
+  if(skin){
+   geo.setAttribute('color',new T.BufferAttribute(colors,3));
+   for(const m of [o.material].flat()){m.vertexColors=true;m.needsUpdate=true}
+  }
+  geo.computeBoundingBox();geo.computeBoundingSphere()
+ })
+}
+const kits=new Map();
+export function uniform(root,id,tier,lib){
+ const i=scheme(id),[label,shirt,pants,vest]=palettes[i];
+ root.userData.uniform=label;
+ root.traverse(o=>{
+  if(!o.isSkinnedMesh||! /^(Outfit_|Armor_|Footwear_)/.test(o.name))return;
+  const lower=/pants|trouser|cargo|jeans/i.test(o.name),plate=o.name.startsWith('Armor_'),boot=o.name.startsWith('Footwear_');
+  const color=boot?0x332e2b:plate?vest:lower?pants:shirt;
+  const pattern=plate?'tweed':boot?'plain':i===1||i===4?'urban':'tweed';
+  const paint=m=>{
+   const key=[m.map?.uuid,color,pattern,tier,m.name].join('/');
+   if(kits.has(key))return kits.get(key);
+   const n=m.clone();n.color.setHex(color);
+   const base=lib.neutralTintMap(m.map);
+   n.map=pattern==='plain'?base:fabric(base,pattern);
+   n.roughness=.84;if(plate&&tier==='heavy')n.color.multiplyScalar(.73);
+   kits.set(key,n);return n
+  };
+  o.material=Array.isArray(o.material)?o.material.map(paint):paint(o.material)
+ })
+}
+// Fit the shell in the model's bind pose before animation starts.
+// The head joint then carries it through crouch, recoil and fall clips.
+const helmets=new Map();
+export function helmet(model,bones,id){
+ const head=bones.head,body=model.getObjectByName('SkinBody');
+ if(!head||!body)return;
+ model.updateWorldMatrix(true,true);
+ const key=scheme(id);
+ if(!helmets.has(key)){
+  const kit=new T.Group(),base=new T.MeshStandardMaterial({color:palettes[key][2],roughness:.72});
+  const trim=new T.MeshStandardMaterial({color:0x171e25,roughness:.8}),shell=new T.MeshStandardMaterial({color:palettes[key][1],roughness:.8});
+  const put=(g,m,x,y,z,a,b,c)=>{const o=new T.Mesh(g,m);o.scale.set(a,b,c);o.position.set(x,y,z);kit.add(o);return o};
+  const box=new T.BoxGeometry();
+  put(new T.SphereGeometry(1,16,8,0,Math.PI*2,0,1.59),shell,0,-.044,.032,.062,.068,.078);
+  put(new T.CylinderGeometry(.99,1,1,16),trim,0,-.044,.032,.064,.008,.079);
+  put(box,base,0,-.031,.109,.023,.023,.005);
+  put(box,trim,0,-.031,.113,.011,.012,.004);
+  for(const q of [-1,1]){
+   put(box,base,.052*q,-.053,.022,.016,.039,.075);
+   put(new T.SphereGeometry(1,10,8),trim,.054*q,-.076,.026,.014,.026,.019);
+   put(box,shell,.063*q,-.052,.026,.006,.009,.055);
+  }
+  helmets.set(key,kit)
+ }
+ const gear=helmets.get(key).clone();gear.name='UrbanHelmet';
+ body.geometry.computeBoundingBox();const top=body.geometry.boundingBox.max.y;
+ gear.position.set(0,top,0);gear.scale.setScalar(top);gear.updateMatrix();
+ gear.applyMatrix4(body.matrixWorld);gear.applyMatrix4(head.matrixWorld.clone().invert());
+ head.add(gear);
+ model.traverse(o=>{if(o.name.startsWith('Hair_'))o.visible=false});
+}

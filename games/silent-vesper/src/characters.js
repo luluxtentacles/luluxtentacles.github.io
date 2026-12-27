@@ -1,3 +1,4 @@
+import {detail,uniform,helmet} from './urban-cast.js?v=1';
 // V5 modular cast service: preloads the fitted character/weapon templates in
 // loadModels(), then spawns clones synchronously from createPersonRig().
 import * as THREE from 'three';
@@ -95,7 +96,7 @@ export function loadModels(onProgress = () => {}) {
         const person = await wardrobe.create(look.body, { outfit: look.outfit, hair: look.hair, tone: look.tone });
         person.setColors({ hair: look.hairTint, clothing: look.clothingTint });
         person.styleFace(look.face, look.hairShape);
-        applyCivilianTextile(person.root,look.pattern);
+        applyCivilianTextile(person.root,look.pattern);detail(person,cast,look);
         let top = 0;
         person.root.traverse((o) => {
           if (o.isSkinnedMesh && o.name.startsWith('SkinBody')) {
@@ -119,7 +120,7 @@ export function loadModels(onProgress = () => {}) {
         }
         const gait = gaitByBody.get(look.body);
         Object.assign(clips,gait.clips);
-        templates.set(cast.id, { person, look, height, clips, gait:gait.speeds, crouch:gait.crouch });
+        templates.set(cast.id, { wardrobe, person, look, height, clips, gait:gait.speeds, crouch:gait.crouch });
       }),
     ];
     onProgress(done, total);
@@ -146,7 +147,7 @@ export function loadModels(onProgress = () => {}) {
 
 // Use the complete fitted outfit (including its skin mask), not layered
 // armor on top of unrelated clothes or artificial spherical limb plates.
-function applySoldierArmour(model,bones,body,tier){
+function applySoldierArmour(model,bones,body,tier,cast,look){
  if(tier==='light')return;
  const src=armourTemplates.get(body),old=model.getObjectByName('Wardrobe_outfit');
  if(!src||!old)return;
@@ -165,6 +166,7 @@ function applySoldierArmour(model,bones,body,tier){
  });
  if(!valid||!fitted.children.some(o=>o.name.startsWith('Armor_')))return;
  old.removeFromParent();model.add(fitted);
+ detail({root:fitted},cast,look);
 }
 export function createPersonRig(cast, height, opts = {}) {
   if (!loaded || !cast) return null;
@@ -194,7 +196,9 @@ export function createPersonRig(cast, height, opts = {}) {
   });
   if (bones.hand_r) bones.fistr = bones.hand_r;
   if (bones.hand_l) bones.fistl = bones.hand_l;
-  if(opts.armourClass)applySoldierArmour(model,bones,tpl.look.body,opts.armourClass);
+  if(opts.armourClass)applySoldierArmour(model,bones,tpl.look.body,opts.armourClass,cast,tpl.look);
+  if(/^e[0-9]+$|^sniper/.test(cast.id))uniform(model,cast.id,opts.armourClass,tpl.wardrobe);
+  if(opts.armourClass==='heavy'&&/^e[0-9]+$/.test(cast.id))helmet(model,bones,cast.id);
   const mixer = new THREE.AnimationMixer(model);
   const actions = {};
   for (const nm of ['Idle', 'IdleLook', 'IdleTalk', 'IdleCheck', 'Walk', 'Run', 'StrafeL', 'StrafeR', 'Vault', 'Alert', 'Death', 'SitDown']) {

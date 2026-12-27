@@ -1,0 +1,49 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vesper · Wardrobe</title>
+<style>
+body{margin:0;background:#1b2530;color:#f6f2e8;font:14px system-ui;overflow:hidden}canvas{position:fixed;inset:0;touch-action:none;cursor:grab;z-index:-1}header,footer{position:fixed;left:4%;right:4%;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}header{top:4%}footer{bottom:4%}button,select,a{font:inherit;border:1px solid #577285;background:#0e1a26;color:inherit;padding:9px;border-radius:5px;text-decoration:none}button,select{cursor:pointer}b{color:#ffbd60;letter-spacing:2px}#label{background:#101c29d9;padding:10px;border-radius:5px;max-width:80vw}button:hover,a:hover{background:#3e5368}nav{display:flex;gap:5px;flex-wrap:wrap}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<header><b>VESPER / WARDROBE</b><nav><a href="./">Map</a><a href="mission.html?section=hotel">Hotel</a><a href="mission.html?section=station">MRT</a></nav></header>
+<footer><span id="label">Loading fitted models…</span><nav hidden id="panel"><button id="prev">←</button><select id="list" aria-label="Character"></select><button id="next">→</button><button id="crop">Face</button><button id="gear">Armour</button></nav></footer>
+<script type="module">
+import * as T from 'three';
+import {loadModels,createPersonRig,setAnim,poseArmedArms} from '../src/characters.js?v=urban1';
+import {ROLES} from '../src/cast-looks.js?v=sv107';
+import {describeAppearance} from '../src/appearance.js?v=sv107';
+const $=id=>document.getElementById(id),label=$('label'),list=$('list');
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(30,1,.01,20),renderer=new T.WebGLRenderer({antialias:true,alpha:true});
+document.body.append(renderer.domElement);
+const key=new T.DirectionalLight(0xffe8d7,2.2),rim=new T.DirectionalLight(0xbce7ff,3);
+key.position.set(-3,5,4);rim.position.set(3,4,-4);scene.add(key,rim,new T.HemisphereLight(0xe7f2ff,0xbcb2a8,1.7));
+const roles=[...ROLES.filter(r=>r.cast.id.startsWith('city')),...ROLES.filter(r=>r.role==='enemy'),...ROLES.filter(r=>!r.cast.id.startsWith('city')&&r.role!=='enemy')];
+let rig,face=false,yaw=0,tier=1,armed;
+const tiers=['light','medium','heavy'];
+function show(n){
+ if(rig){rig.root.removeFromParent();rig.mixer.stopAllAction();rig.root.traverse(o=>o.skeleton?.dispose())}
+ list.selectedIndex=(n+roles.length)%roles.length;
+ const {cast,role}=roles[list.selectedIndex];
+ armed=['enemy','sniper','boss','subboss'].includes(role);
+ rig=createPersonRig(cast,cast.height||1.76,{armed,armourClass:role==='enemy'?tiers[tier]:null});
+ scene.add(rig.root);setAnim(rig,'Idle');rig.mixer.update(.3);
+ $('gear').hidden=role!=='enemy';$('gear').textContent=tiers[tier]+' armour';
+ label.textContent=(rig.model.userData.uniform||describeAppearance(cast).label)+'  ·  Drag to rotate';
+}
+function resize(){renderer.setPixelRatio(Math.min(1.5,devicePixelRatio));renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}
+window.onresize=resize;resize();
+renderer.domElement.onpointermove=e=>{if(e.buttons)yaw+=e.movementX*.012};
+const clock=new T.Clock();
+async function init(){
+ await loadModels((n,m)=>label.textContent='Loading Vesper cast '+n+' / '+m);
+ roles.forEach(({cast,role},i)=>list.add(new Option((i+1)+' · '+(cast.id.startsWith('city')?'New civilian':role)+' '+cast.id,i)));
+ list.onchange=()=>show(list.selectedIndex);$('prev').onclick=()=>show(list.selectedIndex-1);$('next').onclick=()=>show(list.selectedIndex+1);
+ $('crop').onclick=()=>{face=!face;$('crop').textContent=face?'Full body':'Face'};
+ $('gear').onclick=()=>{tier=(tier+1)%3;show(list.selectedIndex)};
+ show(0);renderer.setAnimationLoop(()=>{
+ const dt=Math.min(.04,clock.getDelta());rig.root.rotation.y=yaw;rig.mixer.update(dt);if(armed)poseArmedArms(rig,dt,.15);
+ const height=roles[list.selectedIndex].cast.height||1.76;
+ camera.position.set(0,face?height*.91:height*.5,face?1.25:height*2.46);renderer.render(scene,camera)
+ })
+}
+init().catch(e=>{label.textContent=e.message;console.error(e)});
+</script></html>
