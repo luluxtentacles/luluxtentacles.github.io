@@ -141,33 +141,70 @@ function surface(body,slot){
  const bottom=({f_urban:135,f_athletic:130,f_professional:132,m_urban:134,m_heavy:131,m_veteran:137})[body]-eye;
  const edge=a=>bottom-23*a*a;
  const lift=(a,v)=>fall(v,span+1,bottom)*(male?3.6:4.1)*(1-.55*a*a);
- function relief(a,v){
-  const x=a*size(v);
-  const u=Math.abs(x),b=(c,w)=>wave(v,c,w),l=(c,w)=>wave(u,c,w);
+ // Landmark coordinates are thousandths of bind height, measured from the pupil line.
+ const pupil=[16.3,16.7,16.6,17.2,17,16.8,16.5,16.1][variant];
+ const aperture=[2.5,2.9,3,2.8,2.9,3.1,2.8,2.4][variant]*(male?.83:1);
+ const wing=[7,7.6,7.1,8.6,6.5,6.9,7.3,7.1][variant];
+ const tip=male?21:20,lipWidth=[13,14,13.6,15,14,13.7,14,12.8][variant];
+ const full=[1,.98,1.08,1.19,.89,1.12,.98,.95][variant];
+ function sculpt(a,v){
+  const x=a*size(v),u=Math.abs(x),b=(c,w)=>wave(v,c,w),l=(c,w)=>wave(u,c,w);
   const taper=Math.max(0,(v-edge(a)+16)/17);
-  let z=depth+1.7-12*a*a-15*a**6-6*b(-36,10)-13*taper*taper;
-  z+=1.35*b(-10,5)*l(16,15)-3.2*b(0,6)*l(16,10)+2.6*b(12,10)*l(23,11);
-  z+=bridge*(7*b(13,16)*l(0,5.7)+7*b(21,5)*l(0,5))+4*b(23,4)*l(7,3);
-  z+=l(0,17)*(2.3*b(32,10)+2.1*b(span-2,2.2)+2.4*b(span+3,2.6)-1.0*b(span+7,3.8)+1.25*b(span+15,7));
-  return z
+  let z=depth+1.5-15*a*a-12*a**6-6*b(-36,11)-13*taper*taper;
+  // Brow arch, outer orbital rim and zygomatic arch.
+  const dx=u-pupil,arch=-9-2*l(pupil+4,7);
+  z+=(male?3.6:2.7)*b(arch,5.7)*l(15,14)-5.6*b(0,8.2)*l(pupil,11);
+  z+=4.1*b(12-.24*dx,10)*l(24,10)-1.7*b(31,12)*l(26,8);
+  // A convex cornea sits inside two curved lid margins and an upper fold.
+  const opening=Math.sqrt(Math.max(0,1-(dx/9.2)**2)),tilt=-.105*dx;
+  const upper=tilt-aperture*opening,lower=tilt+.86*aperture*opening;
+  const ends=1-fall(Math.abs(dx),7.3,10);
+  z+=3.85*l(pupil,7.5)*b(tilt,5.1)+ends*(.89*b(upper,1.04)+.63*b(lower,1.2)-.78*b(upper-2,1.24));
+  z+=1.15*b(lower+2,2.6)*l(pupil,9);
+  // Nasal root, bridge, tip, alar wings and recessed nostrils.
+  const ridge=fall(v,-9,tip)*(1-fall(v,tip,tip+7.5));
+  z+=bridge*(2.3*b(-3,10)*l(0,6)+9.6*ridge*l(0,5.8)+4.5*b(tip,5.2)*l(0,5.6));
+  z+=5.1*b(tip+2,3.7)*l(wing,3.5)-2.1*b(tip+4,1.15)*l(wing*.68,1.85);
+  z+=2.3*b(tip+5,2)*l(0,2.2)-.95*b(tip+2,4)*l(wing+3.9,1.7);
+  // Fold the profile back beneath the nose; the underside shares the tip vertices.
+  let y=v-lift(a,v)+l(0,5)*(.52*b(tip,2.7)-.98*b(tip+4,1.65));
+  const mouth=1-fall(u,lipWidth*.62,lipWidth+1.6);
+  const line=span-.95*l(lipWidth,3)+.48*l(0,2.4);
+  const bow=line-2.1-.91*l(3.4,2.1);
+  z+=3.25*b(span-3,12)*l(0,18)+.65*b(span-7,4)*(l(2.1,1.2)-l(0,1.2));
+  z+=mouth*(full*(1.75*b(bow,2.5)+1.95*b(line+2.6,2.6))-.74*b(line,.91));
+  z-=.6*b(line,2.7)*l(lipWidth,2.2);
+  z+=l(0,14)*(-1.1*b(span+8,3)+2.5*b(span+15,7.5));
+  return {z,y}
  }
- return {eye,eyePixel,lipPixel,span,size,relief,edge,lift,bottom}
+ // Underlying skin only needs a clearance envelope below the detailed features.
+ const relief=(a,v)=>sculpt(a,v).z-1.25*wave(v,0,10)-3*wave(v,tip,8)-2*wave(v,span,6);
+ return {eye,eyePixel,lipPixel,span,pupil,aperture,lipWidth,size,sculpt,relief,edge,lift,bottom}
 }
 function buildFace(body,slot,joint,top){
  const key=body+':'+slot+':'+joint+':'+top;
  if(faces.has(key))return faces.get(key);
- const {eye,eyePixel,lipPixel,span,size,relief,edge,lift,bottom}=surface(body,slot);
+ const {eye,eyePixel,lipPixel,span,pupil,aperture,lipWidth,size,sculpt,relief,edge,lift,bottom}=surface(body,slot);
  const g=new T.BufferGeometry(),pos=[],uv=[],rgba=[],indices=[],weights=[],tri=[],hit=[];
- const cols=32,rows=42;
+ // Closely spaced rings at eyelids, nose tip and lips; sparse forehead and jaw.
+ const levels=[-36,-30,-24,-19,-15,-12,-10,-8,-6,-5,-4,-3,-2,-1,0,1,2,3,4,5,6,8,10,13,16,18,19,20,21,22,23,24,25,26,27,29,31,
+  span-6,span-5,span-4,span-3,span-2,span-1,span,span+1,span+2,span+3,span+4,span+5,span+6,span+8,span+10,53,56,59,62,65,68,71,74];
+ const cols=56,rows=levels.length-1;
  for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
-  const a=(i/cols*2-1),v=j/rows*108-36,h=eye+v;
-  const x=a*size(v),z=relief(a,v),u=Math.abs(x),b=(c,w)=>wave(v,c,w),l=(c,w)=>wave(u,c,w);
-  pos.push(x/1000,1-(h-lift(a,v))/1000,z/1000);
+  const t=i/cols*2-1,a=t*(.77+.23*t*t),level=levels[j];
+  // Align rows to the curved lid and lip margins. Keep the atlas registered
+  // in the same coordinates as the surface at each sample.
+  const d=Math.abs(a*size(0))-pupil;
+  const lid=aperture*Math.sqrt(Math.max(0,1-(d/9.2)**2));
+  const bend=(-.105*d+(lid-2.7)*Math.max(-1,Math.min(1,level/3)))*(1-fall(Math.abs(d),6,9.5));
+  const v=level+bend*wave(level,0,5.5)+wave(level,span,4)*(.48*wave(a*size(span),0,2.4)-.95*wave(Math.abs(a*size(span)),lipWidth,3));
+  const x=a*size(v),{z,y}=sculpt(a,v),b=(c,w)=>wave(v,c,w),l=(c,w)=>wave(Math.abs(x),c,w);
+  pos.push(x/1000,1-(eye+y)/1000,z/1000);
   const taper=fall(v,span+3,bottom),limit=94-14*fall(v,22,52)-38*taper;
   const px=157+x*3.02/Math.pow(1+Math.pow(x*3.02/limit,8),.125);
   const py=eyePixel+Math.min(v,span)*(lipPixel-eyePixel)/span+Math.max(0,v-span)*(292-lipPixel)/(bottom-span-2);
   uv.push((slot%4+T.MathUtils.clamp(px,55,258)/313.5)/4,1-(Math.floor(slot/4)+T.MathUtils.clamp(py,5,289)/313.5)/4);
-  const fade=fall(v,-34,-19)*(1-fall(v,edge(a)-7,edge(a)+1))*(1-fall(Math.abs(a),.63-.13*taper,.90-.17*taper));
+  const fade=fall(v,-34,-19)*(1-fall(v,edge(a)-7,edge(a)+1))*(1-fall(Math.abs(a),.63-.13*taper+.133*b(0,8),.90-.17*taper+.05*b(0,8)));
   rgba.push(1.12,1.10,1.08,fade);
   indices.push(joint,0,0,0);weights.push(1,0,0,0);
   hit.push(.0016*a*b(span,6),.0019*b(span,6)*l(0,15)-.002*b(-9,6)*l(12,12),0);
@@ -241,8 +278,8 @@ export function detail(person,cast,look){
      const shade=1,blush=0;
      // Recess the original surface under the new relief, keeping the jaw seam.
      const v=h*1000-patch.eye,a=Math.abs(x/top)*1000/patch.size(v);
-     const mask=fall(v,-33,-18)*(1-fall(v,patch.edge(a)-1,patch.edge(a)+6))*(1-fall(a,.69,.98))*fall(z/top,.045,.068);
-     const target=top*(patch.relief(a,v)-2.9)/1000;
+     const mask=fall(v,-33,-18)*(1-fall(v,patch.edge(a)-1,patch.edge(a)+6))*(1-fall(a,.69-.1*wave(v,0,9),.98-.1*wave(v,0,9)))*fall(z/top,.045,.068);
+     const target=mask>0?top*(patch.relief(a,v)-2.9)/1000:z;
      y+=top*.001*patch.lift(a,v)*fall(z/top,.032,.064)*(1-fall(a,.72,1.05));
      z+=mask*(target-z);
      // A short undercut on the actual scalp closes alpha gaps through turns.
