@@ -157,14 +157,26 @@ export function detail(person,cast,look){
     x*=1+.048*cap;z=(z-.033*top)*(1+.046*cap)+.033*top;
     y+=.0048*top*crown;
    }else if(h<.15){
-    const face=fall(z,.025,.116),eye=wave(h,.064,.017)*face,jaw=wave(h,.107,.02)*face,cheek=wave(h,.079,.024)*face;
-    x*=1+.091*val(0)*jaw+.055*val(5)*cheek+.068*val(10)*eye;
-    y+=.004*val(15)*eye+.006*val(20)*jaw;
-    z+=.009*val(25)*jaw+.004*val(5)*cheek;
+    // Bind-space proportions, all layers follow the same displacement field.
+    const u=Math.abs(x)/top,face=fall(z/top,.029,.068);
+    const axis=male?.061:.065,eye=wave(h,axis,.014)*face;
+    const cheek=wave(h,axis+.014,.018)*face,jaw=wave(h,axis+.039,.021)*face;
+    const nose=wave(h,axis+.02,.012)*wave(u,0,.009)*face;
+    const mouth=wave(h,axis+.035,.009)*wave(u,0,.021)*face;
+    const socket=wave(u,.018,.014)*eye;
+    x*=1+((male?-.026:-.064)+.038*val(0))*jaw+(.024*val(5)-.012)*cheek
+       +(.018*val(10)-.014)*eye-(.098+.044*val(15))*nose;
+    y+=top*(.0026*jaw+(.0034+.0006*val(20))*mouth*fall(u,.004,.015)
+       +socket*((axis-h)*.06+.0015*fall(u,.015,.028))+.0011*nose);
+    z+=top*(.0016*val(25)*jaw+.001*val(5)*cheek+.0011*nose);
+    if(o.name.startsWith('Eyebrows_')){
+     y+=top*(.0006+.0011*wave(u,.022,.009)+.0023*wave(u,.009,.007));
+     z+=top*.0007;
+    }
     if(skin){
-     const beard=male&&seed%3!==0?fall(h,.091,.11)*(1-fall(h,.12,.135))*face*(.34+.14*val(5)):0;
-     const blush=cheek*wave(Math.abs(x),.043,.022)*(.12+.08*val(10));
-     const shade=1-beard-.09*eye;
+     const beard=male&&seed%3!==0?fall(h,.088,.11)*(1-fall(h,.12,.135))*face*(.19+.08*val(5)):0;
+     const blush=cheek*wave(u,.023,.012)*(.06+.025*val(10));
+     const shade=1-beard+.13*socket+.05*cheek;
      // A short undercut on the actual scalp closes alpha gaps through turns.
      const hairline=.026+.052*(1-fall(z/top,-.008,.065))+.012*fall(Math.abs(x/top),.028,.045);
      const cap=look.hair==='bald'||look.hair.includes('cap')?0:1-fall(h,hairline-.006,hairline+.004);
@@ -177,6 +189,19 @@ export function detail(person,cast,look){
   if(skin){
    geo.setAttribute('color',new T.BufferAttribute(colors,3));
    for(const m of [o.material].flat()){m.vertexColors=true;m.needsUpdate=true}
+  }
+  if(/^Eyebrows_|^Eyelashes_/.test(o.name)){
+   for(const m of [o.material].flat()){
+    m.transparent=true;m.alphaTest=.035;m.opacity=o.name.startsWith('Eyebrows_')?.79:.64;m.depthWrite=false;m.needsUpdate=true;
+   }
+  }
+  if(o.name.startsWith('Eyes_'))for(const m of [o.material].flat()){
+   m.roughness=.26;m.emissive.setHex(0x0a0b0c);m.needsUpdate=true;
+   // A compact corneal reflection that follows the eye in camera space.
+   m.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace("#include <opaque_fragment>",`
+     vec3 glint=normalize(vec3(-.23,.29,1.));
+     outgoingLight+=vec3(.9,.92,1.)*pow(max(dot(normal,glint),0.),175.);
+     #include <opaque_fragment>`)};
   }
   geo.computeBoundingBox();geo.computeBoundingSphere()
  })

@@ -278,9 +278,6 @@ export class WardrobeCharacter {
   // than randomly stretching the entire actor. Eyes/brows/lashes share the
   // same transforms; skull/hairline and neck remain fixed.
   styleFace(id, hairShape) {
-    let hash = 2166136261;
-    for (const c of String(id)) hash = Math.imul(hash ^ c.charCodeAt(0), 16777619);
-    const val = n => (((hash >>> n) & 31) / 31 - 0.5) * 2;
     let top = 0;
     this.root.traverse(o => {
       if (o.isSkinnedMesh && o.name.startsWith('SkinBody')) {
@@ -296,16 +293,7 @@ export class WardrobeCharacter {
       const geo = o.geometry.clone(), p = geo.attributes.position;
       for (let i = 0; i < p.count; i++) {
         let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-        if (facial) {
-          const rel = (top-y)/top;
-          // Localised cheek, jaw and nose shaping; smooth falloff at neck.
-          const cheek = Math.exp(-Math.pow((rel-0.077)/0.025,2));
-          const jaw = Math.exp(-Math.pow((rel-0.11)/0.018,2));
-          const nose = Math.exp(-Math.pow((rel-0.088)/0.019,2)) * Math.exp(-Math.pow(x/(top*0.024),2));
-          const front = THREE.MathUtils.smoothstep(z, top*0.035, top*0.085);
-          x *= 1 + cheek * val(0) * 0.055 + jaw * val(5) * 0.075;
-          z += front * nose * val(10) * top * 0.004;
-        } else {
+        if (hair) {
           const fall = THREE.MathUtils.smoothstep(top-y, top*0.04, top*0.24);
           if (hairShape === 'waves') x += Math.sin((top-y)*24 + x*18) * 0.018 * fall;
           if (hairShape === 'low-tail') { y -= 0.035*fall; z -= 0.025*fall; }
