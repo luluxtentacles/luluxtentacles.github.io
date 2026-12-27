@@ -1,4 +1,4 @@
-import {detail,uniform,helmet} from './urban-cast.js?v=3';
+import {detail,portraits,portraitTone,uniform,helmet} from './urban-cast.js?v=portrait1';
 // V5 modular cast service: preloads the fitted character/weapon templates in
 // loadModels(), then spawns clones synchronously from createPersonRig().
 import * as THREE from 'three';
@@ -61,6 +61,7 @@ export function loadModels(onProgress = () => {}) {
         return r.json();
       }),
     ]);
+    await portraits;
     const entries = new Map();
     for (const e of ROLES) if (!entries.has(e.cast.id)) entries.set(e.cast.id, e);
     const looks = new Map();
@@ -93,7 +94,7 @@ export function loadModels(onProgress = () => {}) {
       }),
       ...Array.from(entries.values(), ({ cast, role }) => async () => {
         const look = looks.get(cast.id);
-        const person = await wardrobe.create(look.body, { outfit: look.outfit, hair: look.hair, tone: look.tone });
+        const person = await wardrobe.create(look.body, { outfit: look.outfit, hair: look.hair, tone: portraitTone(cast,look) });
         person.setColors({ hair: look.hairTint, clothing: look.clothingTint });
         person.styleFace(look.face, look.hairShape);
         applyCivilianTextile(person.root,look.pattern);detail(person,cast,look);
