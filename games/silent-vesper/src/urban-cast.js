@@ -122,114 +122,113 @@ export function portraitTone(cast,look){
  return [.16,.42,.64,.96,.08,.32,.38,.12,.35,.55,.77,.98,.16,.48,.52,.25][identity(cast,look)]
 }
 // A new face surface in millimetres per metre of rig height.
-const faces=new Map();
-function surface(body,slot){
-
- const male=slot>=8,variant=slot%8;
- const [depth,eye,width]={
- f_urban:[87,65,1],f_athletic:[82,64,.98],f_professional:[91,66,1.01],
- m_urban:[89,63,1],m_veteran:[86,63,1],m_heavy:[86,62,.97]
+import hm08 from './hm08-face.js';
+// Per-portrait MakeHuman target weights, in hm08-face column order.
+// Depth, width, tip, septum, zygoma, cheek, chin depth/width/height, mouth, bow, lips.
+const fits=[
+ [-.18,-.18,.06,.12,.16,.14,.1,-.22,-.1,.06,.12,.15,.12],
+ [-.14,.13,.08,.2,.05,.17,.01,-.1,-.05,.23,.08,.18,.2],
+ [.08,-.16,-.05,.01,.11,-.04,.08,-.14,-.09,.17,.22,.21,.13],
+ [-.21,.35,.31,.15,.18,.15,.17,.02,-.05,.38,.08,.39,.35],
+ [-.32,-.14,.15,.23,.04,.19,.13,-.12,-.15,.22,.16,.19,.06],
+ [.03,-.23,-.12,.02,.09,.07,.09,-.21,-.1,.14,.23,.18,.24],
+ [-.11,.04,.09,.19,.21,.01,.05,-.07,-.08,.24,.15,.25,.11],
+ [-.24,-.19,.01,.18,.04,.24,.06,-.19,-.13,.07,.2,.08,.17],
+ [-.09,.05,.11,.07,.18,-.04,.19,.14,-.01,.14,.09,.06,.04],
+ [-.11,.21,.07,.04,.06,.1,.12,.21,-.05,.18,.04,.17,.09],
+ [.12,-.01,-.12,-.04,.14,-.13,.21,.04,.02,.21,.07,.05,.18],
+ [-.16,.42,.23,.03,.12,.13,.23,.13,-.01,.4,.02,.3,.26],
+ [.09,-.1,.02,-.03,.11,-.09,.25,.16,.02,.24,.02,-.06,.01],
+ [.16,.13,.04,-.1,.06,-.07,.19,.18,.03,.14,.11,.07,.07],
+ [-.04,.08,.01,.11,.21,-.03,.15,.09,-.06,.26,.05,.17,.11],
+ [-.13,-.12,.04,.14,.13,.06,.12,-.12,-.06,.1,.1,.09,.12]
+];
+// V5 outfits have independently reduced topology. Transfer deltas through the
+// retained UVs instead of assuming equal vertex indices across different GLBs.
+const buckets=new Map();
+for(const row of hm08){
+ const key=Math.floor(row[0]/360)*512+Math.floor(row[1]/360);
+ if(!buckets.has(key))buckets.set(key,[]);
+ buckets.get(key).push(row)
+}
+function shape(geo,slot,body,top){
+ const {position:p,uv}=geo.attributes,paint=new Float32Array(3*p.count);
+ const [eye,lip,chin]={
+  f_urban:[66,106,134],f_athletic:[65,101,129],f_professional:[66,105,133],
+  m_urban:[63,103,134],m_veteran:[63,105,137],m_heavy:[63,102,131]
  }[body];
- const eyePixel=[117,118,116,117,112,109,112,112,100,101,99,101,102,99,99,102][slot];
- const lipPixel=[232,230,224,231,227,225,224,229,218,216,211,212,218,214,215,220][slot];
- const span=male?40:38;
- const jaw=[-.04,.03,-.02,.04,.05,-.03,.02,-.05][variant];
- const bridge=[.8,.93,1.04,.82,1.05,1.1,1,.85][variant];
- const size=v=>41*width*(1+(jaw-(male?.08:.15))*fall(v,22,57));
- // Lower jaw heights measured on the six bind poses. Curve the edge
- // upward at the sides, then round the underside back toward the throat.
- const bottom=({f_urban:135,f_athletic:130,f_professional:132,m_urban:134,m_heavy:131,m_veteran:137})[body]-eye;
- const edge=a=>bottom-23*a*a;
- const lift=(a,v)=>fall(v,span+1,bottom)*(male?3.6:4.1)*(1-.55*a*a);
- // Landmark coordinates are thousandths of bind height, measured from the pupil line.
- const pupil=[16.3,16.7,16.6,17.2,17,16.8,16.5,16.1][variant];
- const aperture=[2.5,2.9,3,2.8,2.9,3.1,2.8,2.4][variant]*(male?.83:1);
- const wing=[7,7.6,7.1,8.6,6.5,6.9,7.3,7.1][variant];
- const tip=male?21:20,lipWidth=[13,14,13.6,15,14,13.7,14,12.8][variant];
- const full=[1,.98,1.08,1.19,.89,1.12,.98,.95][variant];
- function sculpt(a,v){
-  const x=a*size(v),u=Math.abs(x),b=(c,w)=>wave(v,c,w),l=(c,w)=>wave(u,c,w);
-  const taper=Math.max(0,(v-edge(a)+16)/17);
-  let z=depth+1.5-15*a*a-12*a**6-6*b(-36,11)-13*taper*taper;
-  // Brow arch, outer orbital rim and zygomatic arch.
-  const dx=u-pupil,arch=-9-2*l(pupil+4,7);
-  z+=(male?3.6:2.7)*b(arch,5.7)*l(15,14)-5.6*b(0,8.2)*l(pupil,11);
-  z+=4.1*b(12-.24*dx,10)*l(24,10)-1.7*b(31,12)*l(26,8);
-  // A convex cornea sits inside two curved lid margins and an upper fold.
-  const opening=Math.sqrt(Math.max(0,1-(dx/9.2)**2)),tilt=-.105*dx;
-  const upper=tilt-aperture*opening,lower=tilt+.86*aperture*opening;
-  const ends=1-fall(Math.abs(dx),7.3,10);
-  z+=3.85*l(pupil,7.5)*b(tilt,5.1)+ends*(.89*b(upper,1.04)+.63*b(lower,1.2)-.78*b(upper-2,1.24));
-  z+=1.15*b(lower+2,2.6)*l(pupil,9);
-  // Nasal root, bridge, tip, alar wings and recessed nostrils.
-  const ridge=fall(v,-9,tip)*(1-fall(v,tip,tip+7.5));
-  z+=bridge*(2.3*b(-3,10)*l(0,6)+9.6*ridge*l(0,5.8)+4.5*b(tip,5.2)*l(0,5.6));
-  z+=5.1*b(tip+2,3.7)*l(wing,3.5)-2.1*b(tip+4,1.15)*l(wing*.68,1.85);
-  z+=2.3*b(tip+5,2)*l(0,2.2)-.95*b(tip+2,4)*l(wing+3.9,1.7);
-  // Fold the profile back beneath the nose; the underside shares the tip vertices.
-  let y=v-lift(a,v)+l(0,5)*(.52*b(tip,2.7)-.98*b(tip+4,1.65));
-  const mouth=1-fall(u,lipWidth*.62,lipWidth+1.6);
-  const line=span-.95*l(lipWidth,3)+.48*l(0,2.4);
-  const bow=line-2.1-.91*l(3.4,2.1);
-  z+=3.25*b(span-3,12)*l(0,18)+.65*b(span-7,4)*(l(2.1,1.2)-l(0,1.2));
-  z+=mouth*(full*(1.75*b(bow,2.5)+1.95*b(line+2.6,2.6))-.74*b(line,.91));
-  z-=.6*b(line,2.7)*l(lipWidth,2.2);
-  z+=l(0,14)*(-1.1*b(span+8,3)+2.5*b(span+15,7.5));
-  return {z,y}
+ const iris=[117,118,116,117,112,109,112,112,100,101,99,101,102,99,99,102][slot];
+ const seam=[232,230,224,231,227,225,224,229,218,216,211,212,218,214,215,220][slot];
+ const weights=fits[slot];
+ for(let i=0;i<p.count;i++){
+  const x=1000*p.getX(i)/top,h=1000*(1-p.getY(i)/top),z=1000*p.getZ(i)/top,u=Math.abs(x);
+  if(h<21||h>149||z<30||u>53)continue;
+  const s=uv.getX(i)*1e5,t=uv.getY(i)*1e5;
+  const key=Math.floor(s/360)*512+Math.floor(t/360);
+  let dx=0,dy=0,dz=0,total=0;
+  for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){
+   const near=buckets.get(key+a*512+b);if(!near)continue;
+   for(const r of near){
+    const d=(s-r[0])**2+(t-r[1])**2;
+    if(d>=360**2)continue;
+    const w=(1-d/129600)**2/(d+1200);
+    total+=w;
+    for(let k=2;k<r.length;k+=4){
+     const scale=w*weights[r[k]];
+     dx+=scale*r[k+1];dy+=scale*r[k+2];dz+=scale*r[k+3]
+    }
+   }
+  }
+  if(total){
+   const scale=.0001/total;
+   p.setXYZ(i,p.getX(i)+scale*dx,p.getY(i)+scale*dy,p.getZ(i)+scale*dz)
+  }
+  const jaw=fall(h,lip,chin),limit=95-45*jaw;
+  const px=157+x*3.06/Math.pow(1+(x*3.06/limit)**8,.125);
+  const py=h<=lip?iris+(h-eye)*(seam-iris)/(lip-eye):seam+(h-lip)*(291-seam)/(chin-lip);
+  const socket=wave(u,17,12)*wave(h,eye,4.6);
+  const mix=fall(z,47,73)*fall(h,31,48)*(1-fall(h,chin-9,chin))*(1-fall(u,24-10*jaw,37-12*jaw))*(1-fall(socket,.14,.4));
+  paint.set([(slot%4+px/313.5)/4,1-(Math.floor(slot/4)+T.MathUtils.clamp(py,5,290)/313.5)/4,mix],i*3)
  }
- // Underlying skin only needs a clearance envelope below the detailed features.
- const relief=(a,v)=>sculpt(a,v).z-1.25*wave(v,0,10)-3*wave(v,tip,8)-2*wave(v,span,6);
- return {eye,eyePixel,lipPixel,span,pupil,aperture,lipWidth,size,sculpt,relief,edge,lift,bottom}
+ geo.setAttribute('portraitUV',new T.BufferAttribute(paint,3));
 }
-function buildFace(body,slot,joint,top){
- const key=body+':'+slot+':'+joint+':'+top;
- if(faces.has(key))return faces.get(key);
- const {eye,eyePixel,lipPixel,span,pupil,aperture,lipWidth,size,sculpt,relief,edge,lift,bottom}=surface(body,slot);
- const g=new T.BufferGeometry(),pos=[],uv=[],rgba=[],indices=[],weights=[],tri=[],hit=[];
- // Closely spaced rings at eyelids, nose tip and lips; sparse forehead and jaw.
- const levels=[-36,-30,-24,-19,-15,-12,-10,-8,-6,-5,-4,-3,-2,-1,0,1,2,3,4,5,6,8,10,13,16,18,19,20,21,22,23,24,25,26,27,29,31,
-  span-6,span-5,span-4,span-3,span-2,span-1,span,span+1,span+2,span+3,span+4,span+5,span+6,span+8,span+10,53,56,59,62,65,68,71,74];
- const cols=56,rows=levels.length-1;
- for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
-  const t=i/cols*2-1,a=t*(.77+.23*t*t),level=levels[j];
-  // Align rows to the curved lid and lip margins. Keep the atlas registered
-  // in the same coordinates as the surface at each sample.
-  const d=Math.abs(a*size(0))-pupil;
-  const lid=aperture*Math.sqrt(Math.max(0,1-(d/9.2)**2));
-  const bend=(-.105*d+(lid-2.7)*Math.max(-1,Math.min(1,level/3)))*(1-fall(Math.abs(d),6,9.5));
-  const v=level+bend*wave(level,0,5.5)+wave(level,span,4)*(.48*wave(a*size(span),0,2.4)-.95*wave(Math.abs(a*size(span)),lipWidth,3));
-  const x=a*size(v),{z,y}=sculpt(a,v),b=(c,w)=>wave(v,c,w),l=(c,w)=>wave(Math.abs(x),c,w);
-  pos.push(x/1000,1-(eye+y)/1000,z/1000);
-  const taper=fall(v,span+3,bottom),limit=94-14*fall(v,22,52)-38*taper;
-  const px=157+x*3.02/Math.pow(1+Math.pow(x*3.02/limit,8),.125);
-  const py=eyePixel+Math.min(v,span)*(lipPixel-eyePixel)/span+Math.max(0,v-span)*(292-lipPixel)/(bottom-span-2);
-  uv.push((slot%4+T.MathUtils.clamp(px,55,258)/313.5)/4,1-(Math.floor(slot/4)+T.MathUtils.clamp(py,5,289)/313.5)/4);
-  const fade=fall(v,-34,-19)*(1-fall(v,edge(a)-7,edge(a)+1))*(1-fall(Math.abs(a),.63-.13*taper+.133*b(0,8),.90-.17*taper+.05*b(0,8)));
-  rgba.push(1.12,1.10,1.08,fade);
-  indices.push(joint,0,0,0);weights.push(1,0,0,0);
-  hit.push(.0016*a*b(span,6),.0019*b(span,6)*l(0,15)-.002*b(-9,6)*l(12,12),0);
-  const n=j*(cols+1)+i;
-  if(i&&j)tri.push(n-cols-2,n-1,n,n-cols-2,n,n-cols-1)
- }
- for(const [attr,data,size] of [['position',pos,3],['uv',uv,2],['color',rgba,4],['skinWeight',weights,4]])g.setAttribute(attr,new T.Float32BufferAttribute(data,size));
- g.setAttribute('skinIndex',new T.Uint16BufferAttribute(indices,4));g.setIndex(tri);g.computeVertexNormals();
- const delta=new T.Float32BufferAttribute(hit,3);delta.name='HitGrimace';g.morphTargetsRelative=true;g.morphAttributes.position=[delta];
- g.scale(top,top,top);faces.set(key,g);return g;
+function paintSkin(m){
+ m.onBeforeCompile=shader=>{
+  shader.uniforms.portraitMap={value:atlas};
+  shader.vertexShader='attribute vec3 portraitUV; varying vec3 portrait;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nportrait=portraitUV;');
+  shader.fragmentShader='uniform sampler2D portraitMap; varying vec3 portrait;\n'+shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+   vec3 detail=texture2D(portraitMap,portrait.xy).rgb;
+   diffuseColor.rgb=mix(diffuseColor.rgb,detail*1.12,portrait.z*.92);`);
+ };
+ m.needsUpdate=true
 }
-function attachFace(mesh,cast,look,top){
- const joint=mesh.skeleton.bones.findIndex(b=>b.name==='head');
- if(joint<0)throw Error('Missing head joint '+look.body);
- const geo=buildFace(look.body,identity(cast,look),joint,top);
- const m=new T.MeshStandardMaterial({map:atlas,roughness:.81,vertexColors:true,transparent:true,alphaTest:.01});
- const panel=new T.SkinnedMesh(geo,m);panel.name='Portrait';panel.frustumCulled=false;
- panel.bind(mesh.skeleton,mesh.bindMatrix.clone());mesh.add(panel);
+function fitEyes(m,slot){
+ const iris=new T.Color([0x48342a,0x513b30,0x402f26,0x362721,0x526975,0x5c4830,0x65553b,0x473329,
+   0x45332b,0x493125,0x322620,0x34241e,0x536975,0x59432b,0x514131,0x41302b][slot]);
+ m.roughness=.29;
+ m.onBeforeCompile=shader=>{
+  shader.uniforms.irisTint={value:iris};
+  shader.fragmentShader='uniform vec3 irisTint;\n'+shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+    // V5 low-poly eye atlas has two circular iris islands. Preserve the radial fibres.
+    vec2 q=(vMapUv-(vMapUv.x>.5?vec2(.706,.299):vec2(.289,.709)))/.116;
+    float r=length(q);
+    vec3 fibre=irisTint*(.51+4.1*diffuseColor.r);
+    fibre*=.36+.64*(1.-smoothstep(.64,.84,r));
+    fibre=mix(vec3(.006,.005,.005),fibre,smoothstep(.36,.46,r));
+    diffuseColor.rgb=mix(fibre,diffuseColor.rgb, smoothstep(.85,.99,r))*(.58+.42*smoothstep(-.75,.15,q.y));
+  `).replace('#include <opaque_fragment>',`
+    vec2 lightDelta=q-vec2(-.29,-.31);
+    outgoingLight+=vec3(.49,.56,.6)*exp(-dot(lightDelta,lightDelta)*39.);
+    #include <opaque_fragment>`);
+ };
+ m.needsUpdate=true
 }
 export function detail(person,cast,look){
  const seed=hash(cast.id+'-vesper'),val=n=>((seed>>>n)&31)/15.5-1;
  let top=0;
  person.root.traverse(o=>{if(o.name.startsWith('SkinBody')){o.geometry.computeBoundingBox();top=Math.max(top,o.geometry.boundingBox.max.y)}});
  const tint=new T.Color(look.hairTint);
- const patch=surface(look.body,identity(cast,look));
+ const slot=identity(cast,look);
  const male=look.body.startsWith('m_');
  const style=look.hairShape||(['sweep','crest','quiff','fade','curl','wedge'][seed%6]);
  person.root.traverse(o=>{
@@ -254,7 +253,14 @@ export function detail(person,cast,look){
   }
   const hair=o.name.startsWith('Hair_'),skin=o.name.startsWith('SkinBody');
   if(!top||!(skin||hair||/^(Eyes_|Eyebrows_|Eyelashes_)/.test(o.name)))return;
-  if(!skin&&!hair){o.visible=false;return}
+  if(!skin&&!hair){
+   if(o.name.startsWith('Eyebrows_'))o.visible=false;
+   for(const m of [o.material].flat()){
+    if(o.name.startsWith('Eyelashes_')){m.transparent=true;m.alphaTest=.06;m.opacity=.77;m.depthWrite=false}
+    if(o.name.startsWith('Eyes_')){fitEyes(m,slot)}
+   }
+   return
+  }
   if(hair&&look.hair.includes('cap'))return;
   const geo=o.geometry=o.geometry.clone(),p=geo.attributes.position,colors=skin?new Float32Array(p.count*3).fill(1):null;
   for(let i=0;i<p.count;i++){
@@ -277,11 +283,6 @@ export function detail(person,cast,look){
     if(skin){
      const shade=1,blush=0;
      // Recess the original surface under the new relief, keeping the jaw seam.
-     const v=h*1000-patch.eye,a=Math.abs(x/top)*1000/patch.size(v);
-     const mask=fall(v,-33,-18)*(1-fall(v,patch.edge(a)-1,patch.edge(a)+6))*(1-fall(a,.69-.1*wave(v,0,9),.98-.1*wave(v,0,9)))*fall(z/top,.045,.068);
-     const target=mask>0?top*(patch.relief(a,v)-2.9)/1000:z;
-     y+=top*.001*patch.lift(a,v)*fall(z/top,.032,.064)*(1-fall(a,.72,1.05));
-     z+=mask*(target-z);
      // A short undercut on the actual scalp closes alpha gaps through turns.
      const hairline=.026+.052*(1-fall(z/top,-.008,.065))+.012*fall(Math.abs(x/top),.028,.045);
      const cap=look.hair==='bald'||look.hair.includes('cap')?0:1-fall(h,hairline-.006,hairline+.004);
@@ -292,10 +293,10 @@ export function detail(person,cast,look){
    p.setXYZ(i,x,y,z)
   }
   if(skin){
+   shape(geo,slot,look.body,top);
    geo.setAttribute('color',new T.BufferAttribute(colors,3));
-   for(const m of [o.material].flat()){m.vertexColors=true;m.needsUpdate=true}
+   for(const m of [o.material].flat()){m.vertexColors=true;paintSkin(m)}
   }
-  if(skin)attachFace(o,cast,look,top);
   geo.computeBoundingBox();geo.computeBoundingSphere()
  })
 }

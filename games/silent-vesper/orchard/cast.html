@@ -8,7 +8,7 @@ body{margin:0;background:#1b2530;color:#f6f2e8;font:14px system-ui;overflow:hidd
 <footer><span id="label">Loading fitted models…</span><nav hidden id="panel"><button id="prev">←</button><select id="list" aria-label="Character"></select><button id="next">→</button><button id="walk">Walk</button><button id="crop">Face</button><button id="clay" aria-pressed="false">Clay</button><button id="gear">Armour</button></nav></footer>
 <script type="module">
 import * as T from 'three';
-import {loadModels,createPersonRig,setAnim,poseArmedArms} from '../src/characters.js?v=sculpt1';
+import {loadModels,createPersonRig,setAnim,poseArmedArms} from '../src/characters.js?v=hm08v1';
 import {ROLES} from '../src/cast-looks.js?v=sv107';
 import {describeAppearance} from '../src/appearance.js?v=sv107';
 const $=id=>document.getElementById(id),label=$('label'),list=$('list');
@@ -20,14 +20,14 @@ const roles=[...ROLES.filter(r=>r.cast.id.startsWith('city')),...ROLES.filter(r=
 let walking=false;let rig,face=false,yaw=0,tier=1,armed;
 const tiers=['light','medium','heavy'];
 let clay=false;
-const grey=new T.MeshStandardMaterial({color:0xc5c2bc,roughness:.85,transparent:true,vertexColors:true,alphaTest:.01});
+
 const opaqueGrey=new T.MeshStandardMaterial({color:0xc5c2bc,roughness:.85});
 const original=new WeakMap();
 function inspect(){
  rig.root.traverse(o=>{
-  if(!o.isMesh||!(o.name==='Portrait'||o.name.startsWith('SkinBody')))return;
+  if(!o.isMesh||!o.name.startsWith('SkinBody'))return;
   if(!original.has(o))original.set(o,o.material);
-  o.material=clay?(o.name==='Portrait'?grey:opaqueGrey):original.get(o);
+  o.material=clay?opaqueGrey:original.get(o);
  });
  $('clay').setAttribute('aria-pressed',String(clay));
  $('clay').textContent=clay?'Texture':'Clay';
@@ -55,7 +55,10 @@ async function init(){
  $('crop').onclick=()=>{face=!face;$('crop').textContent=face?'Full body':'Face'};
  $('clay').onclick=()=>{clay=!clay;if(clay)face=true;inspect()};
  $('gear').onclick=()=>{tier=(tier+1)%3;show(list.selectedIndex)};
- show(0);renderer.setAnimationLoop(()=>{
+ const requested=new URLSearchParams(location.search).get('face');
+ const selected=roles.findIndex(r=>r.cast.id===requested);
+ face=selected>=0;
+ show(face?selected:0);renderer.setAnimationLoop(()=>{
  const dt=Math.min(.04,clock.getDelta());rig.root.rotation.y=yaw;rig.mixer.update(dt);if(armed)poseArmedArms(rig,dt,.15);
  const height=roles[list.selectedIndex].cast.height||1.76;
  camera.position.set(0,face?height*.92:height*.5,face?1.03:height*2.46);renderer.render(scene,camera)
