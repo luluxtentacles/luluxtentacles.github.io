@@ -136,33 +136,38 @@ function surface(body,slot){
  const jaw=[-.04,.03,-.02,.04,.05,-.03,.02,-.05][variant];
  const bridge=[.8,.93,1.04,.82,1.05,1.1,1,.85][variant];
  const size=v=>41*width*(1+(jaw-(male?.08:.15))*fall(v,22,57));
+ // Lower jaw heights measured on the six bind poses. Curve the edge
+ // upward at the sides, then round the underside back toward the throat.
+ const bottom=({f_urban:135,f_athletic:130,f_professional:132,m_urban:134,m_heavy:131,m_veteran:137})[body]-eye;
+ const edge=a=>bottom-23*a*a;
+ const lift=(a,v)=>fall(v,span+1,bottom)*(male?3.6:4.1)*(1-.55*a*a);
  function relief(a,v){
   const x=a*size(v);
   const u=Math.abs(x),b=(c,w)=>wave(v,c,w),l=(c,w)=>wave(u,c,w);
-  const taper=fall(v,55,73);
-  let z=depth+1.7-12*a*a-15*a**6-6*b(-36,10)-taper*(12+14*a*a);
+  const taper=Math.max(0,(v-edge(a)+16)/17);
+  let z=depth+1.7-12*a*a-15*a**6-6*b(-36,10)-13*taper*taper;
   z+=1.35*b(-10,5)*l(16,15)-3.2*b(0,6)*l(16,10)+2.6*b(12,10)*l(23,11);
   z+=bridge*(7*b(13,16)*l(0,5.7)+7*b(21,5)*l(0,5))+4*b(23,4)*l(7,3);
-  z+=l(0,17)*(2.3*b(32,10)+2.1*b(span-2,2.2)+2.4*b(span+3,2.6)-.6*b(span+8,3)+1.35*b(54,7));
+  z+=l(0,17)*(2.3*b(32,10)+2.1*b(span-2,2.2)+2.4*b(span+3,2.6)-1.0*b(span+7,3.8)+1.25*b(span+15,7));
   return z
  }
- return {eye,eyePixel,lipPixel,span,size,relief}
+ return {eye,eyePixel,lipPixel,span,size,relief,edge,lift,bottom}
 }
 function buildFace(body,slot,joint,top){
  const key=body+':'+slot+':'+joint+':'+top;
  if(faces.has(key))return faces.get(key);
- const {eye,eyePixel,lipPixel,span,size,relief}=surface(body,slot);
+ const {eye,eyePixel,lipPixel,span,size,relief,edge,lift,bottom}=surface(body,slot);
  const g=new T.BufferGeometry(),pos=[],uv=[],rgba=[],indices=[],weights=[],tri=[],hit=[];
  const cols=32,rows=42;
  for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
   const a=(i/cols*2-1),v=j/rows*108-36,h=eye+v;
   const x=a*size(v),z=relief(a,v),u=Math.abs(x),b=(c,w)=>wave(v,c,w),l=(c,w)=>wave(u,c,w);
-  pos.push(x/1000,1-h/1000,z/1000);
-  const taper=fall(v,55,73),limit=94-20*fall(v,22,52)-26*fall(v,51,65);
+  pos.push(x/1000,1-(h-lift(a,v))/1000,z/1000);
+  const taper=fall(v,span+3,bottom),limit=94-14*fall(v,22,52)-38*taper;
   const px=157+x*3.02/Math.pow(1+Math.pow(x*3.02/limit,8),.125);
-  const py=eyePixel+Math.min(v,span)*(lipPixel-eyePixel)/span+Math.max(0,v-span)*2.47;
+  const py=eyePixel+Math.min(v,span)*(lipPixel-eyePixel)/span+Math.max(0,v-span)*(292-lipPixel)/(bottom-span-2);
   uv.push((slot%4+T.MathUtils.clamp(px,55,258)/313.5)/4,1-(Math.floor(slot/4)+T.MathUtils.clamp(py,5,289)/313.5)/4);
-  const fade=fall(v,-34,-19)*(1-fall(v,50,66))*(1-fall(Math.abs(a),.61-.28*taper,.89-.30*taper));
+  const fade=fall(v,-34,-19)*(1-fall(v,edge(a)-7,edge(a)+1))*(1-fall(Math.abs(a),.63-.13*taper,.90-.17*taper));
   rgba.push(1.12,1.10,1.08,fade);
   indices.push(joint,0,0,0);weights.push(1,0,0,0);
   hit.push(.0016*a*b(span,6),.0019*b(span,6)*l(0,15)-.002*b(-9,6)*l(12,12),0);
@@ -236,8 +241,9 @@ export function detail(person,cast,look){
      const shade=1,blush=0;
      // Recess the original surface under the new relief, keeping the jaw seam.
      const v=h*1000-patch.eye,a=Math.abs(x/top)*1000/patch.size(v);
-     const mask=fall(v,-33,-18)*(1-fall(v,51,67))*(1-fall(a,.69,.98))*fall(z/top,.045,.068);
+     const mask=fall(v,-33,-18)*(1-fall(v,patch.edge(a)-1,patch.edge(a)+6))*(1-fall(a,.69,.98))*fall(z/top,.045,.068);
      const target=top*(patch.relief(a,v)-2.9)/1000;
+     y+=top*.001*patch.lift(a,v)*fall(z/top,.032,.064)*(1-fall(a,.72,1.05));
      z+=mask*(target-z);
      // A short undercut on the actual scalp closes alpha gaps through turns.
      const hairline=.026+.052*(1-fall(z/top,-.008,.065))+.012*fall(Math.abs(x/top),.028,.045);
