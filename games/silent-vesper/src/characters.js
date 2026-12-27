@@ -1,8 +1,8 @@
-import {detail,uniform,helmet} from './urban-cast.js?v=1';
+import {detail,uniform,helmet} from './urban-cast.js?v=2';
 // V5 modular cast service: preloads the fitted character/weapon templates in
 // loadModels(), then spawns clones synchronously from createPersonRig().
 import * as THREE from 'three';
-import { buildGaitClips } from './gait.js?v=sv120';
+import { buildGaitClips } from './gait.js?v=urban2';
 import { ROLES, ARMED_ROLES, lookFor, fittedLook } from './cast-looks.js?v=sv107';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import { CHAR_SCALE, clamp } from './config.js?v=sv175';
@@ -201,7 +201,7 @@ export function createPersonRig(cast, height, opts = {}) {
   if(opts.armourClass==='heavy'&&/^e[0-9]+$/.test(cast.id))helmet(model,bones,cast.id);
   const mixer = new THREE.AnimationMixer(model);
   const actions = {};
-  for (const nm of ['Idle', 'IdleLook', 'IdleTalk', 'IdleCheck', 'Walk', 'Run', 'StrafeL', 'StrafeR', 'Vault', 'Alert', 'Death', 'SitDown']) {
+  for (const nm of ['Idle', 'IdleLook', 'IdleTalk', 'IdleCheck', 'Stroll', 'Walk', 'Run', 'StrafeL', 'StrafeR', 'Vault', 'Alert', 'Death', 'SitDown']) {
     if (tpl.clips[nm]) actions[nm] = mixer.clipAction(tpl.clips[nm]);
   }
   const rig = { root, model, bones, mixer, actions, gait: tpl.gait, crouch:tpl.crouch, modelScale: height / tpl.height * (opts.charScale ?? CHAR_SCALE), animName: null, weaponRig: null, rifle: null };
@@ -242,10 +242,11 @@ export function setAnim(rig, name, opts) {
     else prev.fadeOut(0.16);
   }
   const next = rig.actions[name];
-  const stridePhase = prev && ['Walk','Run','StrafeL','StrafeR'].includes(rig.animName) && ['Walk','Run','StrafeL','StrafeR'].includes(name)
+  const stridePhase = prev && ['Stroll','Walk','Run','StrafeL','StrafeR'].includes(rig.animName) && ['Stroll','Walk','Run','StrafeL','StrafeR'].includes(name)
     ? (prev.time / prev.getClip().duration) % 1 : null;
   next.reset();
   if (stridePhase != null) next.time = stridePhase * next.getClip().duration;
+  else if ((name==='Walk'||name==='Stroll') && Number.isFinite(rig.idlePhase)) next.time=rig.idlePhase*next.getClip().duration;
   else if (name.startsWith('Idle') && Number.isFinite(rig.idlePhase)) next.time=rig.idlePhase*next.getClip().duration;
   next.enabled = true;
   next.setEffectiveWeight(1);
@@ -304,7 +305,7 @@ export function updateLocomotion(rig, speed, dt, moving, strafe = null) {
   if (moving) {
     const name = strafe && rig.actions[strafe]
       ? strafe
-      : (speed >= (rig.animName === 'Run' ? 1.9 : 2.15) && rig.actions.Run ? 'Run' : 'Walk');
+      : (speed >= (rig.animName === 'Run' ? 1.9 : 2.15) && rig.actions.Run ? 'Run' : !rig.weaponRig && rig.actions.Stroll && speed < (rig.animName==='Stroll'?1.01:.84) ? 'Stroll' : 'Walk');
     const nominal = (rig.gait[name] || 1.25) * rig.modelScale;
     setAnim(rig, name, { rate: clamp(speed / nominal, 0.12, 2.65) });
   }

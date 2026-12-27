@@ -14,12 +14,20 @@ const rows=[
  ['m_urban','worker','short03','sweep','black',0x1e1817,'ochre',0xb77932,'tweed'],
  ['f_professional','blouse','braid01','side-braid','auburn',0x91432c,'mint',0x76b4a5,'chevron'],
  ['m_heavy','buttonup','short01','crest','grey',0xa5a7a7,'blue',0x417db1,'plaid'],
- ['f_athletic','street','long01','curl','black',0x261f21,'lavender',0x9374b5,'petal']
+ ['f_athletic','street','long01','curl','black',0x261f21,'lavender',0x9374b5,'petal'],
+ ['m_urban','tee','short01','quiff','black',0x231f21,'sky blue',0x5c9cbd,'ringer'],
+ ['f_urban','street','bob01','wedge','black',0x251e19,'cream',0xe7ddc9,'sailor'],
+ ['m_heavy','tee','short02','sweep','brown',0x593326,'maroon',0x913b45,'campus'],
+ ['f_professional','street','ponytail01','high-tail','brown',0x673a26,'teal',0x317876,'raglan'],
+ ['m_urban','tee','short03','crest','sandy',0xc49459,'stone',0xb3a998,'pocket'],
+ ['f_athletic','street','braid01','side-braid','black',0x241d19,'rose',0xbd626d,'ringer'],
+ ['m_heavy','tee','short04','fade','black',0x221e23,'charcoal',0x474a52,'raglan'],
+ ['f_urban','street','long01','curl','auburn',0x894129,'navy',0x374963,'campus']
 ];
 const hex=v=>'#'+v.toString(16).padStart(6,'0');
 export const additions=rows.map(([body,outfit,hair,hairShape,hairName,tint,jacket,dye,pattern],i)=>{
- const id='city'+i,base=CAST[[0,1,17,3,2,5,18,9,4,8,17,13][i]];
- const cast={...base,id,hair:hairName,hairHex:hex(tint),jacket,jacketHex:hex(dye),wardrobe:{body,outfit,hair,hairShape,pattern,face:id,tone:[.28,.51,.78,.19,.39,.71,.67,.12,.86,.33,.52,.91][i]}};
+ const id='city'+i,base=CAST[[0,1,17,3,2,5,18,9,4,8,17,13,0,1,17,3,0,5,17,1][i]];
+ const cast={...base,id,hair:hairName,hairHex:hex(tint),jacket,jacketHex:hex(dye),wardrobe:{body,outfit,hair,hairShape,pattern,face:id,tone:[.28,.51,.78,.19,.39,.71,.67,.12,.86,.33,.52,.91,.44,.18,.67,.39,.26,.86,.64,.31][i]}};
  if(!CAST.some(c=>c.id===id)){CAST.push(cast);ROLES.push({cast,role:'civilian'})}
  return cast
 });
@@ -62,14 +70,57 @@ function fabric(map,pattern){
  }
  g.putImageData(px,0,0);const t=map.clone();t.source=new T.Source(cv);t.needsUpdate=true;bank.set(pattern,t);return t
 }
+// Procedural knit in the undeformed garment coordinates. Dye the trouser
+// section separately, without carrying a jacket lapel or buttons into tees.
+function cotton(o,top,look,cast,seed){
+ const styles=['ringer','sailor','campus','raglan','pocket','band'];
+ const type=Math.max(0,styles.indexOf(cast.wardrobe?.pattern||({g:'pocket',r:'campus',b:'ringer',m:'sailor',n:'raglan'})[cast.id]||'band'));
+ const m=new T.MeshStandardMaterial({color:0xffffff,roughness:.89,side:T.DoubleSide});
+ const dye=new T.Color(look.clothingTint),pants=new T.Color([0x354865,0x4b4844,0x2c3544,0x485a69][seed%4]);
+ const trim=new T.Color(dye.getHSL({}).l>.57?0x243950:0xf1e4c9);
+ m.customProgramCacheKey=()=> 'jersey-v1';
+ m.onBeforeCompile=sh=>{
+  Object.assign(sh.uniforms,{dye:{value:dye},pants:{value:pants},trim:{value:trim},design:{value:type},heightM:{value:top}});
+  sh.vertexShader='varying vec3 garment;uniform float heightM;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ngarment=position/heightM;');
+  sh.fragmentShader='varying vec3 garment;uniform vec3 dye,pants,trim;uniform float design;\n'+sh.fragmentShader.replace('#include <color_fragment>',`
+   vec3 q=garment;float u=abs(q.x),y=q.y;
+   float neck=length(vec2(q.x,(y-.887)*.84));
+   float front=step(.03,q.z);
+   float sleeve=smoothstep(.092,.105,u);
+   vec3 cloth=dye;
+   if(design==0.)cloth=mix(cloth,trim,sleeve*(1.-smoothstep(.703,.714,y)));
+   if(design==1.)cloth=mix(cloth,trim,.85*step(.63,fract(y*43.))*step(y,.804));
+   if(design==2.||design==5.){
+    float strip=step(abs(y-.747),.023)+step(abs(abs(y-.747)-.035),.004);
+    cloth=mix(cloth,trim,.84*strip);
+   }
+   if(design==3.)cloth=mix(cloth,trim,step(.096-.64*(y-.77),u));
+   if(design==4.){
+    vec2 a=abs(vec2(q.x-.052,y-.732));
+    if(a.x<.029&&a.y<.035&&front>.5)cloth*=a.x>.026||a.y>.031?.53:.81;
+   }
+   cloth*=1.-.18*step(y,.556);
+   cloth=mix(cloth,design==0.?trim:dye*.55,1.-smoothstep(.059,.064,neck));
+   vec3 denim=pants*(1.+.16*sin(45.*y+5.*sin(q.x*38.)));
+   denim*=1.-.28*step(.493,y);
+   float weave=fract(sin(dot(floor(garment.xy*925.),vec2(12.9898,78.233)))*43758.545);
+   diffuseColor.rgb=mix(denim,cloth,smoothstep(.518,.523,y))*(.94+.12*weave);
+  `);
+ };
+ o.material=m;
+}
 export function detail(person,cast,look){
  const seed=hash(cast.id+'-vesper'),val=n=>((seed>>>n)&31)/15.5-1;
  let top=0;
  person.root.traverse(o=>{if(o.name.startsWith('SkinBody')){o.geometry.computeBoundingBox();top=Math.max(top,o.geometry.boundingBox.max.y)}});
+ const tint=new T.Color(look.hairTint);
  const male=look.body.startsWith('m_');
  const style=look.hairShape||(['sweep','crest','quiff','fade','curl','wedge'][seed%6]);
  person.root.traverse(o=>{
   if(!o.isSkinnedMesh)return;
+  if(o.name.startsWith('Outfit_')&&(look.outfit==='tee'||(!male&&look.outfit==='street'))){
+   cotton(o,top,look,cast,seed);return;
+  }
   if(o.name.startsWith('Outfit_')&&cast.wardrobe?.pattern){
    // Some fitted sets share a single atlas for shirt and trousers.
    // Assign a second dye below the waist in bind space, before animation.
@@ -93,14 +144,18 @@ export function detail(person,cast,look){
    let x=p.getX(i),y=p.getY(i),z=p.getZ(i),h=(top-y)/top;
    if(hair){
     const crown=fall(y/top,.932,1.006),tip=fall(h,.045,.17),front=fall(z,.04,.145);
-    if(style==='sweep'){x+=.027*crown*front;y+=.02*crown*fall(x,-.06,.06)}
-    if(style==='quiff'){y+=.032*crown*front;z-=.023*crown*front}
+    if(style==='sweep'){x+=.013*crown*front;y+=.02*crown*fall(x,-.06,.06)}
+    if(style==='quiff'){y+=.032*crown*front;z-=.009*crown*front}
     if(style==='crest'){y+=.028*crown*wave(x,0,.045);x*=1-.055*crown}
-    if(style==='fade'){y-=.007*crown;x*=.987}
+    if(style==='fade')y+=.002*crown;
     if(style==='curl'){x+=.014*Math.sin(52*y+14*z)*tip;z+=.012*Math.sin(49*y)*tip}
     if(style==='wedge'){y+=.38*x*tip;x*=1+.13*tip}
     if(style==='high-tail'){y+=.062*tip*(1-front);z-=.046*tip*(1-front)}
     if(style==='side-braid')x+=.085*tip*(1-front)
+    // Lift the crown and push temples away from the skin, leaving loose ends alone.
+    const cap=fall(y/top,.90,.963);
+    x*=1+.048*cap;z=(z-.033*top)*(1+.046*cap)+.033*top;
+    y+=.0048*top*crown;
    }else if(h<.15){
     const face=fall(z,.025,.116),eye=wave(h,.064,.017)*face,jaw=wave(h,.107,.02)*face,cheek=wave(h,.079,.024)*face;
     x*=1+.091*val(0)*jaw+.055*val(5)*cheek+.068*val(10)*eye;
@@ -110,7 +165,11 @@ export function detail(person,cast,look){
      const beard=male&&seed%3!==0?fall(h,.091,.11)*(1-fall(h,.12,.135))*face*(.34+.14*val(5)):0;
      const blush=cheek*wave(Math.abs(x),.043,.022)*(.12+.08*val(10));
      const shade=1-beard-.09*eye;
-     colors.set([shade,shade-blush,shade-blush*.87],i*3)
+     // A short undercut on the actual scalp closes alpha gaps through turns.
+     const hairline=.026+.052*(1-fall(z/top,-.008,.065))+.012*fall(Math.abs(x/top),.028,.045);
+     const cap=look.hair==='bald'||look.hair.includes('cap')?0:1-fall(h,hairline-.006,hairline+.004);
+
+     colors.set([shade*(1-cap)+cap*(.024+tint.r), (shade-blush)*(1-cap)+cap*(.022+tint.g),(shade-blush*.87)*(1-cap)+cap*(.021+tint.b)],i*3)
     }
    }
    p.setXYZ(i,x,y,z)

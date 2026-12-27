@@ -2931,7 +2931,7 @@ function stepCivilianLoiter(c,dt) {
         if(!blocked){goal=g;c.loiterPoint=g;break;}
       }
     }
-    if(goal)c.loiterGoal=goal;
+    if(goal){c.loiterGoal=goal;c.strollSpeed=0;}
     else {c.loiterNoPath=true;c.loiterWait=8;return;}
   }
   const g=c.loiterGoal,dx=g.x-c.x,dz=g.z-c.z,d=Math.hypot(dx,dz);
@@ -2940,7 +2940,11 @@ function stepCivilianLoiter(c,dt) {
   if(S.chars.some(o=>o!==c&&!o.down&&!o.escaped&&Math.abs((o.y||0)-(c.y||0))<0.6&&Math.hypot(o.x-(c.x+dx/d*0.24),o.z-(c.z+dz/d*0.24))<0.48)) {
     c.loiterGoal=null;c.loiterWait=1.1;return;
   }
-  const step=Math.min(d,(0.78+((c.phase||0)%1)*0.30)*dt);
+  c.faceY=Math.atan2(dx,dz);
+  const turn=Math.abs(wrapAngle(c.faceY-(c.rigYaw??c.faceY)));
+  if(turn>.58)return;
+  c.strollSpeed=Math.min((c.strollSpeed||0)+dt*1.8,Math.sqrt(3.2*d),.86+((c.phase||0)%1)*.42);
+  const step=Math.min(d,c.strollSpeed*dt);
   c.x+=dx/d*step;c.z+=dz/d*step;
 }
 export function animateCharacterMotion(p, dt) {
@@ -2977,7 +2981,7 @@ export function animateCharacterMotion(p, dt) {
     p.faceY = Math.atan2(dx,dz);
   } else if (p.coverMotion || (p.coverState === 'cover' && p.peekStyle)) {
     p.faceY = facePlayerY(p);
-  } else if (['Walk','Run','StrafeL','StrafeR','Vault'].includes(p.rig.animName)) {
+  } else if (['Stroll','Walk','Run','StrafeL','StrafeR','Vault'].includes(p.rig.animName)) {
     setAnim(p.rig,idleAnimName(p),{rate:sniperHabit(p)?.rate||1});
   }
   updateLocomotion(p.rig,speed,dt,moving,strafe);
@@ -7494,9 +7498,37 @@ function update(dt) {
   }
   for (const [key,g] of Object.entries(S.walkGroups)) {
     if (S.chars.some(c => c.walk === key && !c.down && !c.escaped && c.isTarget && isAimingAtPlayer(c))) continue;
+    const walkers=S.chars.filter(c=>c.walk===key&&!c.down&&!c.escaped);
+    const civilianLane=walkers.length>0&&walkers.every(isAmbientCivilian);
+    if(civilianLane){
+      const lead=walkers[0],suite=key.startsWith('suite-');
+      if(!g.pace){
+        const k=lead.phase||0;
+        g.pace=g.speed*(.94+.14*Math.sin(k*4.7));
+        g.velocity=0;g.pause=(.5+.5*Math.cos(k*3.1))*(suite?2.7:1.2);
+        g.bearing=lead.rigYaw??lead.faceY??0;
+      }
+      g.pause=Math.max(0,(g.pause||0)-dt);
+      const heading=g.axis==='x'?g.dir*Math.PI/2:g.dir>0?0:Math.PI;
+      // Turn toward the window during a pause and lead the next stride with the gaze.
+      const goal=g.pause>.72?(suite?0:g.bearing):heading;
+      g.bearing=wrapAngle(g.bearing+clamp(wrapAngle(goal-g.bearing),-3.6*dt,3.6*dt));
+      for(const c of walkers)c.faceY=g.bearing;
+      if(g.pause||Math.abs(wrapAngle(heading-g.bearing))>.23)continue;
+      const left=Math.max(0,g.dir>0?g.max-g.pos:g.pos-g.min);
+      const pace=g.pace*(1+.047*Math.sin(S.clock*2.1+(lead.phase||0)));
+      g.velocity=Math.min(g.velocity+dt*1.75,pace,Math.sqrt(3.4*left));
+      const advance=Math.min(left,dt*g.velocity);
+      g.pos+=g.dir*advance;
+      if(left-advance<.004){
+        g.pos=g.dir>0?g.max:g.min;g.dir*=-1;g.velocity=0;
+        g.pause=suite?1.4+Math.random()*3.4:.75+Math.random()*1.9;
+        for(const c of walkers)c.activity=['look','phone','pause','talk'][Math.floor(Math.random()*4)];
+      }
+      continue;
+    }
     if (g.pause>0){g.pause=Math.max(0,g.pause-dt);continue;}
     g.pos += g.speed * g.dir * dt;
-    const civilianLane=S.chars.some(c=>c.walk===key&&isAmbientCivilian(c));
     // Every lane takes a beat at its ends; armed patrols get a shorter, varied
     // pause so they do not march in lockstep.
     const lanePause=()=>key.startsWith('office-')?3+Math.random()*3:g.habits?habitTime(g.habits.hide):civilianLane?0.9+Math.random()*1.1:0.55+Math.random()*1.25;
@@ -7814,7 +7846,7 @@ function update(dt) {
       if (p.isTarget && !p.holdingHostage && p.role !== 'contract' && !p.down && !movingNow && !p.coverMotion
           && !(sniperUnalerted() && !(p.role === 'boss' && p.bossBattle))) p.faceY = facePlayerY(p);
       p.rig.root.position.set(rigX, crouchY, rigZ);
-      easeRigYaw(p, dt, movingNow ? 24 : 11);
+      easeRigYaw(p, dt, isAmbientCivilian(p)?8:movingNow?24:11);
       p.rig.root.scale.setScalar(CHAR_SCALE);
       // Hit flinch: struck raiders reel back and tilt before settling, so every
       // non-lethal round on a multi-HP raider visibly registers.

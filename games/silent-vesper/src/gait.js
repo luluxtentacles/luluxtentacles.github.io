@@ -54,9 +54,10 @@ export function buildGaitClips(root,idle) {
   });
   const length=legs.reduce((sum,l)=>sum+l.L1+l.L2,0)/2;
   const clips={}, speeds={};
-  for(const run of [false,true]) {
-    const name=run?'Run':'Walk', duration=run?0.72:1.08, stance=run?0.40:0.62;
-    const stride=length*(run?1.03:0.68), lift=length*(run?0.39:0.17);
+  for(const name of ['Stroll','Walk','Run']) {
+    const run=name==='Run',slow=name==='Stroll';
+    const duration=run?.72:slow?1.27:1.08,stance=run?.40:slow?.65:.62;
+    const stride=length*(run?1.03:slow?.52:.76), lift=length*(run?0.39:slow?.06:.095);
     const names=Object.keys(b), quats=Object.fromEntries(names.map(n=>[n,[]])), pelvis=[];
     const times=[];
     for(let i=0;i<=48;i++) {
@@ -65,28 +66,38 @@ export function buildGaitClips(root,idle) {
       copy.updateMatrixWorld(true);
       // Keep the pelvis low enough for genuine knee flexion, then transfer
       // weight over the supporting leg. The running cycle includes flight.
-      const bob=length*(run?0.044:0.022)*Math.cos(phase*2-Math.PI);
-      const drop=length*(run?0.125:0.072);
-      const P=pelvis0.clone().add(v(length*(run?0.012:0.027)*Math.sin(phase),-drop+bob,run?length*0.028:0));
+      const bob=length*(run?.044:slow?.013:.018)*Math.cos(phase*2-Math.PI);
+      const drop=length*(run?.125:slow?.036:.062);
+      const P=pelvis0.clone().add(v(length*(run?.012:slow?.033:.026)*Math.sin(phase-.26),-drop+bob,run?length*0.028:0));
       b.pelvis.position.copy(b.pelvis.parent.worldToLocal(P));
-      rotateWorld(b.pelvis,v(0,1,0),Math.sin(phase)*0.085);
+      rotateWorld(b.pelvis,v(0,1,0),Math.cos(phase-.35)*(run?.085:slow?.055:.076));
       rotateWorld(b.pelvis,v(0,0,1),Math.sin(phase)*0.045);
       rotateWorld(b.spine_01,v(1,0,0),run?0.24:0.04);
-      rotateWorld(b.spine_02,v(0,1,0),-Math.sin(phase)*0.16);
+      rotateWorld(b.spine_02,v(0,1,0),-Math.cos(phase-.45)*(run?.16:slow?.105:.146));
       rotateWorld(b.spine_03,v(0,0,1),-Math.sin(phase)*0.055);
-      rotateWorld(b.head,v(1,0,0),run?-0.16:-0.025);
+      rotateWorld(b.head,v(1,0,0),run?-.16:-.03+.012*Math.sin(phase*2-.3));
+      if(!run)rotateWorld(b.head,v(0,1,0),.051*Math.cos(phase-.55));
       for(const l of legs) {
         const f=gaitFoot(t+(l.side==='r'?0.5:0),stance,stride,lift);
         const target=l.foot.clone();
         // Natural narrow track width, not the wide-legged parade stance.
-        target.x*=0.70;target.z=length*0.045+f.z;target.y+=f.lift;
+        target.x*=run?.7:.59;target.z=length*.045+f.z;
+        if(!run){
+          const step=(t+(l.side==='r'?.5:0))%1;
+          const swing=Math.max(0,(step-stance)/(1-stance));
+          f.pitch*=slow?.48:.75;
+          f.lift*=1+.24*Math.cos(swing*Math.PI);
+          target.x+=Math.sign(l.foot.x)*.012*Math.sin(Math.PI*swing);
+        }target.y+=f.lift;
         const pitch=new THREE.Quaternion().setFromAxisAngle(v(1,0,0),f.pitch);
         const toeHeightChange=l.toeOffset.clone().applyQuaternion(pitch).y-l.toeOffset.y;
         target.y-=Math.min(0,toeHeightChange); // toes cannot sink at push-off
         legIK(l.hip,l.knee,l.ankle,target,l.footQ.clone().premultiply(pitch),l.L1,l.L2);
-        const swing=Math.cos(phase+(l.side==='r'?Math.PI:0));
-        rotateWorld(b['upperarm_'+l.side],v(1,0,0),swing*(run?0.72:0.31));
-        rotateWorld(b['lowerarm_'+l.side],v(1,0,0),-(run?0.85:0.18)+swing*(run?0.14:0.08));
+        const arm=phase+(l.side==='r'?Math.PI:0);
+        const swing=Math.cos(arm-(run?0:.32));
+        if(!run)rotateWorld(b['upperarm_'+l.side],v(0,0,1),-Math.sign(l.foot.x)*.063);
+        rotateWorld(b['upperarm_'+l.side],v(1,0,0),swing*(run?.72:slow?.16:.255));
+        rotateWorld(b['lowerarm_'+l.side],v(1,0,0),run?-.85+swing*.14:-.195+Math.cos(arm-.8)*.105);
       }
       for(const n of names)quats[n].push(...b[n].quaternion.toArray());
       pelvis.push(...b.pelvis.position.toArray());
