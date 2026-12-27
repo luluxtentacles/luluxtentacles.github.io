@@ -1,5 +1,5 @@
 import {options,styled} from './style-options.js';
-import {detail,portraits,portraitTone,uniform,helmet} from './urban-cast.js?v=mix1';
+import {detail,portraits,portraitTone,uniform,helmet} from './urban-cast.js?v=natural1';
 // V5 modular cast service: preloads the fitted character/weapon templates in
 // loadModels(), then spawns clones synchronously from createPersonRig().
 import * as THREE from 'three';
