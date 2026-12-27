@@ -2,13 +2,19 @@
 <title>Vesper · Wardrobe</title>
 <style>
 body{margin:0;background:#1b2530;color:#f6f2e8;font:14px system-ui;overflow:hidden}canvas{position:fixed;inset:0;touch-action:none;cursor:grab;z-index:-1}header,footer{position:fixed;left:4%;right:4%;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}header{top:4%}footer{bottom:4%}button,select,a{font:inherit;border:1px solid #577285;background:#0e1a26;color:inherit;padding:9px;border-radius:5px;text-decoration:none}button,select{cursor:pointer}b{color:#ffbd60;letter-spacing:2px}#label{background:#101c29d9;padding:10px;border-radius:5px;max-width:80vw}button:hover,a:hover{background:#3e5368}nav{display:flex;gap:5px;flex-wrap:wrap}
+#editor{position:fixed;right:3%;top:14%;width:290px;max-height:63vh;padding:14px;background:#101c29f5;border:1px solid #43586b;border-radius:9px;overflow:auto;box-sizing:border-box}
+#editor nav{position:sticky;top:-14px;background:#101c29;padding:6px 0;z-index:1}
+#editor button{padding:6px 5px;font-size:12px}#save{background:#176d61}#notice{color:#a4cfcc;font-size:12px;width:100%}
+#fields label{display:grid;grid-template-columns:94px 1fr 31px;align-items:center;min-height:30px;font-size:13px}#fields input{min-width:0;width:100%;accent-color:#ffbd60}output{text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:740px){#editor{top:auto;bottom:19%;max-height:32vh;width:94%}body:has(#editor:not([hidden])) #label{display:none}footer{bottom:1%}button,select,a{padding:6px}select{max-width:39vw}header{top:1%}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <header><b>VESPER / WARDROBE</b><nav><a href="./">Map</a><a href="mission.html?section=hotel">Hotel</a><a href="mission.html?section=station">MRT</a></nav></header>
-<footer><span id="label">Loading fitted models…</span><nav hidden id="panel"><button id="prev">←</button><select id="list" aria-label="Character"></select><button id="next">→</button><button id="walk">Walk</button><button id="crop">Face</button><button id="clay" aria-pressed="false">Clay</button><button id="gear">Armour</button></nav></footer>
+<footer><span id="label">Loading fitted models…</span><nav hidden id="panel"><button id="prev">←</button><select id="list" aria-label="Character"></select><button id="next">→</button><button id="walk">Walk</button><button id="crop">Face</button><button id="edit">Features</button><button id="clay" aria-pressed="false">Clay</button><button id="gear">Armour</button></nav></footer>
+<aside id="editor" hidden><nav><button id="random">Randomize</button><button id="undo">Revert</button><button id="save">Save face</button><button id="reset" title="Preview original character settings">Default</button><span id="notice" role="status"></span></nav><div id="fields"></div></aside>
 <script type="module">
 import * as T from 'three';
-import {loadModels,createPersonRig,setAnim,poseArmedArms} from '../src/characters.js?v=hm08v1';
+import {loadModels,createPersonRig,setAnim,poseArmedArms} from '../src/characters.js?v=slider1';
 import {ROLES} from '../src/cast-looks.js?v=sv107';
 import {describeAppearance} from '../src/appearance.js?v=sv107';
 const $=id=>document.getElementById(id),label=$('label'),list=$('list');
@@ -33,17 +39,46 @@ function inspect(){
  $('clay').textContent=clay?'Texture':'Clay';
  $('crop').textContent=face?'Full body':'Face';
 }
+import {controls,defaultFace,faceSettings,saveFace,rollFace,previewFace} from '../src/features.js';
+let values=[],activeId;
+const editor=$('editor'),fields=controls.map((title,i)=>{
+ const row=document.createElement('label');
+ row.innerHTML=title+'<input aria-label="'+title+'" type="range" min="-100" max="100"><output></output>';
+ const slider=row.querySelector('input');
+ slider.oninput=()=>{values[i]=slider.valueAsNumber;updateFace()};
+ $('fields').append(row);return row
+});
+function updateFace(note='Preview only'){
+ fields.forEach((row,i)=>{row.children[0].value=values[i];row.children[1].value=values[i]});
+ previewFace(rig.root,values);
+ $('notice').textContent=note
+}
+$('random').onclick=()=>{values=rollFace();updateFace()};
+$('reset').onclick=()=>{values=defaultFace(activeId);updateFace('Default preview · Save to apply')};
+$('undo').onclick=()=>{values=faceSettings(activeId);updateFace('Current game face')};
+$('save').onclick=()=>{
+ try{saveFace(activeId,values);$('notice').textContent='Saved in this browser'}
+ catch{$('notice').textContent='Storage unavailable'}
+};
+$('edit').onclick=()=>{
+ editor.hidden=!editor.hidden;
+ $('edit').textContent=editor.hidden?'Features':'Done';
+ if(!editor.hidden){face=true;inspect()}
+ resize()
+};
 function show(n){
+ if(rig)previewFace(rig.root,faceSettings(activeId));
  if(rig){rig.root.removeFromParent();rig.mixer.stopAllAction();rig.root.traverse(o=>o.skeleton?.dispose())}
  list.selectedIndex=(n+roles.length)%roles.length;
  const {cast,role}=roles[list.selectedIndex];
  armed=['enemy','sniper','boss','subboss'].includes(role);
  rig=createPersonRig(cast,cast.height||1.76,{armed,armourClass:role==='enemy'?tiers[tier]:null});
+ activeId=cast.id;values=faceSettings(activeId);updateFace('Current game face');
  scene.add(rig.root);inspect();setAnim(rig,walking?'Walk':'Idle');rig.mixer.update(.3);
  $('gear').hidden=role!=='enemy';$('gear').textContent=tiers[tier]+' armour';
  label.textContent=(rig.model.userData.uniform||describeAppearance(cast).label)+'  ·  Drag to rotate';
 }
-function resize(){renderer.setPixelRatio(Math.min(1.5,devicePixelRatio));renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}
+function resize(){renderer.setPixelRatio(Math.min(1.5,devicePixelRatio));renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.clearViewOffset();if(!editor.hidden)camera.setViewOffset(innerWidth,innerHeight,innerWidth>740?150:0,innerWidth>740?0:innerHeight*.18,innerWidth,innerHeight);camera.updateProjectionMatrix()}
 window.onresize=resize;resize();
 renderer.domElement.onpointermove=e=>{if(e.buttons)yaw+=e.movementX*.012};
 const clock=new T.Clock();
@@ -58,10 +93,10 @@ async function init(){
  const requested=new URLSearchParams(location.search).get('face');
  const selected=roles.findIndex(r=>r.cast.id===requested);
  face=selected>=0;
- show(face?selected:0);renderer.setAnimationLoop(()=>{
+ show(face?selected:0);if(new URLSearchParams(location.search).has("edit"))$("edit").click();renderer.setAnimationLoop(()=>{
  const dt=Math.min(.04,clock.getDelta());rig.root.rotation.y=yaw;rig.mixer.update(dt);if(armed)poseArmedArms(rig,dt,.15);
  const height=roles[list.selectedIndex].cast.height||1.76;
- camera.position.set(0,face?height*.92:height*.5,face?1.03:height*2.46);renderer.render(scene,camera)
+ camera.position.set(0,face?height*.92:height*.5,face?(!editor.hidden&&innerWidth<=740?1.48:1.03):height*2.46);renderer.render(scene,camera)
  })
 }
 init().catch(e=>{label.textContent=e.message;console.error(e)});

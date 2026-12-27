@@ -122,6 +122,7 @@ export function portraitTone(cast,look){
  return [.16,.42,.64,.96,.08,.32,.38,.12,.35,.55,.77,.98,.16,.48,.52,.25][identity(cast,look)]
 }
 // A new face surface in millimetres per metre of rig height.
+import {faceSettings,registerFace} from './features.js';
 import hm08 from './hm08-face.js';
 // Per-portrait MakeHuman target weights, in hm08-face column order.
 // Depth, width, tip, septum, zygoma, cheek, chin depth/width/height, mouth, bow, lips.
@@ -151,7 +152,7 @@ for(const row of hm08){
  if(!buckets.has(key))buckets.set(key,[]);
  buckets.get(key).push(row)
 }
-function shape(geo,slot,body,top){
+function shape(geo,slot,body,top,settings){
  const {position:p,uv}=geo.attributes,paint=new Float32Array(3*p.count);
  const [eye,lip,chin]={
   f_urban:[66,106,134],f_athletic:[65,101,129],f_professional:[66,105,133],
@@ -159,13 +160,13 @@ function shape(geo,slot,body,top){
  }[body];
  const iris=[117,118,116,117,112,109,112,112,100,101,99,101,102,99,99,102][slot];
  const seam=[232,230,224,231,227,225,224,229,218,216,211,212,218,214,215,220][slot];
- const weights=fits[slot];
+ const deltas=[];
  for(let i=0;i<p.count;i++){
   const x=1000*p.getX(i)/top,h=1000*(1-p.getY(i)/top),z=1000*p.getZ(i)/top,u=Math.abs(x);
   if(h<21||h>149||z<30||u>53)continue;
   const s=uv.getX(i)*1e5,t=uv.getY(i)*1e5;
   const key=Math.floor(s/360)*512+Math.floor(t/360);
-  let dx=0,dy=0,dz=0,total=0;
+  let total=0;const delta=new Float32Array(39);
   for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){
    const near=buckets.get(key+a*512+b);if(!near)continue;
    for(const r of near){
@@ -174,23 +175,29 @@ function shape(geo,slot,body,top){
     const w=(1-d/129600)**2/(d+1200);
     total+=w;
     for(let k=2;k<r.length;k+=4){
-     const scale=w*weights[r[k]];
-     dx+=scale*r[k+1];dy+=scale*r[k+2];dz+=scale*r[k+3]
+     const j=r[k]*3;delta[j]+=w*r[k+1];delta[j+1]+=w*r[k+2];delta[j+2]+=w*r[k+3]
     }
    }
   }
   if(total){
-   const scale=.0001/total;
-   p.setXYZ(i,p.getX(i)+scale*dx,p.getY(i)+scale*dy,p.getZ(i)+scale*dz)
+   for(let k=0;k<39;k++)if(delta[k])deltas.push(i*3+k%3,Math.floor(k/3),.0001*delta[k]/total)
   }
   const jaw=fall(h,lip,chin),limit=95-45*jaw;
   const px=157+x*3.06/Math.pow(1+(x*3.06/limit)**8,.125);
   const py=h<=lip?iris+(h-eye)*(seam-iris)/(lip-eye):seam+(h-lip)*(291-seam)/(chin-lip);
   const socket=wave(u,17,12)*wave(h,eye,4.6);
-  const mix=fall(z,47,73)*fall(h,31,48)*(1-fall(h,chin-9,chin))*(1-fall(u,24-10*jaw,37-12*jaw))*(1-fall(socket,.14,.4));
+  // Only the native UVs carry the lip seam; never draw a second mouth from the portrait.
+  const lips=(1-fall(Math.abs(h-lip),6.5,11.5))*(1-fall(u,13.5,20));
+  const mix=(1-lips)*fall(z,47,73)*fall(h,31,48)*(1-fall(h,chin-9,chin))*(1-fall(u,24-10*jaw,37-12*jaw))*(1-fall(socket,.14,.4));
   paint.set([(slot%4+px/313.5)/4,1-(Math.floor(slot/4)+T.MathUtils.clamp(py,5,290)/313.5)/4,mix],i*3)
  }
  geo.setAttribute('portraitUV',new T.BufferAttribute(paint,3));
+ const sparse=Float32Array.from(deltas);
+ registerFace(geo,top,eye,true,settings,v=>{
+  const offsets=[v[3]*.0036,v[4]*.005,v[5]*.002,v[5]*.004,v[10]*.0036,v[10]*.0014,v[12]*.003,v[11]*.003,v[13]*.0016,v[8]*.0068,0,v[9]*.0056,v[9]*.0045];
+  const weights=fits[slot].map((n,i)=>n+offsets[i]);
+  for(let j=0;j<sparse.length;j+=3)p.array[sparse[j]]+=weights[sparse[j+1]]*sparse[j+2]
+ });
 }
 function paintSkin(m){
  m.onBeforeCompile=shader=>{
@@ -228,7 +235,7 @@ export function detail(person,cast,look){
  let top=0;
  person.root.traverse(o=>{if(o.name.startsWith('SkinBody')){o.geometry.computeBoundingBox();top=Math.max(top,o.geometry.boundingBox.max.y)}});
  const tint=new T.Color(look.hairTint);
- const slot=identity(cast,look);
+ const slot=identity(cast,look),settings=faceSettings(cast.id);
  const male=look.body.startsWith('m_');
  const style=look.hairShape||(['sweep','crest','quiff','fade','curl','wedge'][seed%6]);
  person.root.traverse(o=>{
@@ -254,7 +261,9 @@ export function detail(person,cast,look){
   const hair=o.name.startsWith('Hair_'),skin=o.name.startsWith('SkinBody');
   if(!top||!(skin||hair||/^(Eyes_|Eyebrows_|Eyelashes_)/.test(o.name)))return;
   if(!skin&&!hair){
-   if(o.name.startsWith('Eyebrows_'))o.visible=false;
+   if(o.name.startsWith('Eyebrows_')){o.visible=false;return}
+   o.geometry=o.geometry.clone();
+   registerFace(o.geometry,top,male?63:look.body==='f_athletic'?65:66,false,settings);
    for(const m of [o.material].flat()){
     if(o.name.startsWith('Eyelashes_')){m.transparent=true;m.alphaTest=.06;m.opacity=.77;m.depthWrite=false}
     if(o.name.startsWith('Eyes_')){fitEyes(m,slot)}
@@ -282,7 +291,7 @@ export function detail(person,cast,look){
    }else if(h<.15){
     if(skin){
      const shade=1,blush=0;
-     // Recess the original surface under the new relief, keeping the jaw seam.
+
      // A short undercut on the actual scalp closes alpha gaps through turns.
      const hairline=.026+.052*(1-fall(z/top,-.008,.065))+.012*fall(Math.abs(x/top),.028,.045);
      const cap=look.hair==='bald'||look.hair.includes('cap')?0:1-fall(h,hairline-.006,hairline+.004);
@@ -293,7 +302,7 @@ export function detail(person,cast,look){
    p.setXYZ(i,x,y,z)
   }
   if(skin){
-   shape(geo,slot,look.body,top);
+   shape(geo,slot,look.body,top,settings);
    geo.setAttribute('color',new T.BufferAttribute(colors,3));
    for(const m of [o.material].flat()){m.vertexColors=true;paintSkin(m)}
   }
