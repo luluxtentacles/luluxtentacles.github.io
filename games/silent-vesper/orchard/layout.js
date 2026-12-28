@@ -4,7 +4,7 @@ export function generateVcopLayout(opts){
  if(opts.locId!=='metro'||!ion&&section!=='station')return standard(opts);
  const offset=mrtOnly?3:0;
  const floors=[36,24,18,12,6,0].slice(offset);
- const stops=[-116,-62,-23,10,38.5,80].slice(offset);
+ const stops=[-142,-76,-23,10,38.5,80].slice(offset);
  const scenes=stops.map((p,i)=>({cam:{x:0,y:floors[i]+1.62,z:50-p},look:{x:0,y:floors[i]+1.32,z:38-p}}));
  const covers=[],enemySpots=[],civSpots=[],areas=[],transitions=[];
  const points=[
@@ -18,21 +18,21 @@ export function generateVcopLayout(opts){
  points.forEach((list,scene)=>{
  const y=floors[scene];areas.push({scene,name:['L4 · ION Art','L2 · Retail gallery','L1 · Atrium','B1 · Orchard Xchange','B2 · NS22 fare gates','B3 · Island platform'][scene+offset],floorY:y,theme:'subway'});
  for(const [p,x] of list){
- const z=50-p;
+ const z=50-p+([26,14][scene+offset]||0);
  covers.push({x,y,z:z+.58,scene,kind:'barrier',group:'vc-barrier',rot:0});
  enemySpots.push({x,y,z,scene,id:'post-'+enemySpots.length,group:'vc-barrier',place:'station barrier',faceY:Math.atan2(-x,scenes[scene].cam.z-z),peekX:x,peekZ:z,peekSide:-Math.sign(x)});
  }
  });
- for(const [stage,a,b] of [[0,-96,-69],[1,-42,-30],[2,-3,9],[3,24,36],[4,66,78]].slice(offset)){
+ for(const [stage,a,b] of [[0,-122,-83],[1,-56,-44],[2,-3,9],[3,24,36],[4,66,78]].slice(offset)){
  const i=stage-offset;
  const y0=floors[i],y1=floors[i+1],exit={x:0,y:y0,z:50-a},entry={x:0,y:y1,z:50-b};
- transitions.push({from:i,to:i+1,exit,entry,corner:{x:0,z:50-(a+b)/2,y:(y0+y1)/2},x:0,landing:stage===0,label:['Via L3','To ground floor','Exit 7 link','To NS22','Platform stairs'][stage],straight:true,armA:(b-a)/2,armB:(b-a)/2,halfW:1.34,y0,y1,z0:exit.z,z1:entry.z,kind:'stairs',route:(stage===0?[exit,{x:0,y:30,z:134},{x:0,y:30,z:131},entry]:[exit,entry]).map(v=>({...v,y:v.y+1.62}))})
+ transitions.push({from:i,to:i+1,exit,entry,corner:{x:0,z:50-(a+b)/2,y:(y0+y1)/2},x:0,landing:stage===0,bend:stage===0?1:stage===1?-1:0,label:['Via L3','To ground floor','Exit 7 link','To NS22','Platform stairs'][stage],straight:true,armA:(b-a)/2,armB:(b-a)/2,halfW:1.34,y0,y1,z0:exit.z,z1:entry.z,kind:'stairs',route:(stage===0?[exit,{x:0,y:30,z:160},{x:0,y:30,z:145},entry]:[exit,entry]).map(v=>({...v,y:v.y+1.62}))})
  }
  for(const [stage,p,x] of [[0,-105,5.6],[1,-49,-5.4],[2,-10,-5.4],[3,20,-5],[4,50,5.5],[5,91,-5.2]]){
   if(stage<offset)continue;
   const scene=stage-offset;
-  civSpots.push({id:'traveller-'+civSpots.length,scene,x,y:floors[scene],z:50-p,group:'visitor',place:'public walkway',faceY:-Math.sign(x)*1.3});
+  civSpots.push({id:'traveller-'+civSpots.length,scene,x,y:floors[scene],z:50-p+([26,14][stage]||0),group:'visitor',place:'public walkway',faceY:-Math.sign(x)*1.3});
  }
- return {ion,mrtOnly,name:!mrtOnly?'ION Orchard':'Orchard MRT',id:!mrtOnly?'ion-concourse':'orchard-station',kind:'rooms',theme:'subway',seed:opts.seed,yaw:0,scenes,areas,covers,enemySpots,civSpots,spots:[...enemySpots,...civSpots],labels:{'vc-barrier':'station barrier'},pairs:[],routes:[],transitions,railCtrl:transitions.map(t=>t.corner),floors,floorBands:[[146,173],[92,119],[53,80],[26,41],[-16,14],[-94,-28]].slice(offset),roomHalf:6.4,roadHalf:6,sidewalkEdge:6,zNear:mrtOnly?41:173,zFar:-94,bounds:{xMin:-6,xMax:6,zMin:-94,zMax:mrtOnly?41:173}}
+ return {ion,mrtOnly,name:!mrtOnly?'ION Orchard':'Orchard MRT',id:!mrtOnly?'ion-concourse':'orchard-station',kind:'rooms',theme:'subway',seed:opts.seed,yaw:0,scenes,areas,covers,enemySpots,civSpots,spots:[...enemySpots,...civSpots],labels:{'vc-barrier':'station barrier'},pairs:[],routes:[],transitions,railCtrl:transitions.map(t=>t.corner),floors,floorBands:[[172,199],[106,133],[53,94],[26,41],[-16,14],[-94,-28]].slice(offset),roomHalf:6.4,roadHalf:6,sidewalkEdge:6,zNear:mrtOnly?41:199,zFar:-94,bounds:{xMin:-6,xMax:6,zMin:-94,zMax:mrtOnly?41:199}}
 }
 

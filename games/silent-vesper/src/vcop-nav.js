@@ -177,6 +177,16 @@ export function vcopFloorAt(layout, x, z, r = 0) {
   const lp = vcopWorldToLocal(layout, x, z);
   x = lp.x; z = lp.z;
   const indoor = layout.kind === 'rooms';
+  if(layout.ion&&!layout.mrtOnly){
+    for(const tr of layout.transitions){
+      if(!tr.bend)continue;
+      const depth=tr.landing?15:14,d=(tr.landing?tr.z0-12:tr.z1)-z;
+      if(d<=0||d>=depth)continue;
+      if(Math.abs(x)>8.65-r||Math.min(d,depth-d)<r&&Math.abs(x)>4.65-r)return null;
+      if(Math.min(d,depth-d)>4.4-r&&x*tr.bend<4.45+r)return null;
+      return {y:tr.landing?(tr.y0+tr.y1)/2:tr.y1,zone:tr.landing?floors.length+tr.from:tr.to,transition:tr.landing};
+    }
+  }
   const maxX = indoor
     ? Math.max(0.5, (layout.roomHalf || 7.4) - 0.29 - (r || 0))
     : layoutMaxX(layout, r);
@@ -208,7 +218,7 @@ export function vcopFloorAt(layout, x, z, r = 0) {
         const hw = Math.max(0.3, (tr.halfW || 2.2) - r);
         if (Math.abs(x - (tr.x || 0)) <= hw) {
           let t = clamp01((z - tr.z0) / ((tr.z1 - tr.z0) || 1));
-          if(tr.landing){const d=t*27;t=(Math.min(12,d)+Math.max(0,d-15))/24;}
+          if(tr.landing){const span=z1-z0,d=t*span;t=(Math.min(12,d)+Math.max(0,d-span+12))/24;}
           return {
             y: (tr.y0 || 0) + ((tr.y1 || 0) - (tr.y0 || 0)) * t,
             zone: bands.length + i, transition: true,
@@ -557,6 +567,15 @@ export function planVcopRailPath(layout,start,goal,tr,extras=[],allowVault=false
   const anchors=[start,{...tr.exit,y:y0},...(!tr.straight?[{...tr.corner,y:yC}]:[]),{...tr.entry,y:y1},goal];
   const path=[];
   for(let i=1;i<anchors.length;i++){
+    // Follow the open side of the dining pavilion or atrium boutique.
+    if(tr.bend&&path.length&&i===(tr.landing?2:3)){
+      const y=tr.landing?yC:y1,z=tr.landing?tr.z0-12:tr.z1;
+      const width=tr.landing?15:14,x=tr.bend*6.5;
+      if(tr.landing)path.push({x:0,y,z});
+      for(const [u,d] of [[0,2.4],[x,2.4],[x,width-2.4],[0,width-2.4],[0,width]])
+        path.push({x:u,y,z:z-d});
+      path.push(anchors[i]);continue;
+    }
     if(i===2&&tr.landing&&path.length){
       path.push({x:0,z:tr.z0-12,y:yC},{x:0,z:tr.z0-15,y:yC},anchors[i]);continue;
     }

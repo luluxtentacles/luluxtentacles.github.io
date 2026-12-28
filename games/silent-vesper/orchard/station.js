@@ -25,20 +25,40 @@ export function* buildVcopStageSteps(scene,loc,layout){
  }
  if(layout.ion){
   if(!layout.mrtOnly){
-  for(const [dx,dy,level] of [[-120,24,4],[-54,12,2],[-27,6,1]]){
+  for(const [dx,dy,level] of [[-146,24,4],[-80,12,2],[-27,6,1]]){
    const group=new T.Group();group.position.set(dx,dy,0);root.add(group);
    mall.gallery(group,(x,y,...args)=>box(x+dx,y+dy,...args),(x,y,...args)=>sign(x+dx,y+dy,...args),level);
    yield;
   }
-  floor(-84,-81,18,4.8);box(-82.5,22.2,0,3,.2,9.8,ice);
-  for(const side of [-1,1]){
-   box(-82.5,20.1,4.8*side,3,4.2,.15,ink);
-   sign(-82.5,19.9,4.69*side,2.8,1,'L3    /    ION','#423832',side);
+  // Offset cross galleries. The central shop screens the next flight.
+  for(const [a,b,y,s] of [[-110,-95,18,1],[-44,-30,6,-1]]){
+   const mid=(a+b)/2,n=b-a,wood=s>0?0x673d29:0x243343;
+   floor(a,b,y,9);
+   box(mid,y+4.51,0,n,.2,18,0xece4d5);
+   for(const side of [-1,1]){
+    box(mid,y+2.2,side*9,n,4.4,.15,wood);
+    for(const end of [a,b])box(end,y+2.2,side*6.9,.13,4.4,4.2,wood);
+    for(let i=-6;i<=6;i++)box(mid+i,y+2.2,side*8.85,.045,4.4,.09,gold);
+    for(const d of [2.4,n-2.4])box(a+d,y+4.32,side*3.8,.1,.07,7.5,light);
+   }
+   box(mid,y+2.2,-2.5*s,n-9,4.4,13,wood);
+   box(mid,y+3.2,-2.5*s,n-8.8,.09,13.2,gold);
+   sign(a+4.39,y+2,-.6*s,6,.86,s>0?'L3   /   DINING    →':'←    L1   /   ATRIUM','#21202a');
+   sign(mid,y+3.62,4.12*s,4.4,.6,s>0?'S A F F R O N':'M A I S O N','#392e29',-s);
+   sign(mid,y+2.6,s*8.73,5,.7,s>0?'FASHION   /   L2   →':'←   ORCHARD   /   MRT','#192330',s);
+   for(let i=-2;i<=2;i++){
+    box(mid+i,y+1.64,s*4.08,.93,2.86,.08,0x162534);
+    for(let j=0;j<3;j++){
+     box(mid+i,y+.62+j*.75,s*4.23,.94,.045,.33,gold);
+     box(mid+i,y+.81+j*.75,s*4.22,.46,.34,.25,[0xc08049,0x97bdb7,0xf4e2c5][(i+j+3)%3]);
+    }
+   }
+   for(const v of [5,8])box(mid,y+4.29,s*v,n,.06,.12,light);
   }
   }
   floor(9,24,0,7.2);mall.xchange(root,box,sign);yield;
  }
- const stairs=layout.ion?[[-96,24,'L3   /   Dining'],[-81,18,'L2   /   Fashion'],[-42,12,'L1   /   Orchard Road'],[-3,6,'Exit 7   /   Orchard Xchange'],[24,0,'NS22   /   Ticket hall'],[66,-6,'NS22   /   Platforms A & B']]:[[24,0,'NS22   Orchard'],[66,-6,'North South Line']];
+ const stairs=layout.ion?[[-122,24,'L3   /   Dining'],[-95,18,'L2   /   Fashion'],[-56,12,'L1   /   Orchard Road'],[-3,6,'Exit 7   /   Orchard Xchange'],[24,0,'NS22   /   Ticket hall'],[66,-6,'NS22   /   Platforms A & B']]:[[24,0,'NS22   Orchard'],[66,-6,'North South Line']];
  for(const [a,y,destination] of stairs){
   if(layout.mrtOnly&&a<24)continue;
   // Vault over the stair opening, with recessed linear lights.
