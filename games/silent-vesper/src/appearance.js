@@ -38,7 +38,7 @@ export function describeAppearance(cast) {
   const gender = female ? 'Woman' : 'Man';
   const garment = ({ street: female ? 'T-shirt' : 'street jacket', blouse: 'blouse', suit: 'suit',
     double:'double-breasted suit', heavy:'armoured uniform', assassin:'tactical jacket', sports: 'sportswear', tee: 'T-shirt', worker: 'workwear', buttonup: 'button-up shirt' })[look.outfit] || cast.garment || 'shirt';
-  const head=headHair[cast.rocketbox];
+  const head=cast.hair58?[cast.hair58+" hair",cast.tint58||({brown:"#52362c",grey:"#aaa",blonde:"#d5b885",black:"#211e20",dark:"#272223"})[cast.baseHair]]:headHair[cast.rocketbox];
   if(head)return {gender,hair:head[0],hairHex:head[1],garment,clothingHex:look.clothingTint||cast.jacketHex,
     label:gender+' · '+head[0]+', '+cast.jacket+' '+garment};
   const choice=options(cast.id),cut=choice.style?.toLowerCase()||HAIR_NAMES[look.hair]||look.hair;

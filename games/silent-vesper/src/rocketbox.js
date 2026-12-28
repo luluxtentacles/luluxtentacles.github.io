@@ -3,6 +3,9 @@
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+import {roster,shades} from './roster58.js';
+import {paintHair,savedDye} from './hair58.js';
+const expanded=new URLSearchParams(location.search).get('cast')==='58'||location.pathname.endsWith('/cast.html');
 export const models={
  city0:'Male_Adult_01',city1:'Female_Adult_12',city2:'Male_Adult_08',
  city3:'Business_Female_04',city4:'Business_Male_02',city5:'Business_Female_01',
@@ -13,7 +16,7 @@ export function enabled(){
 }
 const assets=new Map();
 function load(label){
- if(!assets.has(label))assets.set(label,loader.loadAsync(new URL('../orchard/rocketbox/'+label+'.high.glb',import.meta.url).href));
+ if(!assets.has(label))assets.set(label,loader.loadAsync(new URL(expanded?'../orchard/heads/'+label+'.glb':'../orchard/rocketbox/'+label+'.high.glb',import.meta.url).href));
  return assets.get(label);
 }
 export function trimSkin(mesh,height){
@@ -47,7 +50,7 @@ export async function fitRocketbox(person,cast,height,body){
  const id=cast.id;
  const pool=body.startsWith('f_')?[1,3,5,9]:[0,2,4,6];
  const hash=Array.from(id).reduce((n,c)=>(n*31+c.charCodeAt(0))>>>0,0);
- const label=models[id]||models['city'+pool[hash%4]];
+ const label=expanded?roster[id]:models[id]||models['city'+pool[hash%4]];
  if(!label||!enabled())return;
  try{
   const {scene}=await load(label);
@@ -79,5 +82,9 @@ export async function fitRocketbox(person,cast,height,body){
   old.forEach(o=>o.removeFromParent());root.add(...parts);
   root.userData.rocketbox=label;
   cast.rocketbox=label;
+  if(expanded){
+   cast.baseHair=shades[label];
+   if(!location.pathname.endsWith("/cast.html"))paintHair(root,cast,savedDye(id));
+  }
  }catch(e){console.warn('Using original Vesper character',id,e)}
 }
