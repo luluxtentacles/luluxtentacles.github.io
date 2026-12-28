@@ -1,13 +1,14 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vesper · Cast preview</title>
 <style>
-body{background:#111b23;color:#f8fafc;font:15px system-ui;margin:3vw auto;padding:0 4vw;max-width:1160px}header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap}b{letter-spacing:.15em;color:#ffc36f}h1{font-weight:600;letter-spacing:-.03em;margin:8px 0;font-size:clamp(23px,4vw,36px)}p{color:#becdd7}a{color:#8be4d0;text-decoration:none}header a{border:1px solid #47665f;padding:10px 16px;border-radius:6px}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100px,22vw),1fr));gap:6px;margin:20px 0}main a{aspect-ratio:116/128;background:url(gallery.jpg) no-repeat;background-size:1000% 600%;border-radius:6px;position:relative}main a:hover,main a:focus-visible{outline:2px solid #83eed6}span{position:absolute;top:0;left:0;background:#24303c;padding:3px 6px;font:12px monospace;color:#c6d9e6;border-radius:6px}
-</style>
+body{background:#111b23;color:#f8fafc;font:15px system-ui;margin:3vw auto;padding:0 4vw;max-width:1160px}header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap}b{letter-spacing:.15em;color:#ffc36f}h1{font-weight:600;letter-spacing:-.03em;margin:8px 0;font-size:clamp(23px,4vw,36px)}p{color:#becdd7}a{color:#8be4d0;text-decoration:none}header a{border:1px solid #47665f;padding:10px 16px;border-radius:6px}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100px,22vw),1fr));gap:6px;margin:20px 0}main a{aspect-ratio:116/128;background:url(bodies.jpg) no-repeat;background-size:1000% 600%;border-radius:6px;position:relative}main a:hover,main a:focus-visible{outline:2px solid #83eed6}span{position:absolute;top:0;left:0;background:#24303c;padding:3px 6px;font:12px monospace;color:#c6d9e6;border-radius:6px}
+button{background:#24303c;color:#8be4d0;cursor:pointer;border:1px solid #47665f;padding:9px 12px;border-radius:6px}main.faces a{background-image:url(gallery.jpg)}</style>
 <header><div><b>SILENT VESPER / CAST</b><h1>58 characters</h1></div><a href="../../?cast=58">Play with this cast ↗</a></header>
-<p>Choose a portrait to rotate the model and preview hair colours. Changes stay in this browser.</p>
-<main></main><a href="../cast.html">Open wardrobe</a> · <a href="README.txt">Rocketbox credits</a>
+<p>Choose a character to rotate the model and preview hair colours. Changes stay in this browser.</p>
+<button id="view">Show faces</button><main></main><a href="../cast.html">Open wardrobe</a> · <a href="../bodies/README.txt">Rocketbox credits</a>
 <script type="module">
 import {roster} from '../../src/roster58.js';
+const view=document.getElementById('view');view.onclick=()=>{const faces=document.querySelector('main').classList.toggle('faces');view.textContent=faces?'Show bodies':'Show faces';document.querySelectorAll('main a').forEach(a=>{const u=new URL(a.href);if(faces)u.searchParams.set('closeup','1');else u.searchParams.delete('closeup');a.href=u.href})};
 const ids=["city0", "city1", "city2", "city3", "city4", "city5", "city6", "city7", "city8", "city9", "city10", "city11", "city12", "city13", "city14", "city15", "city16", "city17", "city18", "city19", "e1", "e2", "e3", "e4", "e5", "e6", "e7", "e8", "e9", "e10", "e11", "e12", "e13", "e14", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "p", "q", "r", "s", "sub", "sniper", "broker", "mako", "baron", "conductor"];
 ids.forEach((id,i)=>{
  const a=document.createElement('a');

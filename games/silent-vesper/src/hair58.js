@@ -42,6 +42,7 @@ export function paintHair(root,cast,name){
  root.traverse(o=>{
   if(!o.isMesh||!o.name.startsWith('Rocketbox_'))return;
   const prev=o.material,src=sources.get(prev)||prev;
+  if(!/_(head|opacity)$/.test(src.name))return;
   if(!src.map||prev.userData.dye===name)return;
   if(prev.userData.previewDye){prev.map.dispose();prev.dispose()}
   o.material=src;

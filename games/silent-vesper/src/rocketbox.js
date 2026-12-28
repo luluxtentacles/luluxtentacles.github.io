@@ -4,7 +4,7 @@ import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {roster,shades} from './roster58.js';
-import {paintHair,savedDye} from './hair58.js';
+import {paintHair,savedDye} from './hair58.js?v=body1';
 const expanded=new URLSearchParams(location.search).get('cast')==='58'||location.pathname.endsWith('/cast.html');
 export const models={
  city0:'Male_Adult_01',city1:'Female_Adult_12',city2:'Male_Adult_08',
@@ -16,7 +16,7 @@ export function enabled(){
 }
 const assets=new Map();
 function load(label){
- if(!assets.has(label))assets.set(label,loader.loadAsync(new URL(expanded?'../orchard/heads/'+label+'.glb':'../orchard/rocketbox/'+label+'.high.glb',import.meta.url).href));
+ if(!assets.has(label))assets.set(label,loader.loadAsync(new URL(expanded?'../orchard/bodies/'+label+'.glb':'../orchard/rocketbox/'+label+'.high.glb',import.meta.url).href));
  return assets.get(label);
 }
 export function trimSkin(mesh,height){
@@ -61,14 +61,28 @@ export async function fitRocketbox(person,cast,height,body){
   const scale=height*.92/at(source('LEye')).y;
   const base=new T.Matrix4().makeScale(scale,scale,scale);
   base.setPosition(0,0,at(byName('head')).z-at(source('Head')).z*scale);
+  const offsets={};
+  // Adjust arm and leg chains to the game's resting pose.
+  if(expanded)for(const side of ['L','R']){
+   const suff='_'+side.toLowerCase();
+   for(const chain of [['UpperArm','Forearm','Hand'],['Thigh','Calf','Foot','Toe0']]){
+    for(let j=0;j<chain.length;j++){
+     const n=chain[j],next=chain[j+1],k=limbs[n]+suff;
+     const a=at(source(side+'_'+n)),b=at(byName(k));
+     const q=new T.Quaternion();
+     if(next)q.setFromUnitVectors(at(source(side+'_'+next)).sub(a).normalize(),at(byName(limbs[next]+suff)).sub(b).normalize());
+     offsets[k]=new T.Matrix4().compose(b,q,new T.Vector3(scale,scale,scale)).multiply(new T.Matrix4().makeTranslation(-a.x,-a.y,-a.z));
+    }
+   }
+  }
   const parts=[];
   scene.traverse(o=>{
-   if(!o.isSkinnedMesh||! /_(head|opacity)$/.test(o.material.name))return;
+   if(!o.isSkinnedMesh||(!expanded&&!/_(head|opacity)$/.test(o.material.name)))return;
    const bones=[],inv=[];
    o.skeleton.bones.forEach((joint,i)=>{
     const k=key(joint.name),v=byName(k);
     bones.push(v);
-    inv.push(v.matrixWorld.clone().invert().multiply(base).multiply(joint.matrixWorld).multiply(o.skeleton.boneInverses[i]));
+    inv.push(v.matrixWorld.clone().invert().multiply(offsets[k]||base).multiply(joint.matrixWorld).multiply(o.skeleton.boneInverses[i]));
    });
    const mesh=o.clone(false);
    mesh.name='Rocketbox_'+o.name;
@@ -77,12 +91,15 @@ export async function fitRocketbox(person,cast,height,body){
    parts.push(mesh);
   });
   if(!parts.length)throw Error('Empty model');
-  const old=[];root.traverse(o=>{if(o.name.startsWith('SkinBody'))trimSkin(o,height);
+  const old=[];root.traverse(o=>{if(expanded){if(o.isMesh)old.push(o);return}
+    if(o.name.startsWith('SkinBody'))trimSkin(o,height);
     else if(o.isMesh&&/^(Hair_|Eyes_|Eyebrows_|Eyelashes_)/.test(o.name))old.push(o)});
   old.forEach(o=>o.removeFromParent());root.add(...parts);
   root.userData.rocketbox=label;
   cast.rocketbox=label;
   if(expanded){
+   root.userData.fullBody=true;
+   cast.fullBody=true;
    cast.baseHair=shades[label];
    if(!location.pathname.endsWith("/cast.html"))paintHair(root,cast,savedDye(id));
   }

@@ -32,6 +32,67 @@ const headHair={
  Female_Adult_12:['brown fringe','#472d22'],Female_Adult_08:['brown shoulder-length hair','#443027'],
  Business_Female_04:['dark tied-back hair','#34231e'],Business_Female_01:['black swept-back hair','#221f1e']
 };
+const outfits={
+ "Male_Adult_01": "cream striped shirt",
+ "Female_Adult_01": "pink polo",
+ "Male_Adult_02": "beige sweater",
+ "Female_Adult_02": "cream blouse",
+ "Male_Adult_03": "grey jacket",
+ "Female_Adult_03": "purple top",
+ "Male_Adult_04": "brown jacket",
+ "Female_Adult_04": "brown jacket",
+ "Male_Adult_05": "tan vest",
+ "Female_Adult_05": "pink blazer",
+ "Male_Adult_06": "red shirt",
+ "Female_Adult_07": "brown top",
+ "Male_Adult_07": "charcoal jacket",
+ "Female_Adult_08": "grey tank",
+ "Male_Adult_08": "blue shirt",
+ "Female_Adult_09": "taupe jacket",
+ "Male_Adult_09": "grey shirt",
+ "Female_Adult_11": "brown dress",
+ "Male_Adult_10": "red jacket",
+ "Female_Adult_12": "dark jacket",
+ "Male_Adult_11": "black shirt",
+ "Male_Adult_12": "denim jacket",
+ "Male_Adult_13": "dark jacket",
+ "Male_Adult_14": "grey shirt",
+ "Male_Adult_15": "white tunic",
+ "Male_Adult_16": "blue shirt",
+ "Male_Adult_20": "black shirt",
+ "Female_Adult_13": "teal top",
+ "Female_Adult_14": "grey jacket",
+ "Female_Adult_15": "dark blazer",
+ "Medical_Female_03": "blue scrubs",
+ "Female_Adult_17": "green shirt",
+ "Female_Party_01": "pink top",
+ "Female_Party_02": "black dress",
+ "Business_Male_01": "black suit",
+ "Business_Female_01": "navy suit",
+ "Business_Male_02": "navy suit",
+ "Business_Female_02": "burgundy suit",
+ "Business_Male_03": "grey suit",
+ "Business_Female_03": "brown suit",
+ "Business_Male_05": "dark suit",
+ "Business_Male_06": "white shirt",
+ "Business_Female_04": "black suit",
+ "Medical_Female_02": "white coat",
+ "Business_Male_07": "white shirt",
+ "Military_Female_01": "camouflage uniform",
+ "Pilot_Female_01": "white uniform",
+ "Sports_Female_02": "grey tank",
+ "Gardener_Male_01": "brown jacket",
+ "Medical_Male_01": "white coat",
+ "Medical_Male_03": "white coat",
+ "Military_Male_02": "camouflage uniform",
+ "Military_Male_03": "camouflage uniform",
+ "Police_Male_04": "navy uniform",
+ "Police_Male_06": "black vest",
+ "Police_Male_07": "black vest",
+ "Sports_Male_01": "black swimwear",
+ "Sports_Male_03": "striped jersey"
+};
+const swatch={cream:'#dbd1be',pink:'#cc8091',beige:'#b0987e',grey:'#858589',purple:'#974679',brown:'#644737',tan:'#a08455',red:'#ae3635',charcoal:'#484446',blue:'#628bc2',taupe:'#837366',dark:'#403a3a',black:'#252329',denim:'#445573',white:'#eeeeea',teal:'#266a74',green:'#68906b',navy:'#243148',burgundy:'#773f42',camouflage:'#6f735c',striped:'#738371'};
 export function describeAppearance(cast) {
   const look = { ...(CIVILIAN_LOOKS[cast.id] || {}), ...(cast.wardrobe || {}) };
   const female = look.body ? look.body.startsWith('f_') : /female/i.test(cast.model || '');
@@ -39,6 +100,10 @@ export function describeAppearance(cast) {
   const garment = ({ street: female ? 'T-shirt' : 'street jacket', blouse: 'blouse', suit: 'suit',
     double:'double-breasted suit', heavy:'armoured uniform', assassin:'tactical jacket', sports: 'sportswear', tee: 'T-shirt', worker: 'workwear', buttonup: 'button-up shirt' })[look.outfit] || cast.garment || 'shirt';
   const head=cast.hair58?[cast.hair58+" hair",cast.tint58||({brown:"#52362c",grey:"#aaa",blonde:"#d5b885",black:"#211e20",dark:"#272223"})[cast.baseHair]]:headHair[cast.rocketbox];
+  if(cast.fullBody&&outfits[cast.rocketbox]){
+    const outfit=outfits[cast.rocketbox],hair=head?.[0]||'';
+    return {gender,hair,garment:outfit,hairHex:head?.[1],clothingHex:swatch[outfit.split(' ')[0]],label:gender+' · '+[hair,outfit].filter(Boolean).join(', ')};
+  }
   if(head)return {gender,hair:head[0],hairHex:head[1],garment,clothingHex:look.clothingTint||cast.jacketHex,
     label:gender+' · '+head[0]+', '+cast.jacket+' '+garment};
   const choice=options(cast.id),cut=choice.style?.toLowerCase()||HAIR_NAMES[look.hair]||look.hair;

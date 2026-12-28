@@ -1,4 +1,4 @@
-import {fitRocketbox,trimSkin} from './rocketbox.js?v=rb58';
+import {fitRocketbox,trimSkin} from './rocketbox.js?v=body1';
 import {options,styled} from './style-options.js';
 import {detail,portraits,portraitTone,uniform,helmet} from './urban-cast.js?v=natural1';
 // V5 modular cast service: preloads the fitted character/weapon templates in
@@ -210,9 +210,11 @@ export function createPersonRig(cast, height, opts = {}) {
   });
   if (bones.hand_r) bones.fistr = bones.hand_r;
   if (bones.hand_l) bones.fistl = bones.hand_l;
+  if(!model.userData.fullBody){
   if(opts.armourClass)applySoldierArmour(model,bones,tpl.look.body,opts.armourClass,cast,tpl.look);
   if(/^e[0-9]+$|^sniper/.test(cast.id))uniform(model,cast.id,opts.armourClass,tpl.wardrobe);
   if(opts.armourClass==='heavy'&&/^e[0-9]+$/.test(cast.id))helmet(model,bones,cast.id);
+  }
   const mixer = new THREE.AnimationMixer(model);
   const actions = {};
   for (const nm of ['Idle', 'IdleLook', 'IdleTalk', 'IdleCheck', 'Stroll', 'Walk', 'Run', 'StrafeL', 'StrafeR', 'Vault', 'Alert', 'Death', 'SitDown']) {
