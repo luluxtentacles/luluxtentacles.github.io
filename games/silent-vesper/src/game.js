@@ -341,12 +341,64 @@ function initBossCoverMeta(ch) {
 // barricades pop over the top or step out either side.
 // Score a candidate peek point against the live wide camera: <= 1 means the
 // whole visible body stays inside the frame. Used to keep pop-outs off edges.
+// Project cover choices from the same full lean used for rendering, even when
+// the player is reloading. Keep actual fire and hit tests on the live camera.
+const peekCamera=new THREE.PerspectiveCamera();
+const peekPoint=new THREE.Vector3();
+function combatView(){
+  const r=S.road,i=r?.idx;
+  if(!wideCam||!r||r.moving||r.push||S.rail||S.wave?.mode!=='vcop'||!r.stops[i]||!r.looks[i])return wideCam;
+  const cam=r.stops[i],look=r.looks[i],pillar=S.peekKind==='pillar';
+  const side=S.peekSide||1;
+  const cached=r.peekFrame;
+  if(cached&&cached.cam===cam&&cached.look===look&&cached.pillar===pillar&&cached.side===side&&cached.aspect===wideCam.aspect&&cached.i===i)return peekCamera;
+  const frame=rushViews(cam,look,side,pillar?PEEK_PILLAR_SHIFT:PEEK_BARRICADE_SHIFT,pillar?.22:.32,VCOP_FOV,wideCam.aspect);
+  const L=S.wave.arcadeLayout;
+  const base=fitWideFov(VCOP_FOV,wideCam.aspect);
+  let tan=Math.tan(base*Math.PI/360);
+  // Fit the encounter once per landing so ducking or killing a guard never
+  // changes zoom under the crosshair. Include shoulders and balcony height.
+  if(L?.ion||L?.train){
+    const fit=p=>{
+      if(!p)return;
+      for(const eye of frame.views){
+        const x=(p.peekX??p.x)-eye.x,z=(p.peekZ??p.z)-eye.z;
+        for(const y of [p.y+.65-eye.y,p.y+2-eye.y]){
+          const depth=x*frame.f.x+y*frame.f.y+z*frame.f.z;
+          if(depth<2)continue;
+          const width=Math.abs(x*frame.r.x+z*frame.r.z)+.57;
+          const height=Math.abs(x*frame.u.x+y*frame.u.y+z*frame.u.z);
+          tan=Math.max(tan,width/(depth*frame.aspect*.9),height/(depth*.88));
+        }
+      }
+    };
+    for(const p of L.enemySpots)if(p.scene===i&&!(p.shared&&r.advancedAt===i))fit(p);
+    if(r.advancedAt===i)fit(L.scenes[i].balcony?.lane);
+  }
+  const fov=Math.max(base,Math.min(360/Math.PI*Math.atan(tan),360/Math.PI*Math.atan(1.28/wideCam.aspect),132));
+  peekCamera.copy(wideCam,false);
+  peekCamera.fov=fov;peekCamera.updateProjectionMatrix();
+  peekCamera.position.copy(frame.views[2]);
+  peekCamera.up.set(0,1,0);
+  peekCamera.lookAt(peekPoint.copy(peekCamera.position).add(frame.f));
+  peekCamera.updateMatrixWorld(true);
+  r.peekFrame={cam,look,side,pillar,aspect:wideCam.aspect,i};
+  return peekCamera;
+}
+function postInFrame(p){
+  const camera=combatView();
+  if(!camera)return true;
+  peekPoint.set(p.peekX??p.x,p.y+1.45,p.peekZ??p.z).project(camera);
+  return Math.abs(peekPoint.x)<.92&&Math.abs(peekPoint.y)<.9&&Math.abs(peekPoint.z)<1;
+}
+
 function peekScreenCost(ch, x, z) {
+  const camera=combatView();
   if (!wideCam) return 0;
   const baseY = ch.y || 0, h = ch.height || 1.8 * CHAR_SCALE;
   let worst = 0;
   for (const f of [0.24, 0.56, 0.86]) {
-    _v2.set(x, baseY + h * f, z).project(wideCam);
+    _v2.set(x, baseY + h * f, z).project(camera);
     if (_v2.z <= -1 || _v2.z >= 1) return 99;
     worst = Math.max(worst, Math.abs(_v2.x) / 0.94, Math.abs(_v2.y) / 0.95);
   }
@@ -379,7 +431,7 @@ export function chooseCoverPeek(ch) {
     const k = tall ? 0 : style === 'lean' ? 0.37 : style === 'high' ? 0.10 : 0.42;
     const cost=peekScreenCost(ch,x+rx*lean*0.35,z+rz*lean*0.35)+bias;
     const eye={x:x+rx*lean*.35,y:(ch.coverY||ch.y||0)+(ch.height||1.8)*(.91-.24*k),z:z+rz*lean*.35};
-    const clear=seesPlayerFrom(eye);
+    const clear=seesPlayerFrom(eye,combatView()?.position);
     candidates.push({side,x,z,cost,style,k,lean,clear});
   };
   const side = ch.peekSide ? -ch.peekSide : Math.random()<0.5 ? -1:1;
@@ -1153,6 +1205,7 @@ function fitWideFov(baseFov, aspect) {
 }
 function applyWideFov() {
   if (!wideCam) return;
+  if(S.road)S.road.peekFrame=null;
   const base = S.arcadeView ? VCOP_FOV : FOV_WIDE;
   const fov = fitWideFov(base, wideCam.aspect);
   if (Math.abs(wideCam.fov - fov) > 0.01) {
@@ -3051,8 +3104,7 @@ function enemyEyePoint(ch) {
   if (ch.peekHit && ch.peekHit.head) return ch.peekHit.head;
   return { x: ch.x, y: (ch.y || 0) + (ch.height || 1.8) * 0.85, z: ch.z };
 }
-function seesPlayerFrom(eye) {
-  const target = (wideCam && wideCam.position) || CAM_V;
+function seesPlayerFrom(eye,target=wideCam?.position||CAM_V) {
   return !boxesBlockSegment(S.losBoxes||[],eye,target)&&
     (S.wave?.mode!=='vcop'||!scene?.userData.sightGeometry||sightClear(scene.userData.sightGeometry,eye,target));
 }
@@ -3388,11 +3440,10 @@ function releaseVcopReserve(ch) {
     const side=ch.entryKind==='side'||ch.entryKind==='shop';
     
     const extras=vcopNavExtras();
-    const eye=S.road.stops[ch.roadGroup];
-    const east=layout.folded&&ch.roadGroup===(layout.ascent?5:2);
-    const visible=p=>Math.abs(lateral(layout,ch.roadGroup,p))<(east?p.x-eye.x:eye.z-p.z)*.81*(layout.ascent?-1:1);
-    const closest=()=>options.sort((a,b)=>Number(visible(b))-Number(visible(a))||distance(a)-distance(b)).find(p=>
-      (!side||lateral(layout,ch.roadGroup,p)*lateral(layout,ch.roadGroup,origin)>0)&&planVcopVaultPath(layout,origin,p,extras)?.length>1);
+    const visible=p=>postInFrame(p)&&seesPlayerFrom({x:p.peekX??p.x,y:p.y+1.45,z:p.peekZ??p.z},combatView()?.position);
+    const rank=new Map(options.map(p=>[p,visible(p)?0:postInFrame(p)?1:2]));
+    const closest=()=>options.sort((a,b)=>rank.get(a)-rank.get(b)||distance(a)-distance(b)).find(p=>
+      rank.get(p)<2&&(!side||lateral(layout,ch.roadGroup,p)*lateral(layout,ch.roadGroup,origin)>0)&&planVcopVaultPath(layout,origin,p,extras)?.length>1);
     let spot=closest();
     if(!spot&&side){const axis=layout.folded&&ch.roadGroup===(layout.ascent?5:2)?'z':'x';
       origin[axis]=2*layout.scenes[ch.roadGroup].cam[axis]-origin[axis];spot=closest();}
@@ -3868,7 +3919,7 @@ function beginCoverMove(ch, vcop, roadIdx) {
       const px = Number.isFinite(s.peekX) ? s.peekX : s.x;
       const pz = Number.isFinite(s.peekZ) ? s.peekZ : s.z;
       const py = Number.isFinite(s.y) ? s.y : (ch.coverY || 0);
-      return seesPlayerFrom({ x: px, y: py + 1.5, z: pz });
+      return postInFrame(s)&&seesPlayerFrom({ x: px, y: py + 1.5, z: pz },combatView()?.position);
     });
     const pool = arcLayout.ion ? visible.filter(p=>lateral(arcLayout,roadIdx,p)*lateral(arcLayout,roadIdx,ch)>=0&&Math.hypot(p.x-ch.x,p.z-ch.z)<=7.5) : visible;
     if (pool.length) {
@@ -3890,7 +3941,7 @@ function beginCoverMove(ch, vcop, roadIdx) {
     // encounter by repeatedly choosing a parking car that masks their body.
     if(arcLayout&&S.road){
       const cam=S.road.stops[roadIdx],look=S.road.looks[roadIdx],floor=ch.y||0;
-      const frame=rushViews(cam,look,1,PEEK_BARRICADE_SHIFT,.32,wideCam?.fov||VCOP_FOV,wideCam?.aspect||16/9);
+      const frame=rushViews(cam,look,S.peekSide||1,S.peekKind==='pillar'?PEEK_PILLAR_SHIFT:PEEK_BARRICADE_SHIFT,S.peekKind==='pillar'?.22:.32,wideCam?.fov||VCOP_FOV,wideCam?.aspect||16/9);
       const boxes=vcopObstacleBoxes(arcLayout,vcopNavExtras());
       const goals=rushDestinations(cam,frame).map(q=>({...q,y:floor,height:ch.height})).filter(q=>{
         const f=vcopFloorAt(arcLayout,q.x,q.z,.22);
@@ -7586,17 +7637,27 @@ function update(dt) {
   if (Math.abs(peekTarget - S.peekVis) < 0.002) S.peekVis = peekTarget;
   const coverShown = !!(S.wave && !S.rail && !(S.road && S.road.moving)
     && (S.phase === 'playing' || S.phase === 'resolved'));
+  if(coverShown&&wideCam&&S.wave.mode==='vcop'){
+    const delta=combatView().fov-wideCam.fov;
+    if(Math.abs(delta)>.001){
+      wideCam.fov+=delta*(Math.abs(delta)<.03?1:1-Math.exp(-dt*16));
+      wideCam.updateProjectionMatrix();
+    }
+  }
   if(coverShown && S.wave.mode==='chase'&&!S.wave.airSniper&&!S.wave.airConvoy){
     CAM_V.x+=(S.wave.roadGunship?1.08:.77)*S.peekVis;CAM_V.y+=.14*S.peekVis;
     LOOK_V.x+=.22*S.peekVis;LOOK_V.y+=.10*S.peekVis;
     if(wideCam){wideCam.position.copy(CAM_V);wideCam.lookAt(LOOK_V);wideCam.updateMatrixWorld(true);}
-  } else if (coverShown && !S.wave.mountedGun && !S.wave.airSniper && S.wave.mode !== 'sniper' && S.peekVis > 0.001) {
+  } else if (coverShown && !S.wave.mountedGun && (!S.wave.airSniper || S.wave.mode==='sniper') && S.peekVis > 0.001) {
     const fx = LOOK_V.x - CAM_V.x, fz = LOOK_V.z - CAM_V.z;
     const fl = Math.hypot(fx, fz) || 1;
     const rx = -fz / fl, rz = fx / fl;
     const amp = S.peekKind === 'pillar' ? PEEK_PILLAR_SHIFT : PEEK_BARRICADE_SHIFT;
-    const lat = S.peekSide * amp * (S.peekVis - 0.32);
-    const rise = (S.peekKind === 'pillar' ? 0.22 : 0.32) * (S.peekVis - 0.2);
+    // Half the former full-peek displacement, with no backwards step
+    // at the beginning or end of the sniper lean.
+    const sniper=S.wave.mode==='sniper';
+    const lat = S.peekSide * amp * (sniper ? .5*.68*S.peekVis : S.peekVis-.32);
+    const rise = (S.peekKind === 'pillar' ? 0.22 : 0.32) * (sniper ? .5*.8*S.peekVis : S.peekVis-.2);
     CAM_V.x += rx * lat; CAM_V.z += rz * lat; CAM_V.y += rise;
     LOOK_V.x += rx * lat; LOOK_V.z += rz * lat; LOOK_V.y += rise;
     if (wideCam) {
