@@ -26,12 +26,21 @@ export const CIVILIAN_PATTERNS={a:'twill',b:'ribbed',c:'pinstripe',d:'floral',e:
 export const civilianPatternFor=cast=>CIVILIAN_PATTERNS[cast.id]||null;
 const HAIR_NAMES = { short01: 'short hair', short02: 'short hair', short03: 'short hair', short04: 'short hair',
   bob01: 'bob', bob02: 'bob', ponytail01: 'ponytail', braid01: 'braid', long01: 'long hair' };
+const headHair={
+ Male_Adult_01:['brown side part','#49312a'],Male_Adult_08:['dark cropped hair','#352620'],
+ Business_Male_02:['black short hair','#201d1a'],Business_Male_05:['black buzz cut','#282323'],
+ Female_Adult_12:['brown fringe','#472d22'],Female_Adult_08:['brown shoulder-length hair','#443027'],
+ Business_Female_04:['dark tied-back hair','#34231e'],Business_Female_01:['black swept-back hair','#221f1e']
+};
 export function describeAppearance(cast) {
   const look = { ...(CIVILIAN_LOOKS[cast.id] || {}), ...(cast.wardrobe || {}) };
   const female = look.body ? look.body.startsWith('f_') : /female/i.test(cast.model || '');
   const gender = female ? 'Woman' : 'Man';
   const garment = ({ street: female ? 'T-shirt' : 'street jacket', blouse: 'blouse', suit: 'suit',
     double:'double-breasted suit', heavy:'armoured uniform', assassin:'tactical jacket', sports: 'sportswear', tee: 'T-shirt', worker: 'workwear', buttonup: 'button-up shirt' })[look.outfit] || cast.garment || 'shirt';
+  const head=headHair[cast.rocketbox];
+  if(head)return {gender,hair:head[0],hairHex:head[1],garment,clothingHex:look.clothingTint||cast.jacketHex,
+    label:gender+' · '+head[0]+', '+cast.jacket+' '+garment};
   const choice=options(cast.id),cut=choice.style?.toLowerCase()||HAIR_NAMES[look.hair]||look.hair;
   const hair = cut==='bald'?'bald':(choice.dye?.toLowerCase()||cast.hair)+' '+(cut||'hair');
   return { gender, hair, garment, hairHex: cut === 'bald' ? null : (dyes[choice.dye]||look.hairTint || cast.hairHex),

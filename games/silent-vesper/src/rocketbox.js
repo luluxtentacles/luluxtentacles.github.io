@@ -9,9 +9,28 @@ export const models={
  city6:'Business_Male_05',city9:'Female_Adult_08'
 };
 export function enabled(){
- const arg=new URLSearchParams(location.search).get('rocketbox');
- if(arg!==null)return arg==='1';
- try{return localStorage.getItem('vesper.rocketbox')==='1'}catch{return false}
+ return new URLSearchParams(location.search).get('rocketbox')!=='0';
+}
+const assets=new Map();
+function load(label){
+ if(!assets.has(label))assets.set(label,loader.loadAsync(new URL('../orchard/rocketbox/'+label+'.high.glb',import.meta.url).href));
+ return assets.get(label);
+}
+export function trimSkin(mesh,height){
+ if(!height){mesh.geometry.computeBoundingBox();height=mesh.geometry.boundingBox.max.y}
+ const geo=mesh.geometry.clone(),pos=geo.attributes.position,idx=geo.index;
+ const keep=[];
+ for(let i=0;i<(idx?.count??pos.count);i+=3){
+  const a=idx?idx.getX(i):i,b=idx?idx.getX(i+1):i+1,c=idx?idx.getX(i+2):i+2;
+  if(Math.max(pos.getY(a),pos.getY(b),pos.getY(c))<height*.872)keep.push(a,b,c);
+ }
+ // Tuck the old neck inside the new head's neck at the join.
+ for(let i=0;i<pos.count;i++){
+  const w=1-.38*T.MathUtils.smoothstep(pos.getY(i)/height,.835,.87);
+  pos.setX(i,pos.getX(i)*w);pos.setZ(i,pos.getZ(i)*w);
+ }
+ geo.setIndex(keep);
+ mesh.geometry=geo;
 }
 const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const axes={Pelvis:'pelvis',Spine:'spine_01',Spine1:'spine_02',Spine2:'spine_03',Neck:'neck_01',Head:'head'};
@@ -24,11 +43,14 @@ function key(name){
  return 'head';
 }
 const at=o=>o.getWorldPosition(new T.Vector3());
-export async function fitRocketbox(person,id,height){
- const label=models[id];
+export async function fitRocketbox(person,cast,height,body){
+ const id=cast.id;
+ const pool=body.startsWith('f_')?[1,3,5,9]:[0,2,4,6];
+ const hash=Array.from(id).reduce((n,c)=>(n*31+c.charCodeAt(0))>>>0,0);
+ const label=models[id]||models['city'+pool[hash%4]];
  if(!label||!enabled())return;
  try{
-  const {scene}=await loader.loadAsync(new URL('../orchard/rocketbox/'+label+'.high.glb',import.meta.url).href);
+  const {scene}=await load(label);
   const root=person.root;
   root.updateMatrixWorld(true);scene.updateMatrixWorld(true);
   const byName=n=>root.getObjectByName(n);
@@ -36,28 +58,14 @@ export async function fitRocketbox(person,id,height){
   const scale=height*.92/at(source('LEye')).y;
   const base=new T.Matrix4().makeScale(scale,scale,scale);
   base.setPosition(0,0,at(byName('head')).z-at(source('Head')).z*scale);
-  const offsets={};
-  // Adjust arm and leg chains to the game's resting pose.
-  for(const side of ['L','R']){
-   const suff='_'+side.toLowerCase();
-   for(const chain of [['UpperArm','Forearm','Hand'],['Thigh','Calf','Foot','Toe0']]){
-    for(let j=0;j<chain.length;j++){
-     const n=chain[j],next=chain[j+1],k=limbs[n]+suff;
-     const a=at(source(side+'_'+n)),b=at(byName(k));
-     const q=new T.Quaternion();
-     if(next)q.setFromUnitVectors(at(source(side+'_'+next)).sub(a).normalize(),at(byName(limbs[next]+suff)).sub(b).normalize());
-     offsets[k]=new T.Matrix4().compose(b,q,new T.Vector3(scale,scale,scale)).multiply(new T.Matrix4().makeTranslation(-a.x,-a.y,-a.z));
-    }
-   }
-  }
   const parts=[];
   scene.traverse(o=>{
-   if(!o.isSkinnedMesh)return;
+   if(!o.isSkinnedMesh||! /_(head|opacity)$/.test(o.material.name))return;
    const bones=[],inv=[];
    o.skeleton.bones.forEach((joint,i)=>{
     const k=key(joint.name),v=byName(k);
     bones.push(v);
-    inv.push(v.matrixWorld.clone().invert().multiply(offsets[k]||base).multiply(joint.matrixWorld).multiply(o.skeleton.boneInverses[i]));
+    inv.push(v.matrixWorld.clone().invert().multiply(base).multiply(joint.matrixWorld).multiply(o.skeleton.boneInverses[i]));
    });
    const mesh=o.clone(false);
    mesh.name='Rocketbox_'+o.name;
@@ -66,8 +74,10 @@ export async function fitRocketbox(person,id,height){
    parts.push(mesh);
   });
   if(!parts.length)throw Error('Empty model');
-  const old=[];root.traverse(o=>{if(o.isMesh)old.push(o)});
+  const old=[];root.traverse(o=>{if(o.name.startsWith('SkinBody'))trimSkin(o,height);
+    else if(o.isMesh&&/^(Hair_|Eyes_|Eyebrows_|Eyelashes_)/.test(o.name))old.push(o)});
   old.forEach(o=>o.removeFromParent());root.add(...parts);
   root.userData.rocketbox=label;
- }catch(e){console.warn('Using original Vesper civilian',id,e)}
+  cast.rocketbox=label;
+ }catch(e){console.warn('Using original Vesper character',id,e)}
 }

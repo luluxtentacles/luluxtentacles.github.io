@@ -1,4 +1,4 @@
-import {fitRocketbox} from './rocketbox.js?v=rb1';
+import {fitRocketbox,trimSkin} from './rocketbox.js?v=rb2';
 import {options,styled} from './style-options.js';
 import {detail,portraits,portraitTone,uniform,helmet} from './urban-cast.js?v=natural1';
 // V5 modular cast service: preloads the fitted character/weapon templates in
@@ -123,7 +123,7 @@ export function loadModels(onProgress = () => {}) {
         }
         const gait = gaitByBody.get(look.body);
         Object.assign(clips,gait.clips);
-        await fitRocketbox(person,cast.id,height);
+        await fitRocketbox(person,cast,height,look.body);
         templates.set(cast.id, { wardrobe, person, baseLook, look, height, clips, gait:gait.speeds, crouch:gait.crouch });
       }),
     ];
@@ -171,6 +171,7 @@ function applySoldierArmour(model,bones,body,tier,cast,look){
  if(!valid||!fitted.children.some(o=>o.name.startsWith('Armor_')))return;
  old.removeFromParent();model.add(fitted);
  detail({root:fitted},cast,look);
+ if(model.userData.rocketbox)fitted.traverse(o=>{if(o.isMesh&&o.name.startsWith('SkinBody'))trimSkin(o)});
 }
 // Build only the edited preview. Gameplay continues using its cached templates.
 export async function previewTemplate(cast,selection){
