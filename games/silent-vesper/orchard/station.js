@@ -1,7 +1,11 @@
-import {buildVcopStageSteps as standard} from '../src/vcop-stage.js?v=ns21a';
-const mall=['ion','station'].includes(new URLSearchParams(location.search).get('section'))?await import('./ion-gallery.js?v=ns21a'):null;
+import {cabin} from './sky.js?v=sky22';
+import {buildVcopStageSteps as standard} from '../src/vcop-stage.js?v=sky22';
+const mall=['ion','station'].includes(new URLSearchParams(location.search).get('section'))?await import('./ion-gallery.js?v=sky22'):null;
 import * as T from 'three';
 export function* buildVcopStageSteps(scene,loc,layout){
+ if(layout.ascent){
+  scene.userData.skyDoors=cabin(scene,0,36,208.5,1);scene.userData.skyDoors(0);
+ }
  if(layout.train)return yield* standard(scene,loc,layout);
  const root=new T.Group();root.position.z=12;scene.add(root);
  const steel=0x83969e,ink=0x182b37,ice=0xd3deda,red=0xb92639,gold=0xffbf41,light=0xf3ffff;
@@ -176,6 +180,12 @@ export function* buildVcopStageSteps(scene,loc,layout){
  sign(143.86,-9.65,0,7,1,'NS22    Orchard','#b02237');
  scene.userData.sharedCounters=[];
  for(const cover of layout.covers){
+  if(cover.kind==="pillar"){
+   const h=cover.y===18||cover.y===24?7.5:4.1;
+   for(const [w,height,y,color] of [[1.1,h,h/2,cover.y<13?0x788b94:0xdbcbb7],[1.2,.19,.1,ink],[1.13,.07,2.25,gold],[1.13,.12,2.36,cover.y<13?red:ink]]){
+    const m=new T.Mesh(geo,new T.MeshLambertMaterial({color}));m.position.set(cover.x,cover.y+y,cover.z);m.scale.set(w,height,w);scene.add(m);
+   }continue;
+  }
   if(cover.shared||layout.ascent){
    const g=new T.Group();g.position.set(cover.x,cover.y,cover.z);g.rotation.y=cover.rot;
    const dining=layout.folded&&cover.scene===4;

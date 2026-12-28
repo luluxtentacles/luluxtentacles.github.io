@@ -1,0 +1,158 @@
+import * as T from 'three';
+export function suites(scene){
+ const root=new T.Group();scene.add(root);
+ const geo=new T.BoxGeometry(),obj=new T.Object3D(),items=[],people=[],panes=[];
+ const ink=0x222838,linen=0xfff4df,oak=0x805338;
+ function put(list,x,y,z,w,h,d,c,r=0){
+  obj.position.set(x,y,z);obj.scale.set(w,h,d);obj.rotation.set(r,0,0);obj.updateMatrix();list.push([obj.matrix.clone(),c]);
+ }
+ for(let row=0;row<10;row++)for(let col=0;col<9;col++){
+  const id=row*9+col,x=-134.25+col*3.5,y=(row<5?22:58)+(row%5)*3.5+.61,z=351;
+  const c=[0x296c71,0x984836,0x405378,0x96713f,0x466152][(id*7+row)%5],s=(id+row)%2?1:-1;
+  const b=(u,v,t,w,h,d,k)=>put(items,x+u,y+v,z+t,w,h,d,k);
+  b(0,1.42,5.81,3.5,2.97,.2,[0xf4d7ad,0xbec4b9,0xc79f7e][(row+col)%3]);
+  b(0,0,3,3.5,.08,6,0x91725e);b(0,2.83,3,3.5,.1,6,0xc6b9a8);
+  b(-1.75,1.4,3,.13,2.95,6,0xcbba9e);
+  b(0,1.44,.06,.051,2.9,.08,ink);b(0,.435,.13,3.46,.87,.12,0x425969);b(0,.32,.06,3.5,.08,.08,ink);
+  b(0,2.68,.15,3.5,.22,.2,oak);
+  for(const side of [-1,1])for(let k=0;k<4+(id%3);k++)b(side*(1.63-.067*k),1.32,.24+k%2*.05,.077,2.62,.09,k%2?0xbba990:0xeee0c5);
+  put(panes,x,y+1.4,z,3.5,2.8,.02,0x7ec0df);
+  if(row%3===1)b(-.74,.25,1.96,.5,.48,.48,oak);
+  b(0,.053,2.8,2.6,.02,3.7,c);
+  b(.65*s,1.89,5.64,1.55,1,.09,oak);b(.65*s,1.89,5.58,1.41,.87,.04,linen);
+  b(.65*s,1.92,5.54,1.2,.55,.03,c);b(.39*s,2,5.51,.29,.28,.03,0xfbb958);
+  if((id+row)%3){
+   b(.68*s,.59,5.37,1.86,1.12,.19,oak);
+   b(.68*s,.26,4.26,1.78,.42,2.17,oak);b(.68*s,.53,4.26,1.74,.25,2.14,linen);
+   b(.68*s,.67,3.55,1.76,.04,.53,c);
+   for(const q of [-.42,.42])b(.68*s+q,.74,4.98,.73,.18,.43,0xfffaf5);
+  }else{
+   b(0,.45,4.85,2.68,.75,.87,c);b(0,.87,5.21,2.7,.56,.24,c);
+   for(const q of [-1,1])b(q,.95,4.9,.43,.4,.26,linen);
+   b(0,.45,3.56,1.45,.09,.69,oak);b(0,.23,3.56,.55,.4,.42,ink);
+  }
+  b(-1.31*s,.39,2.35,.68,.7,1.5,oak);b(-1.31*s,.77,2.35,.75,.07,1.6,0xcc9567);
+  b(-1.32*s,1.06,2.54,.55,.46,.05,ink);b(-1.32*s,1.06,2.5,.49,.39,.04,0x71a8c4);
+  b(-1.21*s,1.53,4.22,.045,2.97,.05,oak);b(-1.21*s,1.6,4.22,.56,.46,.54,0xffda88);
+  b(0,2.75,2.5,1.1,.045,.32,0xffedc3);
+  if(id%3!==1)people.push({id,x,y,z,s,action:(row+col)%4,target:[21,50,77].includes(id),live:true});
+ }
+ function batch(list,mat){
+  const m=new T.InstancedMesh(geo,mat,list.length);
+  list.forEach(([matrix,c],i)=>{m.setMatrixAt(i,matrix);m.setColorAt(i,new T.Color(c))});root.add(m);return m;
+ }
+ const rooms=batch(items,new T.MeshLambertMaterial({fog:false,emissive:0x2a1b12}));
+ const glass=batch(panes,new T.MeshBasicMaterial({transparent:true,opacity:.075,depthWrite:false}));
+
+ for(let i=0;i<10;i++){
+ const y=(i<5?22:58)+(i%5)*3.5+.61;
+ for(let k=0;k<9;k++){
+  const x=-14+3.5*k;
+  scene.userData.suiteBoxes.push({x,y,z:-11.13,hw:1.73,h:.87,hd:.06},{x,y,z:-11.06,hw:.026,h:2.9,hd:.04},{x:x+1.75,y,z:-14,hw:.065,h:2.92,hd:3});
+ }
+ scene.userData.suiteBoxes.push({x:0,y:y-.56,z:-14,hw:16,h:.56,hd:4})
+ }
+ const m=new T.Matrix4(),gone=new Set();
+ scene.userData.windowHit=(origin,dir)=>{
+ const t=(-11-origin.z)/dir.z;if(!(t>0))return;
+ const x=origin.x+t*dir.x,y=origin.y+t*dir.y,k=Math.round((14-x)/3.5);
+ if(k<0||k>8)return;
+ for(let row=0;row<10;row++){
+ const dy=y-((row<5?22:58)+row%5*3.5+.61),idx=row*9+k;
+ if(dy<.87||dy>2.8||gone.has(idx))continue;
+ gone.add(idx);glass.setMatrixAt(idx,m.makeScale(0,0,0));glass.instanceMatrix.needsUpdate=true
+ }
+ };
+ return root
+}
+
+// Fictional Orchard skyline. Suite bands match the actor and glass hit grids.
+export function skyline(scene){
+ scene.background=new T.Color(0xc8e4f1);
+ scene.fog=new T.FogExp2(0xc6dce5,.0023);
+ scene.userData.suiteBoxes=[];
+ const rooms=suites(scene);rooms.rotation.y=Math.PI;rooms.position.set(-120.25,0,340);
+ scene.add(new T.HemisphereLight(0xfff6df,0x8a9fbe,1.85));
+ const sun=new T.DirectionalLight(0xffefd3,2.1);sun.position.set(-40,85,34);scene.add(sun);
+ const b=new T.Object3D(),parts=[],geo=new T.BoxGeometry();
+ function box(x,y,z,w,h,d,color){
+  b.position.set(x,y,z);b.scale.set(w,h,d);b.updateMatrix();parts.push([b.matrix.clone(),color]);
+ }
+ const stone=0xe3dccb,slate=0x253d50,glass=0x487287,trim=0x889eab;
+ box(0,-27,0,1100,1,1100,0x607663);
+ // Setback service core, projecting floor plates and vertical fins.
+ box(0,27,-23,35,102,12,slate);
+ for(const [y,h] of [[-2,46],[48,14]]){
+  box(0,y,-14,32,h,6,glass);
+  for(let j=0;j<h;j+=3.5)box(0,y-h/2+j,-10.94,32,.26,.28,trim);
+  for(let yy=y-h/2+1.7;yy<y+h/2;yy+=3.5){
+   for(let j=-7;j<=7;j++){
+    box(j*2,yy,-10.87,1.82,2.78,.1,[0x426377,0x365165,0x7093a2,0x52677a,0x395569][Math.abs(j*13+Math.floor(yy)*7)%5]);
+    box(j*2,yy+1.3,-10.72,1.92,.15,.29,trim);
+   }
+  }
+  for(let x=-16;x<=16;x+=2)box(x,y,-10.84,.11,h,.28,slate);
+ }
+ for(const s of [-1,1]){
+  box(17*s,25,-16,2.5,102,12,stone);
+  for(let j=0;j<5;j++)box(s*(16+j*.48),25,-9.8,.17,102,.91,trim);
+  box(s*19,16,-19,2.5,85,13,glass);
+ }
+ for(const base of [22,58])for(let j=0;j<=5;j++){
+  box(0,base+j*3.5+.32,-14,32,.55,7.1,stone);
+  box(0,base+j*3.5+.13,-10.41,32,.13,.18,slate);
+ }
+ for(const y of [40,55.3,76]){
+  box(0,y,-16,39,.52,17,stone);
+  for(let j=-8;j<=8;j++){
+   box(j*2,y+.54,-8.5,1.92,.57,1.3,slate);
+   box(j*2,y+.98,-8.5,1.83,.52+.3*Math.sin(j*5),1.09,j%2?0x527538:0x355c43);
+   if(j%4===0){box(j*2,y+1.6,-9,.22,2.7,.22,0x664633);const tree=new T.Mesh(new T.DodecahedronGeometry(1.23,1),new T.MeshLambertMaterial({color:0x3e7748}));tree.position.set(j*2,y+3,-9);tree.scale.y=.79;scene.add(tree)}
+  }
+ }
+ box(0,78,-19,22,4,11,trim);
+ for(let x=-12;x<=12;x++)box(x,78,-13,.24,4.4,.54,slate);
+ box(0,80.4,-18,27,.55,13,stone);
+ for(let i=0;i<165;i++){
+  const x=((i*71)%43-21)*12,z=105-(i*101%355);
+  if(Math.abs(x)<35&&z>-40)continue;
+  const h=21+(i*37%88);
+  box(x,h/2-26,z,11,h,12,[0x7891a1,0x94a8ae,0xc2b7aa][i%3]);
+  for(let j=4;j<h;j+=3.6)box(x,j-26,z,11.15,2,12.1,i%2?glass:slate);
+  for(let j=-4;j<=4;j+=2)box(x+j,h/2-26,z+6.12,.19,h,.24,trim);
+  box(x,h-25,z,7,2,6,trim);
+ }
+ box(-16,65.8,148,32,.66,20,0x808c95);
+ box(-16,66.39,138,32,.55,.48,slate);
+ for(let i=-31;i<0;i+=2)box(i,66.7,138,1.98,.11,.58,trim);
+ for(const x of [-31,-1])box(x,66.6,148,.45,1,20,stone);
+ const batch=new T.InstancedMesh(geo,new T.MeshLambertMaterial(),parts.length);
+ parts.forEach(([m,c],i)=>{batch.setMatrixAt(i,m);batch.setColorAt(i,new T.Color(c))});
+ scene.add(batch);return {decor:[],updaters:[]};
+}
+
+// Through-car lift. Swap levels only while the two sets of doors are shut.
+export function cabin(scene,x,y,z,dir){
+ const group=new T.Group();scene.add(group);group.position.set(x,y,z);group.rotation.y=dir<0?Math.PI:0;
+ function panel(x,y,z,w,h,d,color){
+  const m=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshBasicMaterial({color}));
+  m.position.set(x,y,z);group.add(m);return m;
+ }
+ const doors=[];
+ for(const s of [-1,1]){
+  panel(s*1.67,1.56,0,.14,3.12,3.6,0x536071);
+  panel(s*1.56,1,0,.09,.07,3.6,0xbba277);
+  panel(s*.78,2.98,0,.23,.04,3.5,0xffefcf);
+  for(const side of [-1,1]){
+   const door=panel(side*.81,1.4,s*1.7,1.64,2.8,.09,side<0?0x455265:0x546174);
+   doors.push({door,side,s});
+  }
+ }
+ panel(0,3.1,0,3.4,.2,3.6,0x202d3a);panel(0,-.04,0,3.4,.08,3.6,0x384557);
+ panel(0,2.86,1.59,3.4,.34,.15,0x15242c);
+ const lamps=Array.from({length:13},(_,i)=>panel((i-6)*.17,2.85,1.49,.115,.09,.02,0xffcb68));
+ return k=>{
+  for(const {door,s,side} of doors)door.position.x=side*(.81+1.61*T.MathUtils.clamp(s<0?( .45-k)*10:(k-.69)*10,0,1));
+  lamps.forEach((m,i)=>m.visible=i<=Math.floor((k-.4)*42));
+ };
+}

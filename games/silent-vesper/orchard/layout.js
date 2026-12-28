@@ -171,8 +171,8 @@ export function generateVcopLayout(opts){
   areas.forEach((a,i)=>a.name=['Newton · Entrance A','B1 · Newton ticket hall','B2 · Platform B'][i]);
   transitions.forEach((t,i)=>t.label=areas[i+1].name);
  }
- if(leg==='ascent')return ascend(L);
- return L;
+ if(leg==='ascent')return reinforce(ascend(L));
+ return L.newton?reinforce(L):L;
 }
 
 // Keep the original floor projection for collision queries. Reverse the
@@ -209,4 +209,31 @@ function ascend(L){
  });
  return {...L,navBase,ascent:true,id:'orchard-up',areas,transitions,railCtrl:transitions.map(t=>t.corner),
   scenes:L.scenes.slice().reverse(),floors:L.floors.slice().reverse()};
+}
+
+// Local forward distance is independent of which way a wing is rotated.
+function reinforce(L){
+ L.scenes.forEach(({cam},i)=>{
+  const east=L.ascent&&i===5,dir=L.ascent?1:-1;
+  const point=(u,d)=>({x:cam.x+(east?-d:u),z:cam.z+(east?u:d*dir),y:L.floors[i]});
+  const short=L.ascent?i===2:i===0;
+  const walls=L.covers.filter(c=>c.scene===i&&!c.shared);
+  // Hold a clear buffer beyond the captured counter, including on the return leg.
+  const posts=L.enemySpots.filter(p=>p.scene===i&&!p.shared);
+  posts.forEach((p,j)=>{
+   const wall=walls.find(c=>Math.hypot(c.x-p.x,c.z-p.z)<.7);
+   if(!wall)return;
+   const u=[-2.25,1.6,3.25][j],d=short?[9.6,10.7,9.5][j]:[10.6,14,10][j];
+   Object.assign(p,point(u,d));Object.assign(wall,point(u,d-.58));
+   Object.assign(p,{peekX:p.x,peekZ:p.z,peekSide:-Math.sign(u),faceY:Math.atan2(cam.x-p.x,cam.z-p.z)});
+  });
+  for(const s of [-1,1]){
+   const u=s*4.65,d=short?11.7:13.1;
+   const a=point(u,d),b=point(u,d+1),peek=point(u-s*1.08,d+.95);
+   const p={...b,id:'pier-'+i+'-'+s,scene:i,group:'vc-pillar',place:'column',faceY:Math.atan2(cam.x-b.x,cam.z-b.z),peekX:peek.x,peekZ:peek.z,peekSide:-s};
+   L.covers.push({...a,scene:i,kind:'pillar',group:p.group,rot:0});
+   L.enemySpots.push(p);L.spots.push(p);
+  }
+ });
+ return L;
 }

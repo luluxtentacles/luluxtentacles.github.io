@@ -407,8 +407,38 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
         }
         for(const end of [-1,1])addBox(g,2.28,.56,.18,0,2.63,end*10.42,dark);
         signAt(layout.nsLine?['NS21 NEWTON','NEXT • ORCHARD','NS22 ORCHARD'][idx]:['NIGHT LINE','WESTBOUND','CENTRAL'][idx],0,2.62,-10.29,2.1,.37,0xa1edff,0,g);
+        // Longitudinal bench bays between four door pairs. The aisle retains
+        // the original game's clearance for animation and reinforcement paths.
+        if(layout.nsLine)for(const s of [-1,1]){
+          for(const z of [-7.8,-2.6,2.6,7.8]){
+            if(s===rm.portal.side&&Math.abs(z-(rm.portal.threshold.z-rm.center.z))<2)continue;
+            for(const k of [-1,1]){
+              addBox(g,.09,2.27,.94,s*2.61,1.135,z+k*.48,shell);
+              addBox(g,.05,1.05,.71,s*2.55,1.58,z+k*.48,dark);
+              addBox(g,.035,.91,.6,s*2.51,1.58,z+k*.48,windowMat);
+            }
+            signAt('NS22  •  ORCHARD',s*2.49,2.49,z,1.87,.29,0xe2ffff,-s*Math.PI/2,g);
+          }
+          for(const z of [-5.2,0,5.2]){
+            if(s===rm.portal.side&&Math.abs(z-(rm.portal.threshold.z-rm.center.z))<1)continue;
+            addBox(g,.4,.39,3,s*2.47,.2,z,chromeMat);
+            for(let k=-2;k<=2;k++){
+              addBox(g,.56,.13,.58,s*2.41,.45,z+k*.6,fabric);
+              addBox(g,.09,.53,.58,s*2.65,.74,z+k*.6,fabric);
+            }
+            for(const k of [-1,1])addBox(g,.055,2.8,.055,s*2.1,1.4,z+k*1.54,chromeMat);
+          }
+        }
+        const caseMat=layout.nsLine?new THREE.MeshStandardMaterial({color:0xedaa30}):null;
+        function equipment(make){
+          make(1.43,.89,.55,0,.46,0,dark);
+          for(const y of [.08,.82,.94])make(1.47,.055,.59,0,y,0,chromeMat);
+          for(const x of [-.57,.57])make(.085,.84,.58,x,.46,0,caseMat);
+          for(const s of [-1,1])make(.39,.09,.04,0,.59,s*.28,chromeMat);
+        }
         for(const c of layout.covers.filter(c=>c.scene===idx)){
           const z=c.z-rm.center.z;
+          if(layout.nsLine){equipment((w,h,d,u,v,t,m)=>addBox(g,w,h,d,c.x+u,v,z+t,m));continue}
           addBox(g,1.74,.86,.18,c.x,.47,z,fabric);
           addBox(g,1.77,.08,.21,c.x,.94,z,chromeMat);
           for(const dx of [-.43,.43]){
@@ -428,8 +458,10 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
           const seatRowAt=(sd,mx,mz,rot)=>{
             const row=new THREE.Group();row.name='train-seat-row';
             const rb=(w,h,d,x,y,z,m)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);row.add(o);return o;};
+            if(layout.nsLine){row.name="equipment-case";equipment(rb)}else{
             rb(1.74,.86,.18,0,.47,0,fabric);rb(1.77,.08,.21,0,.94,0,chromeMat);
             for(const dxx of [-.43,.43]){rb(.82,.15,.54,dxx,.44,.32,fabric);rb(.13,.39,.36,dxx,.20,.29,dark);}
+            }
             row.position.set(mx,0,mz);row.rotation.y=rot;
             row.userData.seatRow={side:sd,scene:idx};
             g.add(row);
@@ -799,9 +831,11 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
             const seatRowAt=(sd,mx,mz,rot)=>{
               const row=new THREE.Group();row.name='subway-seat-row';
               const rb=(w,h,d,x,y,z,m)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);row.add(o);return o;};
-              rb(1.74,.86,.18,0,.47,0,seatMat);rb(1.77,.08,.21,0,.94,0,chromeMat);
+              if(layout.nsLine){row.name="equipment-case";equipment(rb)}else{
+            rb(1.74,.86,.18,0,.47,0,seatMat);rb(1.77,.08,.21,0,.94,0,chromeMat);
               for(const dxx of [-.43,.43]){rb(.82,.15,.54,dxx,.44,.32,seatMat);rb(.13,.39,.36,dxx,.20,.29,darkMetal);}
-              row.position.set(mx,fy,mz);row.rotation.y=rot;
+              }
+            row.position.set(mx,fy,mz);row.rotation.y=rot;
               row.userData.seatRow={side:sd,scene:idx};
               g.add(row);
               const bucket=worldScene.userData.seatRows||(worldScene.userData.seatRows=[]);

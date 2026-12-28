@@ -1311,12 +1311,14 @@ function* buildVcopEntrySteps(locId, lay, wave, waveIndex, key) {
       seatRow.userData.stagedCover = true;
       seatRow.userData.peekKind = 'barricade';
       seatRow.userData.peekSide = lay.train ? -side : side;
-      seatRow.userData.label = 'seat row';
+      seatRow.userData.label = lay.nsLine?'equipment case':'seat row';
       covers.push(seatRow);
     } else {
       const cfgBase = choosePlayerCoverConfig(wave || { mode: 'vcop', location: locId, arcadeLayout: lay }, 'vcop', si);
       const cfg = Object.assign({}, cfgBase, { side, kind: seatCover ? 'seatrow' : cfgBase.kind, label: seatCover ? 'seat row' : cfgBase.label });
-      const hb = PLAYER_COVER_BOX[cfg.kind] || PLAYER_COVER_BOX.lowbarricade;
+      const column=(lay.newton||lay.ascent)&&si%2===1;
+      if(column)Object.assign(cfg,{kind:'column',cameraKind:'pillar',label:'column',columnH:sc.cam.y>18&&sc.cam.y<29?7.5:4.1});
+      const hb = column?[.54,.54]:PLAYER_COVER_BOX[cfg.kind] || PLAYER_COVER_BOX.lowbarricade;
       const g = buildPlayerCoverGroup(cfg);
       placePlayerCoverAt(g, sc.cam, sc.look);
       prepareCoverFade(g);
@@ -1336,7 +1338,7 @@ function* buildVcopEntrySteps(locId, lay, wave, waveIndex, key) {
       navObstacles.push({
         x: sc.cam.x + (fx / fl) * 2.15,
         z: sc.cam.z + (fz / fl) * 2.15,
-        rot: Math.atan2(fx / fl, fz / fl), hw: seatCover ? 1.56 : hb[0], hd: hb[1], y:sc.cam.y-1.62, vaultTop:cfg.kind==='lowbarricade'?.98:undefined,
+        rot: Math.atan2(fx / fl, fz / fl), hw: column?.54:seatCover ? 1.56 : hb[0], hd: hb[1], y:sc.cam.y-1.62, vaultTop:cfg.kind==='lowbarricade'?.98:undefined,
       });
     }
   }
@@ -1848,6 +1850,12 @@ function buildPlayerCoverGroup(cfg,forwardChase=false) {
     box(2.86, 0.07, 0.16, 0, 0.03, 2.82, steel);
   }
 
+  if(cfg.kind==='column'){
+    box(1,cfg.columnH,1,0,cfg.columnH/2,2.15,concrete);
+    box(1.05,.2,1.05,0,.1,2.15,metal);
+    box(1.04,.08,1.04,0,2.25,2.15,glowWarm);
+    return g;
+  }
   if(cfg.kind==='door-gun'){
     box(3.75,.28,2.42,0,-.13,.39,metal);box(3.75,.16,.26,0,.59,1.13,steel);
     box(.12,2.48,.18,-1.42,1.15,1.12,metal);box(.12,2.48,.18,1.42,1.15,1.12,metal);box(3.1,.15,.75,0,2.55,.75,metal);
@@ -2434,10 +2442,10 @@ function loadWave(wave, opts) {
         if(!holder?.shotgunner)continue;
         const other=group.find(c=>!c.shotgunner&&!c.captor&&c.popCycle);
         if(!other)continue;
-        for(const key of ['x','y','z','homeX','homeZ','coverX','coverY','coverZ','peekX','peekZ','peekSide','faceY']){
+        for(const key of ['x','y','z','homeX','homeZ','coverX','coverY','coverZ','peekX','peekZ','peekSide','faceY','coverGroup','spotGroup']){
           [holder[key],other[key]]=[other[key],holder[key]];
         }
-        for(const c of [holder,other]){c.coverX=c.x;c.coverY=c.y;c.coverZ=c.z;c.rig?.root.position.set(c.x,c.y,c.z)}
+        for(const c of [holder,other]){c.coverX=c.x;c.coverY=c.y;c.coverZ=c.z;setCoverMeta(c);c.rig?.root.position.set(c.x,c.y,c.z)}
       }
       // Opening VCOP crew cap: keep VCOP_INITIAL_CREW regular cover raiders
       // active per section; hold the rest off-stage as backup reinforcements.
@@ -2459,7 +2467,7 @@ function loadWave(wave, opts) {
         }
         if(crew.length>2)crew.splice(1,0,crew.pop());
         const fixed=aimTargets.filter(c=>c.roadGroup===crew[0].roadGroup&&!crew.includes(c)&&!c.vest).length;
-        const startAt = wave.arcadeLayout.ion ? Math.max(0,crew.length-2) : Math.min(crew.length,Math.max(0,4-fixed-(wave.bossBattle&&!crew.some(c=>c.role==='boss')&&crew[0].roadGroup>0?1:0)),2+Math.floor(Math.random()*3));
+        const startAt = wave.arcadeLayout.ion ? Math.max(0,Math.min(4-fixed,crew.length-3)) : Math.min(crew.length,Math.max(0,4-fixed-(wave.bossBattle&&!crew.some(c=>c.role==='boss')&&crew[0].roadGroup>0?1:0)),2+Math.floor(Math.random()*3));
         stageTeam(crew,scene.userData.upperPosts?.[crew[0].roadGroup],startAt,view);
         let activeIdx = 0;
         crew.forEach((ch, i) => {
@@ -3156,6 +3164,12 @@ function lateral(L,i,p){
   const origin=L.scenes[i].cam;
   return L.folded&&i===(L.ascent?5:2)?p.z-origin.z:p.x-origin.x;
 }
+function safePost(L,i,p){
+ if(!L.newton&&!L.ascent)return true;
+ const eye=L.scenes[i].advance.cam;
+ const forward=L.ascent?(i===5?eye.x-p.x:p.z-eye.z):eye.z-p.z;
+ return forward>=4.5&&Math.hypot(p.x-eye.x,p.z-eye.z)>=5;
+}
 function orchardStage(L,i){
  if(L.newton)return 'Newton   '+(i+1)+' / 3';
  if(L.ascent)return i<3?'MRT   '+(i+1)+' / 3':'ION   '+Math.ceil((i-2)/2)+' / 3';
@@ -3168,7 +3182,7 @@ function vcopBackupEntry(ch, lay, sceneIdx) {
     const balcony=lay.scenes[sceneIdx].balcony;
     if(balcony&&ch.vcopReserveOrder===(stage%2?2:1))return {...balcony.origin,kind:'balcony'};
     if(lay.ascent){
-      const s=ch.vcopReserveOrder===1?-1:1;
+      const s=ch.vcopReserveOrder%2?-1:1;
       const shop=lay.shops.find(p=>p.scene===sceneIdx&&p.side===s);
       if(shop)return {...shop.origin,kind:'shop'};
       const e=sceneIdx===5;
@@ -3369,7 +3383,7 @@ function releaseVcopReserve(ch) {
     const origin={x:ch.entryX,y:ch.entryY,z:ch.entryZ};
     const distance=p=>Math.hypot(p.x-origin.x,p.z-origin.z);
     const posts=(layout.shops||[]).map(s=>s.post);
-    const options=[...layout.enemySpots,...posts].filter(p=>!p.shared&&p.scene===ch.roadGroup&&!busy.some(o=>
+    const options=[...layout.enemySpots,...posts].filter(p=>!p.shared&&safePost(layout,ch.roadGroup,p)&&p.scene===ch.roadGroup&&!busy.some(o=>
       Math.hypot(o.coverX-p.x,o.coverZ-p.z)<.95||Math.hypot(o.x-p.x,o.z-p.z)<.85));
     const side=ch.entryKind==='side'||ch.entryKind==='shop';
     
@@ -3845,7 +3859,7 @@ function beginCoverMove(ch, vcop, roadIdx) {
       .filter((c) => c !== ch && c.isTarget && !c.down && !c.escaped && c.hasCover && (!S.wave.arcadeLayout.ion||!c.vcopReserve||c.vcopReleased) && !c.captor && c.arcadeScene === curScene)
       .map((c) => ({ x: c.coverX, z: c.coverZ }));
     const arcLayout = (S.wave && S.wave.arcadeLayout) || VCOP_LAYOUT;
-    const spots = [...arcLayout.enemySpots,...(arcLayout.shops||[]).map(s=>s.post)].filter((s) => !s.shared && s.scene === curScene && Math.hypot(s.x - ch.coverX, s.z - ch.coverZ) > 2.0);
+    const spots = [...arcLayout.enemySpots,...(arcLayout.shops||[]).map(s=>s.post)].filter((s) => !s.shared && safePost(arcLayout,curScene,s) && s.scene === curScene && Math.hypot(s.x - ch.coverX, s.z - ch.coverZ) > 2.0);
     const bossReserved=S.chars.filter(c=>c.role==='boss'&&c.bossBattle&&!c.down).flatMap(c=>c.bossPhaseSets?.[curScene]||c.bossCovers||[]);
     const free = spots.filter(s=>!occupied.concat(bossReserved).some(o=>Math.hypot(o.x-s.x,o.z-s.z)<.9));
     // Prefer a free spot whose peek point can actually see the player; if none
@@ -4416,8 +4430,9 @@ function beginRoadMove(r, next, opts) {
   if (!r || r.moving || !Number.isFinite(next) || next <= r.idx || next >= r.stops.length) return false;
   r.moving = true; r.t = 0; r.toIdx = next; r.readyT = 0;
   r.bossRetreat = !!(opts && opts.bossRetreat);
-  activateRoadGroup(next,{preparing:true});
-  r.preparedGroup=next;
+  const waitForLanding=S.wave?.arcadeLayout?.ion;
+  if(!waitForLanding)activateRoadGroup(next,{preparing:true});
+  r.preparedGroup=waitForLanding?null:next;
   // Drop every aim token while the camera walks; nobody starts aiming until
   // the transition has finished and the next group activates.
   for (const c of S.chars) {
@@ -4520,6 +4535,7 @@ function advanceOrchard(r,L,dt){
   if(!sc?.advance||r.advancedAt===i||r.moving||S.phase!=='playing')return;
   if(!r.push){
     const living=S.chars.filter(c=>c.isTarget&&c.roadGroup===i&&!c.down&&!c.escaped);
+    if(living.some(c=>c.vcopEntering||c.sceneReady||c.rig?.root.visible))return;
     if(!living.length||living.some(c=>!c.vcopReserve||c.vcopReleased)||S.rockets?.some(c=>!c.down))return;
     r.push={time:0,side:(i%2?1:-1)*(L.ascent?-1:1)};
     releasePeekInputs();
@@ -4935,7 +4951,8 @@ function advanceAfterResolve() {
     // Never rebuild the entire rail synchronously in the click handler. A
     // failed/unsupported prebuild takes a short fade into the already-streamed
     // destination instead of freezing the main thread.
-    commitSafeRailFallback(nextIdx);
+    if(S.contract.waves[nextIdx]?.skyLift)startRail(nextIdx,{});
+    else commitSafeRailFallback(nextIdx);
     return;
   }
   if (act === 'stage') {
@@ -4982,6 +4999,7 @@ function* buildRailSteps(nextIdx, opts) {
   if (!nextWave) return null;
   const toCam = new THREE.Vector3(nextWave.vantage.cam.x, nextWave.vantage.cam.y, nextWave.vantage.cam.z);
   const toLook = new THREE.Vector3(nextWave.vantage.look.x, nextWave.vantage.look.y, nextWave.vantage.look.z);
+  if(nextWave.skyLift&&!opts.intro)return {skyLift:true,nextIdx,toCam,toLook};
   if (opts.intro || nextWave.location==='glasshouse') return {intro:true, nextIdx, toCam, toLook, opts};
   const fromWave=opts.fromWave||S.wave,oldCam=CAM_V.clone(),oldLook=LOOK_V.clone();
   const linkedRoof=!!(fromWave?.airborne&&nextWave.roofLanding&&fromWave.linkedRoof&&fromWave.linkedRoof===nextWave.linkedRoof);
@@ -5014,6 +5032,11 @@ function* buildRailSteps(nextIdx, opts) {
 // Apply a prepared rail descriptor. The heavy geometry already exists, so the
 // commit frame swaps state only — no stall at the click.
 function commitRailDescriptor(d) {
+  if(d.skyLift){
+    releasePeekInputs();clearEnemyTracers();
+    S.rail={...d,t:0,dur:6.6,mode:'skyLift',fade:0,start:CAM_V.clone(),doors:scene.userData.skyDoors,title:'ION SKY',sub:'Express lift · Rooftop'};
+    S.transition=0;setPhase('playing');sfxRail();return;
+  }
   if (d.intro) {
     S.waveIdx=d.nextIdx;
     loadWave(S.contract.waves[d.nextIdx],{keepClock:d.opts.keepClock!==false});
@@ -7442,7 +7465,23 @@ function update(dt) {
     r.t += dt;
     const k = clamp(r.t / r.dur, 0, 1);
     let camPos, yawDir;
-    if(r.mode==='intro'){
+    if(r.mode==='skyLift'){
+      if(k>=.54&&!r.switched){
+        S.waveIdx=r.nextIdx;loadWave(S.contract.waves[r.nextIdx],{keepClock:true});
+        S.rail=r;r.switched=true;r.doors=glasshouse.cabin(scene,-16,66.13,149,-1);
+      }
+      r.doors(k);
+      if(!r.switched){
+        const t=clamp(k/.345,0,1);
+        camPos=r.start.clone().lerp(new THREE.Vector3(0,37.62,208.5),t);
+        camPos.x*=1-clamp(t*4,0,1);
+        yawDir=new THREE.Vector3(0,0,1);
+      }else{
+        const t=clamp((k-.79)/.21,0,1);
+        camPos=new THREE.Vector3(-16,67.75,149).lerp(r.toCam,t);
+        yawDir=new THREE.Vector3(0,0,-1).lerp(r.toLook.clone().sub(r.toCam).normalize(),t);
+      }
+    }else if(r.mode==='intro'){
       camPos=r.toCam.clone();yawDir=r.toLook.clone().sub(camPos).normalize();
       r.fade=0;
     }else if(r.mode==='stream'){
