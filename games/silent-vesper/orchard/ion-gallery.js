@@ -55,6 +55,23 @@ export function gallery(root,box,sign,level){
  const names=level===2?['SILHOUETTE','LUMEN','MUSE','THREAD']:['ATELIER','MERIDIAN','FORM   /   08','GALLERIA'];
  function shop(x,y,z,side,i,width){
   const window=new T.Mesh(new T.PlaneGeometry(width,2.95),sheets[i]);
+  // Open the upper design shop directly onto the mezzanine.
+  if(y&&x===20.625){
+   box(x,3.9,z+side*2,width,.15,4.3,stone);
+   for(const k of [-1,1]){
+    box(x+k*3.22,5.5,z+side*2,.13,3.2,4.1,trim);
+    box(x+k*2.55,4.41,z+side*1.7,1.1,.9,2.9,trim);
+    for(let j=0;j<4;j++)box(x+k*2.55,5.04,z+side*(.8+j*.55),.65,.36,.4,j%2?brass:stone);
+    box(x+k*1.34,5.47,z,.09,3.1,.12,brass);
+   }
+   window.position.set(x,5.48,z+side*4);window.rotation.y=side>0?Math.PI:0;root.add(window);
+   box(x,7.02,z,width,.5,.24,trim);
+   box(x,6.69,z-side*.14,width,.09,.22,light);
+   for(const k of [-1,1])box(x+k*1.3,5.45,z-side*.08,.065,2.68,.06,light);
+   sign(x,7.02,z-side*.15,4,.42,names[i],'#251e19',side);
+   box(x,4.34,side*5.99,4,.71,.12,trim);
+   return;
+  }
   if(!y)boutique(box,x,z,side,width,i);
   window.position.set(x,y+1.52,z+(y?0:side*4));window.rotation.y=side>0?Math.PI:0;root.add(window);
   const edge=z-side*.16;

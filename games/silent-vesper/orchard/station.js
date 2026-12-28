@@ -1,4 +1,4 @@
-const mall=['ion','station'].includes(new URLSearchParams(location.search).get('section'))?await import('./ion-gallery.js?v=push1'):null;
+const mall=['ion','station'].includes(new URLSearchParams(location.search).get('section'))?await import('./ion-gallery.js?v=shared1'):null;
 import * as T from 'three';
 export function* buildVcopStageSteps(scene,loc,layout){
  const root=new T.Group();root.position.z=12;scene.add(root);
@@ -153,7 +153,26 @@ export function* buildVcopStageSteps(scene,loc,layout){
  }
  sign(42,-3.25,-8.4,5,.56,'Tickets   /   Top up','#13615e',-1);
  sign(143.86,-9.65,0,7,1,'NS22    Orchard','#b02237');
+ scene.userData.sharedCounters=[];
  for(const cover of layout.covers){
+  if(cover.shared){
+   const g=new T.Group();g.position.set(cover.x,cover.y,cover.z);g.rotation.y=cover.rot;
+   const dining=layout.folded&&cover.scene===4;
+   const finish=dining?0x173d36:cover.y>=18?0x614234:ink;
+   function panel(w,h,d,y,z,color){
+    const m=new T.Mesh(geo,new T.MeshLambertMaterial({color}));
+    m.scale.set(w,h,d);m.position.set(0,y,z);g.add(m);
+   }
+   panel(1.92,.91,.6,.455,0,finish);
+   panel(2,.06,.69,.92,0,0xede6d9);
+   panel(1.95,.045,.64,.77,0,gold);
+   panel(1.95,.08,.64,.05,0,steel);
+   for(let n=-6;n<=6;n++){
+    panel(.038,.59,.62,.41,0,dining?gold:steel);g.children.at(-1).position.x=n*.14;
+   }
+   g.userData.sharedCounter=true;scene.add(g);scene.userData.sharedCounters[cover.scene]=g;
+   continue;
+  }
   const x=50-(cover.stripZ??cover.z),y=cover.y-12,z=cover.stripX??cover.x;
   if(layout.folded&&cover.scene===4)continue;
   if(layout.ion&&!layout.mrtOnly&&cover.scene<4){
@@ -295,7 +314,7 @@ function diningHall(root,box,sign,floor){
   }
   sign(38.8,2.36,8.9*s,7.5,1.1,s>0?'HAWKER KITCHEN':'KOPI  &  TOAST','#854324');
  }
- for(const [x,z] of [[18.42,-3.2],[19.42,3.3],[24.42,-6.5],[25.42,6.6],[27.42,-9],[27.42,9]]){
+ for(const [x,z] of [[19.42,3.3],[24.42,-6.5],[25.42,6.6],[27.42,-9],[27.42,9]]){
   box(x,.46,z,.66,.92,1.48,green);box(x,.95,z,.77,.09,1.56,cream);
   for(let j=-4;j<=4;j++)box(x-.34,.46,z+j*.15,.04,.79,.033,brass);
  }

@@ -149,9 +149,20 @@ export function generateVcopLayout(opts){
  }
  // One short, covered advance per encounter, without a new area number.
  scenes.forEach((sc,i)=>{
-  const east=!mrtOnly&&i===2,dist=mrtOnly?[3,3.5,4][i]:[3.5,4,3.6,3.5,5,3,3.5,4][i];
-  const ahead=p=>({...p,x:p.x+(east?dist:0),z:p.z-(east?0:dist)});
-  sc.advance={cam:ahead(sc.cam),look:ahead(sc.look)};
+  const east=!mrtOnly&&i===2,side=i%2?1:-1;
+  const point=(u,d,y=floors[i])=>({x:sc.cam.x+(east?d:u),y,z:sc.cam.z+(east?u:-d)});
+  const post=enemySpots.find(p=>p.scene===i),wall=covers.find(p=>p.scene===i);
+  // The point defender and player occupy opposite faces of the same counter.
+  const depth=(!mrtOnly&&i===4)?7.6:6.55;
+  const u=side*1.35,guard=point(u,depth+.58);
+  Object.assign(post,guard,{peekX:guard.x,peekZ:guard.z,peekSide:-side,faceY:Math.atan2(sc.cam.x-guard.x,sc.cam.z-guard.z),shared:true});
+  Object.assign(wall,point(u,depth),{shared:true});
+  sc.advance={cam:point(u,depth-2.15,sc.cam.y),look:point(0,depth+10,sc.look.y)};
+  if(!mrtOnly&&(i===2||i===3)){
+   const y=floors[i]+3.975;
+   sc.advance.look.y+=1.75;
+   sc.balcony={origin:point(side*12.35,16.625,y),lane:point(side*7.22,17.15,y)};
+  }
  });
  return {shops,folded:!mrtOnly,ion,mrtOnly,name:!mrtOnly?'ION Orchard':'Orchard MRT',id:!mrtOnly?'ion-concourse':'orchard-station',kind:'rooms',theme:'subway',seed:opts.seed,yaw:0,scenes,areas,covers,enemySpots,civSpots,spots:[...enemySpots,...civSpots],labels:{'vc-barrier':'station barrier'},pairs:[],routes:[],transitions,railCtrl:transitions.map(t=>t.corner),floors,floorBands,roomHalf:6.4,roadHalf:6,sidewalkEdge:6,zNear:mrtOnly?41:211,zFar:-94,bounds:{xMin:-12,xMax:mrtOnly?12:82,zMin:mrtOnly?-94:-65,zMax:mrtOnly?41:211}}
 }
