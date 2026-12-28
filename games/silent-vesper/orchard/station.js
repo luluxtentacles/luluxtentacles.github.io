@@ -1,4 +1,4 @@
-const mall=new URLSearchParams(location.search).get('section')==='ion'?await import('./ion-gallery.js?v=ion1'):null;
+const mall=['ion','station'].includes(new URLSearchParams(location.search).get('section'))?await import('./ion-gallery.js?v=six1'):null;
 import * as T from 'three';
 export function* buildVcopStageSteps(scene,loc,layout){
  const root=new T.Group();root.position.z=12;scene.add(root);
@@ -23,11 +23,29 @@ export function* buildVcopStageSteps(scene,loc,layout){
   const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;map.repeat.set((b-a)/6,r/3);map.anisotropy=8;
   const m=new T.Mesh(new T.PlaneGeometry(b-a,2*r),new T.MeshBasicMaterial({map}));m.rotation.x=-Math.PI/2;m.position.set((a+b)/2,y,0);root.add(m);
  }
- if(layout.ion){mall.gallery(root,box,sign);yield;}
- for(const a of [24,66]){
-  const y=a===24?0:-6;
+ if(layout.ion){
+  if(!layout.mrtOnly){
+  for(const [dx,dy,level] of [[-120,24,4],[-54,12,2],[-27,6,1]]){
+   const group=new T.Group();group.position.set(dx,dy,0);root.add(group);
+   mall.gallery(group,(x,y,...args)=>box(x+dx,y+dy,...args),(x,y,...args)=>sign(x+dx,y+dy,...args),level);
+   yield;
+  }
+  floor(-84,-81,18,4.8);box(-82.5,22.2,0,3,.2,9.8,ice);
+  for(const side of [-1,1]){
+   box(-82.5,20.1,4.8*side,3,4.2,.15,ink);
+   sign(-82.5,19.9,4.69*side,2.8,1,'L3    /    ION','#423832',side);
+  }
+  }
+  floor(9,24,0,7.2);mall.xchange(root,box,sign);yield;
+ }
+ const stairs=layout.ion?[[-96,24,'L3   /   Dining'],[-81,18,'L2   /   Fashion'],[-42,12,'L1   /   Orchard Road'],[-3,6,'Exit 7   /   Orchard Xchange'],[24,0,'NS22   /   Ticket hall'],[66,-6,'NS22   /   Platforms A & B']]:[[24,0,'NS22   Orchard'],[66,-6,'North South Line']];
+ for(const [a,y,destination] of stairs){
+  if(layout.mrtOnly&&a<24)continue;
   // Vault over the stair opening, with recessed linear lights.
-  box(a+6,y+1.46,0,13.43,.16,9.82,ink,-Math.atan(.5));
+  box(a+6,y+1.46,0,13.43,.16,9.82,0xa4a8a6,-Math.atan(.5));
+  for(let j=0;j<6;j++){
+   box(a+1+j*2,y+3.78-j,0,.17,.06,9.45,light,-Math.atan(.5));
+  }
   for(const side of [-1,1]){
    box(a+6,y+1.34,side*2.6,13.42,.035,.14,light,-Math.atan(.5));
    box(a+6,y+1.2,side*4.89,12,6.6,.18,steel);
@@ -48,9 +66,9 @@ export function* buildVcopStageSteps(scene,loc,layout){
   }
   box(a+6,y-6.1,0,12,.2,9.6,ink);
   if(a===66){box(66,-9.1,0,.08,6,9.6,ink);box(75,-5.95,0,6,.18,9.7,ink);box(69,-1.9,0,6,.2,9.7,ink);box(72,-4,0,.15,4,9.7,steel);}
-  else box(24,-3.1,0,.04,6,9.6,ink);
+  else box(a,y-3.1,0,.04,6,9.6,ink);
   box(a+12,y-.92,0,.1,2,9.6,steel);
-  sign(a+11.92,y-1.36,0,6,.78,a===24?'NS22   Orchard   /   Ticket hall   ↓':'↓   North South Line    •    A  /  B','#a51d36');
+  sign(a+11.92,y-1.36,0,6,.78,'↓    '+destination,'#a51d36');
  }
  for(const [a,b,y,r] of [[36,66,-6,10],[78,144,-12,7]]){
   const mid=(a+b)/2,n=b-a,platform=y===-12;
@@ -84,7 +102,7 @@ export function* buildVcopStageSteps(scene,loc,layout){
    }
    for(let x=a+6;x<b;x+=12){
     const z=s*(platform?3.7:6.4);
-    box(x,y+2,z,.86,4,.86,ice);
+    box(x,y+2,z,.86,4,.86,platform?0x372e35:0xd9bfc0);
     for(const h of [.18,2.5,3.78])box(x,y+h,z,.9,.23,.9,h===2.5?red:steel);
     box(x,y+.27,z,1.35,.54,1.35,steel);
     box(x+2,y+.45,z,2.6,.12,.63,ice);
@@ -92,9 +110,9 @@ export function* buildVcopStageSteps(scene,loc,layout){
    }
   }
  }
- for(const x of [40,56,84,100,116,132]){
+ for(const x of [43,56,89,100,116,132]){
   for(const s of [-1,1])box(x,x<66?-2.31:-8.31,s*2,.045,.91,.045,steel);
-  sign(x,x<66?-2.89:-8.89,0,5.6,.65,x===40?'↑   Fare gates      •      Exit 7':x===56?'↑   NS22    Platforms A & B':'←  B   Marina South Pier     |     A   Jurong East  →');
+  sign(x,x<66?-2.89:-8.89,0,5.6,.65,x===43?'↑   Fare gates      •      Exit 7':x===56?'↑   NS22    Platforms A & B':'←  B   Marina South Pier     |     A   Jurong East  →');
  }
  for(let i=-5;i<=5;i++){
   const z=(i+.5)*1.62,gate=layout.ion?55:49;
@@ -110,13 +128,28 @@ export function* buildVcopStageSteps(scene,loc,layout){
  sign(143.86,-9.65,0,7,1,'NS22    Orchard','#b02237');
  for(const cover of layout.covers){
   const x=50-cover.z,y=cover.y-12,z=cover.x;
-  if(layout.ion&&cover.scene===0){
-   box(x,.46,z,.65,.92,1.35,0x493933);box(x,.51,z,.68,.68,1.3,0xb28b57);
-   box(x,.94,z,.76,.07,1.44,0xf6eada);box(x-.35,.52,z,.03,.41,.92,ink);
-   sign(x-.37,.52,z,.81,.26,'I O N');continue;
+  if(layout.ion&&!layout.mrtOnly&&cover.scene<3){
+   const i=cover.scene;
+   box(x,y+.46,z,.65,.92,1.35,[0xd5d3ca,0x402e2b,0x493933][i]);
+   box(x,y+.51,z,.68,.68,1.3,[0xeeeae4,0x815944,0xb28b57][i]);
+   box(x,y+.92,z,.76,.07,1.44,0xf6eada);
+   if(i===1)for(let j=-6;j<=6;j++)box(x-.35,y+.48,z+j*.095,.04,.72,.026,0x392821);
+   sign(x-.385,y+.52,z,.86,.26,['ION ART','L 2','I O N'][i]);continue;
   }
   box(x,y+.46,z,.57,.92,1.32,ink);box(x,y+.49,z,.59,.72,1.35,steel);
   box(x,y+.79,z,.62,.055,1.37,gold);
+ }
+ if(layout.ion){
+  box(49,-4.75,8,5,2.5,3,0x5e3940);
+  box(49,-4.4,6.47,4.9,1.41,.09,0x214458);
+  for(const x of [47,48,49,50,51])box(x,-4.4,6.39,.065,1.5,.08,steel);
+  sign(49,-3.32,6.42,5,.54,'Passenger Service   /   NS22','#781634',1);
+  sign(46.45,-3.32,8,2.9,.52,'Passenger Service','#781634');
+  for(const s of [-1,1]){
+   for(const x of [83,101,119,137]){
+    sign(x,-8.45,s*6.67,4.9,.54,s>0?'A    Jurong East   →   Newton':'B    Marina South Pier   →   Somerset','#82273a',s);
+   }
+  }
  }
  const mesh=new T.InstancedMesh(geo,new T.MeshLambertMaterial(),pieces.length);
  pieces.forEach(([m,c],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,new T.Color(c))});root.add(mesh);

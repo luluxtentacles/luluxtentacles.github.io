@@ -268,7 +268,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
   // Virtua Cop sections are dense: fill five cover spots per camera area
   // (with spare spots left for cover-to-cover sprints), on top of any captors.
   if (!bossBattle && isVcop && vp && vp.arcadeLayout && Array.isArray(vp.arcadeLayout.enemySpots)) {
-    const per = [0, 1, 2].map((si) => vp.arcadeLayout.enemySpots.filter((sp) => sp.scene === si).length);
+    const per = (vp.arcadeLayout.scenes||[0,1,2]).map((_,si) => vp.arcadeLayout.enemySpots.filter((sp) => sp.scene === si).length);
     const wantCover = per.reduce((a, n) => a + Math.min(9, n), 0);
     const heavies = (wcfg.boss ? 1 : 0) + (wcfg.subboss ? 1 : 0);
     gunmen = Math.max(0, wantCover - heavies + captorCount);
@@ -428,12 +428,13 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
     && (!medkit || Math.hypot(s.x - medkit.x, s.z - medkit.z) > 1.6);
   // Virtua Cop areas: every armed target takes a real cover spot, rotating
   // through the three camera sections so each section has gunmen to pop up.
+  const sectionCount=vp?.arcadeLayout?.scenes?.length||3;
   let arcadeSceneCursor = 0;
   function pickArmedSpot() {
     if (vp && vp.arcade) {
       for (let attempt = 0; attempt < armedPool.length + 2; attempt++) {
-        const want = arcadeSceneCursor % 3;
-        arcadeSceneCursor = (arcadeSceneCursor + 1) % 3;
+        const want = arcadeSceneCursor % sectionCount;
+        arcadeSceneCursor = (arcadeSceneCursor + 1) % sectionCount;
         const sameSection = armedPool.filter(s => (s.scene == null || s.scene === want) && !usedSpots.has(s.id));
         // A reserved boss cover can make the crowd-gap test too strict.
         // Preserve 3 defenders per room before spilling into a later room.
@@ -562,7 +563,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
   }
   // Virtua Cop street: keep the sidewalk crowd light so raiders stay readable
   // and few bystanders ever share a lane with the action.
-  const civCount = isChase ? 0 : (isVcop ? Math.min(7, Math.max(4, Math.round(wcfg.civilians * 0.3))) : (wcfg.civilians>0?wcfg.civilians+6:0));
+  const civCount = vp?.arcadeLayout?.ion ? vp.arcadeLayout.civSpots.length : isChase ? 0 : (isVcop ? Math.min(7, Math.max(4, Math.round(wcfg.civilians * 0.3))) : (wcfg.civilians>0?wcfg.civilians+6:0));
   const restCasts = shuffle(CAST.filter((c) => c.id !== contractCast.id && c.id !== decoyCast.id), r);
   for (let i = 0; i < civCount; i++) {
     const cast = i === 0 ? decoyCast : restCasts[(i - 1) % restCasts.length];

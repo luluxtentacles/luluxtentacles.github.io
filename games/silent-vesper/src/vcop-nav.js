@@ -183,8 +183,8 @@ export function vcopFloorAt(layout, x, z, r = 0) {
   if (Math.abs(x) > maxX) return null;
   const bands = Array.isArray(layout.floorBands) ? layout.floorBands : null;
   const trs = Array.isArray(layout.transitions) ? layout.transitions : [];
-  if (bands && bands.length === 3) {
-    for (let s = 0; s < 3; s++) {
+  if (bands && bands.length === floors.length) {
+    for (let s = 0; s < bands.length; s++) {
       const z0 = Math.min(bands[s][0], bands[s][1]);
       const z1 = Math.max(bands[s][0], bands[s][1]);
       if (z >= z0 - 1e-3 && z <= z1 + 1e-3) {
@@ -207,10 +207,11 @@ export function vcopFloorAt(layout, x, z, r = 0) {
       if (z >= z0 - 1e-3 && z <= z1 + 1e-3) {
         const hw = Math.max(0.3, (tr.halfW || 2.2) - r);
         if (Math.abs(x - (tr.x || 0)) <= hw) {
-          const t = clamp01((z - tr.z0) / ((tr.z1 - tr.z0) || 1));
+          let t = clamp01((z - tr.z0) / ((tr.z1 - tr.z0) || 1));
+          if(tr.landing){const d=t*27;t=(Math.min(12,d)+Math.max(0,d-15))/24;}
           return {
             y: (tr.y0 || 0) + ((tr.y1 || 0) - (tr.y0 || 0)) * t,
-            zone: 3 + i, transition: true,
+            zone: bands.length + i, transition: true,
           };
         }
         // Street level runs under/next to a raised transition; the base street
@@ -556,6 +557,9 @@ export function planVcopRailPath(layout,start,goal,tr,extras=[],allowVault=false
   const anchors=[start,{...tr.exit,y:y0},...(!tr.straight?[{...tr.corner,y:yC}]:[]),{...tr.entry,y:y1},goal];
   const path=[];
   for(let i=1;i<anchors.length;i++){
+    if(i===2&&tr.landing&&path.length){
+      path.push({x:0,z:tr.z0-12,y:yC},{x:0,z:tr.z0-15,y:yC},anchors[i]);continue;
+    }
     const leg=plan(layout,anchors[i-1],anchors[i],extras);
     if(!leg||leg.length<2)return plan(layout,start,goal,extras);
     path.push(...(i===1?leg:leg.slice(1)));

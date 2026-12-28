@@ -2,7 +2,7 @@ import * as T from 'three';
 // Same retail atlas and local +X axis as the Orchard district's ION entrance.
 const atlas=await new T.TextureLoader().loadAsync(new URL('./interior.png',import.meta.url).href);
 atlas.colorSpace=T.SRGBColorSpace;atlas.anisotropy=8;
-export function gallery(root,box,sign){
+export function gallery(root,box,sign,level){
  const brass=0xc39a60,stone=0xeee5d6,trim=0x382c2b,light=0xfff3da,ink=0x171e26;
  const tile=document.createElement('canvas');tile.width=tile.height=512;
  const g=tile.getContext('2d');g.fillStyle='#aca396';g.fillRect(0,0,512,512);
@@ -17,9 +17,11 @@ export function gallery(root,box,sign){
  }
  const map=new T.CanvasTexture(tile);map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;map.repeat.set(6,4);map.anisotropy=8;
  const floor=new T.Mesh(new T.PlaneGeometry(27,18),new T.MeshBasicMaterial({map}));floor.rotation.x=-Math.PI/2;floor.position.x=10.5;root.add(floor);
- box(10.5,7.6,0,27,.22,18,stone);box(-3,3.8,0,.2,7.6,18,trim);
+ box(10.5,7.6,0,27,.22,18,stone);if(level===4)box(-3,3.8,0,.2,7.6,18,trim);
+ else for(const s of [-1,1])box(-3,3.8,s*6.91,.2,7.6,4.18,trim);
  const sheets=Array.from({length:4},(_,i)=>{const m=atlas.clone();m.repeat.set(1,.249);m.offset.y=.75-i*.25;m.needsUpdate=true;return new T.MeshBasicMaterial({map:m})});
- const names=['ATELIER','MERIDIAN','FORM   /   08','GALLERIA'];
+ if(level===4){art(root,box,sign);return}
+ const names=level===2?['SILHOUETTE','LUMEN','MUSE','THREAD']:['ATELIER','MERIDIAN','FORM   /   08','GALLERIA'];
  function shop(x,y,z,side,i,width){
   const window=new T.Mesh(new T.PlaneGeometry(width,2.95),sheets[i]);
   window.position.set(x,y+1.52,z);window.rotation.y=side>0?Math.PI:0;root.add(window);
@@ -33,7 +35,7 @@ export function gallery(root,box,sign){
   const s=side;
   for(let i=0;i<4;i++){
    const x=.375+i*6.75;
-   shop(x,0,s*8.8,s,(i+(s===1?2:0))%4,6.73);
+   shop(x,0,s*8.8,s,(i+(s===1?2:0)+(level===2?1:0))%4,6.73);
    shop(x,3.85,s*8.8,s,(i+1)%4,6.73);
    for(const y of [.55,1.74,2.91])box(x,y,s*8.56,6.45,.018,.024,0xa48d69);
    box(x+3.33,3.7,s*8.36,.38,7.45,.8,stone);
@@ -61,13 +63,78 @@ export function gallery(root,box,sign){
   box(x,7.22,0,.1,.44,11.6,brass);
   for(const s of [-1,1])box(x,6.89,s*(4+.6*Math.cos(x*.6)),.96,.09,.28,light);
  }
- for(const x of [11,18])for(const radius of [1.3,2.2]){
+ for(const x of level===1?[11,18]:[])for(const radius of [1.3,2.2]){
   const ring=new T.Mesh(new T.TorusGeometry(radius,.055,8,56),new T.MeshBasicMaterial({color:0xffedbe}));ring.position.set(x,5.26+radius*.24,0);ring.rotation.x=Math.PI/2;root.add(ring);
   for(const s of [-1,1])box(x,6.47,s*radius,.023,1.86,.023,brass);
  }
+ if(level===2){
+  for(const s of [-1,1]){
+   for(const x of [5,12,19]){
+    box(x,2.6,5.74*s,.58,5.2,.58,trim);
+    for(const j of [-1,1])box(x+.27*j,2.61,5.42*s,.04,5.1,.04,light);
+   }
+  }
+  for(let i=0;i<34;i++){
+   const x=1+i*.66,y=4.84+Math.sin(i*.28)*.5;
+   box(x,y,0,.61,.12,9.6,i%4===0?light:0x875546);
+   for(const s of [-1,1])box(x,(y+7.3)/2,4.25*s,.02,7.3-y,.02,trim);
+  }
+ }
  box(24,5.32,0,.26,4.46,18,ink);
  for(const y of [3.11,6.94])box(23.82,y,0,.08,.06,18,brass);
- sign(23.83,5.31,0,11,1.82,'I O N    O R C H A R D','#121c26');
- sign(23.77,3.62,0,8,.8,'↓   Orchard MRT    /    NS22    •    TE14','#992239');
+ sign(23.83,5.31,0,11,1.82,level===1?'I O N    O R C H A R D':'L 2     /     F A S H I O N','#121c26');
+ sign(23.77,3.62,0,8,.8,level===1?'↓   Exit 7    /    Orchard MRT    NS22   TE14':'↓   Level 1    /    ION²    •    Orchard Road','#992239');
  for(const s of [-1,1]){box(23.7,1.55,s*4.83,.51,3.1,.26,brass);box(23.31,1.55,s*4.83,.07,3.08,.09,light)}
+}
+
+// Original works for the Level 4 exhibition.
+function art(root,box,sign){
+ const white=0xeae9e3,black=0x242323;
+ for(const s of [-1,1]){
+  box(10,3,s*7,28,6,.24,white);
+  box(24,2,s*6,.2,4,2.45,white);
+  for(let i=0;i<5;i++){
+   const x=.6+i*5;
+   box(x,2,s*6.82,.08,4,.08,black);
+   box(x,3.9,0,.11,.12,14,black);
+   box(x,3.8,s*3,.28,.21,5.8,0xfff8e9);
+   const canvas=document.createElement('canvas');canvas.width=512;canvas.height=384;
+   const ctx=canvas.getContext('2d'),inks=['#122d40','#fcdd8e','#db5842','#347f80','#f6f1de'];
+   for(let j=0;j<7;j++){
+    ctx.fillStyle=inks[(i+j+(s>0?1:2))%5];
+    ctx.beginPath();ctx.arc(102+155*Math.cos(i+j),158+140*Math.sin(j+i*s),650/(j+1),0,2*Math.PI);ctx.fill();
+   }
+   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
+   const frame=new T.Mesh(new T.PlaneGeometry(3,2.25),new T.MeshBasicMaterial({map}));
+   frame.position.set(x+2.2,1.85,6.72*s);frame.rotation.y=s>0?Math.PI:0;root.add(frame);
+  }
+  for(const x of [9,19]){
+   box(x,.53,4.95*s,1.26,1.06,1.26,white);
+   const work=new T.Mesh(new T.TorusKnotGeometry(.52,.13,80,10),new T.MeshStandardMaterial({color:s>0?0xd49652:0x249391,metalness:.38,roughness:.29}));
+   work.rotation.set(.4,x*.31,.9);work.position.set(x,1.92,s*4.95);root.add(work);
+  }
+ }
+ box(10,4.21,0,28,.3,14,white);box(24,3.63,0,.3,1.4,14,white);
+ sign(23.8,3.62,0,8.7,1.22,'I O N   A R T     /     L 4','#163443');
+ sign(22,2.91,0,4.7,.48,'↓  Level 3   •   Dining','#252629');
+}
+export function xchange(root,box,sign){
+ box(16.5,4.1,0,15,.24,14.4,0x393438);
+ for(const s of [-1,1]){
+  for(let i=0;i<3;i++){
+   const x=11.5+5*i;
+   const map=atlas.clone();map.offset.y=i===1?.75:0;map.repeat.set(1,.248);map.needsUpdate=true;
+   const m=new T.Mesh(new T.PlaneGeometry(5,2.9),new T.MeshBasicMaterial({map}));
+   m.position.set(x,1.45,s*7);m.rotation.y=s>0?Math.PI:0;root.add(m);
+   box(x,3.41,s*7,5,1,.2,0x612434);
+   sign(x,3.27,s*6.86,4.84,.65,['KOPI','MARKET','BAKERY'][i],'#702638',s);
+   box(x-2.4,1.94,s*6.85,.19,3.88,.24,0xbfa6a0);
+  }
+  for(let i=0;i<15;i++)box(9.5+i,3.86,s*2.2,.88,.08,.25,0xeafaff);
+  box(16.5,.012,s*1.42,15,.02,.26,0xf5c349);
+  box(24,1.95,s*5.9,.2,3.9,2.2,0x986a69);
+ }
+ box(24,3.47,0,.2,1.06,14.4,0x522637);
+ sign(23.8,3.47,0,9,.86,'Orchard Xchange     /     B1','#652439');
+ sign(20,2.93,0,5,.51,'↓   NS22  •  TE14     Ticket halls','#152530');
 }

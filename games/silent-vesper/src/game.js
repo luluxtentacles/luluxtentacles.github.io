@@ -4540,7 +4540,7 @@ function stepRoadCamera(dt) {
       if (w) {
         S.banner = bossArrived
           ? { text: `BOSS PHASE ${r.idx + 1} / ${bossArrived.bossPhaseTotal || r.stops.length}`, sub: `${w.modeLabel || 'VIRTUA COP'} \u00b7 he fell back${areaName ? ' to ' + areaName.replace(/^ \u00b7 /, '') : ''} \u00b7 keep on him`, t: 0, life: 1.9, kind: 'bad' }
-          : { text: `STAGE ${r.idx + 1} / ${r.stops.length}`, sub: `${w.modeLabel || 'VIRTUA COP'} \u00b7 ${arrivedTr ? arrivedTr.label : 'moving up the street'}${areaName}`, t: 0, life: 1.8, kind: 'good' };
+          : { text: w.arcadeLayout?.ion?`${!w.arcadeLayout.mrtOnly&&r.idx<3?"ION":"MRT"}   ${r.idx%3+1} / 3`:`STAGE ${r.idx + 1} / ${r.stops.length}`, sub: `${w.modeLabel || 'VIRTUA COP'} \u00b7 ${arrivedTr ? arrivedTr.label : 'moving up the street'}${areaName}`, t: 0, life: 1.8, kind: 'good' };
       }
       r.trans = null;
       r.pathPts = [];
@@ -5179,8 +5179,8 @@ function finishRail() {
     }
   }
   S.banner = {
-    text: `AREA ${ni + 1} \u00b7 ${(nextWave.scenarioLabel || 'watch').toUpperCase()}`,
-    sub: `${nextWave.modeLabel || 'SNIPER'} \u00b7 ${nextWave.locationTitle || ''} \u00b7 ${nextWave.vantage.name} \u00b7 ${nextWave.objectiveShort || ''}`,
+    text: nextWave.arcadeLayout?.ion?(nextWave.arcadeLayout.mrtOnly?'MRT   1 / 3':'ION   1 / 3'):`AREA ${ni + 1} \u00b7 ${(nextWave.scenarioLabel || 'watch').toUpperCase()}`,
+    sub: nextWave.arcadeLayout?.ion?nextWave.arcadeLayout.areas[0].name:`${nextWave.modeLabel || 'SNIPER'} \u00b7 ${nextWave.locationTitle || ''} \u00b7 ${nextWave.vantage.name} \u00b7 ${nextWave.objectiveShort || ''}`,
     t: 0, life: 2.6, kind: 'good',
   };
   setPhase('playing');
@@ -7216,9 +7216,9 @@ function updateTimeBar() {
     }
     if(S.wave.arcadeLayout?.ion){
       const i=S.road?.idx||0;
-      ui.contractNum.textContent='Orchard · '+(i+1)+' / 3';
+      ui.contractNum.textContent=(!S.wave.arcadeLayout.mrtOnly&&i<3?'ION Orchard':'Orchard MRT')+' · '+(i%3+1)+' / 3';
       ui.contractLine.textContent=S.wave.arcadeLayout.areas[i].name;
-      obj=S.road?.moving?(i===0?'To the ticket hall':'To the platform'):'Spare civilians · '+S.chars.filter(c=>c.isTarget&&!c.down&&!c.escaped&&c.roadGroup===i).length+' remaining';
+      obj=S.road?.moving?S.wave.arcadeLayout.transitions[i]?.label:'Spare civilians · '+S.chars.filter(c=>c.isTarget&&!c.down&&!c.escaped&&c.roadGroup===i).length+' remaining';
     }
     ui.objectiveLine.textContent = obj;
     if (ui.objectiveLine.classList) {
