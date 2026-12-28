@@ -12,12 +12,22 @@ body{margin:0;background:#1b2530;color:#f6f2e8;font:14px system-ui;overflow:hidd
 #save:disabled{opacity:.45}
 </style>
 <script type="importmap">{"imports":{"../src/appearance.js?v=sv107":"../src/appearance.js?v=mix1","three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<header><b>VESPER / WARDROBE</b><nav><a href="rocketbox/">Rocketbox</a><a href="./">Map</a><a href="mission.html?section=hotel">Hotel</a><a href="mission.html?section=station">MRT</a></nav></header>
+<header><b>VESPER / WARDROBE</b><nav><button id="rbMode">Cast</button><a href="rocketbox/">Expressions</a><a href="./">Map</a><a href="mission.html?section=hotel">Hotel</a><a href="mission.html?section=station">MRT</a></nav></header>
 <footer><span id="label">Loading fitted models…</span><nav hidden id="panel"><button id="prev">←</button><select id="list" aria-label="Character"></select><button id="next">→</button><button id="walk">Walk</button><button id="crop">Face</button><button id="edit">Features</button><button id="clay" aria-pressed="false">Clay</button><button id="gear">Armour</button></nav></footer>
 <aside id="editor" hidden><nav><button id="random">Randomize</button><button id="undo">Revert</button><button id="save">Save face</button><button id="reset" title="Preview original character settings">Default</button><span id="notice" role="status"></span></nav><div id="choices"></div><div id="fields"></div></aside>
 <script type="module">
+import {models as rbModels,enabled} from '../src/rocketbox.js?v=rb1';
+const useRB=enabled(),switcher=document.getElementById('rbMode');
+switcher.textContent=useRB?'Use Vesper':'Use Rocketbox';
+switcher.onclick=()=>{
+ const url=new URL(location.href),mode=useRB?'0':'1';
+ url.searchParams.set('rocketbox',mode);
+ try{localStorage.setItem('vesper.rocketbox',mode)}catch{}
+ location.href=url.href;
+};
+for(const a of document.querySelectorAll('nav a[href^="mission"]'))a.href+='&rocketbox='+(useRB?'1':'0');
 import * as T from 'three';
-import {previewTemplate,loadModels,createPersonRig,setAnim,poseArmedArms} from '../src/characters.js?v=natural1';
+import {previewTemplate,loadModels,createPersonRig,setAnim,poseArmedArms} from '../src/characters.js?v=rb1';
 import {ROLES} from '../src/cast-looks.js?v=sv107';
 import {describeAppearance} from '../src/appearance.js?v=sv107';
 const $=id=>document.getElementById(id),label=$('label'),list=$('list');
@@ -34,7 +44,7 @@ const opaqueGrey=new T.MeshStandardMaterial({color:0xc5c2bc,roughness:.85});
 const original=new WeakMap();
 function inspect(){
  rig.root.traverse(o=>{
-  if(!o.isMesh||!o.name.startsWith('SkinBody'))return;
+  if(!o.isMesh||!o.name.startsWith('SkinBody')&&!o.name.startsWith('Rocketbox_'))return;
   if(!original.has(o))original.set(o,o.material);
   o.material=clay?opaqueGrey:original.get(o);
  });
@@ -133,9 +143,12 @@ function show(n){
  rig=createPersonRig(cast,cast.height||1.76,{armed,armourClass:role==='enemy'?tiers[tier]:null});
  activeId=cast.id;selection=options(activeId);values=faceSettings(activeId);updateFace('Current game face');
  scene.add(rig.root);inspect();setAnim(rig,walking?'Walk':'Idle');rig.mixer.update(.3);
- if(Object.values(selection).some(Boolean))refresh('Current game face');
+ const rb=rig.model.userData.rocketbox;
+ $('edit').hidden=!!rb;
+ if(rb){editor.hidden=true;$('edit').textContent='Features';resize()}
+ if(!rb&&Object.values(selection).some(Boolean))refresh('Current game face');
  $('gear').hidden=role!=='enemy';$('gear').textContent=tiers[tier]+' armour';
- label.textContent=(rig.model.userData.uniform||describeAppearance(cast).label)+'  ·  Drag to rotate';
+ label.textContent=(rb||rig.model.userData.uniform||describeAppearance(cast).label)+'  ·  Drag to rotate';
 }
 function resize(){renderer.setPixelRatio(Math.min(1.5,devicePixelRatio));renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.clearViewOffset();if(!editor.hidden)camera.setViewOffset(innerWidth,innerHeight,innerWidth>740?150:0,innerWidth>740?0:innerHeight*.18,innerWidth,innerHeight);camera.updateProjectionMatrix()}
 window.onresize=resize;resize();
@@ -143,7 +156,7 @@ renderer.domElement.onpointermove=e=>{if(e.buttons)yaw+=e.movementX*.012};
 const clock=new T.Clock();
 async function init(){
  await loadModels((n,m)=>label.textContent='Loading Vesper cast '+n+' / '+m);
- roles.forEach(({cast,role},i)=>list.add(new Option((i+1)+' · '+(cast.id.startsWith('city')?'New civilian':role)+' '+cast.id,i)));
+ roles.forEach(({cast,role},i)=>list.add(new Option((i+1)+' · '+(useRB&&rbModels[cast.id]?rbModels[cast.id]:cast.id.startsWith('city')?'New civilian':role)+' '+cast.id,i)));
  list.onchange=()=>show(list.selectedIndex);$('prev').onclick=()=>show(list.selectedIndex-1);$('next').onclick=()=>show(list.selectedIndex+1);
  $('walk').onclick=()=>{walking=!walking;setAnim(rig,walking?'Walk':'Idle');$('walk').textContent=walking?'Idle':'Walk'};
  $('crop').onclick=()=>{face=!face;$('crop').textContent=face?'Full body':'Face'};
@@ -152,7 +165,7 @@ async function init(){
  const requested=new URLSearchParams(location.search).get('face');
  const selected=roles.findIndex(r=>r.cast.id===requested);
  face=selected>=0;
- show(face?selected:0);if(new URLSearchParams(location.search).has("edit"))$("edit").click();renderer.setAnimationLoop(()=>{
+ show(face?selected:0);if(!$("edit").hidden&&new URLSearchParams(location.search).has("edit"))$("edit").click();renderer.setAnimationLoop(()=>{
  const dt=Math.min(.04,clock.getDelta());rig.root.rotation.y=yaw;rig.mixer.update(dt);if(armed)poseArmedArms(rig,dt,.15);
  const height=roles[list.selectedIndex].cast.height||1.76;
  camera.position.set(0,face?height*.92:height*.5,face?(!editor.hidden&&innerWidth<=740?1.48:1.03):height*2.46);renderer.render(scene,camera)

@@ -1,3 +1,4 @@
+import {fitRocketbox} from './rocketbox.js?v=rb1';
 import {options,styled} from './style-options.js';
 import {detail,portraits,portraitTone,uniform,helmet} from './urban-cast.js?v=natural1';
 // V5 modular cast service: preloads the fitted character/weapon templates in
@@ -122,6 +123,7 @@ export function loadModels(onProgress = () => {}) {
         }
         const gait = gaitByBody.get(look.body);
         Object.assign(clips,gait.clips);
+        await fitRocketbox(person,cast.id,height);
         templates.set(cast.id, { wardrobe, person, baseLook, look, height, clips, gait:gait.speeds, crouch:gait.crouch });
       }),
     ];
@@ -322,3 +324,4 @@ export function updateLocomotion(rig, speed, dt, moving, strafe = null) {
   }
   rig.mixer.update(dt);
 }
+
