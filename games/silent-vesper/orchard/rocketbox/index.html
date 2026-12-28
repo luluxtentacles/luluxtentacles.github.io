@@ -1,0 +1,15 @@
+<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><meta charset="utf-8"><title>Vesper · Rocketbox review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111c24;color:#f2f7f8;font:15px system-ui;display:grid;grid-template-columns:1fr 320px;height:100dvh}main{min-height:0;min-width:0;position:relative}canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab}aside{overflow:auto;padding:22px}small{letter-spacing:2px;color:#80d8c3}h1{font-size:22px}p{color:#bacbd7;line-height:1.5;font-size:14px}button,select{padding:10px;color:#fff;background:#273c4b;border:0;border-radius:6px;font:inherit;cursor:pointer}button:hover{background:#38566b}select,input{width:100%;accent-color:#79d6c8}nav{display:flex;gap:5px;margin:12px 0 22px}nav button{flex:1}label{display:block;margin:13px 0}a{color:#79d6c8}#msg{position:absolute;left:12px;bottom:10px;background:#111c24c9;padding:5px;border-radius:4px}
+@media(max-width:700px){body{grid-template-columns:1fr;grid-template-rows:52dvh 48dvh}aside{padding:14px}h1{margin:5px 0}nav{margin:6px 0}}
+</style>
+<main><canvas></canvas><span id="msg" role="status">Loading…</span></main>
+<aside><small>VESPER / ASSET REVIEW</small><h1>Rocketbox faces</h1><select id="model" aria-label="Model"></select>
+<nav><button id="front">Front</button><button id="angle">¾ view</button><button id="profile">Profile</button></nav>
+<label>Zoom<input id="zoom" type="range" min="50" max="165" value="100"></label>
+<label>Smile<input id="smile" type="range" min="0" max="100" value="0"></label>
+<label>Blink<input id="blink" type="range" min="0" max="100" value="0"></label>
+<label>Raise inner brows<input id="brow" type="range" min="0" max="100" value="0"></label>
+<button id="reset">Reset</button><p>Drag to rotate. <a href="../cast.html">Vesper wardrobe</a> · <a href="NOTICES.txt">Credits</a></p>
+<p>© 2020 Microsoft · MIT<br><a href="https://github.com/microsoft/Microsoft-Rocketbox">Rocketbox</a> · <a href="https://github.com/ch-bas/rocketbox-threejs">Three.js conversion</a></p></aside>
+<script src="./rocketbox.js"></script>

@@ -12,7 +12,7 @@ body{margin:0;background:#1b2530;color:#f6f2e8;font:14px system-ui;overflow:hidd
 #save:disabled{opacity:.45}
 </style>
 <script type="importmap">{"imports":{"../src/appearance.js?v=sv107":"../src/appearance.js?v=mix1","three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<header><b>VESPER / WARDROBE</b><nav><a href="./">Map</a><a href="mission.html?section=hotel">Hotel</a><a href="mission.html?section=station">MRT</a></nav></header>
+<header><b>VESPER / WARDROBE</b><nav><a href="rocketbox/">Rocketbox</a><a href="./">Map</a><a href="mission.html?section=hotel">Hotel</a><a href="mission.html?section=station">MRT</a></nav></header>
 <footer><span id="label">Loading fitted models…</span><nav hidden id="panel"><button id="prev">←</button><select id="list" aria-label="Character"></select><button id="next">→</button><button id="walk">Walk</button><button id="crop">Face</button><button id="edit">Features</button><button id="clay" aria-pressed="false">Clay</button><button id="gear">Armour</button></nav></footer>
 <aside id="editor" hidden><nav><button id="random">Randomize</button><button id="undo">Revert</button><button id="save">Save face</button><button id="reset" title="Preview original character settings">Default</button><span id="notice" role="status"></span></nav><div id="choices"></div><div id="fields"></div></aside>
 <script type="module">
@@ -160,3 +160,4 @@ async function init(){
 }
 init().catch(e=>{label.textContent=e.message;console.error(e)});
 </script></html>
+
