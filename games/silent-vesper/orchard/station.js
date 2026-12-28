@@ -30,34 +30,10 @@ export function* buildVcopStageSteps(scene,loc,layout){
    mall.gallery(group,(x,y,...args)=>box(x+dx,y+dy,...args),(x,y,...args)=>sign(x+dx,y+dy,...args),level);
    yield;
   }
-  // Offset cross galleries. The central shop screens the next flight.
-  for(const [a,b,y,s] of [[-110,-95,18,1],[-44,-30,6,-1]]){
-   const mid=(a+b)/2,n=b-a,wood=s>0?0x673d29:0x243343;
-   floor(a,b,y,9);
-   box(mid,y+4.51,0,n,.2,18,0xece4d5);
-   for(const side of [-1,1]){
-    box(mid,y+2.2,side*9,n,4.4,.15,wood);
-    for(const end of [a,b])box(end,y+2.2,side*6.9,.13,4.4,4.2,wood);
-    for(let i=-6;i<=6;i++)box(mid+i,y+2.2,side*8.85,.045,4.4,.09,gold);
-    for(const d of [2.4,n-2.4])box(a+d,y+4.32,side*3.8,.1,.07,7.5,light);
-   }
-   box(mid,y+2.2,-2.5*s,n-9,4.4,13,wood);
-   box(mid,y+3.2,-2.5*s,n-8.8,.09,13.2,gold);
-   sign(a+4.39,y+2,-.6*s,6,.86,s>0?'L3   /   DINING    →':'←    L1   /   ATRIUM','#21202a');
-   sign(mid,y+3.62,4.12*s,4.4,.6,s>0?'S A F F R O N':'M A I S O N','#392e29',-s);
-   sign(mid,y+2.6,s*8.73,5,.7,s>0?'FASHION   /   L2   →':'←   ORCHARD   /   MRT','#192330',s);
-   for(let i=-2;i<=2;i++){
-    box(mid+i,y+1.64,s*4.08,.93,2.86,.08,0x162534);
-    for(let j=0;j<3;j++){
-     box(mid+i,y+.62+j*.75,s*4.23,.94,.045,.33,gold);
-     box(mid+i,y+.81+j*.75,s*4.22,.46,.34,.25,[0xc08049,0x97bdb7,0xf4e2c5][(i+j+3)%3]);
-    }
-   }
-   for(const v of [5,8])box(mid,y+4.29,s*v,n,.06,.12,light);
-  }
   }
   floor(9,24,0,7.2);mall.xchange(root,box,sign);yield;
  }
+ const flights=[];
  const stairs=layout.ion?[[-122,24,'L3   /   Dining'],[-95,18,'L2   /   Fashion'],[-56,12,'L1   /   Orchard Road'],[-3,6,'Exit 7   /   Orchard Xchange'],[24,0,'NS22   /   Ticket hall'],[66,-6,'NS22   /   Platforms A & B']]:[[24,0,'NS22   Orchard'],[66,-6,'North South Line']];
  for(const [a,y,destination] of stairs){
   if(layout.mrtOnly&&a<24)continue;
@@ -71,18 +47,47 @@ export function* buildVcopStageSteps(scene,loc,layout){
    box(a+6,y+1.2,side*4.89,12,6.6,.18,steel);
   }
   box(a+12,y+.4,0,.12,2.6,9.8,ink);
-  for(let i=0;i<36;i++){
-   box(a+(i+.5)/3,y-i/6-.095,0,1/3,.19,9.6,steel);
-   box(a+i/3+.025,y-i/6+.004,0,.05,.014,9.6,ink);
-  }
-  for(const s of [-1,1]){
-   box(a+6,y-3.45,4.86*s,12,6.9,.16,ice);
-   for(const z of [1.55,4.65]){
-    box(a+6,y-2.6,z*s,13.42,1.1,.14,steel,-Math.atan(.5));
-    box(a+6,y-2,z*s,13.42,.11,.21,ink,-Math.atan(.5));
-    box(a+6,y-2.13,z*s,13.42,.045,.16,light,-Math.atan(.5));
+  // Three moving belts, smoked glass and rubber handrails.
+  const slope=-Math.atan(.5),length=Math.hypot(12,6);
+  box(a+6,y-3.52,0,length,.5,9.6,ink,slope);
+  for(const z of [-2.6,-.89,.89,2.6]){
+   const pane=new T.Mesh(new T.BoxGeometry(length,1.02,.045),new T.MeshPhongMaterial({color:0x92dae1,transparent:true,opacity:.36,depthWrite:false}));
+   pane.position.set(a+6,y-2.5,z);pane.rotation.z=slope;root.add(pane);
+   box(a+6,y-2.98,z,length,.25,.16,steel,slope);
+   box(a+6,y-2.84,z,length,.04,.17,light,slope);
+   box(a+6,y-1.94,z,length,.1,.14,0x14191e,slope);
+   for(const k of [0,12]){
+    const cap=new T.Mesh(new T.TorusGeometry(.48,.054,8,24,Math.PI),new T.MeshBasicMaterial({color:0x161b21}));
+    cap.rotation.z=slope+(k?-1:1)*Math.PI/2;cap.position.set(a+k,y-k*.5+.52,z);root.add(cap);
    }
-   for(let j=0;j<36;j++)box(a+(j+.5)/3,y-j/6+.008,s*3.1,.045,.02,2.92,gold);
+  }
+  const belt=new T.Group();belt.position.set(a,y,0);root.add(belt);
+  const tread=new T.InstancedMesh(geo,new T.MeshLambertMaterial(),3*32*4);belt.add(tread);
+  tread.frustumCulled=false;
+  for(let i=0;i<tread.count;i++)tread.setColorAt(i,new T.Color([0x515960,0xffbf32,0x242b31,0xabb3b6][i%4]));
+  flights.push(phase=>{
+   let index=0;
+   function piece(x,y,z,w,h,d){dummy.position.set(x,y,z);dummy.rotation.set(0,0,0);dummy.scale.set(w,h,d);dummy.updateMatrix();tread.setMatrixAt(index++,dummy.matrix)}
+   for(let lane=-1;lane<=1;lane++)for(let j=0;j<32;j++){
+    const x=(j+(lane===1?1-phase:phase))*.375,h=-x*.5,z=lane*1.74;
+    piece(x,h-.115,z,.374,.23,1.53);
+    piece(x+.163,h+.006,z,.038,.014,1.53);
+    piece(x+.19,h-.11,z,.012,.18,1.49);
+    piece(x-.126,h+.004,z,.01,.01,1.48);
+   }
+   tread.instanceMatrix.needsUpdate=true;
+  });
+  if(a<24)for(let j=0;j<18;j++){
+   const x=(j+.5)*2/3;
+   const color=new T.Color().setHSL((.59+j*.035)%1,.9,.69);
+   // Translucent-looking luminous panels in a pale metal grid.
+   box(a+x,y+4.2-x*.5,0,.735,.085,8.8,color,slope);
+   for(const side of [-1,1]){
+    box(a+x,y+3.89-x*.5,4.52*side,.735,.72,.055,color,slope);
+    box(a+x,y+3.86-x*.5,4.48*side,.046,.76,.06,ice,slope);
+   }
+   box(a+x,y+4.12-x*.5,0,.045,.08,8.86,ice,slope);
+   if(!j)for(let k=-5;k<=5;k++)box(a+6,y+1.09,k*.84,length,.065,.045,ice,slope);
   }
   box(a+6,y-6.1,0,12,.2,9.6,ink);
   if(a===66){box(66,-9.1,0,.08,6,9.6,ink);box(75,-5.95,0,6,.18,9.7,ink);box(69,-1.9,0,6,.2,9.7,ink);box(72,-4,0,.15,4,9.7,steel);}
@@ -147,7 +152,7 @@ export function* buildVcopStageSteps(scene,loc,layout){
  sign(42,-3.25,-8.4,5,.56,'Tickets   /   Top up','#13615e',-1);
  sign(143.86,-9.65,0,7,1,'NS22    Orchard','#b02237');
  for(const cover of layout.covers){
-  const x=50-cover.z,y=cover.y-12,z=cover.x;
+  const x=50-(cover.stripZ??cover.z),y=cover.y-12,z=cover.stripX??cover.x;
   if(layout.ion&&!layout.mrtOnly&&cover.scene<3){
    const i=cover.scene;
    box(x,y+.46,z,.65,.92,1.35,[0xd5d3ca,0x402e2b,0x493933][i]);
@@ -168,6 +173,45 @@ export function* buildVcopStageSteps(scene,loc,layout){
   for(const s of [-1,1]){
    for(const x of [83,101,119,137]){
     sign(x,-8.45,s*6.67,4.9,.54,s>0?'A    Jurong East   →   Newton':'B    Marina South Pier   →   Somerset','#82273a',s);
+   }
+  }
+ }
+ let clock=0;
+ scene.userData.rideSteps=dt=>{clock=(clock+dt*1.8)%1;for(const fn of flights)fn(clock)};
+ scene.userData.rideSteps(0);
+ if(layout.folded){
+  const east=new T.Matrix4().makeRotationY(-Math.PI/2).setPosition(-102.5,0,102.5);
+  const north=new T.Matrix4().makeTranslation(-65.5,0,65.5);
+  const frame=x=>x<-102.5?null:x<-37?east:north;
+  for(const [m] of pieces){const f=frame(m.elements[12]);if(f)m.premultiply(f)}
+  for(const obj of root.children){const f=frame(obj.position.x);if(f)obj.applyMatrix4(f)}
+  // Square landings with perpendicular openings, illuminated curved fascias.
+  for(const [cx,cz,y,r,dir] of [[-102.5,0,18,7.5,1],[-102.5,65.5,6,7,-1]]){
+   floor(cx-r,cx+r,y,r);root.children.at(-1).position.z=cz;
+   box(cx,y+5.2,cz,2*r,.2,2*r,ice);
+   const wall=dir>0?0x503531:0x183844;
+   for(const s of [-1,1]){
+    const full=s===dir;
+    for(const h of full?[0]:[-1,1]){
+     const span=full?2*r:r-4.8,q=h*(r+4.8)/2;
+     box(cx+s*r,y+2.6,cz+q,.16,5.2,span,wall);
+     box(cx+q,y+2.6,cz-s*r,span,5.2,.16,wall);
+    }
+   }
+   for(let j=-6;j<=6;j++){
+    box(cx+dir*(r-.13),y+2.54,cz+j,.05,5,.055,gold);
+    box(cx+j,y+2.54,cz-dir*(r-.13),.055,5,.05,gold);
+   }
+   if(dir>0)sign(cx+r-.2,y+2.3,cz,7,1.1,'L3    /    Dining      →      L2','#261b21');
+   else sign(cx,y+2.3,cz+r-.2,7,1.1,'←     L1    /    ION Orchard','#16333f',1);
+   for(const radius of [3.6,4,5.8]){
+    const halo=new T.Mesh(new T.TorusGeometry(radius,.085,8,64),new T.MeshBasicMaterial({color:0xffe6ac}));
+    halo.rotation.x=Math.PI/2;halo.position.set(cx,y+4.84,cz);root.add(halo);
+   }
+   for(let j=-2;j<=2;j++){
+    const u=cx+dir*(r-1),v=cz+j*2;
+    box(u,y+.39,v,1,.78,1.9,0xdfd1bc);
+    for(let k=0;k<7;k++)box(u,y+.91+.08*(k%3),v+.24*(k-3),.78,.44,.3,k%2?0x54834a:0x315e48);
    }
   }
  }

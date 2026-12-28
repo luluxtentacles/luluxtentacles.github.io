@@ -33,6 +33,29 @@ export function generateVcopLayout(opts){
   const scene=stage-offset;
   civSpots.push({id:'traveller-'+civSpots.length,scene,x,y:floors[scene],z:50-p+([26,14][stage]||0),group:'visitor',place:'public walkway',faceY:-Math.sign(x)*1.3});
  }
- return {ion,mrtOnly,name:!mrtOnly?'ION Orchard':'Orchard MRT',id:!mrtOnly?'ion-concourse':'orchard-station',kind:'rooms',theme:'subway',seed:opts.seed,yaw:0,scenes,areas,covers,enemySpots,civSpots,spots:[...enemySpots,...civSpots],labels:{'vc-barrier':'station barrier'},pairs:[],routes:[],transitions,railCtrl:transitions.map(t=>t.corner),floors,floorBands:[[172,199],[106,133],[53,94],[26,41],[-16,14],[-94,-28]].slice(offset),roomHalf:6.4,roadHalf:6,sidewalkEdge:6,zNear:mrtOnly?41:199,zFar:-94,bounds:{xMin:-6,xMax:6,zMin:-94,zMax:mrtOnly?41:199}}
+ // Fold the authored floor strips at the centre of each landing.
+ if(!mrtOnly){
+  function place(p,i){
+   const {x,z}=p;
+   if(i===1){p.x=152.5-z;p.z=152.5+x}
+   if(i>=2){p.x+=65.5;p.z+=65.5}
+   return p
+  }
+  scenes.forEach(({cam,look},i)=>{place(cam,i);place(look,i)});
+  for(const p of [...covers,...enemySpots,...civSpots]){
+   p.stripX=p.x;p.stripZ=p.z;place(p,p.scene);
+   if(p.peekX!=null){p.peekX=p.x;p.peekZ=p.z}
+   if(p.scene===1){if(p.rot!=null)p.rot=-Math.PI/2;if(p.faceY!=null)p.faceY-=Math.PI/2}
+  }
+  transitions.forEach((t,i)=>{
+   place(t.exit,i);place(t.entry,i===0?1:i);
+   t.kind='escalator';t.bend=0;
+   t.via=i===0?[{x:0,y:30,z:160},{x:0,y:30,z:152.5},{x:7.5,y:30,z:152.5}]:[];
+   t.after=i===1?[{x:65.5,y:18,z:152.5},{x:65.5,y:18,z:145.5}]:[];
+   t.corner=t.via[1]||t.after[0]||place(t.corner,i);
+   t.route=[t.exit,...t.via,t.entry,...t.after].map(p=>({...p,y:p.y+1.62}));
+  });
+ }
+ return {folded:!mrtOnly,ion,mrtOnly,name:!mrtOnly?'ION Orchard':'Orchard MRT',id:!mrtOnly?'ion-concourse':'orchard-station',kind:'rooms',theme:'subway',seed:opts.seed,yaw:0,scenes,areas,covers,enemySpots,civSpots,spots:[...enemySpots,...civSpots],labels:{'vc-barrier':'station barrier'},pairs:[],routes:[],transitions,railCtrl:transitions.map(t=>t.corner),floors,floorBands:[[172,199],[106,133],[53,94],[26,41],[-16,14],[-94,-28]].slice(offset),roomHalf:6.4,roadHalf:6,sidewalkEdge:6,zNear:mrtOnly?41:199,zFar:-94,bounds:{xMin:-6,xMax:mrtOnly?6:72,zMin:mrtOnly?-94:-29,zMax:mrtOnly?41:199}}
 }
 

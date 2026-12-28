@@ -174,6 +174,14 @@ export function vcopFloorAt(layout, x, z, r = 0) {
     }
     return null;
   }
+  if(layout.folded){
+    // Project each wing back onto its authored longitudinal floor bands.
+    if(Math.abs(x)<=7.5&&Math.abs(z-152.5)<=7.5)return {y:30,zone:6,transition:true};
+    if(Math.abs(x-65.5)<=7&&Math.abs(z-152.5)<=7)return {y:18,zone:2,transition:false};
+    if(x>=7.5&&x<=58.5){[x,z]=[z-152.5,152.5-x]}
+    else if(x>58.5&&z<=145.5){x-=65.5;z-=65.5}
+    else if(z<160)return null;
+  }
   const lp = vcopWorldToLocal(layout, x, z);
   x = lp.x; z = lp.z;
   const indoor = layout.kind === 'rooms';
@@ -568,6 +576,11 @@ export function planVcopRailPath(layout,start,goal,tr,extras=[],allowVault=false
   const path=[];
   for(let i=1;i<anchors.length;i++){
     // Follow the open side of the dining pavilion or atrium boutique.
+    if(layout.folded&&i===2&&path.length){
+      path.push(...tr.via,anchors[i],...tr.after);
+      if(tr.after.length)anchors[i]=tr.after.at(-1);
+      continue;
+    }
     if(tr.bend&&path.length&&i===(tr.landing?2:3)){
       const y=tr.landing?yC:y1,z=tr.landing?tr.z0-12:tr.z1;
       const width=tr.landing?15:14,x=tr.bend*6.5;

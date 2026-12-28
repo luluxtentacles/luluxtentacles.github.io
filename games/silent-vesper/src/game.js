@@ -3127,15 +3127,21 @@ function resetBossAim(ch) {
 // Pick an off-camera entry lane for a VCOP backup raider: near the side
 // wall/pavement edge when a clear lane exists, otherwise deeper back behind
 // the section's cover obstacles.
+function lateral(L,i,p){
+  const origin=L.scenes[i].cam;
+  return L.folded&&i===1?p.z-origin.z:p.x-origin.x;
+}
 function vcopBackupEntry(ch, lay, sceneIdx) {
   if(lay.ion){
     const stage=sceneIdx+(lay.mrtOnly?3:0), cam=lay.scenes[sceneIdx].cam;
-    const stairs=lay.transitions[sceneIdx];
+    const stairs=lay.transitions[sceneIdx],east=lay.folded&&sceneIdx===1;
     if((ch.vcopReserveOrder===1)===(stage%2===0)){
-      const z=stairs?stairs.z0-4:cam.z-24;
-      return {x:0,y:vcopFloorAt(lay,0,z).y,z,kind:stairs?'stairs':'back'};
+      const start=stairs?.exit||cam,d=stairs?4:24;
+      const x=start.x+(east?d:0),z=start.z-(east?0:d);
+      return {x,y:vcopFloorAt(lay,x,z).y,z,kind:stairs?'stairs':'back'};
     }
-    return {x:stage%2?4.8:-4.8,y:lay.floors[sceneIdx],z:cam.z-1.65,kind:'side'};
+    const side=stage%2?4.8:-4.8;
+    return {x:cam.x+(east?1.65:side),y:lay.floors[sceneIdx],z:cam.z+(east?side:-1.65),kind:'side'};
   }
   const L = lay || VCOP_LAYOUT;
   const scn = (L.scenes && L.scenes[sceneIdx]) || null;
@@ -3321,10 +3327,11 @@ function releaseVcopReserve(ch) {
     
     const extras=vcopNavExtras();
     const closest=()=>options.sort((a,b)=>distance(a)-distance(b)).find(p=>
-      (!side||p.x*origin.x>0)&&planVcopVaultPath(layout,origin,p,extras)?.length>1);
+      (!side||lateral(layout,ch.roadGroup,p)*lateral(layout,ch.roadGroup,origin)>0)&&planVcopVaultPath(layout,origin,p,extras)?.length>1);
     let spot=closest();
-    if(!spot&&side){origin.x*=-1;spot=closest();}
-    ch.entryX=origin.x;
+    if(!spot&&side){const axis=layout.folded&&ch.roadGroup===1?'z':'x';
+      origin[axis]=2*layout.scenes[ch.roadGroup].cam[axis]-origin[axis];spot=closest();}
+    ch.entryX=origin.x;ch.entryZ=origin.z;
     if(!spot){ch.entryRetry=S.clock+.45;return false;}
     Object.assign(ch,{coverX:spot.x,coverY:spot.y,coverZ:spot.z,coverGroup:spot.group,
       peekX:spot.peekX,peekZ:spot.peekZ,peekSide:spot.peekSide});
@@ -3563,6 +3570,7 @@ function stepRoofLandingWave(dt) {
 function pumpRoofLandingRelease(){const next=S.roofLandingPending;if(!next||S.phase!=='playing'||S.rail)return;S.roofLandingPending=null;S.roofLandingT=releaseVcopReserve(next)?.45:.25;}
 
 function stepAreaMode(dt) {
+  scene?.userData?.rideSteps?.(dt);
   const w = S.wave;
   if (!w) return;
   // Don't pop/duck anyone while the district rail camera is still turning in:
@@ -3747,7 +3755,7 @@ export function startCoverRun(ch, x, y, z, speed, localOnly=false) {
   if (!route || route.length < 2) {
     duckIntoCover(ch,0.25); return false;
   }
-  if(localOnly&&(route.some(p=>p.x*from.x<-.1)||pathMove(route,1).len>9))return false;
+  if(localOnly&&(route.some(p=>lateral(layout,ch.roadGroup,p)*lateral(layout,ch.roadGroup,from)<-.1)||pathMove(route,1).len>9))return false;
   ch.walk=null;ch.off=0;releaseAimSlot(ch);ch.aimT=0;ch.inDanger=false;
   ch.lastCover={x:ch.coverX,z:ch.coverZ};ch.coverSwitchT=S.waveT||0;
   ch.coverX=x;ch.coverY=y||0;ch.coverZ=z;
@@ -3792,7 +3800,7 @@ function beginCoverMove(ch, vcop, roadIdx) {
       const py = Number.isFinite(s.y) ? s.y : (ch.coverY || 0);
       return seesPlayerFrom({ x: px, y: py + 1.5, z: pz });
     });
-    const pool = arcLayout.ion ? visible.filter(p=>p.x*ch.x>=0&&Math.hypot(p.x-ch.x,p.z-ch.z)<=7.5) : visible;
+    const pool = arcLayout.ion ? visible.filter(p=>lateral(arcLayout,roadIdx,p)*lateral(arcLayout,roadIdx,ch)>=0&&Math.hypot(p.x-ch.x,p.z-ch.z)<=7.5) : visible;
     if (pool.length) {
       const score=p=>arcLayout.ion?Math.hypot(p.x-ch.x,p.z-ch.z):coverBias(ch,p,playerViewPoint())+Math.hypot(p.x-ch.x,p.z-ch.z)+(ch.lastCover&&Math.hypot(p.x-ch.lastCover.x,p.z-ch.lastCover.z)<.9?6:0)+peekScreenCost(ch,p.peekX??p.x,p.peekZ??p.z)*2;
       const ranked=pool.slice().sort((a,b)=>score(a)-score(b));
@@ -4399,7 +4407,7 @@ function beginRoadMove(r, next, opts) {
     const toL=r.looks[next]||r.fromLook;
     r.heading=railHeading(pts,cum,r.fromLook.clone().sub(actualFrom),new THREE.Vector3(toL.x-to.x,toL.y-to.y,toL.z-to.z));
     const climb = Math.abs((tr.y1 || 0) - (tr.y0 || 0)) > 0.25;
-    r.dur = playerRailDuration(r.pathLen);
+    r.dur = tr.kind==="escalator"?r.pathLen/5.4:playerRailDuration(r.pathLen);
     const retreat = S.chars.find(c => c.bossRetreatMove);
     // Boss movement has its own clock; do not stretch the player rail.
   } else {
@@ -4501,12 +4509,13 @@ function stepRoadCamera(dt) {
       }
       const climbing = !!tr && Math.abs((tr.y1 || 0) - (tr.y0 || 0)) > 0.25
         && Math.abs((b.y || 0) - (a.y || 0)) > 0.05;
-      if (climbing && tr.kind !== 'escalator-up' && tr.kind !== 'escalator-down') {
+      if (climbing && tr.kind !== 'escalator' && tr.kind !== 'escalator-up' && tr.kind !== 'escalator-down') {
         // Footfall phase follows distance, independent of navigation segmentation.
         if(!REDUCED)cam.y+=.018*Math.sin(target*TAU/1.48)*Math.sin(k*Math.PI);
       }
       const {yaw:ang,pitch}=sampleHeading(r.heading,e);
-      const vaultPitch=vault!=null&&!REDUCED?pitch*.35-.24*Math.sin(Math.PI*vault):pitch;
+      const ridePitch=tr?.kind==='escalator'&&!REDUCED?Math.min(0,pitch)*.42:0;
+      const vaultPitch=vault!=null&&!REDUCED?pitch*.35-.24*Math.sin(Math.PI*vault):pitch+ridePitch;
       const cp = Math.cos(vaultPitch);
       look = _roadLook.set(
         cam.x + Math.cos(ang) * 12 * cp,
