@@ -567,6 +567,11 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
   const restCasts = shuffle(CAST.filter((c) => c.id !== contractCast.id && c.id !== decoyCast.id), r);
   for (let i = 0; i < civCount; i++) {
     const cast = i === 0 ? decoyCast : restCasts[(i - 1) % restCasts.length];
+    if(vp?.arcadeLayout?.ion){
+      const spot=vp.arcadeLayout.civSpots[i];
+      spotChar(cast,spot,{role:'civilian',shopEscape:spot.escape,activity:i%2?'look':'phone'});
+      continue;
+    }
     const wantsWalk = (i % 2 === 0) || r() < 0.55;
     if (wantsWalk) {
       const safeRoute = freeCivilianRoute();

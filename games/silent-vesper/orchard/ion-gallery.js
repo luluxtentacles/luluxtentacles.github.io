@@ -2,6 +2,37 @@ import * as T from 'three';
 // Same retail atlas and local +X axis as the Orchard district's ION entrance.
 const atlas=await new T.TextureLoader().loadAsync(new URL('./interior.png',import.meta.url).href);
 atlas.colorSpace=T.SRGBColorSpace;atlas.anisotropy=8;
+// Keep the central aisle open from the promenade to the rear merchandise.
+function boutique(box,x,z,s,w,i){
+ const at=(u,y,d,a,b,c,m)=>box(x+u,y,z+s*d,a,b,c,m);
+ const wood=[0x8a5542,0x243e45,0x653444,0x473631][i%4],gold=0xd3a86d;
+ at(0,-.065,2,w,.13,4.4,0xdacfc2);
+ at(0,3.05,2,w,.16,4.4,wood);
+ for(const side of [-1,1]){
+  at(side*(w/2-.055),1.5,2,.11,3,4.3,wood);
+  at(side*(w/2-.12),1.5,.01,.1,3,.16,gold);
+  at(side*w*.29,2.94,2,.14,.055,3.8,0xfff3cb);
+  // Side displays face the approaching player along the arcade.
+  for(const h of [1.4,2.02,2.64]){
+   at(side*(w/2-.34),h,1.85,.55,.055,3.44,gold);
+   at(side*(w/2-.34),h-.046,1.85,.5,.025,3.4,0xffefc1);
+   for(let k=0;k<6;k++){
+    const tone=[0xf2cfab,0x698b88,0xba664b,0x252733,0xe4e1d2][(i+k+Math.round(h*2))%5];
+    at(side*(w/2-.36),h+.18,.45+k*.54,.35,.31,.41,tone);
+    at(side*(w/2-.54),h+.21,.45+k*.54,.022,.045,.38,gold);
+   }
+  }
+  const u=side*(w/2-.65);
+  at(u,.4,1.35,1,.8,1.95,wood);
+  at(u,.84,1.35,1.05,.09,2,gold);
+  for(let j=0;j<4;j++)at(u,1.03,.73+j*.4,.5,.32,.28,[0xe9d7a8,0x8d3a36,0x4b696d,0xfff5d2][(i+j)%4]);
+ }
+ for(let j=0;j<3;j++){
+  at(0,.45+j*.65,3.54,w-.25,.065,.52,wood);
+  at(0,.49+j*.65,3.27,w-.25,.025,.03,0xffeaba);
+  for(let k=-4;k<=4;k++)at(k*w*.095,.64+j*.65,3.52,w*.067,.31,.25,[gold,0x6e9094,0xb76642,0x292a2f,0xede4ce][(k+j+i+5)%5]);
+ }
+}
 export function gallery(root,box,sign,level){
  const brass=0xc39a60,stone=0xeee5d6,trim=0x382c2b,light=0xfff3da,ink=0x171e26;
  const tile=document.createElement('canvas');tile.width=tile.height=512;
@@ -24,12 +55,13 @@ export function gallery(root,box,sign,level){
  const names=level===2?['SILHOUETTE','LUMEN','MUSE','THREAD']:['ATELIER','MERIDIAN','FORM   /   08','GALLERIA'];
  function shop(x,y,z,side,i,width){
   const window=new T.Mesh(new T.PlaneGeometry(width,2.95),sheets[i]);
-  window.position.set(x,y+1.52,z);window.rotation.y=side>0?Math.PI:0;root.add(window);
+  if(!y)boutique(box,x,z,side,width,i);
+  window.position.set(x,y+1.52,z+(y?0:side*4));window.rotation.y=side>0?Math.PI:0;root.add(window);
   const edge=z-side*.16;
   box(x,y+3.36,z,width,.79,.29,trim);box(x,y+3,edge,width,.038,.07,light);
-  box(x,y+.09,edge,width,.18,.15,brass);
+  if(y)box(x,y+.09,edge,width,.18,.15,brass);
   sign(x,y+3.4,z-side*.17,width*.69,.56,names[i],'#241f20',side);
-  for(let j=-2;j<=2;j++)box(x+j*width/4,y+1.54,edge,.046,2.95,.055,brass);
+  if(y)for(let j=-2;j<=2;j++)box(x+j*width/4,y+1.54,edge,.046,2.95,.055,brass);
  }
  for(const side of [-1,1]){
   const s=side;
@@ -37,7 +69,7 @@ export function gallery(root,box,sign,level){
    const x=.375+i*6.75;
    shop(x,0,s*8.8,s,(i+(s===1?2:0)+(level===2?1:0))%4,6.73);
    shop(x,3.85,s*8.8,s,(i+1)%4,6.73);
-   for(const y of [.55,1.74,2.91])box(x,y,s*8.56,6.45,.018,.024,0xa48d69);
+   
    box(x+3.33,3.7,s*8.36,.38,7.45,.8,stone);
    box(x+3.33,1.86,s*7.93,.11,3.71,.09,brass);
    for(const j of [-1,1])box(x+1.3*j,3.64,s*6.8,.4,.06,.4,light);
@@ -47,7 +79,7 @@ export function gallery(root,box,sign,level){
   for(const y of [3.7,3.97,4.96])box(10.5,y,s*5.95,27,.065,.1,y===3.7?light:brass);
   for(let i=0;i<46;i++)box(-3+i*.6,4.46,s*5.95,.038,1,.038,brass);
   for(const z of [4.95,5.18])box(10.5,.009,s*z,27,.014,.06,brass);
-  for(const x of [7.4,15.4,21.8]){
+  for(const x of [2.4,21.8]){
    box(x,.31,s*6.43,2,.62,1.08,trim);box(x,.63,s*6.43,2.05,.06,1.12,brass);
    for(let i=0;i<22;i++)box(x+rand()*1.6,.84+rand()*.31,s*6.43+rand()*.7-.35,.19,.3+rand()*.38,.2,[0x296247,0x679752,0x436b43][i%3],rand()-.5);
   }
@@ -69,7 +101,7 @@ export function gallery(root,box,sign,level){
  }
  if(level===2){
   for(const s of [-1,1]){
-   for(const x of [5,12,19]){
+   for(const x of [5,22]){
     box(x,2.6,5.74*s,.58,5.2,.58,trim);
     for(const j of [-1,1])box(x+.27*j,2.61,5.42*s,.04,5.1,.04,light);
    }
@@ -125,7 +157,7 @@ export function xchange(root,box,sign){
    const x=11.5+5*i;
    const map=atlas.clone();map.offset.y=i===1?.75:0;map.repeat.set(1,.248);map.needsUpdate=true;
    const m=new T.Mesh(new T.PlaneGeometry(5,2.9),new T.MeshBasicMaterial({map}));
-   m.position.set(x,1.45,s*7);m.rotation.y=s>0?Math.PI:0;root.add(m);
+   boutique(box,x,7*s,s,5,i);m.position.set(x,1.45,s*11);m.rotation.y=s>0?Math.PI:0;root.add(m);
    box(x,3.41,s*7,5,1,.2,0x612434);
    sign(x,3.27,s*6.86,4.84,.65,['KOPI','MARKET','BAKERY'][i],'#702638',s);
    box(x-2.4,1.94,s*6.85,.19,3.88,.24,0xbfa6a0);

@@ -2881,6 +2881,7 @@ function isAmbientCivilian(c) {
   return (c.role==='civilian'||c.role==='contract')&&!c.escaping&&!c.escaped&&!c.contractRun&&!(c.panicT>0)&&!c.down;
 }
 function stepCivilianLoiter(c,dt) {
+  if(c.shopEscape)return;
   if(!isAmbientCivilian(c)||c.walk||c.pose==='sit'||!scene||S.phase!=='playing'||c.contractShelter)return;
   if(c.socialPartner){const partner=S.chars.find(o=>o.id===c.socialPartner);if(partner&&!partner.down&&!partner.escaped&&!partner.panicKind)return;c.socialPartner=null;c.activity='look';}
   if(S.wave?.location==='avenue' && (c.stairPatrol||onAvenueBridge(c))){
@@ -3140,6 +3141,8 @@ function vcopBackupEntry(ch, lay, sceneIdx) {
       const x=start.x+(east?d:0),z=start.z-(east?0:d);
       return {x,y:vcopFloorAt(lay,x,z).y,z,kind:stairs?'stairs':'back'};
     }
+    const shop=lay.shops?.find(p=>p.scene===sceneIdx&&p.side===(stage%2?1:-1));
+    if(shop)return {...shop.origin,kind:'shop'};
     const side=stage%2?4.8:-4.8;
     return {x:cam.x+(east?1.65:side),y:lay.floors[sceneIdx],z:cam.z+(east?side:-1.65),kind:'side'};
   }
@@ -3321,9 +3324,10 @@ function releaseVcopReserve(ch) {
     const busy=S.chars.filter(o=>o!==ch&&o.roadGroup===ch.roadGroup&&o.isTarget&&!o.down&&!o.escaped&&(!o.vcopReserve||o.vcopReleased));
     const origin={x:ch.entryX,y:ch.entryY,z:ch.entryZ};
     const distance=p=>Math.hypot(p.x-origin.x,p.z-origin.z);
-    const options=layout.enemySpots.filter(p=>p.scene===ch.roadGroup&&!busy.some(o=>
+    const posts=(layout.shops||[]).map(s=>s.post);
+    const options=[...layout.enemySpots,...posts].filter(p=>p.scene===ch.roadGroup&&!busy.some(o=>
       Math.hypot(o.coverX-p.x,o.coverZ-p.z)<.95||Math.hypot(o.x-p.x,o.z-p.z)<.85));
-    const side=ch.entryKind==='side';
+    const side=ch.entryKind==='side'||ch.entryKind==='shop';
     
     const extras=vcopNavExtras();
     const closest=()=>options.sort((a,b)=>distance(a)-distance(b)).find(p=>
@@ -3579,6 +3583,7 @@ function stepAreaMode(dt) {
   const preparing=!!S.rail||!!S.road?.moving;
   const roadIdx=S.road?(S.road.moving?S.road.toIdx:S.road.idx):0;
   if(preparing)return;
+  if(w.arcadeLayout?.ion&&S.chars.some(c=>c.isTarget&&c.roadGroup===roadIdx&&!c.down&&c.sceneReady&&!c.openingHidden&&c.popUp))startCombatPanic();
   if(vcop&&!preparing&&S.clock>=(S.reserveCheckAfter||0)){S.reserveCheckAfter=S.clock+.2;queueVcopReserveRelease(roadIdx);}
   
   for (const ch of S.chars) {
@@ -3789,7 +3794,7 @@ function beginCoverMove(ch, vcop, roadIdx) {
       .filter((c) => c !== ch && c.isTarget && !c.down && !c.escaped && c.hasCover && (!S.wave.arcadeLayout.ion||!c.vcopReserve||c.vcopReleased) && !c.captor && c.arcadeScene === curScene)
       .map((c) => ({ x: c.coverX, z: c.coverZ }));
     const arcLayout = (S.wave && S.wave.arcadeLayout) || VCOP_LAYOUT;
-    const spots = arcLayout.enemySpots.filter((s) => s.scene === curScene && Math.hypot(s.x - ch.coverX, s.z - ch.coverZ) > 2.0);
+    const spots = [...arcLayout.enemySpots,...(arcLayout.shops||[]).map(s=>s.post)].filter((s) => s.scene === curScene && Math.hypot(s.x - ch.coverX, s.z - ch.coverZ) > 2.0);
     const bossReserved=S.chars.filter(c=>c.role==='boss'&&c.bossBattle&&!c.down).flatMap(c=>c.bossPhaseSets?.[curScene]||c.bossCovers||[]);
     const free = spots.filter(s=>!occupied.concat(bossReserved).some(o=>Math.hypot(o.x-s.x,o.z-s.z)<.9));
     // Prefer a free spot whose peek point can actually see the player; if none
@@ -3873,6 +3878,7 @@ function onAllyDown(slain) {
 // roof-access exit or sidewalk edge; sniper bystanders take a stair path down
 // from elevated perches before running out along the ground.
 function vcopFleePlan(c, gx, gz, lay) {
+  if(lay.ion&&c.shopEscape?.length)return {mode:'door',path:[{x:c.x,y:c.y,z:c.z},...c.shopEscape]};
   const indoor = lay.kind === 'rooms';
   const extra = typeof vcopNavExtras === 'function' ? vcopNavExtras() : [];
   const start = { x: c.x, y: c.y || 0, z: c.z };
@@ -3954,6 +3960,10 @@ function stepScheduledFlee(){
 }
 function startCivilianFlee(c, gx, gz, minT, now=false) {
   if (c.role !== 'civilian' || c.down || c.escaped || c.escaping) return false;
+  if(c.shopEscape){
+    if(c.arcadeScene!==S.road?.idx||S.road.moving)return false;
+    now=true;c.activity=null;c.loiterGoal=null;
+  }
   if(!now&&S.wave?.arcadeLayout&&!c.panicKind){c.fleeRequest??=[gx,gz,minT];return true;}
   c.walk = null; c.off = 0;
   if (!c.panicKind) {
@@ -3968,7 +3978,7 @@ function startCivilianFlee(c, gx, gz, minT, now=false) {
     c.fleeX = last.x; c.fleeZ = last.z;
     c.fleeDirX = plan.dx; c.fleeDirZ = plan.dz;
     c.fleeMode = plan.mode;
-    c.fleeSpeed = 3.6 + Math.random() * 0.9;
+    c.fleeSpeed = c.shopEscape?5.6+Math.random():3.6 + Math.random() * 0.9;
   }
   c.panicT = Math.max(c.panicT || 0, minT || 3.4, c.fleePath ? 24 : 0);
   return true;
@@ -4407,7 +4417,7 @@ function beginRoadMove(r, next, opts) {
     const toL=r.looks[next]||r.fromLook;
     r.heading=railHeading(pts,cum,r.fromLook.clone().sub(actualFrom),new THREE.Vector3(toL.x-to.x,toL.y-to.y,toL.z-to.z));
     const climb = Math.abs((tr.y1 || 0) - (tr.y0 || 0)) > 0.25;
-    r.dur = tr.kind==="escalator"?r.pathLen/5.4:playerRailDuration(r.pathLen);
+    r.dur = S.wave?.arcadeLayout?.ion?r.pathLen/8.3:playerRailDuration(r.pathLen);
     const retreat = S.chars.find(c => c.bossRetreatMove);
     // Boss movement has its own clock; do not stretch the player rail.
   } else {

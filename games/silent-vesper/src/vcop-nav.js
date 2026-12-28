@@ -174,6 +174,15 @@ export function vcopFloorAt(layout, x, z, r = 0) {
     }
     return null;
   }
+  if(layout.shops){
+    for(const shop of layout.shops){
+      const c=layout.scenes[shop.scene].cam,east=layout.folded&&shop.scene===1;
+      const u=shop.side*(east?z-c.z:x-c.x);
+      if(u<5||u>shop.door+3-r)continue;
+      const d=(east?x-c.x:c.z-z)-shop.depth;
+      if(Math.abs(d)<1.6-r)return {y:layout.floors[shop.scene],zone:shop.scene,transition:false};
+    }
+  }
   if(layout.folded){
     // Project each wing back onto its authored longitudinal floor bands.
     if(Math.abs(x)<=7.5&&Math.abs(z-152.5)<=7.5)return {y:30,zone:6,transition:true};
