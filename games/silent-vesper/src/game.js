@@ -2435,7 +2435,7 @@ function loadWave(wave, opts) {
         crew.sort((a,b)=>Math.hypot(a.x-view.x,a.z-view.z)-Math.hypot(b.x-view.x,b.z-view.z));
         if(crew.length>2)crew.splice(1,0,crew.pop());
         const fixed=aimTargets.filter(c=>c.roadGroup===crew[0].roadGroup&&!crew.includes(c)&&!c.vest).length;
-        const startAt = Math.min(crew.length,Math.max(0,4-fixed-(wave.bossBattle&&!crew.some(c=>c.role==='boss')&&crew[0].roadGroup>0?1:0)),2+Math.floor(Math.random()*3));
+        const startAt = wave.arcadeLayout.ion ? Math.max(0,crew.length-2) : Math.min(crew.length,Math.max(0,4-fixed-(wave.bossBattle&&!crew.some(c=>c.role==='boss')&&crew[0].roadGroup>0?1:0)),2+Math.floor(Math.random()*3));
         stageTeam(crew,scene.userData.upperPosts?.[crew[0].roadGroup],startAt,view);
         let activeIdx = 0;
         crew.forEach((ch, i) => {
@@ -3128,6 +3128,15 @@ function resetBossAim(ch) {
 // wall/pavement edge when a clear lane exists, otherwise deeper back behind
 // the section's cover obstacles.
 function vcopBackupEntry(ch, lay, sceneIdx) {
+  if(lay.ion){
+    const stage=sceneIdx+(lay.mrtOnly?3:0), cam=lay.scenes[sceneIdx].cam;
+    const stairs=lay.transitions[sceneIdx];
+    if((ch.vcopReserveOrder===1)===(stage%2===0)){
+      const z=stairs?stairs.z0-4:cam.z-24;
+      return {x:0,y:vcopFloorAt(lay,0,z).y,z,kind:stairs?'stairs':'back'};
+    }
+    return {x:stage%2?4.8:-4.8,y:lay.floors[sceneIdx],z:cam.z-1.65,kind:'side'};
+  }
   const L = lay || VCOP_LAYOUT;
   const scn = (L.scenes && L.scenes[sceneIdx]) || null;
   const cam = (scn && scn.cam) || (S.road && S.road.stops && S.road.stops[sceneIdx]) || CAM_V;
@@ -3301,6 +3310,25 @@ function stageVcopReserve(ch, lay) {
 function releaseVcopReserve(ch) {
   if(!rocketCanEnter(S.chars,ch,ch.roadGroup))return false;
   if (!ch || !ch.vcopReserve || ch.vcopReleased || ch.down || ch.escaped || S.clock<(ch.entryRetry||0)) return false;
+  const layout=S.wave.arcadeLayout;
+  if(layout.ion&&!ch.vest){
+    const busy=S.chars.filter(o=>o!==ch&&o.roadGroup===ch.roadGroup&&o.isTarget&&!o.down&&!o.escaped&&(!o.vcopReserve||o.vcopReleased));
+    const origin={x:ch.entryX,y:ch.entryY,z:ch.entryZ};
+    const distance=p=>Math.hypot(p.x-origin.x,p.z-origin.z);
+    const options=layout.enemySpots.filter(p=>p.scene===ch.roadGroup&&!busy.some(o=>
+      Math.hypot(o.coverX-p.x,o.coverZ-p.z)<.95||Math.hypot(o.x-p.x,o.z-p.z)<.85));
+    const side=ch.entryKind==='side';
+    
+    const extras=vcopNavExtras();
+    const closest=()=>options.sort((a,b)=>distance(a)-distance(b)).find(p=>
+      (!side||p.x*origin.x>0)&&planVcopVaultPath(layout,origin,p,extras)?.length>1);
+    let spot=closest();
+    if(!spot&&side){origin.x*=-1;spot=closest();}
+    ch.entryX=origin.x;
+    if(!spot){ch.entryRetry=S.clock+.45;return false;}
+    Object.assign(ch,{coverX:spot.x,coverY:spot.y,coverZ:spot.z,coverGroup:spot.group,
+      peekX:spot.peekX,peekZ:spot.peekZ,peekSide:spot.peekSide});
+  }
   ch.vcopReleased = true;
   if(ch.vest){
     ch.vcopEntering=false;ch.sceneReady=true;ch.hidden=false;ch.popUp=true;ch.coverK=0;ch.coverState='exposed';ch.hasCover=false;
@@ -3710,7 +3738,7 @@ function stepAreaMode(dt) {
   }
 }
 
-export function startCoverRun(ch, x, y, z, speed) {
+export function startCoverRun(ch, x, y, z, speed, localOnly=false) {
   if(ch.openingHidden)return false;
   ch.runFromX = ch.x; ch.runFromY = ch.y || 0; ch.runFromZ = ch.z;
   const layout = S.wave && S.wave.arcadeLayout;
@@ -3719,6 +3747,7 @@ export function startCoverRun(ch, x, y, z, speed) {
   if (!route || route.length < 2) {
     duckIntoCover(ch,0.25); return false;
   }
+  if(localOnly&&(route.some(p=>p.x*from.x<-.1)||pathMove(route,1).len>9))return false;
   ch.walk=null;ch.off=0;releaseAimSlot(ch);ch.aimT=0;ch.inDanger=false;
   ch.lastCover={x:ch.coverX,z:ch.coverZ};ch.coverSwitchT=S.waveT||0;
   ch.coverX=x;ch.coverY=y||0;ch.coverZ=z;
@@ -3749,7 +3778,7 @@ function beginCoverMove(ch, vcop, roadIdx) {
     const curScene = typeof ch.arcadeScene === 'number' ? ch.arcadeScene : 0;
     if (ch.roadGroup !== roadIdx) { ch.reactT = 0; return; }
     const occupied = S.chars
-      .filter((c) => c !== ch && c.isTarget && !c.down && !c.escaped && c.hasCover && !c.captor && c.arcadeScene === curScene)
+      .filter((c) => c !== ch && c.isTarget && !c.down && !c.escaped && c.hasCover && (!S.wave.arcadeLayout.ion||!c.vcopReserve||c.vcopReleased) && !c.captor && c.arcadeScene === curScene)
       .map((c) => ({ x: c.coverX, z: c.coverZ }));
     const arcLayout = (S.wave && S.wave.arcadeLayout) || VCOP_LAYOUT;
     const spots = arcLayout.enemySpots.filter((s) => s.scene === curScene && Math.hypot(s.x - ch.coverX, s.z - ch.coverZ) > 2.0);
@@ -3763,13 +3792,13 @@ function beginCoverMove(ch, vcop, roadIdx) {
       const py = Number.isFinite(s.y) ? s.y : (ch.coverY || 0);
       return seesPlayerFrom({ x: px, y: py + 1.5, z: pz });
     });
-    const pool = visible;
+    const pool = arcLayout.ion ? visible.filter(p=>p.x*ch.x>=0&&Math.hypot(p.x-ch.x,p.z-ch.z)<=7.5) : visible;
     if (pool.length) {
-      const score=p=>coverBias(ch,p,playerViewPoint())+Math.hypot(p.x-ch.x,p.z-ch.z)+(ch.lastCover&&Math.hypot(p.x-ch.lastCover.x,p.z-ch.lastCover.z)<.9?6:0)+peekScreenCost(ch,p.peekX??p.x,p.peekZ??p.z)*2;
+      const score=p=>arcLayout.ion?Math.hypot(p.x-ch.x,p.z-ch.z):coverBias(ch,p,playerViewPoint())+Math.hypot(p.x-ch.x,p.z-ch.z)+(ch.lastCover&&Math.hypot(p.x-ch.lastCover.x,p.z-ch.lastCover.z)<.9?6:0)+peekScreenCost(ch,p.peekX??p.x,p.peekZ??p.z)*2;
       const ranked=pool.slice().sort((a,b)=>score(a)-score(b));
       for(const pick of ranked){
       const py = Number.isFinite(pick.y) ? pick.y : (Number.isFinite(ch.coverY) ? ch.coverY : (ch.y || 0));
-      if (startCoverRun(ch, pick.x, py, pick.z, ch.tactic==='flanker'?5.4:3.9)) {
+      if (startCoverRun(ch, pick.x, py, pick.z, ch.tactic==='flanker'?5.4:3.9,arcLayout.ion)) {
         ch.coverGroup = pick.group;
         ch.peekX = Number.isFinite(pick.peekX) ? pick.peekX : pick.x;
         ch.peekZ = Number.isFinite(pick.peekZ) ? pick.peekZ : pick.z;
@@ -3777,6 +3806,7 @@ function beginCoverMove(ch, vcop, roadIdx) {
         setCoverMeta(ch);return;
       }}
     }
+    if(arcLayout.ion){duckIntoCover(ch,.45);return;}
     // No unoccupied cover with a clear firing angle: run into a clear aisle.
     // This is deliberately a last resort, so an enemy cannot soft-lock the
     // encounter by repeatedly choosing a parking car that masks their body.
