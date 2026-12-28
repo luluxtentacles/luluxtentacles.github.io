@@ -182,6 +182,10 @@ export function destinationEntrance(wave) {
   const view = flat(look.sub(target));
   if (view.lengthSq() < 1e-6) view.set(0, 0, -1);
   view.normalize();
+  if(wave?.arcadeLayout?.ascent)return {
+    pos:{x:58.5,y:0,z:-24},yaw:-Math.PI/2,floorY:0,eye:TRANSITION_EYE,width:1.35,height:2.5,
+    inside:{x:60,y:0,z:-24},insideDir:new THREE.Vector3(1,0,0),layoutKind:'orchard-platform'
+  };
   // A train is boarded through the side vestibule facing the platform, never
   // through the carriage end coupling used to move between cars.
   if (mode === 'vcop' && wave?.arcadeLayout?.train && wave.arcadeLayout.rooms?.length) {
@@ -352,7 +356,7 @@ export function connectorProfile(kind, opts) {
   if (!opts?.exitA || !opts?.enterA) return base;
   const {fromWave, toWave} = opts;
   const trainBoard = !!toWave?.arcadeLayout?.train && !fromWave?.arcadeLayout?.train
-    && fromWave?.arcadeLayout?.rooms?.at(-1)?.theme === 'subway';
+    && (fromWave?.arcadeLayout?.newton||fromWave?.arcadeLayout?.rooms?.at(-1)?.theme === 'subway');
   const carBoard = toWave?.mode === 'chase';
   // The carriage waits at the platform: its own side doors open 75 mm off the
   // platform edge. No corridor, no connector, no extra leaves.
@@ -362,6 +366,7 @@ export function connectorProfile(kind, opts) {
   const rigLevel = (toWave?.airborne && !airLift) || toWave?.roofLanding
     || fromWave?.airborne || ['linked-roof-landing'].includes(kind);
   const trainExit = !!fromWave?.arcadeLayout?.train && !toWave?.arcadeLayout?.train;
+  if(trainExit&&toWave.arcadeLayout?.ascent)return {...base,gap:.075,noConnector:true,rise:0,half:1.15,height:2.45};
   if (trainExit && !rigLevel) {
     // Leaving the carriage: step out onto the underground platform, then climb
     // one storey of station stairs to the ground-level exit.
@@ -677,6 +682,7 @@ export function destinationLocalPath(wave, enterA, toScene) {
   const eye = enterA.eye ?? TRANSITION_EYE;
   const inside = new THREE.Vector3(enterA.inside.x, (enterA.floorY || 0) + eye, enterA.inside.z);
   const layout = wave.arcadeLayout;
+  if(enterA.layoutKind==='orchard-platform')return [inside,target];
   if(enterA.layoutKind==='train-side-door'){
     // The vestibule is clear across the whole car, directly behind row one.
     return [inside, target];

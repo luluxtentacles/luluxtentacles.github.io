@@ -33,7 +33,7 @@ function boutique(box,x,z,s,w,i){
   for(let k=-4;k<=4;k++)at(k*w*.095,.64+j*.65,3.52,w*.067,.31,.25,[gold,0x6e9094,0xb76642,0x292a2f,0xede4ce][(k+j+i+5)%5]);
  }
 }
-export function gallery(root,box,sign,level){
+export function gallery(root,box,sign,level,ascent){
  const brass=0xc39a60,stone=0xeee5d6,trim=0x382c2b,light=0xfff3da,ink=0x171e26;
  const tile=document.createElement('canvas');tile.width=tile.height=512;
  const g=tile.getContext('2d');g.fillStyle='#aca396';g.fillRect(0,0,512,512);
@@ -56,7 +56,7 @@ export function gallery(root,box,sign,level){
  function shop(x,y,z,side,i,width){
   const window=new T.Mesh(new T.PlaneGeometry(width,2.95),sheets[i]);
   // Open the upper design shop directly onto the mezzanine.
-  if(y&&x===20.625){
+  if(y&&x===(ascent?7.125:20.625)){
    box(x,3.9,z+side*2,width,.15,4.3,stone);
    for(const k of [-1,1]){
     box(x+k*3.22,5.5,z+side*2,.13,3.2,4.1,trim);

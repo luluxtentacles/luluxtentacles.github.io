@@ -1,6 +1,8 @@
-const mall=['ion','station'].includes(new URLSearchParams(location.search).get('section'))?await import('./ion-gallery.js?v=shared1'):null;
+import {buildVcopStageSteps as standard} from '../src/vcop-stage.js?v=ns21a';
+const mall=['ion','station'].includes(new URLSearchParams(location.search).get('section'))?await import('./ion-gallery.js?v=ns21a'):null;
 import * as T from 'three';
 export function* buildVcopStageSteps(scene,loc,layout){
+ if(layout.train)return yield* standard(scene,loc,layout);
  const root=new T.Group();root.position.z=12;scene.add(root);
  const steel=0x83969e,ink=0x182b37,ice=0xd3deda,red=0xb92639,gold=0xffbf41,light=0xf3ffff;
  const geo=new T.BoxGeometry(),dummy=new T.Object3D(),pieces=[];
@@ -9,12 +11,16 @@ export function* buildVcopStageSteps(scene,loc,layout){
   pieces.push([dummy.matrix.clone(),c]);
  }
  function sign(x,y,z,w,h,title,bg='#102634',side=0){
+  if(layout.newton)title=title.replace('Newton','Novena').replace('Orchard Xchange     /     B1','Entrance A  /  Newton').replace('Orchard','Newton').replace('Somerset','Orchard').replace('NS22','NS21').replace('TE14','DT11').replace('Exit 7','Exit A').replace('ION   /   ART','DT11   NEWTON').replace('ORCHARD   •   22','NEWTON   •   21');
+  if(layout.ascent&&!side){x+=.46;if(title.startsWith('↓'))title='↑    '+(x>60?'B2   Ticket hall':x>30?'Orchard Xchange':x>15?'Food Opera':x>0?'ION Orchard   /   L1':x>-40?'L2   Retail':x>-85?'L3   Design':'L4   ION Art');
+   if(title.includes('B4    /    Orchard MRT'))title='ION Orchard    /    L1   ↑';
+   if(title.includes('NS22    Platforms'))title='↑   Exit 7    /    ION Orchard'}
   const c=document.createElement('canvas');c.width=1024;c.height=Math.round(1024*h/w);
   const g=c.getContext('2d');g.fillStyle=bg;g.fillRect(0,0,c.width,c.height);
   g.fillStyle='white';g.textAlign='center';g.textBaseline='middle';g.font='bold '+c.height*.58+'px Arial';g.fillText(title,512,c.height*.52,961);
   const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
   const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}));
-  m.rotation.y=side?side>0?Math.PI:0:-Math.PI/2;m.position.set(x,y,z);root.add(m);
+  m.rotation.y=side?side>0?Math.PI:0:layout.ascent?Math.PI/2:-Math.PI/2;m.position.set(x,y,z);root.add(m);
  }
  function floor(a,b,y,r){
   const c=document.createElement('canvas');c.width=c.height=512;
@@ -29,11 +35,20 @@ export function* buildVcopStageSteps(scene,loc,layout){
    const group=new T.Group();group.position.set(dx,dy,0);root.add(group);
    const width=level===4?1.3:1.15;
    group.scale.z=width;
-   mall.gallery(group,(x,y,z,w,h,d,...args)=>box(x+dx,y+dy,z*width,w,h,d*width,...args),(x,y,z,...args)=>sign(x+dx,y+dy,z*width,...args),level);
+   mall.gallery(group,(x,y,z,w,h,d,...args)=>box(x+dx,y+dy,z*width,w,h,d*width,...args),(x,y,z,...args)=>sign(x+dx,y+dy,z*width,...args),level,layout.ascent);
    yield;
   }
   }
-  floor(9,24,0,7.2);mall.xchange(root,box,sign);yield;
+  floor(9,24,0,7.2);mall.xchange(root,box,sign);
+  if(layout.newton){
+   for(const s of [-1,1]){
+    for(let i=0;i<8;i++)box(9.8+i*1.86,3.88,5.9*s,.13,.36,2.4,0xb68355);
+    sign(14,3.35,6.8*s,4.8,.68,s>0?'DT11   Downtown Line':'NS21   North South Line',s>0?'#13549c':'#ab2237',s);
+   }
+   box(12,3.34,0,.16,1,6.8,ink);
+   sign(11.9,3.34,0,6.6,.85,'NS21   DT11     N E W T O N','#152530');
+  }
+  yield;
  }
  const flights=[];
  const stairs=layout.ion?[[-134,24,'L3   /   Design'],[-95,18,'L2   /   Fashion'],[-56,12,'L1   /   Orchard Road'],[-3,6,'B4   /   Food Opera'],[24,0,'NS22   /   Ticket hall'],[66,-6,'NS22   /   Platforms A & B']]:[[24,0,'NS22   Orchard'],[66,-6,'North South Line']];
@@ -109,6 +124,12 @@ export function* buildVcopStageSteps(scene,loc,layout){
    for(let z=1;z<r;z+=2)box(mid,y+4.09,s*z,n,.12,.085,steel);
    for(let x=a+1.5;x<b;x+=3){
     for(const z of [2,5])box(x,y+4.02,s*z,2.75,.09,.31,light);
+    if(platform&&s===-1&&((layout.newton&&x===88.5)||(layout.ascent&&x===103.5))){
+     if(layout.ascent)box(x,y-.08,s*7.88,2.08,.16,1.78,steel);
+     box(x,y+3.55,s*r,3,.94,.18,red);
+     sign(x,y+3.55,s*6.85,2.85,.45,layout.newton?'B   •   Orchard':'NS22   Orchard','#982139',s);
+     box(x,y+.015,s*6.15,2.98,.025,.32,gold);continue;
+    }
     box(x,y+1.98,s*r,3,4,.18,platform?ink:ice);
     box(x,y+2,s*(r-.13),.09,4,.12,steel);
     if(platform){
@@ -129,7 +150,7 @@ export function* buildVcopStageSteps(scene,loc,layout){
    }
    for(let x=a+6;x<b;x+=12){
     const z=s*(platform?3.7:6.4);
-    box(x,y+2,z,.86,4,.86,platform?0x372e35:0xd9bfc0);
+    box(x,y+2,z,.86,4,.86,platform?layout.newton?0xb68355:0x372e35:0xd9bfc0);
     for(const h of [.18,2.5,3.78])box(x,y+h,z,.9,.23,.9,h===2.5?red:steel);
     box(x,y+.27,z,1.35,.54,1.35,steel);
     box(x+2,y+.45,z,2.6,.12,.63,ice);
@@ -155,7 +176,7 @@ export function* buildVcopStageSteps(scene,loc,layout){
  sign(143.86,-9.65,0,7,1,'NS22    Orchard','#b02237');
  scene.userData.sharedCounters=[];
  for(const cover of layout.covers){
-  if(cover.shared){
+  if(cover.shared||layout.ascent){
    const g=new T.Group();g.position.set(cover.x,cover.y,cover.z);g.rotation.y=cover.rot;
    const dining=layout.folded&&cover.scene===4;
    const finish=dining?0x173d36:cover.y>=18?0x614234:ink;
@@ -170,7 +191,7 @@ export function* buildVcopStageSteps(scene,loc,layout){
    for(let n=-6;n<=6;n++){
     panel(.038,.59,.62,.41,0,dining?gold:steel);g.children.at(-1).position.x=n*.14;
    }
-   g.userData.sharedCounter=true;scene.add(g);scene.userData.sharedCounters[cover.scene]=g;
+   g.userData.sharedCounter=true;scene.add(g);if(cover.shared)scene.userData.sharedCounters[cover.scene]=g;
    continue;
   }
   const x=50-(cover.stripZ??cover.z),y=cover.y-12,z=cover.stripX??cover.x;
@@ -199,7 +220,7 @@ export function* buildVcopStageSteps(scene,loc,layout){
   }
  }
  let clock=0;
- scene.userData.rideSteps=dt=>{clock=(clock+dt*1.8)%1;for(const fn of flights)fn(clock)};
+ scene.userData.rideSteps=dt=>{clock=(clock+dt*1.8)%1;for(const fn of flights)fn(layout.ascent?1-clock:clock)};
  scene.userData.rideSteps(0);
  if(layout.folded){
   const east=new T.Matrix4().makeRotationY(-Math.PI/2).setPosition(-102.5,0,102.5);
@@ -227,7 +248,7 @@ export function* buildVcopStageSteps(scene,loc,layout){
    sculpture.position.set(x,19.85,z);root.add(sculpture);
   }
   const px=pieces.length,ox=root.children.length;
-  diningHall(root,box,sign,floor);
+  diningHall(root,box,sign,floor,layout.ascent);
   for(const [m] of pieces.slice(px))m.premultiply(north);
   for(const obj of root.children.slice(ox))obj.applyMatrix4(north);
   // Square landings with perpendicular openings, illuminated curved fascias.
@@ -268,7 +289,7 @@ export function* buildVcopStageSteps(scene,loc,layout){
 }
 
 
-function diningHall(root,box,sign,floor){
+function diningHall(root,box,sign,floor,ascent){
  const green=0x163c36,cream=0xf3e7ca,wood=0x925730,brass=0xc7a15c,black=0x242521;
  floor(9,39,0,16);floor(39,45,0,4.8);
  box(24,6.2,0,30,.24,32,cream);
@@ -307,14 +328,14 @@ function diningHall(root,box,sign,floor){
    }
    box(x,.92,z,.18,.23,.18,cream);
   }
-  for(const x of [12,20,28,36]){
+  for(const x of [12,20,ascent?26:28,36]){
    box(x,3,8.9*s,.32,6,.32,green);
    box(x,5.75,8.9*s,1.05,.42,1.05,brass);
    for(let j=0;j<15;j++)box(x+Math.sin(j)*.54,4.8+.4*Math.cos(j*3),s*8.9+Math.cos(j)*.49,.43,.79,.4,j%2?0x376e41:0x639445);
   }
   sign(38.8,2.36,8.9*s,7.5,1.1,s>0?'HAWKER KITCHEN':'KOPI  &  TOAST','#854324');
  }
- for(const [x,z] of [[19.42,3.3],[24.42,-6.5],[25.42,6.6],[27.42,-9],[27.42,9]]){
+ if(!ascent)for(const [x,z] of [[19.42,3.3],[24.42,-6.5],[25.42,6.6],[27.42,-9],[27.42,9]]){
   box(x,.46,z,.66,.92,1.48,green);box(x,.95,z,.77,.09,1.56,cream);
   for(let j=-4;j<=4;j++)box(x-.34,.46,z+j*.15,.04,.79,.033,brass);
  }

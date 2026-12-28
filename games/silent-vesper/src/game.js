@@ -3154,9 +3154,11 @@ function resetBossAim(ch) {
 // the section's cover obstacles.
 function lateral(L,i,p){
   const origin=L.scenes[i].cam;
-  return L.folded&&i===2?p.z-origin.z:p.x-origin.x;
+  return L.folded&&i===(L.ascent?5:2)?p.z-origin.z:p.x-origin.x;
 }
 function orchardStage(L,i){
+ if(L.newton)return 'Newton   '+(i+1)+' / 3';
+ if(L.ascent)return i<3?'MRT   '+(i+1)+' / 3':'ION   '+Math.ceil((i-2)/2)+' / 3';
  const mall=L.mrtOnly?0:5;
  return i<mall?'ION   '+(Math.floor(i/2)+1)+' / 3':'MRT   '+(i-mall+1)+' / 3';
 }
@@ -3165,6 +3167,13 @@ function vcopBackupEntry(ch, lay, sceneIdx) {
     const stage=sceneIdx+(lay.mrtOnly?3:0), cam=lay.scenes[sceneIdx].cam;
     const balcony=lay.scenes[sceneIdx].balcony;
     if(balcony&&ch.vcopReserveOrder===(stage%2?2:1))return {...balcony.origin,kind:'balcony'};
+    if(lay.ascent){
+      const s=ch.vcopReserveOrder===1?-1:1;
+      const shop=lay.shops.find(p=>p.scene===sceneIdx&&p.side===s);
+      if(shop)return {...shop.origin,kind:'shop'};
+      const e=sceneIdx===5;
+      return {x:cam.x+(e?-12:s*5),y:lay.floors[sceneIdx],z:cam.z+(e?s*5:12),kind:'side'};
+    }
     const stairs=lay.transitions[sceneIdx],east=lay.folded&&sceneIdx===2;
     if((ch.vcopReserveOrder===1)===(stage%2===0)){
       if(lay.folded&&sceneIdx===1)return {x:6.8,y:30,z:152.5,kind:'side'};
@@ -3366,12 +3375,12 @@ function releaseVcopReserve(ch) {
     
     const extras=vcopNavExtras();
     const eye=S.road.stops[ch.roadGroup];
-    const east=layout.folded&&ch.roadGroup===2;
-    const visible=p=>Math.abs(lateral(layout,ch.roadGroup,p))<(east?p.x-eye.x:eye.z-p.z)*.81;
+    const east=layout.folded&&ch.roadGroup===(layout.ascent?5:2);
+    const visible=p=>Math.abs(lateral(layout,ch.roadGroup,p))<(east?p.x-eye.x:eye.z-p.z)*.81*(layout.ascent?-1:1);
     const closest=()=>options.sort((a,b)=>Number(visible(b))-Number(visible(a))||distance(a)-distance(b)).find(p=>
       (!side||lateral(layout,ch.roadGroup,p)*lateral(layout,ch.roadGroup,origin)>0)&&planVcopVaultPath(layout,origin,p,extras)?.length>1);
     let spot=closest();
-    if(!spot&&side){const axis=layout.folded&&ch.roadGroup===2?'z':'x';
+    if(!spot&&side){const axis=layout.folded&&ch.roadGroup===(layout.ascent?5:2)?'z':'x';
       origin[axis]=2*layout.scenes[ch.roadGroup].cam[axis]-origin[axis];spot=closest();}
     ch.entryX=origin.x;ch.entryZ=origin.z;
     if(!spot){ch.entryRetry=S.clock+.45;return false;}
@@ -4512,7 +4521,7 @@ function advanceOrchard(r,L,dt){
   if(!r.push){
     const living=S.chars.filter(c=>c.isTarget&&c.roadGroup===i&&!c.down&&!c.escaped);
     if(!living.length||living.some(c=>!c.vcopReserve||c.vcopReleased)||S.rockets?.some(c=>!c.down))return;
-    r.push={time:0,side:i%2?1:-1};
+    r.push={time:0,side:(i%2?1:-1)*(L.ascent?-1:1)};
     releasePeekInputs();
     S.aimHandoff=0;
   }
@@ -4521,7 +4530,7 @@ function advanceOrchard(r,L,dt){
   const t=Math.min(1,p.time/.83),k=t*t*(3-2*t);
   const a=sc.cam,b=sc.advance.cam;
   // Swing around the existing seats and settle behind the second barrier.
-  const east=L.folded&&i===2,distance=Math.hypot(b.x-a.x,b.z-a.z);
+  const east=L.folded&&i===(L.ascent?5:2),distance=Math.hypot(b.x-a.x,b.z-a.z);
   const clearance=Math.min(1,k*distance/1.55,(1-k)*distance/.52);
   const arc=p.side*(2.25-1.35*k)*clearance*clearance*(3-2*clearance);
   const cam={x:a.x+(b.x-a.x)*k+(east?0:arc),y:a.y,z:a.z+(b.z-a.z)*k+(east?arc:0)};
@@ -5304,7 +5313,7 @@ function finishRail() {
     }
   }
   S.banner = {
-    text: nextWave.arcadeLayout?.ion?(nextWave.arcadeLayout.mrtOnly?'MRT   1 / 3':'ION   1 / 3'):`AREA ${ni + 1} \u00b7 ${(nextWave.scenarioLabel || 'watch').toUpperCase()}`,
+    text: nextWave.arcadeLayout?.ion?orchardStage(nextWave.arcadeLayout,0):`AREA ${ni + 1} \u00b7 ${(nextWave.scenarioLabel || 'watch').toUpperCase()}`,
     sub: nextWave.arcadeLayout?.ion?nextWave.arcadeLayout.areas[0].name:`${nextWave.modeLabel || 'SNIPER'} \u00b7 ${nextWave.locationTitle || ''} \u00b7 ${nextWave.vantage.name} \u00b7 ${nextWave.objectiveShort || ''}`,
     t: 0, life: 2.6, kind: 'good',
   };

@@ -348,6 +348,11 @@ export function buildDeparture(scene,from,to,oldCam,oldLook,obstacles=[]){
    else if(kind==='roof-walk'){title='ROOF BRIDGE';sub='Cross up to the next roof';}
  }
  const a=arr(oldCam),f=oldLook.clone().sub(oldCam);f.y=0;if(f.lengthSq()<.01)f.set(0,0,-1);f.normalize();
+ if(from.arcadeLayout?.newton&&to.arcadeLayout?.train){
+   const points=[a,[-2.2,a[1],-38.5],[-7,a[1],-38.5]];
+   root.userData.gate=points.at(-1);root.userData.trainBoard=true;root.userData.exitLeaves=[];
+   return {root,points:roundTransferPath(points,.18),target:points.at(-1),look:[-9,a[1],-38.5],oldLook:arr(oldLook),departure:true,kind,title:'NS21 NEWTON',sub:'Board for Orchard',dur:railTravelDuration(pathLength(points),kind,false)};
+ }
  const metal=new THREE.MeshStandardMaterial({color:0x34424c,roughness:.7,metalness:.35});
  const floor=new THREE.MeshStandardMaterial({color:0x555e63,roughness:.9});
  const lamp=new THREE.MeshBasicMaterial({color:0xf0ce95});
@@ -407,8 +412,8 @@ export function buildDeparture(scene,from,to,oldCam,oldLook,obstacles=[]){
      }
      root.userData.gate=at(portal.end);
      root.userData.exitLeaves=[];
-     title='CENTRAL STATION';
-     sub='Leave the carriage through its side door, cross the platform and climb the stairs to street level';
+     title=to.arcadeLayout?.ascent?'NS22 ORCHARD':'CENTRAL STATION';
+     sub=to.arcadeLayout?.ascent?'Exit for ION Orchard':'Leave the carriage through its side door, cross the platform and climb the stairs to street level';
      dur=railTravelDuration(pathLength(points),kind,false);
      return {root,points:roundTransferPath(points,.18),target:points.at(-1),look:V(points.at(-1)).add(f).toArray(),oldLook:arr(oldLook),departure:true,kind,title,sub,dur,gateWidth:portal.width||2.4,stationExit:true};
    }

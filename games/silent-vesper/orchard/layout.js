@@ -1,6 +1,7 @@
+let leg;export function selectLeg(v){leg=v}
 import {generateVcopLayout as standard} from '../src/vcop-gen.js?v=sv131-original';
 export function generateVcopLayout(opts){
- const section=new URLSearchParams(location.search).get('section'),mrtOnly=section==='station',ion=section==='ion'||mrtOnly;
+ const section=new URLSearchParams(location.search).get('section'),mrtOnly=leg==='newton'||section==='station',ion=section==='ion'||mrtOnly;
  if(opts.locId!=='metro'||!ion&&section!=='station')return standard(opts);
  const offset=mrtOnly?3:0;
  const floors=[30,24,18,12,6,0].slice(offset);
@@ -164,6 +165,48 @@ export function generateVcopLayout(opts){
    sc.balcony={origin:point(side*12.35,16.625,y),lane:point(side*7.22,17.15,y)};
   }
  });
- return {shops,folded:!mrtOnly,ion,mrtOnly,name:!mrtOnly?'ION Orchard':'Orchard MRT',id:!mrtOnly?'ion-concourse':'orchard-station',kind:'rooms',theme:'subway',seed:opts.seed,yaw:0,scenes,areas,covers,enemySpots,civSpots,spots:[...enemySpots,...civSpots],labels:{'vc-barrier':'station barrier'},pairs:[],routes:[],transitions,railCtrl:transitions.map(t=>t.corner),floors,floorBands,roomHalf:6.4,roadHalf:6,sidewalkEdge:6,zNear:mrtOnly?41:211,zFar:-94,bounds:{xMin:-12,xMax:mrtOnly?12:82,zMin:mrtOnly?-94:-65,zMax:mrtOnly?41:211}}
+ const L={shops,folded:!mrtOnly,ion,mrtOnly,name:!mrtOnly?'ION Orchard':'Orchard MRT',id:!mrtOnly?'ion-concourse':'orchard-station',kind:'rooms',theme:'subway',seed:opts.seed,yaw:0,scenes,areas,covers,enemySpots,civSpots,spots:[...enemySpots,...civSpots],labels:{'vc-barrier':'station barrier'},pairs:[],routes:[],transitions,railCtrl:transitions.map(t=>t.corner),floors,floorBands,roomHalf:6.4,roadHalf:6,sidewalkEdge:6,zNear:mrtOnly?41:211,zFar:-94,bounds:{xMin:-12,xMax:mrtOnly?12:82,zMin:mrtOnly?-94:-65,zMax:mrtOnly?41:211}}
+ if(leg==='newton'){
+  Object.assign(L,{newton:true,id:'newton',name:'Newton MRT'});
+  areas.forEach((a,i)=>a.name=['Newton · Entrance A','B1 · Newton ticket hall','B2 · Platform B'][i]);
+  transitions.forEach((t,i)=>t.label=areas[i+1].name);
+ }
+ if(leg==='ascent')return ascend(L);
+ return L;
 }
 
+// Keep the original floor projection for collision queries. Reverse the
+// encounters about each wing's centre, including peek and evacuation points.
+function ascend(L){
+ const navBase={...L,shops:[],transitions:L.transitions};
+ const starts=[185.5,147,45.5,120,77.5,57.5,26.5,-24];
+ L.scenes.forEach((sc,i)=>{
+  const axis=i===2?'x':'z',sum=sc.cam[axis]+starts[i];
+  const flip=p=>{p[axis]=sum-p[axis]};
+  for(const p of [sc.cam,sc.look,sc.advance.cam,sc.advance.look,...Object.values(sc.balcony||{})])flip(p);
+  if(sc.balcony){
+   // Centre both entries on the second shop bay.
+   sc.balcony.origin[axis]=sc.cam[axis]+(i===2?-15.875:15.375);
+   sc.balcony.lane[axis]=sc.balcony.origin[axis];
+  }
+  const post=p=>{
+   flip(p);p.scene=7-i;
+   if(p.peekX!=null){p.peekX=p.x;p.peekZ=p.z;p.faceY=Math.atan2(sc.cam.x-p.x,sc.cam.z-p.z)}
+   p.escape?.forEach(flip);
+  };
+  for(const p of [...L.spots,...L.covers])if(p.scene===i&&!p.reversed){post(p);p.reversed=true}
+  for(const s of L.shops)if(s.scene===i&&!s.reversed){
+   s.scene=7-i;s.reversed=true;flip(s.origin);post(s.post);
+   if(i===4){s.depth=9.5;s.post.z=s.origin.z=87;s.post.peekZ=87;
+    L.covers.find(p=>p.scene===3&&p.x===s.post.x&&p.y===12).z=86.42}
+  }
+ });
+ const areas=L.areas.slice().reverse().map((a,scene)=>({...a,scene}));
+ const transitions=L.transitions.slice().reverse().map((t,i)=>{
+  const [exit,...via]=[...t.via,t.entry,...t.after].reverse(),entry=t.exit;
+  return {...t,from:i,to:i+1,exit,via,entry,after:[],label:areas[i+1].name,
+   y0:exit.y,y1:entry.y,z0:exit.z,z1:entry.z,route:t.route.slice().reverse()};
+ });
+ return {...L,navBase,ascent:true,id:'orchard-up',areas,transitions,railCtrl:transitions.map(t=>t.corner),
+  scenes:L.scenes.slice().reverse(),floors:L.floors.slice().reverse()};
+}

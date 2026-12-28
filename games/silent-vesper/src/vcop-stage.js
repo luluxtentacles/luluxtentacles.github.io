@@ -354,8 +354,8 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
       if(layout.train){
         const windowMat=glassMat.clone();windowMat.transparent=true;windowMat.opacity=.29;windowMat.depthWrite=false;
         const shell=new THREE.MeshStandardMaterial({color:0xa6b3b5,metalness:.31,roughness:.47});
-        const fabric=new THREE.MeshStandardMaterial({color:[0x296777,0x783e4a,0x354f78][idx],roughness:.91});
-        const warm=glowPick(0xffebbc),signal=glowPick([0x63e2dc,0xffb55c,0x86bdff][idx]);
+        const fabric=new THREE.MeshStandardMaterial({color:layout.nsLine?[0x247c94,0x548c77,0xd58446][idx]:[0x296777,0x783e4a,0x354f78][idx],roughness:.91});
+        const warm=glowPick(0xffebbc),signal=glowPick(layout.nsLine?0xdd2437:[0x63e2dc,0xffb55c,0x86bdff][idx]);
         const dark=new THREE.MeshStandardMaterial({color:0x152535,roughness:.32,metalness:.54});
         addBox(g,5.76,.18,21,0,-.09,0,roomFloorMats[idx]);
         addBox(g,5.76,.18,21,0,2.99,0,shell);
@@ -406,7 +406,7 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
           }
         }
         for(const end of [-1,1])addBox(g,2.28,.56,.18,0,2.63,end*10.42,dark);
-        signAt(['NIGHT LINE','WESTBOUND','CENTRAL'][idx],0,2.62,-10.29,2.1,.37,0xa1edff,0,g);
+        signAt(layout.nsLine?['NS21 NEWTON','NEXT • ORCHARD','NS22 ORCHARD'][idx]:['NIGHT LINE','WESTBOUND','CENTRAL'][idx],0,2.62,-10.29,2.1,.37,0xa1edff,0,g);
         for(const c of layout.covers.filter(c=>c.scene===idx)){
           const z=c.z-rm.center.z;
           addBox(g,1.74,.86,.18,c.x,.47,z,fabric);

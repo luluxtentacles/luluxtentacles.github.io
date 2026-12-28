@@ -86,6 +86,14 @@ function layoutMaxX(layout, r) {
 // point is outside the floor bands / transition corridors or against a wall.
 // `r` keeps that much clearance from walls, door frames and corridor sides.
 export function vcopFloorAt(layout, x, z, r = 0) {
+  if(layout?.ascent){
+    for(const s of layout.shops){
+      const c=layout.scenes[s.scene].cam,e=s.scene===5,u=s.side*(e?z-c.z:x-c.x);
+      if(u>=5&&u<=s.door+3-r&&Math.abs((e?c.x-x:z-c.z)-s.depth)<1.6-r)return {y:layout.floors[s.scene],zone:s.scene,transition:false};
+    }
+    const f=vcopFloorAt(layout.navBase,x,z,r);
+    return f&&!f.transition?{...f,zone:7-f.zone}:f;
+  }
   if (!layout) return null;
   const floors = Array.isArray(layout.floors) ? layout.floors : [0, 0, 0];
   if (layout.chain && Array.isArray(layout.rooms)) {
