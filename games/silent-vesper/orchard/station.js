@@ -1,3 +1,4 @@
+const mall=new URLSearchParams(location.search).get('section')==='ion'?await import('./ion-gallery.js?v=ion1'):null;
 import * as T from 'three';
 export function* buildVcopStageSteps(scene,loc,layout){
  const root=new T.Group();root.position.z=12;scene.add(root);
@@ -22,8 +23,16 @@ export function* buildVcopStageSteps(scene,loc,layout){
   const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;map.repeat.set((b-a)/6,r/3);map.anisotropy=8;
   const m=new T.Mesh(new T.PlaneGeometry(b-a,2*r),new T.MeshBasicMaterial({map}));m.rotation.x=-Math.PI/2;m.position.set((a+b)/2,y,0);root.add(m);
  }
+ if(layout.ion){mall.gallery(root,box,sign);yield;}
  for(const a of [24,66]){
   const y=a===24?0:-6;
+  // Vault over the stair opening, with recessed linear lights.
+  box(a+6,y+1.46,0,13.43,.16,9.82,ink,-Math.atan(.5));
+  for(const side of [-1,1]){
+   box(a+6,y+1.34,side*2.6,13.42,.035,.14,light,-Math.atan(.5));
+   box(a+6,y+1.2,side*4.89,12,6.6,.18,steel);
+  }
+  box(a+12,y+.4,0,.12,2.6,9.8,ink);
   for(let i=0;i<36;i++){
    box(a+(i+.5)/3,y-i/6-.095,0,1/3,.19,9.6,steel);
    box(a+i/3+.025,y-i/6+.004,0,.05,.014,9.6,ink);
@@ -88,10 +97,10 @@ export function* buildVcopStageSteps(scene,loc,layout){
   sign(x,x<66?-2.89:-8.89,0,5.6,.65,x===40?'↑   Fare gates      •      Exit 7':x===56?'↑   NS22    Platforms A & B':'←  B   Marina South Pier     |     A   Jurong East  →');
  }
  for(let i=-5;i<=5;i++){
-  const z=(i+.5)*1.62;
-  box(49,-5.5,z,2,1,.42,steel);box(49,-4.97,z,2,.1,.44,ink);
-  box(47.98,-5.28,z,.05,.19,.23,0x25ffab);
-  if(i!==0&&i!==-1)box(49,-5.32,z-Math.sign(i)*.49,.09,.56,.58,0x477c86);
+  const z=(i+.5)*1.62,gate=layout.ion?55:49;
+  box(gate,-5.5,z,2,1,.42,steel);box(gate,-4.97,z,2,.1,.44,ink);
+  box(gate-1.02,-5.28,z,.05,.19,.23,0x25ffab);
+  if(i!==0&&i!==-1)box(gate,-5.32,z-Math.sign(i)*.49,.09,.56,.58,0x477c86);
  }
  for(let i=0;i<4;i++){
   box(40+i*1.4,-4.85,-9,1.32,2.3,1.1,steel);box(40+i*1.4,-4.55,-8.43,1,.73,.08,ink);
@@ -101,6 +110,11 @@ export function* buildVcopStageSteps(scene,loc,layout){
  sign(143.86,-9.65,0,7,1,'NS22    Orchard','#b02237');
  for(const cover of layout.covers){
   const x=50-cover.z,y=cover.y-12,z=cover.x;
+  if(layout.ion&&cover.scene===0){
+   box(x,.46,z,.65,.92,1.35,0x493933);box(x,.51,z,.68,.68,1.3,0xb28b57);
+   box(x,.94,z,.76,.07,1.44,0xf6eada);box(x-.35,.52,z,.03,.41,.92,ink);
+   sign(x-.37,.52,z,.81,.26,'I O N');continue;
+  }
   box(x,y+.46,z,.57,.92,1.32,ink);box(x,y+.49,z,.59,.72,1.35,steel);
   box(x,y+.79,z,.62,.055,1.37,gold);
  }
@@ -110,3 +124,4 @@ export function* buildVcopStageSteps(scene,loc,layout){
  scene.add(new T.HemisphereLight(0xffffff,0xabbcce,1.65));const sun=new T.DirectionalLight(0xfff4df,1.7);sun.position.set(4,8,6);scene.add(sun);
  return {decor:[],updaters:[]};
 }
+

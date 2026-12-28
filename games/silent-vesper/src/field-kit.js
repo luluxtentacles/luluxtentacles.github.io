@@ -6,7 +6,7 @@ export function choice(id,model){
   const value=localStorage.getItem('vesper.field.'+id);
   if(value!==null&&/^[0-6]$/.test(value))return Number(value);
  }catch{}
- return soldiers[model];
+ return /^e[0-9]+$/.test(id)?(Number(id.slice(1))-1)%styles.length:soldiers[model];
 }
 const sources=new WeakMap(),cache=new WeakMap();
 function noise(x,y){

@@ -3,10 +3,24 @@
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
-import {fieldKit,choice} from './field-kit.js';
+import {fieldKit,choice} from './field-kit.js?v=ion1';
 import {roster,shades} from './roster58.js';
 import {paintHair,savedDye} from './hair58.js?v=body1';
-const expanded=new URLSearchParams(location.search).get('cast')==='58'||location.pathname.endsWith('/cast.html');
+const expanded=true;
+const gallery=location.pathname.endsWith('/cast.html')&&new URLSearchParams(location.search).get('gallery')==='1';
+export function duty(id){
+ // Duty assignments are separate from the source gallery slots.
+ if(gallery)return roster[id];
+ if(id==='l')return roster.e8;
+ if(id==='s')return roster.e1;
+ if(/^e[0-9]+$/.test(id)){
+  const n=Number(id.slice(1));
+  return n>=8?roster.l:n%2?roster.s:roster.sub;
+ }
+ if(['sub-f','sniper-f','warden','monica','pilot','lotus','matron','inspector'].includes(id))return roster.l;
+ if(['baron','conductor','curator','magician'].includes(id))return roster.sub;
+ return roster[id];
+}
 export const models={
  city0:'Male_Adult_01',city1:'Female_Adult_12',city2:'Male_Adult_08',
  city3:'Business_Female_04',city4:'Business_Male_02',city5:'Business_Female_01',
@@ -51,7 +65,7 @@ export async function fitRocketbox(person,cast,height,body){
  const id=cast.id;
  const pool=body.startsWith('f_')?[1,3,5,9]:[0,2,4,6];
  const hash=Array.from(id).reduce((n,c)=>(n*31+c.charCodeAt(0))>>>0,0);
- const label=expanded?roster[id]:models[id]||models['city'+pool[hash%4]];
+ const label=expanded?duty(id):models[id]||models['city'+pool[hash%4]];
  if(!label||!enabled())return;
  try{
   const {scene}=await load(label);

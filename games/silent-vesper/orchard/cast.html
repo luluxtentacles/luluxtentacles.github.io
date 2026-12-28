@@ -12,12 +12,12 @@ body{margin:0;background:#1b2530;color:#f6f2e8;font:14px system-ui;overflow:hidd
 #save:disabled{opacity:.45}
 </style>
 <script type="importmap">{"imports":{"../src/appearance.js?v=sv107":"../src/appearance.js?v=stride1","three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<header><b>VESPER / CAST</b><nav><a href="../?cast=58">Play 58</a><a href="heads/?v=stride1">Gallery</a><button id="forces">Military</button><a href="mission.html?section=hotel">Hotel</a><a href="mission.html?section=station">MRT</a></nav></header>
+<header><b>VESPER / CAST</b><nav><a href="../?cast=58">Play</a><a href="mission.html?section=ion">ION VCOP</a><a href="heads/?v=stride1">Gallery</a><button id="forces">Military</button><a href="mission.html?section=hotel">Hotel</a><a href="mission.html?section=station">MRT</a></nav></header>
 <footer><span id="label">Loading fitted models…</span><nav hidden id="panel"><button id="prev">←</button><select id="list" aria-label="Character"></select><button id="next">→</button><button id="walk">Walk</button><button id="crop">Face</button><select hidden id="kit" aria-label="Military uniform"></select><select aria-label="Hair colour" id="dye"></select><button id="edit">Features</button><button id="clay" aria-pressed="false">Clay</button><button id="gear">Armour</button></nav></footer>
 <aside id="editor" hidden><nav><button id="random">Randomize</button><button id="undo">Revert</button><button id="save">Save face</button><button id="reset" title="Preview original character settings">Default</button><span id="notice" role="status"></span></nav><div id="choices"></div><div id="fields"></div></aside>
 <script type="module">
-import {styles as fieldStyles,fieldKit,choice as fieldChoice,soldiers} from '../src/field-kit.js';
-import {enabled} from '../src/rocketbox.js?v=stride1';
+import {styles as fieldStyles,fieldKit,choice as fieldChoice,soldiers} from '../src/field-kit.js?v=ion1';
+import {enabled} from '../src/rocketbox.js?v=ion1';
 import {paintHair,palette,savedDye,canDye} from '../src/hair58.js?v=stride1';
 const useRB=enabled();
 const dye=document.getElementById('dye');
@@ -32,7 +32,7 @@ dye.onchange=()=>{
 };
 for(const a of document.querySelectorAll('nav a[href^="mission"]'))a.href+='&cast=58&rocketbox='+(useRB?'1':'0');
 import * as T from 'three';
-import {previewTemplate,loadModels,createPersonRig,setAnim,poseArmedArms} from '../src/characters.js?v=stride1';
+import {previewTemplate,loadModels,createPersonRig,setAnim,poseArmedArms} from '../src/characters.js?v=ion1';
 import {ROLES} from '../src/cast-looks.js?v=sv107';
 import {describeAppearance} from '../src/appearance.js?v=sv107';
 const $=id=>document.getElementById(id),label=$('label'),list=$('list');
@@ -159,7 +159,7 @@ function show(n){
  ++revision;release();custom=false;$('save').disabled=false;
  list.selectedIndex=(n+roles.length)%roles.length;
  const {cast,role}=roles[list.selectedIndex];
- armed=['enemy','sniper','boss','subboss'].includes(role);
+ armed=!new URLSearchParams(location.search).has('gallery')&&['enemy','sniper','boss','subboss'].includes(role);
  rig=createPersonRig(cast,cast.height||1.76,{armed,armourClass:role==='enemy'?tiers[tier]:null});
  activeId=cast.id;selection=options(activeId);values=faceSettings(activeId);if(!rig.model.userData.rocketbox)updateFace('Current game face');
  scene.add(rig.root);inspect();setAnim(rig,walking?'Walk':'Idle');rig.mixer.update(.3);

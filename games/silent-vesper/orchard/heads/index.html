@@ -5,7 +5,7 @@ body{background:#111b23;color:#f8fafc;font:15px system-ui;margin:3vw auto;paddin
 button{background:#24303c;color:#8be4d0;cursor:pointer;border:1px solid #47665f;padding:9px 12px;border-radius:6px}main.faces a{background-image:url(gallery.jpg)}</style>
 <header><div><b>SILENT VESPER / CAST</b><h1>58 characters</h1></div><a href="../../?cast=58">Play with this cast ↗</a></header>
 <p>Choose a character to rotate the model and preview hair colours. Changes stay in this browser.</p>
-<button id="view">Show faces</button> · <a href="../cast.html?face=l&amp;walk=1">Military uniforms</a> · <a href="../cast.html?face=city0&amp;walk=1">Walking preview</a><main></main><a href="../cast.html">Open wardrobe</a> · <a href="../bodies/README.txt">Rocketbox credits</a>
+<button id="view">Show faces</button> · <a href="../cast.html?face=e8&amp;walk=1">Military uniforms</a> · <a href="../cast.html?face=city0&amp;walk=1">Walking preview</a><main></main><a href="../cast.html">Open wardrobe</a> · <a href="../bodies/README.txt">Rocketbox credits</a>
 <script type="module">
 import {roster} from '../../src/roster58.js';
 const view=document.getElementById('view');view.onclick=()=>{const faces=document.querySelector('main').classList.toggle('faces');view.textContent=faces?'Show bodies':'Show faces';document.querySelectorAll('main a').forEach(a=>{const u=new URL(a.href);if(faces)u.searchParams.set('closeup','1');else u.searchParams.delete('closeup');a.href=u.href})};
@@ -13,7 +13,7 @@ const ids=["city0", "city1", "city2", "city3", "city4", "city5", "city6", "city7
 ids.forEach((id,i)=>{
  const a=document.createElement('a');
  a.style.backgroundPosition=(i%10)*100/9+'% '+Math.floor(i/10)*20+'%';
- a.href='../cast.html?cast=58&face='+id;
+ a.href='../cast.html?cast=58&gallery=1&face='+id;
  a.title=roster[id].replaceAll('_',' ');
  a.setAttribute('aria-label',a.title);
  const n=document.createElement('span');n.textContent=String(i+1).padStart(2,'0');a.append(n);document.querySelector('main').append(a);

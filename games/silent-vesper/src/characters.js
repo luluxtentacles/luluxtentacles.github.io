@@ -1,4 +1,4 @@
-import {fitRocketbox,trimSkin} from './rocketbox.js?v=stride1';
+import {fitRocketbox,trimSkin} from './rocketbox.js?v=ion1';
 import {options,styled} from './style-options.js';
 import {detail,portraits,portraitTone,uniform,helmet} from './urban-cast.js?v=natural1';
 // V5 modular cast service: preloads the fitted character/weapon templates in

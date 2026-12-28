@@ -4639,7 +4639,7 @@ function beginRun(seedStr, startAt, preparedContract = null) {
   S.resolveGate = false; S.resolveWait = 0;
   cancelRailPrep();
   for (const el of ui.seedShows) el.textContent = S.seedStr;
-  try { history.replaceState(null, '', `?seed=${S.seedStr}`); } catch (e) { /* ignore */ }
+  try { const url=new URL(location.href);url.searchParams.set('seed',S.seedStr);history.replaceState(null,'',url); } catch (e) { /* ignore */ }
   startStage(clamp(startAt || 0, 0, STAGE_COUNT - 1), preparedContract);
 }
 
@@ -5207,7 +5207,7 @@ function endRun() {
   const rank = rankForScore(S.score);
   let eyebrow, title;
   if (S.strikes >= MAX_HP) { eyebrow = 'no health left'; title = 'the watch is broken'; }
-  else if (glasshouse && S.cleared) { eyebrow='mission complete'; title='Glasshouse secured'; }
+  else if (glasshouse && S.cleared) { eyebrow='mission complete'; title=glasshouse.clearTitle||'Glasshouse secured'; }
   else if (S.cleared >= STAGE_COUNT) { eyebrow = 'watch complete'; title = 'the avenue is quiet until morning'; }
   else { eyebrow = 'the night got away'; title = 'dawn came early'; }
   ui.overEyebrow.textContent = eyebrow;
@@ -5219,7 +5219,7 @@ function endRun() {
       ? 'The gunmen got the upper hand tonight. The family is still out there, and the avenue is still waiting.'
       : (lastDef.storyOut || '');
   }
-  if(glasshouse && ui.overStory)ui.overStory.textContent=S.cleared?'The offices are secure.':'Return to the watch and try again.';
+  if(glasshouse && ui.overStory)ui.overStory.textContent=S.cleared?(glasshouse.clearStory||'The offices are secure.'):'Return to the watch and try again.';
   const rows = [
     ['rank', `${rank.rank} \u00b7 ${rank.comment}`],
     ['score', String(S.score)],
@@ -6933,7 +6933,7 @@ function bindEvents() {
       S.seedStr = code;
       S.seed = hashSeed(code);
       for (const el of ui.seedShows) el.textContent = code;
-      try { history.replaceState(null, '', `?seed=${code}`); } catch (e) { /* ignore */ }
+      try { const url=new URL(location.href);url.searchParams.set('seed',code);history.replaceState(null,'',url); } catch (e) { /* ignore */ }
       syncStageSelect(code, 0);
       beginRun(code, 0);
       requestStagePointerLock();
@@ -7038,6 +7038,10 @@ function renderTargets() {
   }
   if (wave.mode === 'chase') {
     ui.contractLine.innerHTML = '<span class="ttext">CAR CHASE &middot; DRIVERS / TYRES / BACKUP</span>';
+    return;
+  }
+  if(wave.arcadeLayout?.ion){
+    ui.contractLine.textContent=wave.arcadeLayout.areas[S.road?.idx||0].name;
     return;
   }
   const targets=(wave.targetsInfo||[]).filter(t=>t.contract);
@@ -7209,6 +7213,12 @@ function updateTimeBar() {
       const rival=S.chars.find(c=>c.rival&&!c.down);
       const hint = S.wave.airConvoy||S.wave.airSniper||S.wave.roadGunship?S.wave.objectiveShort:rival?S.wave.bossName+' · '+rivals.find(r=>r.style===rival.rival).tell:S.wave.mountedGun?(S.wave.airborne.reverse?'AIR ESCAPE':'AIR PURSUIT')+' · HOLD FIRE · RELOAD IN COVER':S.wave.mechanicalEncounter?'TAP EDGES TO MOVE · CYAN ×2 · BREAK RED PODS':`VIRTUA COP \u00b7 section ${(S.road ? S.road.idx : 0) + 1}/${S.road ? S.road.stops.length : 3} \u00b7 crosshair \u00b7 close calls x1.5`;
       obj = obj ? hint + ' \u00b7 ' + obj : hint;
+    }
+    if(S.wave.arcadeLayout?.ion){
+      const i=S.road?.idx||0;
+      ui.contractNum.textContent='Orchard · '+(i+1)+' / 3';
+      ui.contractLine.textContent=S.wave.arcadeLayout.areas[i].name;
+      obj=S.road?.moving?(i===0?'To the ticket hall':'To the platform'):'Spare civilians · '+S.chars.filter(c=>c.isTarget&&!c.down&&!c.escaped&&c.roadGroup===i).length+' remaining';
     }
     ui.objectiveLine.textContent = obj;
     if (ui.objectiveLine.classList) {
