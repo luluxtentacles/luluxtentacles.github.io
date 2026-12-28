@@ -115,7 +115,7 @@ export function gallery(root,box,sign,level){
  box(24,5.32,0,.26,4.46,18,ink);
  for(const y of [3.11,6.94])box(23.82,y,0,.08,.06,18,brass);
  sign(23.83,5.31,0,11,1.82,level===1?'I O N    O R C H A R D':'L 2     /     F A S H I O N','#121c26');
- sign(23.77,3.62,0,8,.8,level===1?'↓   Exit 7    /    Orchard MRT    NS22   TE14':'↓   Level 1    /    ION²    •    Orchard Road','#992239');
+ sign(23.77,3.62,0,8,.8,level===1?'↓   B4    /    FOOD OPERA':'↓   Level 1    /    ION²    •    Orchard Road','#992239');
  for(const s of [-1,1]){box(23.7,1.55,s*4.83,.51,3.1,.26,brass);box(23.31,1.55,s*4.83,.07,3.08,.09,light)}
 }
 

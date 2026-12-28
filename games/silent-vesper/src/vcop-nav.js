@@ -184,8 +184,9 @@ export function vcopFloorAt(layout, x, z, r = 0) {
     }
   }
   if(layout.folded){
+    if(z>=76.5&&z<=106.5&&Math.abs(x-65.5)<12.6-r)return {y:12,zone:3,transition:false};
     // Project each wing back onto its authored longitudinal floor bands.
-    if(Math.abs(x)<=7.5&&Math.abs(z-152.5)<=7.5)return {y:30,zone:6,transition:true};
+    if(Math.abs(x)<=7.5&&Math.abs(z-152.5)<=7.5)return {y:30,zone:7,transition:true};
     if(Math.abs(x-65.5)<=7&&Math.abs(z-152.5)<=7)return {y:18,zone:2,transition:false};
     if(x>=7.5&&x<=58.5){[x,z]=[z-152.5,152.5-x]}
     else if(x>58.5&&z<=145.5){x-=65.5;z-=65.5}
@@ -235,7 +236,7 @@ export function vcopFloorAt(layout, x, z, r = 0) {
         const hw = Math.max(0.3, (tr.halfW || 2.2) - r);
         if (Math.abs(x - (tr.x || 0)) <= hw) {
           let t = clamp01((z - tr.z0) / ((tr.z1 - tr.z0) || 1));
-          if(tr.landing){const span=z1-z0,d=t*span;t=(Math.min(12,d)+Math.max(0,d-span+12))/24;}
+          if(tr.landing){const span=z1-z0,d=t*span;t=layout.folded?Math.max(0,d-span+12)/12:(Math.min(12,d)+Math.max(0,d-span+12))/24;}
           return {
             y: (tr.y0 || 0) + ((tr.y1 || 0) - (tr.y0 || 0)) * t,
             zone: bands.length + i, transition: true,

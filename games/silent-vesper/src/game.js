@@ -3132,6 +3132,10 @@ function lateral(L,i,p){
   const origin=L.scenes[i].cam;
   return L.folded&&i===1?p.z-origin.z:p.x-origin.x;
 }
+function orchardStage(L,i){
+ const mall=L.mrtOnly?0:4;
+ return i<mall?'ION   '+(i+1)+' / 4':'MRT   '+(i-mall+1)+' / 3';
+}
 function vcopBackupEntry(ch, lay, sceneIdx) {
   if(lay.ion){
     const stage=sceneIdx+(lay.mrtOnly?3:0), cam=lay.scenes[sceneIdx].cam;
@@ -3143,8 +3147,8 @@ function vcopBackupEntry(ch, lay, sceneIdx) {
     }
     const shop=lay.shops?.find(p=>p.scene===sceneIdx&&p.side===(stage%2?1:-1));
     if(shop)return {...shop.origin,kind:'shop'};
-    const side=stage%2?4.8:-4.8;
-    return {x:cam.x+(east?1.65:side),y:lay.floors[sceneIdx],z:cam.z+(east?side:-1.65),kind:'side'};
+    const side=stage%2?5.8:-5.8;
+    return {x:cam.x+(east?10:side),y:lay.floors[sceneIdx],z:cam.z+(east?side:-10),kind:'side'};
   }
   const L = lay || VCOP_LAYOUT;
   const scn = (L.scenes && L.scenes[sceneIdx]) || null;
@@ -4353,6 +4357,8 @@ function arriveVcopBossPhase(sceneIdx) {
 // Weighted distance keeps ordinary running at 10.2 m/s, even on mixed routes.
 function playerRailDistance(a,b,kind=''){
   const d=a.distanceTo(b);
+  // Orchard uses mixed walking and escalator legs in one transition.
+  if(S.wave?.arcadeLayout?.ion)return d;
   const vault=a.vault!=null&&b.vault!=null&&b.vault>a.vault&&b.vault-a.vault<=.11;
   if(vault)return d*1.85;
   const grade=Math.abs(b.y-a.y)/Math.max(.01,d);
@@ -4417,7 +4423,7 @@ function beginRoadMove(r, next, opts) {
     const toL=r.looks[next]||r.fromLook;
     r.heading=railHeading(pts,cum,r.fromLook.clone().sub(actualFrom),new THREE.Vector3(toL.x-to.x,toL.y-to.y,toL.z-to.z));
     const climb = Math.abs((tr.y1 || 0) - (tr.y0 || 0)) > 0.25;
-    r.dur = S.wave?.arcadeLayout?.ion?r.pathLen/8.3:playerRailDuration(r.pathLen);
+    r.dur = playerRailDuration(r.pathLen);
     const retreat = S.chars.find(c => c.bossRetreatMove);
     // Boss movement has its own clock; do not stretch the player rail.
   } else {
@@ -4456,7 +4462,7 @@ function beginRoadMove(r, next, opts) {
       r.obstructed=false;break;
     }
   }
-  // Keep the original travel clock even when using the obstruction fallback.
+  if(S.wave?.arcadeLayout?.ion)r.dur=Math.max(.22,r.pathLen/13.5);
   return true;
 }
 
@@ -4589,7 +4595,7 @@ function stepRoadCamera(dt) {
       if (w) {
         S.banner = bossArrived
           ? { text: `BOSS PHASE ${r.idx + 1} / ${bossArrived.bossPhaseTotal || r.stops.length}`, sub: `${w.modeLabel || 'VIRTUA COP'} \u00b7 he fell back${areaName ? ' to ' + areaName.replace(/^ \u00b7 /, '') : ''} \u00b7 keep on him`, t: 0, life: 1.9, kind: 'bad' }
-          : { text: w.arcadeLayout?.ion?`${!w.arcadeLayout.mrtOnly&&r.idx<3?"ION":"MRT"}   ${r.idx%3+1} / 3`:`STAGE ${r.idx + 1} / ${r.stops.length}`, sub: `${w.modeLabel || 'VIRTUA COP'} \u00b7 ${arrivedTr ? arrivedTr.label : 'moving up the street'}${areaName}`, t: 0, life: 1.8, kind: 'good' };
+          : { text: w.arcadeLayout?.ion?orchardStage(w.arcadeLayout,r.idx):`STAGE ${r.idx + 1} / ${r.stops.length}`, sub: `${w.modeLabel || 'VIRTUA COP'} \u00b7 ${arrivedTr ? arrivedTr.label : 'moving up the street'}${areaName}`, t: 0, life: 1.8, kind: 'good' };
       }
       r.trans = null;
       r.pathPts = [];
@@ -5228,7 +5234,7 @@ function finishRail() {
     }
   }
   S.banner = {
-    text: nextWave.arcadeLayout?.ion?(nextWave.arcadeLayout.mrtOnly?'MRT   1 / 3':'ION   1 / 3'):`AREA ${ni + 1} \u00b7 ${(nextWave.scenarioLabel || 'watch').toUpperCase()}`,
+    text: nextWave.arcadeLayout?.ion?(nextWave.arcadeLayout.mrtOnly?'MRT   1 / 3':'ION   1 / 4'):`AREA ${ni + 1} \u00b7 ${(nextWave.scenarioLabel || 'watch').toUpperCase()}`,
     sub: nextWave.arcadeLayout?.ion?nextWave.arcadeLayout.areas[0].name:`${nextWave.modeLabel || 'SNIPER'} \u00b7 ${nextWave.locationTitle || ''} \u00b7 ${nextWave.vantage.name} \u00b7 ${nextWave.objectiveShort || ''}`,
     t: 0, life: 2.6, kind: 'good',
   };
@@ -7265,7 +7271,7 @@ function updateTimeBar() {
     }
     if(S.wave.arcadeLayout?.ion){
       const i=S.road?.idx||0;
-      ui.contractNum.textContent=(!S.wave.arcadeLayout.mrtOnly&&i<3?'ION Orchard':'Orchard MRT')+' · '+(i%3+1)+' / 3';
+      ui.contractNum.textContent=orchardStage(S.wave.arcadeLayout,i).replace('ION   ','ION Orchard · ').replace('MRT   ','Orchard MRT · ');
       ui.contractLine.textContent=S.wave.arcadeLayout.areas[i].name;
       obj=S.road?.moving?S.wave.arcadeLayout.transitions[i]?.label:'Spare civilians · '+S.chars.filter(c=>c.isTarget&&!c.down&&!c.escaped&&c.roadGroup===i).length+' remaining';
     }

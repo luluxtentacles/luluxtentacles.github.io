@@ -1,4 +1,4 @@
-const mall=['ion','station'].includes(new URLSearchParams(location.search).get('section'))?await import('./ion-gallery.js?v=retail2'):null;
+const mall=['ion','station'].includes(new URLSearchParams(location.search).get('section'))?await import('./ion-gallery.js?v=opera1'):null;
 import * as T from 'three';
 export function* buildVcopStageSteps(scene,loc,layout){
  const root=new T.Group();root.position.z=12;scene.add(root);
@@ -25,16 +25,18 @@ export function* buildVcopStageSteps(scene,loc,layout){
  }
  if(layout.ion){
   if(!layout.mrtOnly){
-  for(const [dx,dy,level] of [[-146,24,4],[-80,12,2],[-27,6,1]]){
+  for(const [dx,dy,level] of [[-146,18,4],[-80,12,2],[-27,6,1]]){
    const group=new T.Group();group.position.set(dx,dy,0);root.add(group);
-   mall.gallery(group,(x,y,...args)=>box(x+dx,y+dy,...args),(x,y,...args)=>sign(x+dx,y+dy,...args),level);
+   const width=level===4?1.3:1.15;
+   group.scale.z=width;
+   mall.gallery(group,(x,y,z,w,h,d,...args)=>box(x+dx,y+dy,z*width,w,h,d*width,...args),(x,y,z,...args)=>sign(x+dx,y+dy,z*width,...args),level);
    yield;
   }
   }
   floor(9,24,0,7.2);mall.xchange(root,box,sign);yield;
  }
  const flights=[];
- const stairs=layout.ion?[[-122,24,'L3   /   Dining'],[-95,18,'L2   /   Fashion'],[-56,12,'L1   /   Orchard Road'],[-3,6,'Exit 7   /   Orchard Xchange'],[24,0,'NS22   /   Ticket hall'],[66,-6,'NS22   /   Platforms A & B']]:[[24,0,'NS22   Orchard'],[66,-6,'North South Line']];
+ const stairs=layout.ion?[[-95,18,'L2   /   Fashion'],[-56,12,'L1   /   Orchard Road'],[-3,6,'B4   /   Food Opera'],[24,0,'NS22   /   Ticket hall'],[66,-6,'NS22   /   Platforms A & B']]:[[24,0,'NS22   Orchard'],[66,-6,'North South Line']];
  for(const [a,y,destination] of stairs){
   if(layout.mrtOnly&&a<24)continue;
   // Vault over the stair opening, with recessed linear lights.
@@ -153,6 +155,7 @@ export function* buildVcopStageSteps(scene,loc,layout){
  sign(143.86,-9.65,0,7,1,'NS22    Orchard','#b02237');
  for(const cover of layout.covers){
   const x=50-(cover.stripZ??cover.z),y=cover.y-12,z=cover.stripX??cover.x;
+  if(layout.folded&&cover.scene===3)continue;
   if(layout.ion&&!layout.mrtOnly&&cover.scene<3){
    const i=cover.scene;
    box(x,y+.46,z,.65,.92,1.35,[0xd5d3ca,0x402e2b,0x493933][i]);
@@ -182,9 +185,26 @@ export function* buildVcopStageSteps(scene,loc,layout){
  if(layout.folded){
   const east=new T.Matrix4().makeRotationY(-Math.PI/2).setPosition(-102.5,0,102.5);
   const north=new T.Matrix4().makeTranslation(-65.5,0,65.5);
-  const frame=x=>x<-102.5?null:x<-37?east:north;
+  const underground=new T.Matrix4().makeTranslation(-29.5,0,65.5);
+  const frame=x=>x<-102.5?null:x<-37?east:x>9.1?underground:north;
   for(const [m] of pieces){const f=frame(m.elements[12]);if(f)m.premultiply(f)}
   for(const obj of root.children){const f=frame(obj.position.x);if(f)obj.applyMatrix4(f)}
+  // East-facing hall folds into the retail wing. Above it, the art walk
+  // has a level approach to a single express escalator.
+  floor(-122,-110,18,7);
+  box(-116,23,0,12,.25,14,ice);
+  for(const s of [-1,1]){
+   box(-116,20.5,7*s,12,5,.18,ink);
+   for(let j=0;j<6;j++){
+    box(-121+j*2,20.4,6.86*s,1.83,3.3,.16,[0x12675f,0xc18742,0xa44533][j%3]);
+    box(-121+j*2,22.8,3*s,1.6,.12,4,light);
+   }
+  }
+  sign(-111,21.7,0,6,.7,'L2   /   Fashion    →','#22433c');
+  const px=pieces.length,ox=root.children.length;
+  diningHall(root,box,sign,floor);
+  for(const [m] of pieces.slice(px))m.premultiply(north);
+  for(const obj of root.children.slice(ox))obj.applyMatrix4(north);
   // Square landings with perpendicular openings, illuminated curved fascias.
   for(const [cx,cz,y,r,dir] of [[-102.5,0,18,7.5,1],[-102.5,65.5,6,7,-1]]){
    floor(cx-r,cx+r,y,r);root.children.at(-1).position.z=cz;
@@ -202,7 +222,7 @@ export function* buildVcopStageSteps(scene,loc,layout){
     box(cx+dir*(r-.13),y+2.54,cz+j,.05,5,.055,gold);
     box(cx+j,y+2.54,cz-dir*(r-.13),.055,5,.05,gold);
    }
-   if(dir>0)sign(cx+r-.2,y+2.3,cz,7,1.1,'L3    /    Dining      →      L2','#261b21');
+   if(dir>0)sign(cx+r-.2,y+2.3,cz,7,1.1,'L4    /    ION ART      →      L2','#261b21');
    else sign(cx,y+2.3,cz+r-.2,7,1.1,'←     L1    /    ION Orchard','#16333f',1);
    for(const radius of [3.6,4,5.8]){
     const halo=new T.Mesh(new T.TorusGeometry(radius,.085,8,64),new T.MeshBasicMaterial({color:0xffe6ac}));
@@ -222,3 +242,65 @@ export function* buildVcopStageSteps(scene,loc,layout){
  return {decor:[],updaters:[]};
 }
 
+
+function diningHall(root,box,sign,floor){
+ const green=0x163c36,cream=0xf3e7ca,wood=0x925730,brass=0xc7a15c,black=0x242521;
+ floor(9,39,0,16);floor(39,45,0,4.8);
+ box(24,6.2,0,30,.24,32,cream);
+ box(42,4,0,6,.2,9.6,green);
+ for(const s of [-1,1]){
+  box(42,2,s*4.8,6,4,.14,green);
+  for(const x of [9,39])box(x,3,s*10.4,.14,6,11.2,green);
+  box(24,3,s*16,30,6,.18,green);
+  const names=s>0?['KOPI','LAKSA','SATAY','BEEF NOODLES','NASI PADANG']:['DIM SUM','ROJAK','FISH SOUP','CHICKEN RICE','PRAWN MEE'];
+  for(let i=0;i<5;i++){
+   const x=12+6*i;
+   box(x,3.1,s*12.9,5.95,1,.28,i%2?0x862e27:green);
+   sign(x,3.1,s*12.71,5.5,.68,names[i],'#153d34',s);
+   box(x,2.55,s*12.8,5.9,.08,.22,0xfff2bb);
+   for(let k=-2;k<=2;k++){
+    box(x+k,2,s*15.5,.94,.85,.1,cream);
+    for(let j=0;j<4;j++)box(x+k,2.24-j*.145,s*15.42,.65,.055,.05,j===0?0xb23621:black);
+   }
+   const n=i===3?3.6:5.9,mid=i===3?x+1.1:x;
+   box(mid,.53,s*13,n,1.06,.9,wood);
+   box(mid,1.08,s*13,n,.08,1.1,cream);
+   for(let j=-1;j<=1;j++)box(mid+j,1.26,s*12.9,.71,.31,.54,0x9ca7a5);
+   box(x-3,2.8,s*12.7,.22,5.6,.24,brass);
+  }
+  for(const x of [13,18,23,32,36])for(const u of [10.65,5.6]){
+   if(u<7&&x<32)continue;
+   const z=s*u;
+   box(x,.76,z,2.3,.1,1.12,wood);
+   for(const j of [-1,1]){
+    box(x+j*.85,.37,z,.13,.74,.7,black);
+    for(const k of [-1,1]){
+     box(x+j*.6,.44,z+k*.88,.51,.09,.48,wood);
+     box(x+j*.6,.66,z+k*1.09,.5,.57,.075,green);
+     for(const h of [-1,1])box(x+j*.6+h*.18,.22,z+k*.88,.06,.44,.36,black);
+    }
+   }
+   box(x,.92,z,.18,.23,.18,cream);
+  }
+  for(const x of [12,20,28,36]){
+   box(x,3,8.9*s,.32,6,.32,green);
+   box(x,5.75,8.9*s,1.05,.42,1.05,brass);
+   for(let j=0;j<15;j++)box(x+Math.sin(j)*.54,4.8+.4*Math.cos(j*3),s*8.9+Math.cos(j)*.49,.43,.79,.4,j%2?0x376e41:0x639445);
+  }
+  sign(38.8,2.36,8.9*s,7.5,1.1,s>0?'HAWKER KITCHEN':'KOPI  &  TOAST','#854324');
+ }
+ for(const [x,z] of [[18.42,-3.2],[19.42,3.3],[24.42,-6.5],[25.42,6.6],[27.42,-9],[27.42,9]]){
+  box(x,.46,z,.66,.92,1.48,green);box(x,.95,z,.77,.09,1.56,cream);
+  for(let j=-4;j<=4;j++)box(x-.34,.46,z+j*.15,.04,.79,.033,brass);
+ }
+ for(let x=11;x<39;x+=4){
+  box(x,5.95,0,.18,.26,32,green);
+  for(const z of [-11,-6,0,6,11]){
+   box(x,5.3,z,.045,1.55,.045,black);
+   box(x,4.57,z,.93,.21,.93,brass);box(x,4.39,z,.72,.19,.72,0xfff4d5);
+  }
+ }
+ box(34,3.88,0,.38,1.6,12.6,brass);
+ sign(33.78,3.88,0,12.4,1.43,'F O O D    O P E R A','#123832');
+ sign(38.8,2.85,0,7.9,.65,'B4    /    Orchard MRT   ↑','#901d35');
+}

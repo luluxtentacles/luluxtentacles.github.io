@@ -3,7 +3,7 @@ export function generateVcopLayout(opts){
  const section=new URLSearchParams(location.search).get('section'),mrtOnly=section==='station',ion=section==='ion'||mrtOnly;
  if(opts.locId!=='metro'||!ion&&section!=='station')return standard(opts);
  const offset=mrtOnly?3:0;
- const floors=[36,24,18,12,6,0].slice(offset);
+ const floors=[30,24,18,12,6,0].slice(offset);
  const stops=[-142,-76,-23,10,38.5,80].slice(offset);
  const scenes=stops.map((p,i)=>({cam:{x:0,y:floors[i]+1.62,z:50-p},look:{x:0,y:floors[i]+1.32,z:38-p}}));
  const covers=[],enemySpots=[],civSpots=[],areas=[],transitions=[];
@@ -26,7 +26,7 @@ export function generateVcopLayout(opts){
  for(const [stage,a,b] of [[0,-122,-83],[1,-56,-44],[2,-3,9],[3,24,36],[4,66,78]].slice(offset)){
  const i=stage-offset;
  const y0=floors[i],y1=floors[i+1],exit={x:0,y:y0,z:50-a},entry={x:0,y:y1,z:50-b};
- transitions.push({from:i,to:i+1,exit,entry,corner:{x:0,z:50-(a+b)/2,y:(y0+y1)/2},x:0,landing:stage===0,bend:stage===0?1:stage===1?-1:0,label:['Via L3','To ground floor','Exit 7 link','To NS22','Platform stairs'][stage],straight:true,armA:(b-a)/2,armB:(b-a)/2,halfW:1.34,y0,y1,z0:exit.z,z1:entry.z,kind:'stairs',route:(stage===0?[exit,{x:0,y:30,z:160},{x:0,y:30,z:145},entry]:[exit,entry]).map(v=>({...v,y:v.y+1.62}))})
+ transitions.push({from:i,to:i+1,exit,entry,corner:{x:0,z:50-(a+b)/2,y:(y0+y1)/2},x:0,landing:stage===0,bend:stage===0?1:stage===1?-1:0,label:['Express to L2','To ground floor','B4 Food Opera','To NS22','Platform stairs'][stage],straight:true,armA:(b-a)/2,armB:(b-a)/2,halfW:1.34,y0,y1,z0:exit.z,z1:entry.z,kind:'stairs',route:(stage===0?[exit,{x:0,y:30,z:160},{x:0,y:30,z:145},entry]:[exit,entry]).map(v=>({...v,y:v.y+1.62}))})
  }
  for(const [stage,p,x] of [[0,-105,5.6],[1,-49,-5.4],[2,-10,-5.4],[3,20,-5],[4,50,5.5],[5,91,-5.2]]){
   if(stage<offset)continue;
@@ -65,9 +65,9 @@ export function generateVcopLayout(opts){
  for(let scene=0;scene<scenes.length;scene++){
   const stage=scene+offset,retail=stage>=1&&stage<=3,b1=stage===3;
   if(retail){
-   const door=b1?7:8.8,depth=b1?11.5:9.875;
+   const door=b1?7:10.15,depth=b1?11.5:9.875;
    for(const side of [-1,1]){
-    const u=side*(door-1.8),pos=local(scene,u,depth+.6);
+    const u=side*(b1?door-1.8:7),pos=local(scene,u,depth+.6);
     const post={...pos,scene,group:'vc-barrier',peekX:pos.x,peekZ:pos.z,peekSide:-side};
     const counter=local(scene,u,depth+.02);
     covers.push({...counter,scene,stripX:u,stripZ:50-stops[scene]-depth-.02,kind:'barrier',rot:stage===1?-Math.PI/2:0,group:post.group});
@@ -85,6 +85,40 @@ export function generateVcopLayout(opts){
    p.escape=[local(scene,lane*side,3),local(scene,lane*side,1)];
   }
  }
- return {shops,folded:!mrtOnly,ion,mrtOnly,name:!mrtOnly?'ION Orchard':'Orchard MRT',id:!mrtOnly?'ion-concourse':'orchard-station',kind:'rooms',theme:'subway',seed:opts.seed,yaw:0,scenes,areas,covers,enemySpots,civSpots,spots:[...enemySpots,...civSpots],labels:{'vc-barrier':'station barrier'},pairs:[],routes:[],transitions,railCtrl:transitions.map(t=>t.corner),floors,floorBands:[[172,199],[106,133],[53,94],[26,41],[-16,14],[-94,-28]].slice(offset),roomHalf:6.4,roadHalf:6,sidewalkEdge:6,zNear:mrtOnly?41:199,zFar:-94,bounds:{xMin:-12,xMax:mrtOnly?12:78,zMin:mrtOnly?-94:-29,zMax:mrtOnly?41:199}}
+ const floorBands=[[172,199],[106,133],[53,94],[26,41],[-16,14],[-94,-28]].slice(offset);
+ if(!mrtOnly){
+  // Reserve 36 m between the atrium descent and Xchange for Food Opera.
+  const shift=p=>{p.z-=36};
+  for(const {cam,look} of scenes.slice(3)){shift(cam);shift(look)}
+  for(const p of [...enemySpots,...covers,...shops,...civSpots])if(p.scene>=3){
+   p.scene++;
+   if(p.post){p.post.scene++;shift(p.post);p.post.peekZ-=36;shift(p.origin)}
+   else{shift(p);if(p.peekZ!=null)p.peekZ-=36;p.escape?.forEach(shift)}
+  }
+  for(const t of transitions.slice(3)){
+   t.from++;t.to++;t.z0-=36;t.z1-=36;
+   [t.exit,t.entry,t.corner,...t.route].forEach(shift);
+  }
+  for(const band of floorBands.slice(3)){band[0]-=36;band[1]-=36}
+  floorBands.splice(3,0,[11,41]);
+  floors.splice(3,0,12);
+  areas.slice(3).forEach(a=>a.scene++);
+  areas.splice(3,0,{scene:3,name:'B4 · Food Opera',floorY:12,theme:'dining'});
+  scenes.splice(3,0,{cam:{x:65.5,y:13.62,z:103.5},look:{x:65.5,y:13.35,z:90}});
+  const exit=local(3,0,29),entry=local(3,0,35);
+  transitions.splice(3,0,{from:3,to:4,exit,entry,corner:local(3,0,32),kind:'walk',label:'Orchard Xchange',straight:true,halfW:3,y0:12,y1:12,z0:11,z1:5,via:[],after:[],route:[exit,entry].map(p=>({...p,y:13.62}))});
+  for(const [u,d] of [[-3.2,9],[3.3,10],[-6.5,15],[6.6,16]]){
+   const p=local(3,u,d);
+   enemySpots.push({...p,scene:3,id:'dining-'+u,group:'vc-barrier',place:'service island',faceY:Math.atan2(-u,d),peekX:p.x,peekZ:p.z,peekSide:-Math.sign(u)});
+   covers.push({...local(3,u,d-.58),stripX:u,stripZ:40-d+.58,scene:3,kind:'barrier',group:'vc-barrier',rot:0});
+  }
+  for(const side of [-1,1]){
+   const p=local(3,side*9,18);
+   shops.push({scene:3,side,door:13,depth:18,origin:local(3,side*14.4,18),post:{...p,scene:3,peekX:p.x,peekZ:p.z,peekSide:-side,group:'vc-barrier'}});
+   covers.push({...local(3,side*9,17.42),stripX:side*9,stripZ:22.58,scene:3,kind:'barrier',rot:0,group:'vc-barrier'});
+   for(const d of [11,19])civSpots.push({...local(3,side*8,d),scene:3,id:'diner-'+side+'-'+d,place:'dining room',group:'visitor',faceY:-side*1.57,escape:[local(3,side*7.9,d-1),local(3,side*7.9,3),local(3,side*6,1)]});
+  }
+ }
+ return {shops,folded:!mrtOnly,ion,mrtOnly,name:!mrtOnly?'ION Orchard':'Orchard MRT',id:!mrtOnly?'ion-concourse':'orchard-station',kind:'rooms',theme:'subway',seed:opts.seed,yaw:0,scenes,areas,covers,enemySpots,civSpots,spots:[...enemySpots,...civSpots],labels:{'vc-barrier':'station barrier'},pairs:[],routes:[],transitions,railCtrl:transitions.map(t=>t.corner),floors,floorBands,roomHalf:6.4,roadHalf:6,sidewalkEdge:6,zNear:mrtOnly?41:199,zFar:-94,bounds:{xMin:-12,xMax:mrtOnly?12:82,zMin:mrtOnly?-94:-65,zMax:mrtOnly?41:199}}
 }
 
