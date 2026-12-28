@@ -148,7 +148,7 @@ function art(root,box,sign){
  }
  box(10,4.21,0,28,.3,14,white);box(24,3.63,0,.3,1.4,14,white);
  sign(23.8,3.62,0,8.7,1.22,'I O N   A R T     /     L 4','#163443');
- sign(22,2.91,0,4.7,.48,'↓  Level 3   •   Dining','#252629');
+ sign(22,2.91,0,4.7,.48,'↓  Level 3   •   Design','#252629');
 }
 export function xchange(root,box,sign){
  box(16.5,4.1,0,15,.24,14.4,0x393438);

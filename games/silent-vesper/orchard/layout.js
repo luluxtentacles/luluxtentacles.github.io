@@ -65,14 +65,14 @@ export function generateVcopLayout(opts){
  for(let scene=0;scene<scenes.length;scene++){
   const stage=scene+offset,retail=stage>=1&&stage<=3,b1=stage===3;
   if(retail){
-   const door=b1?7:10.15,depth=b1?11.5:9.875;
+   const door=b1?7:10.15,depth=b1?11.5:16.625;
    for(const side of [-1,1]){
     const u=side*(b1?door-1.8:7),pos=local(scene,u,depth+.6);
     const post={...pos,scene,group:'vc-barrier',peekX:pos.x,peekZ:pos.z,peekSide:-side};
     const counter=local(scene,u,depth+.02);
     covers.push({...counter,scene,stripX:u,stripZ:50-stops[scene]-depth-.02,kind:'barrier',rot:stage===1?-Math.PI/2:0,group:post.group});
     shops.push({scene,side,post,origin:local(scene,side*(door+2.65),depth+.6),door,depth});
-    const d=b1?10.4:16.625;
+    const d=b1?10.4:9.875;
     civSpots.push({...local(scene,side*(door+1.35),d),scene,id:'shopper-'+scene+'-'+side,group:'visitor',place:'shop',faceY:stage===1?(side===1?Math.PI:0):-side*Math.PI/2,
       escape:[local(scene,side*(door-.6),d),local(scene,side*(b1?4.7:5.4),d-1.6),local(scene,side*(b1?4.7:5.4),d-4),local(scene,side*4.6,1)]});
    }
@@ -119,6 +119,40 @@ export function generateVcopLayout(opts){
    for(const d of [11,19])civSpots.push({...local(3,side*8,d),scene:3,id:'diner-'+side+'-'+d,place:'dining room',group:'visitor',faceY:-side*1.57,escape:[local(3,side*7.9,d-1),local(3,side*7.9,3),local(3,side*6,1)]});
   }
  }
- return {shops,folded:!mrtOnly,ion,mrtOnly,name:!mrtOnly?'ION Orchard':'Orchard MRT',id:!mrtOnly?'ion-concourse':'orchard-station',kind:'rooms',theme:'subway',seed:opts.seed,yaw:0,scenes,areas,covers,enemySpots,civSpots,spots:[...enemySpots,...civSpots],labels:{'vc-barrier':'station barrier'},pairs:[],routes:[],transitions,railCtrl:transitions.map(t=>t.corner),floors,floorBands,roomHalf:6.4,roadHalf:6,sidewalkEdge:6,zNear:mrtOnly?41:199,zFar:-94,bounds:{xMin:-12,xMax:mrtOnly?12:82,zMin:mrtOnly?-94:-65,zMax:mrtOnly?41:199}}
+ if(!mrtOnly){
+  // Split the upper transfer at the design gallery. Keep authored strip
+  // coordinates for the renderer, and renumber all gameplay references.
+  for(const p of [...covers,...enemySpots,...civSpots,...shops,...areas]){
+   if(p.scene===0){
+    if(p.y!=null){p.y+=6;p.z+=12}
+    if(p.stripZ!=null)p.stripZ+=12;
+    if(p.peekZ!=null)p.peekZ+=12;
+    for(const q of p.escape||[]){q.y+=6;q.z+=12}
+   }else{p.scene++;if(p.post)p.post.scene++}
+  }
+  for(const p of [scenes[0].cam,scenes[0].look]){p.y+=6;p.z+=12}
+  floors[0]=36;floors.splice(1,0,30);
+  floorBands.splice(0,1,[184,211],[145,172]);
+  scenes.splice(1,0,{cam:{x:0,y:31.62,z:170},look:{x:0,y:31.3,z:157}});
+  areas.splice(1,0,{scene:1,name:'L3 · Design gallery',floorY:30,theme:'gallery'});
+  for(const t of transitions){t.from++;t.to++}
+  const turn=transitions[0];
+  Object.assign(turn,{exit:{x:0,y:30,z:152.5},z0:152.5,landing:false,via:[{x:7.5,y:30,z:152.5}],label:'L2 retail arcade'});
+  turn.route=[turn.exit,...turn.via,turn.entry].map(p=>({...p,y:p.y+1.62}));
+  const exit={x:0,y:36,z:184},entry={x:0,y:30,z:172};
+  transitions.unshift({from:0,to:1,exit,entry,corner:{x:0,y:33,z:178},kind:'escalator',label:'L3 design gallery',straight:true,halfW:1.34,y0:36,y1:30,z0:184,z1:172,via:[],after:[],route:[exit,entry].map(p=>({...p,y:p.y+1.62}))});
+  for(const [x,z] of [[-2.65,162],[3,161],[-4.3,155],[3.5,154]]){
+   enemySpots.push({x,y:30,z,scene:1,id:'design-'+x,group:'vc-barrier',place:'display case',faceY:Math.atan2(-x,170-z),peekX:x,peekZ:z,peekSide:-Math.sign(x)});
+   covers.push({x,y:30,z:z+.58,scene:1,kind:'barrier',rot:0,group:'vc-barrier'});
+  }
+  for(const s of [-1,1])civSpots.push({x:5.55*s,y:30,z:158,scene:1,id:'design-guest-'+s,group:'visitor',place:'design gallery',faceY:-s*1.57,escape:[{x:5.5*s,y:30,z:164},{x:5*s,y:30,z:169}]});
+ }
+ // One short, covered advance per encounter, without a new area number.
+ scenes.forEach((sc,i)=>{
+  const east=!mrtOnly&&i===2,dist=mrtOnly?[3,3.5,4][i]:[3.5,4,3.6,3.5,5,3,3.5,4][i];
+  const ahead=p=>({...p,x:p.x+(east?dist:0),z:p.z-(east?0:dist)});
+  sc.advance={cam:ahead(sc.cam),look:ahead(sc.look)};
+ });
+ return {shops,folded:!mrtOnly,ion,mrtOnly,name:!mrtOnly?'ION Orchard':'Orchard MRT',id:!mrtOnly?'ion-concourse':'orchard-station',kind:'rooms',theme:'subway',seed:opts.seed,yaw:0,scenes,areas,covers,enemySpots,civSpots,spots:[...enemySpots,...civSpots],labels:{'vc-barrier':'station barrier'},pairs:[],routes:[],transitions,railCtrl:transitions.map(t=>t.corner),floors,floorBands,roomHalf:6.4,roadHalf:6,sidewalkEdge:6,zNear:mrtOnly?41:211,zFar:-94,bounds:{xMin:-12,xMax:mrtOnly?12:82,zMin:mrtOnly?-94:-65,zMax:mrtOnly?41:211}}
 }
 

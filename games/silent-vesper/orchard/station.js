@@ -1,4 +1,4 @@
-const mall=['ion','station'].includes(new URLSearchParams(location.search).get('section'))?await import('./ion-gallery.js?v=opera1'):null;
+const mall=['ion','station'].includes(new URLSearchParams(location.search).get('section'))?await import('./ion-gallery.js?v=push1'):null;
 import * as T from 'three';
 export function* buildVcopStageSteps(scene,loc,layout){
  const root=new T.Group();root.position.z=12;scene.add(root);
@@ -25,7 +25,7 @@ export function* buildVcopStageSteps(scene,loc,layout){
  }
  if(layout.ion){
   if(!layout.mrtOnly){
-  for(const [dx,dy,level] of [[-146,18,4],[-80,12,2],[-27,6,1]]){
+  for(const [dx,dy,level] of [[-158,24,4],[-80,12,2],[-27,6,1]]){
    const group=new T.Group();group.position.set(dx,dy,0);root.add(group);
    const width=level===4?1.3:1.15;
    group.scale.z=width;
@@ -36,7 +36,7 @@ export function* buildVcopStageSteps(scene,loc,layout){
   floor(9,24,0,7.2);mall.xchange(root,box,sign);yield;
  }
  const flights=[];
- const stairs=layout.ion?[[-95,18,'L2   /   Fashion'],[-56,12,'L1   /   Orchard Road'],[-3,6,'B4   /   Food Opera'],[24,0,'NS22   /   Ticket hall'],[66,-6,'NS22   /   Platforms A & B']]:[[24,0,'NS22   Orchard'],[66,-6,'North South Line']];
+ const stairs=layout.ion?[[-134,24,'L3   /   Design'],[-95,18,'L2   /   Fashion'],[-56,12,'L1   /   Orchard Road'],[-3,6,'B4   /   Food Opera'],[24,0,'NS22   /   Ticket hall'],[66,-6,'NS22   /   Platforms A & B']]:[[24,0,'NS22   Orchard'],[66,-6,'North South Line']];
  for(const [a,y,destination] of stairs){
   if(layout.mrtOnly&&a<24)continue;
   // Vault over the stair opening, with recessed linear lights.
@@ -155,14 +155,14 @@ export function* buildVcopStageSteps(scene,loc,layout){
  sign(143.86,-9.65,0,7,1,'NS22    Orchard','#b02237');
  for(const cover of layout.covers){
   const x=50-(cover.stripZ??cover.z),y=cover.y-12,z=cover.stripX??cover.x;
-  if(layout.folded&&cover.scene===3)continue;
-  if(layout.ion&&!layout.mrtOnly&&cover.scene<3){
-   const i=cover.scene;
+  if(layout.folded&&cover.scene===4)continue;
+  if(layout.ion&&!layout.mrtOnly&&cover.scene<4){
+   const i=cover.scene===0?0:cover.scene-1;
    box(x,y+.46,z,.65,.92,1.35,[0xd5d3ca,0x402e2b,0x493933][i]);
    box(x,y+.51,z,.68,.68,1.3,[0xeeeae4,0x815944,0xb28b57][i]);
    box(x,y+.92,z,.76,.07,1.44,0xf6eada);
    if(i===1)for(let j=-6;j<=6;j++)box(x-.35,y+.48,z+j*.095,.04,.72,.026,0x392821);
-   sign(x-.385,y+.52,z,.86,.26,['ION ART','L 2','I O N'][i]);continue;
+   sign(x-.385,y+.52,z,.86,.26,cover.scene===1?'DESIGN':['ION ART','L 2','I O N'][i]);continue;
   }
   box(x,y+.46,z,.57,.92,1.32,ink);box(x,y+.49,z,.59,.72,1.35,steel);
   box(x,y+.79,z,.62,.055,1.37,gold);
@@ -189,8 +189,7 @@ export function* buildVcopStageSteps(scene,loc,layout){
   const frame=x=>x<-102.5?null:x<-37?east:x>9.1?underground:north;
   for(const [m] of pieces){const f=frame(m.elements[12]);if(f)m.premultiply(f)}
   for(const obj of root.children){const f=frame(obj.position.x);if(f)obj.applyMatrix4(f)}
-  // East-facing hall folds into the retail wing. Above it, the art walk
-  // has a level approach to a single express escalator.
+  // L3 design exhibition between the two escalators.
   floor(-122,-110,18,7);
   box(-116,23,0,12,.25,14,ice);
   for(const s of [-1,1]){
@@ -200,7 +199,14 @@ export function* buildVcopStageSteps(scene,loc,layout){
     box(-121+j*2,22.8,3*s,1.6,.12,4,light);
    }
   }
-  sign(-111,21.7,0,6,.7,'L2   /   Fashion    →','#22433c');
+  sign(-111,21.7,0,7,.72,'D E S I G N    /    L3','#22433c');
+  for(const side of [-1,1])for(let j=0;j<3;j++){
+   const x=-119+j*4,z=side*6.3;
+   box(x,18.49,z,1.25,.98,1.05,ice);
+   box(x,19,z,1.29,.06,1.1,gold);
+   const sculpture=new T.Mesh(new T.TorusKnotGeometry(.42,.1,64,8,2+j,3+j),new T.MeshStandardMaterial({color:[0xd39945,0x22a79e,0xbd4a35][j],metalness:.46,roughness:.32}));
+   sculpture.position.set(x,19.85,z);root.add(sculpture);
+  }
   const px=pieces.length,ox=root.children.length;
   diningHall(root,box,sign,floor);
   for(const [m] of pieces.slice(px))m.premultiply(north);
@@ -222,7 +228,7 @@ export function* buildVcopStageSteps(scene,loc,layout){
     box(cx+dir*(r-.13),y+2.54,cz+j,.05,5,.055,gold);
     box(cx+j,y+2.54,cz-dir*(r-.13),.055,5,.05,gold);
    }
-   if(dir>0)sign(cx+r-.2,y+2.3,cz,7,1.1,'L4    /    ION ART      →      L2','#261b21');
+   if(dir>0)sign(cx+r-.2,y+2.3,cz,7,1.1,'L3    /    DESIGN      →      L2','#261b21');
    else sign(cx,y+2.3,cz+r-.2,7,1.1,'←     L1    /    ION Orchard','#16333f',1);
    for(const radius of [3.6,4,5.8]){
     const halo=new T.Mesh(new T.TorusGeometry(radius,.085,8,64),new T.MeshBasicMaterial({color:0xffe6ac}));

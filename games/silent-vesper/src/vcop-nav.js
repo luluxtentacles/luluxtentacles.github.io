@@ -176,7 +176,7 @@ export function vcopFloorAt(layout, x, z, r = 0) {
   }
   if(layout.shops){
     for(const shop of layout.shops){
-      const c=layout.scenes[shop.scene].cam,east=layout.folded&&shop.scene===1;
+      const c=layout.scenes[shop.scene].cam,east=layout.folded&&shop.scene===2;
       const u=shop.side*(east?z-c.z:x-c.x);
       if(u<5||u>shop.door+3-r)continue;
       const d=(east?x-c.x:c.z-z)-shop.depth;
@@ -184,10 +184,11 @@ export function vcopFloorAt(layout, x, z, r = 0) {
     }
   }
   if(layout.folded){
-    if(z>=76.5&&z<=106.5&&Math.abs(x-65.5)<12.6-r)return {y:12,zone:3,transition:false};
+    if(z>=76.5&&z<=106.5&&Math.abs(x-65.5)<12.6-r)return {y:12,zone:4,transition:false};
     // Project each wing back onto its authored longitudinal floor bands.
-    if(Math.abs(x)<=7.5&&Math.abs(z-152.5)<=7.5)return {y:30,zone:7,transition:true};
-    if(Math.abs(x-65.5)<=7&&Math.abs(z-152.5)<=7)return {y:18,zone:2,transition:false};
+    if(Math.abs(x)<=7.5&&Math.abs(z-152.5)<=7.5)return {y:30,zone:1,transition:false};
+    if(Math.abs(x-65.5)<=7&&Math.abs(z-152.5)<=7)return {y:18,zone:3,transition:false};
+    if(x>7.5&&x<19.5&&Math.abs(z-152.5)<=1.34-r)return {y:30-(x-7.5)*.5,zone:9,transition:true};
     if(x>=7.5&&x<=58.5){[x,z]=[z-152.5,152.5-x]}
     else if(x>58.5&&z<=145.5){x-=65.5;z-=65.5}
     else if(z<160)return null;

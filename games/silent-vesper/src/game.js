@@ -1326,6 +1326,17 @@ function* buildVcopEntrySteps(locId, lay, wave, waveIndex, key) {
       g.userData.label = cfg.label;
       vsc.add(g);
       covers.push(g);
+      if(sc.advance){
+        const next=buildPlayerCoverGroup({...cfg,kind:'lowbarricade'});
+        placePlayerCoverAt(next,sc.advance.cam,sc.advance.look);
+        next.scale.x=.68;
+        const east=lay.folded&&si===2;
+        navObstacles.push({x:sc.advance.cam.x+(east?2.15:0),z:sc.advance.cam.z-(east?0:2.15),y:sc.cam.y-1.62,rot:east?-Math.PI/2:0,hw:1.54,hd:.29});
+        prepareCoverFade(next);
+        Object.assign(next.userData,{stagedCover:true,peekKind:'barricade',peekSide:-side,label:'forward barrier'});
+        vsc.add(next);
+        (vsc.userData.forwardCovers??=[])[si]=next;
+      }
       const fx = sc.look.x - sc.cam.x, fz = sc.look.z - sc.cam.z;
       const fl = Math.hypot(fx, fz) || 1;
       navObstacles.push({
@@ -2364,7 +2375,7 @@ function loadWave(wave, opts) {
       const looks = wave.vantage.roadLooks || stops.map(() => wave.vantage.look);
       const ctrl = wave.vantage.roadCtrl || [];
       S.road = {
-        stops, looks, ctrl, idx: 0, moving: false, aimHold: 0.6, t: 0, dur: 2.0, readyT: 0, toIdx: 0, pendingBossPhase: false,
+        stops:stops.slice(), looks:looks.slice(), ctrl, idx: 0, moving: false, aimHold: 0.6, t: 0, dur: 2.0, readyT: 0, toIdx: 0, pendingBossPhase: false,
         fromCam: new THREE.Vector3(), fromLook: new THREE.Vector3(),
         p0: new THREE.Vector3(), p1: new THREE.Vector3(), p2: new THREE.Vector3(),
         transitions: (wave.vantage && wave.vantage.roadTransitions) || null,
@@ -3130,24 +3141,25 @@ function resetBossAim(ch) {
 // the section's cover obstacles.
 function lateral(L,i,p){
   const origin=L.scenes[i].cam;
-  return L.folded&&i===1?p.z-origin.z:p.x-origin.x;
+  return L.folded&&i===2?p.z-origin.z:p.x-origin.x;
 }
 function orchardStage(L,i){
- const mall=L.mrtOnly?0:4;
- return i<mall?'ION   '+(i+1)+' / 4':'MRT   '+(i-mall+1)+' / 3';
+ const mall=L.mrtOnly?0:5;
+ return i<mall?'ION   '+(Math.floor(i/2)+1)+' / 3':'MRT   '+(i-mall+1)+' / 3';
 }
 function vcopBackupEntry(ch, lay, sceneIdx) {
   if(lay.ion){
     const stage=sceneIdx+(lay.mrtOnly?3:0), cam=lay.scenes[sceneIdx].cam;
-    const stairs=lay.transitions[sceneIdx],east=lay.folded&&sceneIdx===1;
+    const stairs=lay.transitions[sceneIdx],east=lay.folded&&sceneIdx===2;
     if((ch.vcopReserveOrder===1)===(stage%2===0)){
+      if(lay.folded&&sceneIdx===1)return {x:6.8,y:30,z:152.5,kind:'side'};
       const start=stairs?.exit||cam,d=stairs?4:24;
       const x=start.x+(east?d:0),z=start.z-(east?0:d);
       return {x,y:vcopFloorAt(lay,x,z).y,z,kind:stairs?'stairs':'back'};
     }
     const shop=lay.shops?.find(p=>p.scene===sceneIdx&&p.side===(stage%2?1:-1));
     if(shop)return {...shop.origin,kind:'shop'};
-    const side=stage%2?5.8:-5.8;
+    const side=lay.folded&&sceneIdx===1?-5.8:stage%2?5.8:-5.8;
     return {x:cam.x+(east?10:side),y:lay.floors[sceneIdx],z:cam.z+(east?side:-10),kind:'side'};
   }
   const L = lay || VCOP_LAYOUT;
@@ -3334,10 +3346,13 @@ function releaseVcopReserve(ch) {
     const side=ch.entryKind==='side'||ch.entryKind==='shop';
     
     const extras=vcopNavExtras();
-    const closest=()=>options.sort((a,b)=>distance(a)-distance(b)).find(p=>
+    const eye=S.road.stops[ch.roadGroup];
+    const east=layout.folded&&ch.roadGroup===2;
+    const visible=p=>Math.abs(lateral(layout,ch.roadGroup,p))<(east?p.x-eye.x:eye.z-p.z)*.81;
+    const closest=()=>options.sort((a,b)=>Number(visible(b))-Number(visible(a))||distance(a)-distance(b)).find(p=>
       (!side||lateral(layout,ch.roadGroup,p)*lateral(layout,ch.roadGroup,origin)>0)&&planVcopVaultPath(layout,origin,p,extras)?.length>1);
     let spot=closest();
-    if(!spot&&side){const axis=layout.folded&&ch.roadGroup===1?'z':'x';
+    if(!spot&&side){const axis=layout.folded&&ch.roadGroup===2?'z':'x';
       origin[axis]=2*layout.scenes[ch.roadGroup].cam[axis]-origin[axis];spot=closest();}
     ch.entryX=origin.x;ch.entryZ=origin.z;
     if(!spot){ch.entryRetry=S.clock+.45;return false;}
@@ -3410,6 +3425,7 @@ function releaseVcopReserve(ch) {
 
 // Replace a casualty even when the casualty was itself a reinforcement.
 function tryReleaseVcopReserves(roadIdx){
+ if(S.wave?.arcadeLayout?.ion&&S.road?.advancedAt!==roadIdx)return 0;
  if(S.wave?.mode!=='vcop'||S.road?.moving||S.rail||S.clock<(S.nextEntryAt||0))return 0;
  const crew=S.chars.filter(c=>c.isTarget&&c.roadGroup===roadIdx&&!c.down&&!c.escaped),active=crew.filter(c=>!c.vcopReserve||c.vcopReleased);
  const casualties=S.chars.filter(c=>c.isTarget&&c.roadGroup===roadIdx&&(c.down||c.escaped)&&(!c.vcopReserve||c.vcopReleased)).length;
@@ -4468,9 +4484,41 @@ function beginRoadMove(r, next, opts) {
 
 // Virtua Cop scripted rail: after a section is cleared the camera snaps onto a
 // bent bezier rail and sweeps to the next section faster than before.
+function advanceOrchard(r,L,dt){
+  const i=r.idx,sc=L.scenes[i];
+  if(!sc?.advance||r.advancedAt===i||r.moving||S.phase!=='playing')return;
+  if(!r.push){
+    const living=S.chars.filter(c=>c.isTarget&&c.roadGroup===i&&!c.down&&!c.escaped);
+    if(!living.length||living.some(c=>!c.vcopReserve||c.vcopReleased)||S.rockets?.some(c=>!c.down))return;
+    r.push={time:0,side:i%2?1:-1};
+    releasePeekInputs();
+    S.aimHandoff=0;
+  }
+  const p=r.push;
+  p.time+=dt;
+  const t=Math.min(1,p.time/.83),k=t*t*(3-2*t);
+  const a=sc.cam,b=sc.advance.cam;
+  // Swing around the existing seats and settle behind the second barrier.
+  const east=L.folded&&i===2,distance=Math.hypot(b.x-a.x,b.z-a.z);
+  const clearance=Math.min(1,k*distance/1.55,(1-k)*distance/.52);
+  const arc=p.side*2.16*clearance*clearance*(3-2*clearance);
+  const cam={x:a.x+(b.x-a.x)*k+(east?0:arc),y:a.y,z:a.z+(b.z-a.z)*k+(east?arc:0)};
+  r.stops[i]=cam;
+  r.looks[i]={x:sc.look.x+(b.x-a.x)*k,y:sc.look.y,z:sc.look.z+(b.z-a.z)*k};
+  if(t>=1){
+    r.advancedAt=i;r.push=null;
+    S.baseCam={...b};S.baseLook={...sc.advance.look};
+    S.playerCover=scene.userData.forwardCovers[i];
+    S.peekKind='barricade';S.peekSide=S.playerCover.userData.peekSide;
+    S.playerCoverLabel='forward barrier';
+    S.nextEntryAt=S.clock;
+    queueVcopReserveRelease(i);
+  }
+}
 function stepRoadCamera(dt) {
   const r = S.road;
   if (!r) return null;
+  if(S.wave?.arcadeLayout?.ion)advanceOrchard(r,S.wave.arcadeLayout,dt);
   if (!r.moving && (r.aimHold || 0) > 0) r.aimHold = Math.max(0, r.aimHold - dt);
   if (!r.moving && S.phase === 'playing' && S.wave) {
     const pendingBomb = !!(S.wave.bomb && !S.bombDone);
@@ -5234,7 +5282,7 @@ function finishRail() {
     }
   }
   S.banner = {
-    text: nextWave.arcadeLayout?.ion?(nextWave.arcadeLayout.mrtOnly?'MRT   1 / 3':'ION   1 / 4'):`AREA ${ni + 1} \u00b7 ${(nextWave.scenarioLabel || 'watch').toUpperCase()}`,
+    text: nextWave.arcadeLayout?.ion?(nextWave.arcadeLayout.mrtOnly?'MRT   1 / 3':'ION   1 / 3'):`AREA ${ni + 1} \u00b7 ${(nextWave.scenarioLabel || 'watch').toUpperCase()}`,
     sub: nextWave.arcadeLayout?.ion?nextWave.arcadeLayout.areas[0].name:`${nextWave.modeLabel || 'SNIPER'} \u00b7 ${nextWave.locationTitle || ''} \u00b7 ${nextWave.vantage.name} \u00b7 ${nextWave.objectiveShort || ''}`,
     t: 0, life: 2.6, kind: 'good',
   };
@@ -7273,7 +7321,7 @@ function updateTimeBar() {
       const i=S.road?.idx||0;
       ui.contractNum.textContent=orchardStage(S.wave.arcadeLayout,i).replace('ION   ','ION Orchard · ').replace('MRT   ','Orchard MRT · ');
       ui.contractLine.textContent=S.wave.arcadeLayout.areas[i].name;
-      obj=S.road?.moving?S.wave.arcadeLayout.transitions[i]?.label:'Spare civilians · '+S.chars.filter(c=>c.isTarget&&!c.down&&!c.escaped&&c.roadGroup===i).length+' remaining';
+      obj=S.road?.push?'Moving up':S.road?.moving?S.wave.arcadeLayout.transitions[i]?.label:'Spare civilians · '+S.chars.filter(c=>c.isTarget&&!c.down&&!c.escaped&&c.roadGroup===i).length+' remaining';
     }
     ui.objectiveLine.textContent = obj;
     if (ui.objectiveLine.classList) {
