@@ -93,11 +93,27 @@ export function buildGaitClips(root,idle) {
         const toeHeightChange=l.toeOffset.clone().applyQuaternion(pitch).y-l.toeOffset.y;
         target.y-=Math.min(0,toeHeightChange); // toes cannot sink at push-off
         legIK(l.hip,l.knee,l.ankle,target,l.footQ.clone().premultiply(pitch),l.L1,l.L2);
-        const arm=phase+(l.side==='r'?Math.PI:0);
-        const swing=Math.cos(arm-(run?0:.32));
-        if(!run)rotateWorld(b['upperarm_'+l.side],v(0,0,1),-Math.sign(l.foot.x)*.063);
-        rotateWorld(b['upperarm_'+l.side],v(1,0,0),swing*(run?.72:slow?.16:.255));
-        rotateWorld(b['lowerarm_'+l.side],v(1,0,0),run?-.85+swing*.14:-.195+Math.cos(arm-.8)*.105);
+        // Start from the shoulder, independent of any asymmetric idle gesture.
+        const side=l.side,sign=Math.sign(l.foot.x),clav=b['clavicle_'+side];
+        const upper=b['upperarm_'+side],elbow=b['lowerarm_'+side],hand=b['hand_'+side];
+        const arm=phase+(side==='r'?Math.PI:0), drive=Math.cos(arm-.34);
+        const amplitude=run?.68:slow?.17:.31;
+        if(clav){
+          rotateWorld(clav,v(0,1,0),sign*drive*(run?.105:.061));
+          rotateWorld(clav,v(0,0,1),sign*(.018*Math.sin(arm*2-.25)-.026));
+        }
+        const armPitch=(run?.43:.14)+amplitude*drive;
+        const spread=(run?.19:.11)+.024*Math.cos(2*arm);
+        aimBone(upper,elbow,pos(upper).add(v(sign*spread,-Math.cos(armPitch),-Math.sin(armPitch))));
+        const trail=Math.cos(arm-.62);
+        const bend=(run?1.28:.32)-(run?.15:.088)*trail;
+        const fore=armPitch-bend+.085*(trail-drive);
+        aimBone(elbow,hand,pos(elbow).add(v(-sign*(run?.25:.028-.048*trail),-Math.cos(fore),-Math.sin(fore))));
+        // Neutralise the idle wrist bend, then add a delayed, low-amplitude follow-through.
+        const finger=b['middle_01_'+side]||b['index_01_'+side];
+        if(finger)aimBone(hand,finger,pos(hand).add(pos(hand).sub(pos(elbow))));
+        rotateWorld(hand,v(1,0,0),.065*Math.sin(arm-.92));
+        rotateWorld(hand,v(0,1,0),sign*(.09+.052*Math.cos(arm-.9)));
       }
       for(const n of names)quats[n].push(...b[n].quaternion.toArray());
       pelvis.push(...b.pelvis.position.toArray());

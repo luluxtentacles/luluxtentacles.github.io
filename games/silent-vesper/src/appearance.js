@@ -101,8 +101,8 @@ export function describeAppearance(cast) {
     double:'double-breasted suit', heavy:'armoured uniform', assassin:'tactical jacket', sports: 'sportswear', tee: 'T-shirt', worker: 'workwear', buttonup: 'button-up shirt' })[look.outfit] || cast.garment || 'shirt';
   const head=cast.hair58?[cast.hair58+" hair",cast.tint58||({brown:"#52362c",grey:"#aaa",blonde:"#d5b885",black:"#211e20",dark:"#272223"})[cast.baseHair]]:headHair[cast.rocketbox];
   if(cast.fullBody&&outfits[cast.rocketbox]){
-    const outfit=outfits[cast.rocketbox],hair=head?.[0]||'';
-    return {gender,hair,garment:outfit,hairHex:head?.[1],clothingHex:swatch[outfit.split(' ')[0]],label:gender+' · '+[hair,outfit].filter(Boolean).join(', ')};
+    const outfit=cast.field?cast.field+' uniform':outfits[cast.rocketbox],hair=head?.[0]||'';
+    return {gender,hair,garment:outfit,hairHex:head?.[1],clothingHex:cast.fieldHex||swatch[outfit.split(' ')[0]],label:gender+' · '+[hair,outfit].filter(Boolean).join(', ')};
   }
   if(head)return {gender,hair:head[0],hairHex:head[1],garment,clothingHex:look.clothingTint||cast.jacketHex,
     label:gender+' · '+head[0]+', '+cast.jacket+' '+garment};

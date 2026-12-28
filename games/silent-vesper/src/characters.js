@@ -1,10 +1,10 @@
-import {fitRocketbox,trimSkin} from './rocketbox.js?v=body1';
+import {fitRocketbox,trimSkin} from './rocketbox.js?v=stride1';
 import {options,styled} from './style-options.js';
 import {detail,portraits,portraitTone,uniform,helmet} from './urban-cast.js?v=natural1';
 // V5 modular cast service: preloads the fitted character/weapon templates in
 // loadModels(), then spawns clones synchronously from createPersonRig().
 import * as THREE from 'three';
-import { buildGaitClips } from './gait.js?v=urban2';
+import { buildGaitClips } from './gait.js?v=stride1';
 import { ROLES, ARMED_ROLES, lookFor, fittedLook } from './cast-looks.js?v=sv107';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import { CHAR_SCALE, clamp } from './config.js?v=sv175';

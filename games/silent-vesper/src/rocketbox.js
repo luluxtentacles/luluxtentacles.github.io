@@ -3,6 +3,7 @@
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+import {fieldKit,choice} from './field-kit.js';
 import {roster,shades} from './roster58.js';
 import {paintHair,savedDye} from './hair58.js?v=body1';
 const expanded=new URLSearchParams(location.search).get('cast')==='58'||location.pathname.endsWith('/cast.html');
@@ -71,6 +72,10 @@ export async function fitRocketbox(person,cast,height,body){
      const a=at(source(side+'_'+n)),b=at(byName(k));
      const q=new T.Quaternion();
      if(next)q.setFromUnitVectors(at(source(side+'_'+next)).sub(a).normalize(),at(byName(limbs[next]+suff)).sub(b).normalize());
+     if(n==='Hand'){
+      const knuckle=source(side+'_Finger2');
+      if(knuckle)q.setFromUnitVectors(at(knuckle).sub(a).normalize(),b.clone().sub(at(byName('lowerarm'+suff))).normalize());
+     }
      offsets[k]=new T.Matrix4().compose(b,q,new T.Vector3(scale,scale,scale)).multiply(new T.Matrix4().makeTranslation(-a.x,-a.y,-a.z));
     }
    }
@@ -82,7 +87,20 @@ export async function fitRocketbox(person,cast,height,body){
    o.skeleton.bones.forEach((joint,i)=>{
     const k=key(joint.name),v=byName(k);
     bones.push(v);
-    inv.push(v.matrixWorld.clone().invert().multiply(offsets[k]||base).multiply(joint.matrixWorld).multiply(o.skeleton.boneInverses[i]));
+    // Finger joints share a hand driver. Curl each digit about its own knuckle
+    // in source space, keeping the wrist and thumb independent.
+    let bind=offsets[k]||base;
+    const digit=expanded&&joint.name.match(/^Bip01_([LR])_Finger([1-4])([12]?)$/);
+    if(digit){
+     const [,side,num,segment]=digit;
+     const pivot=at(source(side+'_Finger'+num));
+     const angle=(side==='L'?-1:1)*(.12+.036*Number(num)+.07*Number(segment));
+     const curl=new T.Matrix4().makeTranslation(...pivot.toArray())
+       .multiply(new T.Matrix4().makeRotationZ(angle))
+       .multiply(new T.Matrix4().makeTranslation(-pivot.x,-pivot.y,-pivot.z));
+     bind=bind.clone().multiply(curl);
+    }
+    inv.push(v.matrixWorld.clone().invert().multiply(bind).multiply(joint.matrixWorld).multiply(o.skeleton.boneInverses[i]));
    });
    const mesh=o.clone(false);
    mesh.name='Rocketbox_'+o.name;
@@ -100,6 +118,7 @@ export async function fitRocketbox(person,cast,height,body){
   if(expanded){
    root.userData.fullBody=true;
    cast.fullBody=true;
+   fieldKit(root,cast,choice(id,label));
    cast.baseHair=shades[label];
    if(!location.pathname.endsWith("/cast.html"))paintHair(root,cast,savedDye(id));
   }
