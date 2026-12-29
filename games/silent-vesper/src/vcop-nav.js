@@ -89,8 +89,9 @@ export function vcopFloorAt(layout, x, z, r = 0) {
   if(layout?.bay){
     for(let i=0;i<layout.scenes.length;i++){
       const {cam,east}=layout.scenes[i],u=east?z-cam.z:x-cam.x,d=east?x-cam.x:cam.z-z;
-      if(Math.abs(u)<=9-r&&d>=-4&&d<22)return {y:0,zone:i,transition:false};
+      if(Math.abs(u)<=(layout.helix&&i<3?3:9)-r&&d>=-4&&d<22)return {y:0,zone:i,transition:false};
     }
+    if(layout.helix)return null;
     if(Math.abs(x)<=9-r&&z>=-234&&z<=6)return {y:0,zone:0,transition:true};
     return null;
   }

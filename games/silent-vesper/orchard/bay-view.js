@@ -18,14 +18,30 @@ renderer.setPixelRatio(1);
 // Match the carriageway centreline, in metres.
 const rot=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),-Math.atan2(13.2,349.01));
 const origin=new T.Vector3(974.5,world.groundY(974.5,818,0),818);
+const helix=new URLSearchParams(location.search).get('route')==='helix';
+// SGWorld Helix control points, in the same order as the landmark mesh.
+const curve=new T.CatmullRomCurve3([[925.5,450.2],[937.1,480.3],[946.8,511],[953.9,545.2],[957.8,572],[959.3,599.1],[958,631.8],[952.1,661.6],[945,685.5],[935.5,709],[925,730]].map(([x,z])=>new T.Vector3(x,0,z)));
+function followBridge(cam){
+ const remaining=Math.max(0,66+cam.position.z),t=1-remaining/curve.getLength();
+ const dir=curve.getTangentAt(t);
+ rot.setFromAxisAngle(new T.Vector3(0,1,0),Math.atan2(-dir.x,-dir.z));
+ const p=curve.getPointAt(t);
+ p.y=.25+4*T.MathUtils.smoothstep(remaining,0,58);
+ camera.position.set(cam.position.x,cam.position.y,Math.min(0,66+cam.position.z)).applyQuaternion(rot).add(p);
+
+}
 let last=0;
 function renderBay(cam){
  const width=Math.min(1440,Math.round(view.clientWidth*Math.min(devicePixelRatio,1.25)));
  if(!width)return;
  const height=Math.round(width/cam.aspect);
  if(view.width!==width||view.height!==height)renderer.setSize(width,height,false);
- camera.position.copy(cam.position).applyQuaternion(rot).add(origin);
+ if(helix)followBridge(cam);else camera.position.copy(cam.position).applyQuaternion(rot).add(origin);
  camera.quaternion.copy(rot).multiply(cam.quaternion);
+ if(helix&&cam.position.z>-66){
+  const u=T.MathUtils.clamp((cam.position.z+66)/58,0,1);
+  camera.rotateX(-Math.atan(24*u*(1-u)/58));
+ }
  camera.aspect=cam.aspect;camera.fov=cam.fov;camera.zoom=cam.zoom;
  camera.updateProjectionMatrix();
  const now=performance.now();
@@ -45,11 +61,18 @@ export function* buildBay(scene,L){
  const shadow=paint(128,128,g=>{const r=g.createRadialGradient(64,64,1,64,64,64);r.addColorStop(0,'#0f1c28c0');r.addColorStop(1,'#0f1c2800');g.fillStyle=r;g.fillRect(0,0,128,128)});
  const shades=[];
  function shade(x,z,w,d){o.position.set(x,.031,z);o.rotation.set(-Math.PI/2,0,0);o.scale.set(w,d,1);o.updateMatrix();shades.push(o.matrix.clone())}
+ if(L.helix)buildWalk(scene);
  scene.userData.sharedCounters=[];
  for(const c of L.covers){
   const g=new T.Group();g.position.set(c.x,c.y,c.z);g.rotation.y=c.rot;scene.add(g);
   const panel=(w,h,d,y,color,x=0)=>{const m=new T.Mesh(cube,new T.MeshLambertMaterial({color}));m.scale.set(w,h,d);m.position.set(x,y,0);g.add(m)};
-  if(c.kind==='pillar'){
+  if(L.helix&&c.kind!=='pillar'){
+   const w=c.scene<3?1.42:2.04;
+   panel(w,.85,.62,.43,c.scene<3?0x334553:c.scene<6?0x886047:0x294043);
+   panel(w+.08,.09,.68,.9,c.scene<3?0xa8bcc6:brass);
+   for(const y of [.14,.72])panel(w+.02,.045,.64,y,brass);
+   panel(.26,.1,.65,.46,cream);
+  }else if(c.kind==='pillar'){
    panel(1.1,3.3,1.1,1.65,ink);panel(1.15,.15,1.15,3.28,brass);panel(1.13,.13,1.13,1.14,cream);
    panel(.77,1.65,1.13,2.24,sea);
   }else{
@@ -63,4 +86,89 @@ export function* buildBay(scene,L){
  const ground=new T.InstancedMesh(new T.PlaneGeometry(),new T.MeshBasicMaterial({map:shadow,transparent:true,depthWrite:false,opacity:.68}),shades.length);
  shades.forEach((m,i)=>ground.setMatrixAt(i,m));scene.add(ground);
  return {decor:[],updaters:[]};
+}
+
+function buildWalk(scene){
+ const stone=0xe0d3bc,gold=0xb48c51,trim=0x22363b,ivory=0xfff6e2;
+ const parts=[],o=new T.Object3D();
+ function box(x,y,z,w,h,d,color,angle=0){
+  o.position.set(x,y,z);o.scale.set(w,h,d);o.rotation.y=angle;o.updateMatrix();
+  parts.push([o.matrix.clone(),color]);
+ }
+ function sign(x,y,z,w,h,text,angle=0){
+  const map=paint(768,112,(g,W,H)=>{
+   g.fillStyle='#10272b';g.fillRect(0,0,W,H);g.fillStyle='#ffdfa2';g.textAlign='center';
+   g.font='56px Georgia';g.fillText(text,W/2,74,725);g.fillRect(4,103,760,2);
+  });
+  const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}));
+  m.position.set(x,y,z);m.rotation.y=angle;scene.add(m);
+ }
+ // The bridge opens onto the court, which doglegs into the arcade.
+ box(22,-.16,-85,68,.32,40,stone);
+ box(44,-.16,-132,24,.32,54,ivory);
+ for(let k=0;k<47;k++){
+  const z=-66-k*2;
+  box(k<20?22:44,.003,z,k<20?68:24,.006,.045,0xac9981);
+ }
+ for(let x=-10;x<56;x+=2)box(x,.003,x<32?-85:-112,.045,.006,x<32?40:94,0xb4a38e);
+ for(const side of [-1,1]){
+  for(let i=0;i<4;i++){
+   const x=side*8.7,z=-68-8*i;
+   if(side>0&&i>=2)continue;
+   box(x,.38,z,2,.76,4,trim);box(x,.96,z,1.9,.48,3.8,0x48673e);
+   box(x,2.85,z,.21,5.7,.21,gold);box(x,5.65,z,2,.14,.55,ivory);
+  }
+  for(let x=9;x<=29;x+=5){
+   box(x,3.25,-88+side*8,.38,6.5,.38,stone);
+   box(x,6.5,-88+side*5,4.98,.16,6,ivory);
+   box(x,6.36,-88+side*2,.1,.1,1,gold);
+  }
+  box(30,4,-88+side*7,1,8,6,trim);
+  box(30,3,-88+side*4,.6,6,.3,gold);
+ }
+ box(30,8.4,-88,1,7.2,21,trim);
+ sign(29.46,5.54,-88,12,1.32,'THE SHOPPES   /   MARINA BAY SANDS',-Math.PI/2);
+ sign(0,4,-99,10,1.4,'THE SHOPPES    →');
+ for(const x of [-4.9,4.9])box(x,1.72,-99.2,.16,3.44,.16,trim);
+ box(0,4,-99.2,10.3,1.6,.22,gold);
+ box(43,12,-118,27,.5,82,ivory);
+ box(43,6,-77,27,12,.4,trim);
+ for(let j=0;j<12;j++){
+  const x=30.9+2.2*j;
+  box(x,5.9,-76.7,2.1,11.3,.14,j%3?0x49717e:0x395460);
+  box(x-1.08,6,-76.54,.09,12,.16,gold);
+ }
+ for(const y of [.35,5,10.8,12])box(43,y,-76.48,27,.23,.32,stone);
+ sign(43,7.8,-76.25,19,2.7,'THE SHOPPES');
+ box(43,-2,-77,27,4,1,trim);
+ box(44,6,-158,24,12,.4,trim);
+ sign(44,4,-157.74,12,1.8,'M A R I N A   •   A T R I U M');
+ const brands=['AUREL','MIZU','CÔTE','SABLE','ORO','NOIR','VIA','LUMEN'];
+ for(const side of [-1,1]){
+  const x=44+side*9;
+  for(let i=0;i<8;i++){
+   const z=-83-10*i;
+   if(side<0&&i<2)continue;
+   box(x+side*3,5.9,z,.3,12,10,i%2?trim:0x675045);
+   box(x,4.85,z,.5,1.3,10,trim);
+   sign(x-side*.28,4.85,z,8,1.14,brands[(i+(side+1)*2)%8],-side*Math.PI/2);
+   box(x,3,z+4.8,.65,6,.48,gold);
+   for(let k=0;k<4;k++){
+    box(x+side*2.5,.6+k*.83,z,.8,.09,9,gold);
+    for(let j=0;j<10;j++)box(x+side*2.45,.91+k*.83,z-4+j*.87,.55,.5,.58,[0x95633c,stone,0xa34540,0x549494][(i+j+k)%4]);
+   }
+   box(x,5.8,z,3,.35,10,stone);box(x-side*1.4,6.48,z,.1,1,10,0x55797a);
+   box(x-side*1.4,7,z,.16,.08,10,gold);
+   box(x,9.5,z,1,5,10,0x665646);
+   box(x-side*.56,9,z,.18,3,8,0x304951);
+  }
+ }
+ for(let z=-80;z>-158;z-=3){
+  box(44,11.3,z,17,.22,.32,gold);
+  box(44,11.15,z,10,.12,.17,ivory);
+  for(const side of [-1,1])box(44+side*6,.01,z,.16,.02,3,gold);
+ }
+ const batch=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshLambertMaterial(),parts.length);
+ parts.forEach(([matrix,color],i)=>{batch.setMatrixAt(i,matrix);batch.setColorAt(i,new T.Color(color))});
+ scene.add(batch);
 }

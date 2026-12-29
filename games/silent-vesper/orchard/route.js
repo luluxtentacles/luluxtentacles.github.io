@@ -1,14 +1,15 @@
 import {skyline,cabin} from './sky.js?v=sky22';export {cabin};
-import {selectLeg} from './layout.js?v=bay1';
+import {selectLeg} from './layout.js?v=helix1';
 import {makeTestContract} from '../src/contracts.js?v=sv169';
 const section=new URLSearchParams(location.search).get('section'),bay=section==='bay',mrtOnly=bay||section==='station',ion=section==='ion'||mrtOnly;
+const helix=bay&&new URLSearchParams(location.search).get('route')==='helix';
 const other=mrtOnly?null:await import('./mission.js?v=1');
 export const build=ion?skyline:other?.build,officePath=other?.officePath,furnishing=other?.furnishing;
 export const clearTitle=bay?'Bay secured':ion?'Orchard secured':null;
-export const clearStory=bay?'The evacuation convoy can pass.':mrtOnly?'Orchard MRT is clear.':ion?'Meridian Tower secured.':null;
+export const clearStory=helix?'The Shoppes are secure.':bay?'The evacuation convoy can pass.':mrtOnly?'Orchard MRT is clear.':ion?'Meridian Tower secured.':null;
 const preview=ion&&!mrtOnly&&new URLSearchParams(location.search).get('roof')==='1';
-const title=bay?'Marina Bay · Roadblock':preview?'ION Sky · Meridian Tower':mrtOnly?'Orchard MRT':'Newton → ION Sky';
-const objective=bay?'Push north along Bayfront Avenue and clear three roadblocks for the convoy. Protect the bystanders.':preview?'Identify the contract and protect the guests at Meridian Tower.':mrtOnly?'Descend from Orchard Xchange to the island platform.':'Board at Newton, clear three carriages and exit at Orchard. Fight through Food Opera to ION Art on Level 4 and take the lift to the rooftop.';
+const title=helix?'Helix Bridge → The Shoppes':bay?'Marina Bay · Roadblock':preview?'ION Sky · Meridian Tower':mrtOnly?'Orchard MRT':'Newton → ION Sky';
+const objective=helix?'Cross the Helix, turn through the plaza and clear the atrium. Watch the shop entrances and protect civilians.':bay?'Push north along Bayfront Avenue and clear three roadblocks for the convoy. Protect the bystanders.':preview?'Identify the contract and protect the guests at Meridian Tower.':mrtOnly?'Descend from Orchard Xchange to the island platform.':'Board at Newton, clear three carriages and exit at Orchard. Fight through Food Opera to ION Art on Level 4 and take the lift to the rooftop.';
 if(ion){
  document.querySelector('.hud-contract-k').textContent='location';
  document.title='Silent Vesper · '+title;
@@ -22,7 +23,7 @@ export function contract(difficulty){
  const c=makeTestContract('TPLATFORM','a',difficulty);
  Object.assign(c,{testMode:false,title,place:title,storyIn:objective,storyOut:clearStory});
  const w=c.waves[0];
- Object.assign(w,{locationTitle:title,stageAreaLabel:bay?'Stage 1 / 3':mrtOnly?'MRT 1 / 3':'Newton 1 / 3',objective,objectiveShort:bay?'Clear Bayfront Avenue':mrtOnly?'Clear Orchard MRT':'Board at Newton',objectives:[objective],note:objective,time:bay?510:mrtOnly?155:960});
+ Object.assign(w,{locationTitle:title,stageAreaLabel:bay?'Stage 1 / 3':mrtOnly?'MRT 1 / 3':'Newton 1 / 3',objective,objectiveShort:helix?'Reach the atrium':bay?'Clear Bayfront Avenue':mrtOnly?'Clear Orchard MRT':'Board at Newton',objectives:[objective],note:objective,time:bay?510:mrtOnly?155:960});
  if(!mrtOnly)connect(c,difficulty);
  return c;
 }

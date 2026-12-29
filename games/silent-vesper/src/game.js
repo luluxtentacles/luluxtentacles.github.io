@@ -3228,6 +3228,7 @@ function safePost(L,i,p){
  return forward>=4.5&&Math.hypot(p.x-eye.x,p.z-eye.z)>=5;
 }
 function orchardStage(L,i){
+ if(L.helix)return ['Helix','Plaza','Shoppes'][Math.floor(i/3)]+' · '+(i%3+1)+' / 3';
  if(L.bay)return 'Bay '+(1+Math.floor(i/3))+' / 3 · Area '+(i%3+1)+' / 3';
  if(L.newton)return 'Newton   '+(i+1)+' / 3';
  if(L.ascent)return i<3?'MRT   '+(i+1)+' / 3':'ION   '+Math.ceil((i-2)/2)+' / 3';
@@ -3237,7 +3238,7 @@ function orchardStage(L,i){
 function vcopBackupEntry(ch, lay, sceneIdx) {
   if(lay.bay){
     const n=(ch.vcopReserveOrder-1)%3;
-    return {...lay.scenes[sceneIdx].entries[n],kind:n===2?'back':'side'};
+    return {...lay.scenes[sceneIdx].entries[n],kind:n===2||(lay.helix&&sceneIdx<3)?'back':'side'};
   }
   if(lay.ion){
     const stage=sceneIdx+(lay.mrtOnly?3:0), cam=lay.scenes[sceneIdx].cam;
@@ -3540,7 +3541,7 @@ function tryReleaseVcopReserves(roadIdx){
  if(capacity<=0||active.some(c=>c.openingHidden))return 0;
  const candidate=crew.filter(c=>c.vcopReserve&&!c.vcopReleased&&(c.entryRetry||0)<=S.clock).sort((a,b)=>a.vcopReserveOrder-b.vcopReserveOrder)[0];
  if(!candidate)return 0;
- const released=releaseVcopReserve(candidate)?1:0;S.nextEntryAt=S.clock+(released?.65+Math.random()*.85:.9);return released;
+ const released=releaseVcopReserve(candidate)?1:0;S.nextEntryAt=S.clock+(released ? (S.wave.arcadeLayout?.helix ? .37+Math.random()*.42 : .65+Math.random()*.85) : .9);return released;
 }
 function queueVcopReserveRelease(roadIdx){if(S.wave?.mode==='vcop')S.reserveReleasePending=Number.isInteger(roadIdx)?roadIdx:(S.road?.idx||0);}
 function pumpVcopReserveRelease(){
