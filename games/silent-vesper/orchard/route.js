@@ -1,12 +1,12 @@
-import {skyline,cabin} from './sky.js?v=field1';export {cabin};
-import {selectLeg} from './layout.js?v=field1';
+import {skyline,cabin} from './sky.js?v=flight1';export {cabin};export {mountFlight} from './sky.js?v=flight1';
+import {selectLeg} from './layout.js?v=flight1';
 import {makeTestContract} from '../src/contracts.js?v=sv169';
 const section=new URLSearchParams(location.search).get('section'),bay=section==='bay',mrtOnly=bay||section==='station',ion=section==='ion'||mrtOnly;
 const helix=bay&&new URLSearchParams(location.search).get('route')==='helix';
 const other=mrtOnly?null:await import('./mission.js?v=1');
 export const build=ion?skyline:other?.build,officePath=other?.officePath,furnishing=other?.furnishing;
 export const clearTitle=bay?'Bay secured':ion?'Orchard secured':null;
-export const clearStory=helix?'The Shoppes are secure.':bay?'The evacuation convoy can pass.':mrtOnly?'Orchard MRT is clear.':ion?'Meridian Tower secured.':null;
+export const clearStory=helix?'The Shoppes are secure.':bay?'The evacuation convoy can pass.':mrtOnly?'Orchard MRT is clear.':ion?'Meridian Tower and the air operation are secure.':null;
 const preview=ion&&!mrtOnly&&new URLSearchParams(location.search).get('roof')==='1';
 const title=helix?'Helix Bridge → The Shoppes':bay?'Marina Bay · Roadblock':preview?'ION Sky · Meridian Tower':mrtOnly?'Orchard MRT':'Newton → ION Sky';
 const objective=helix?'Cross the Helix, turn through the plaza and clear the atrium. Watch the shop entrances and protect civilians.':bay?'Push north along Bayfront Avenue and clear three roadblocks for the convoy. Protect the bystanders.':preview?'Identify the contract and protect the guests at Meridian Tower.':mrtOnly?'Descend from Orchard Xchange to the island platform.':'Board at Newton, clear three carriages and exit at Orchard. Fight through Food Opera to ION Art on Level 4 and take the lift to the rooftop.';
@@ -43,7 +43,15 @@ function connect(c,difficulty){
  }
  const roof=other.contract(difficulty).waves[2];
  Object.assign(roof,{skyLift:true,locationTitle:'ION Sky · Meridian Tower',stageAreaLabel:'Rooftop',vantage:{...roof.vantage,look:{x:0,y:66.5,z:-12},name:'ION Sky'}});
- const waves=preview?[roof]:[first,train,last,roof];
+ const choice=new URLSearchParams(location.search).get('flight');
+ const code=choice==='insert'?'TROOF':choice==='convoy'?'TAIRROAD':'THELICHASE';
+ const air=makeTestContract(code,'a',difficulty).waves;
+ for(const [i,w] of air.entries()){
+  w.sgFlight=code;w.sgPickup=i===0;w.stageAreaLabel=i?'Landing':code==='TROOF'?'Insertion':code==='TAIRROAD'?'Convoy':'Air battle';
+  if(w.missionLayout)w.missionLayout.sgFlight=true;
+  if(w.arcadeLayout)w.arcadeLayout.sgFlight=true;
+ }
+ const waves=preview?[roof,...air]:[first,train,last,roof,...air];
  if(preview){roof.skyLift=false;c.location=roof.location;c.rangeMin=roof.rangeMin;c.rangeMax=roof.rangeMax}
- Object.assign(c,{waves,routeVantageOrder:preview?[2]:[0,0,0,2],routeLocations:waves.map(w=>w.location),routeTitles:waves.map(w=>w.locationTitle),routeVantages:waves.map(w=>w.vantage.name),modeOrder:waves.map(w=>w.mode),modes:waves.map(w=>w.mode)});
+ Object.assign(c,{waves,routeVantageOrder:waves.map(w=>w===roof?2:0),routeLocations:waves.map(w=>w.location),routeTitles:waves.map(w=>w.locationTitle),routeVantages:waves.map(w=>w.vantage.name),modeOrder:waves.map(w=>w.mode),modes:waves.map(w=>w.mode)});
 }

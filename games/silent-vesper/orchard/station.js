@@ -1,6 +1,6 @@
-import {cabin} from './sky.js?v=field1';
-import {buildVcopStageSteps as standard} from '../src/vcop-stage.js?v=sky22';
-const bayView=new URLSearchParams(location.search).get('section')==='bay'?await import('./bay-view.js?v=field1'):null;
+import {cabin} from './sky.js?v=flight1';
+import {buildVcopStageSteps as standard} from '../src/vcop-stage.js?v=flight1';
+const bayView=new URLSearchParams(location.search).get('section')==='bay'?await import('./bay-view.js?v=flight1'):null;
 const mall=['ion','station'].includes(new URLSearchParams(location.search).get('section'))?await import('./ion-gallery.js?v=sky22'):null;
 import * as T from 'three';
 export function* buildVcopStageSteps(scene,loc,layout){
@@ -8,7 +8,7 @@ export function* buildVcopStageSteps(scene,loc,layout){
  if(layout.ascent){
   scene.userData.skyDoors=cabin(scene,0,36,208.5,1);scene.userData.skyDoors(0);
  }
- if(layout.train)return yield* standard(scene,loc,layout);
+ if(layout.train||layout.sgFlight)return yield* standard(scene,loc,layout);
  const root=new T.Group();root.position.z=12;scene.add(root);
  const steel=0x83969e,ink=0x182b37,ice=0xd3deda,red=0xb92639,gold=0xffbf41,light=0xf3ffff;
  const geo=new T.BoxGeometry(),dummy=new T.Object3D(),pieces=[];

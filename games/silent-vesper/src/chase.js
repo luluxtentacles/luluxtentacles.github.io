@@ -123,9 +123,9 @@ export function stepChase(S, dt) {
     }
     if(ch.arrivalT!=null&&!ch.chaseRetreating){ch.arrivalT+=dt;z-=Math.max(0,1-ch.arrivalT/3.0)**2*31;}
     ch.roadParamZ=z;ch.roadLane=clamp((ch.chaseLane||0)+sway,-7.2,7.2);
-    const pose=chaseRoadPose(z,elapsed,ch.roadLane,!!S.wave.forwardChase),yaw=pose.yaw;
+    const pose=S.wave.sgFlight&&window.sgLane?window.sgLane(z,elapsed,ch.roadLane):chaseRoadPose(z,elapsed,ch.roadLane,!!S.wave.forwardChase),yaw=pose.yaw;
     ch.x=pose.x;
-    ch.z=pose.z;ch.y=Number.isFinite(ch.baseY)?ch.baseY:0;ch.faceY=(S.wave.forwardChase?0:Math.PI)+yaw+Math.cos(t*.65)*.045;
+    ch.z=pose.z;ch.y=(Number.isFinite(ch.baseY)?ch.baseY:0)+(pose.y||0);ch.faceY=(S.wave.forwardChase?0:Math.PI)+yaw+Math.cos(t*.65)*.045;
     syncChaseCar(ch);
     if(ch.carMesh)for(const w of ch.carMesh.userData.wheels){w.spin.rotation.x-=(S.wave.forwardChase?1:-1)*dt*26/w.radius;if(w.front)w.pivot.rotation.y=yaw*.4;}
   }

@@ -1717,7 +1717,8 @@ function applyLocation(locId, wave) {
   scopeCam.updateMatrixWorld(true);
   const entry = machineEntry || (chaseMode ? CHASE_SCENE : ((S.arcadeView || wave?.missionLayout) ? VCOP_SCENES[locId] : ensureWorldScene(locId)));
   scene = entry.scene;
-  prepareEnvironmentSky(scene,wave,locId);
+  if(wave?.sgFlight)glasshouse.mountFlight(scene,wave);
+  else prepareEnvironmentSky(scene,wave,locId);
   worldRef = { decor: entry.decor, updaters: entry.updaters || [] };
   if (renderPassW) renderPassW.scene = scene;
   if (renderPassL) renderPassL.scene = scene;
@@ -2145,7 +2146,7 @@ function positionPlayerCoverProp() {
   // barricade / pillar / car frame can never clip across the shooting view.
   applyCoverFade(g, fade);
   if (!g.visible) return;
-  if (parked && !on) {
+  if ((parked && !on) || (S.wave?.location==='glasshouse' && S.baseCam && S.baseLook)) {
     const ax = S.baseLook.x - S.baseCam.x, az = S.baseLook.z - S.baseCam.z, al = Math.hypot(ax, az) || 1;
     g.position.set(S.baseCam.x, S.wave?.mode === 'chase' ? 0 : S.baseCam.y - 1.62, S.baseCam.z);
     g.rotation.y = Math.atan2(ax / al, az / al);
@@ -2154,7 +2155,9 @@ function positionPlayerCoverProp() {
   const fx = LOOK_V.x - CAM_V.x, fz = LOOK_V.z - CAM_V.z;
   const fl = Math.hypot(fx, fz) || 1;
   const chase = !!(S.wave && S.wave.mode === 'chase');
-  g.position.set(CAM_V.x, chase ? 0 : CAM_V.y - 1.62, CAM_V.z);
+  // The downward insertion angle intersects the standard level-flight sill.
+  const sill=S.wave?.sgFlight&&S.wave?.airborne&&!chase ? .68 : 0;
+  g.position.set(CAM_V.x, chase ? 0 : CAM_V.y - 1.62 - sill, CAM_V.z);
   g.rotation.y = Math.atan2(fx / fl, fz / fl);
 }
 
@@ -5014,7 +5017,7 @@ function advanceAfterResolve() {
     // Never rebuild the entire rail synchronously in the click handler. A
     // failed/unsupported prebuild takes a short fade into the already-streamed
     // destination instead of freezing the main thread.
-    if(S.contract.waves[nextIdx]?.skyLift)startRail(nextIdx,{});
+    if(S.contract.waves[nextIdx]?.sgPickup||S.contract.waves[nextIdx]?.skyLift)startRail(nextIdx,{});
     else commitSafeRailFallback(nextIdx);
     return;
   }
@@ -5062,6 +5065,7 @@ function* buildRailSteps(nextIdx, opts) {
   if (!nextWave) return null;
   const toCam = new THREE.Vector3(nextWave.vantage.cam.x, nextWave.vantage.cam.y, nextWave.vantage.cam.z);
   const toLook = new THREE.Vector3(nextWave.vantage.look.x, nextWave.vantage.look.y, nextWave.vantage.look.z);
+  if(nextWave.sgPickup&&!opts.intro)return {sgPickup:true,nextIdx,toCam,toLook};
   if(nextWave.skyLift&&!opts.intro)return {skyLift:true,nextIdx,toCam,toLook};
   if (opts.intro || nextWave.location==='glasshouse') return {intro:true, nextIdx, toCam, toLook, opts};
   const fromWave=opts.fromWave||S.wave,oldCam=CAM_V.clone(),oldLook=LOOK_V.clone();
@@ -5095,6 +5099,12 @@ function* buildRailSteps(nextIdx, opts) {
 // Apply a prepared rail descriptor. The heavy geometry already exists, so the
 // commit frame swaps state only — no stall at the click.
 function commitRailDescriptor(d) {
+  if(d.sgPickup){
+    releasePeekInputs();clearEnemyTracers();
+    const heli=buildInsertionHelicopter();scene.add(heli);
+    S.rail={...d,t:0,dur:8,mode:'pickup',heli,start:CAM_V.clone(),dir:LOOK_V.clone().sub(CAM_V).normalize(),fade:0,title:'ION SKY',sub:'Roof pickup'};
+    S.transition=0;setPhase('playing');sfxRail();return;
+  }
   if(d.skyLift){
     releasePeekInputs();clearEnemyTracers();
     S.rail={...d,t:0,dur:6.6,mode:'skyLift',fade:0,start:CAM_V.clone(),doors:scene.userData.skyDoors,title:'ION SKY',sub:'Express lift · Rooftop'};
@@ -7528,7 +7538,29 @@ function update(dt) {
     r.t += dt;
     const k = clamp(r.t / r.dur, 0, 1);
     let camPos, yawDir;
-    if(r.mode==='skyLift'){
+    if(r.mode==='pickup'){
+      const ease=(a,b)=>THREE.MathUtils.smoothstep(k,a,b);
+      const land=ease(0,.46),board=ease(.44,.73),lift=ease(.74,1);
+      const h=r.heli;
+      h.position.set(-7+(1-land)*22,66.04+13*(1-land)+28*lift,144-16*(1-land)-21*lift);
+      h.rotation.z=.08*Math.sin(land*Math.PI);h.rotation.x=-.12*lift;
+      if(h.userData.rotor)h.userData.rotor.rotation.y+=dt*34;
+      if(h.userData.tailRotor)h.userData.tailRotor.rotation.x+=dt*49;
+      const door=h.getObjectByName('door_RL');
+      if(door)door.position.z=.42-.98*ease(.32,.46);
+      const shade=scene.userData.padShade;
+      if(shade)shade.material.opacity=.55*land*(1-lift);
+      const seat=h.position.clone().add(new THREE.Vector3(-.27,1.65,0));
+      camPos=r.start.clone().lerp(seat,board);
+      const face=h.position.clone().add(new THREE.Vector3(0,1.45,0)).sub(camPos).normalize();
+      yawDir=r.dir.clone().lerp(face,ease(0,.23)).lerp(new THREE.Vector3(-1,-.16,0),ease(.54,.72)).normalize();
+      r.fade=ease(.94,1);
+      if(k>=1){
+        h.removeFromParent();S.waveIdx=r.nextIdx;
+        loadWave(S.contract.waves[r.nextIdx],{keepClock:false});
+        S.rail=r;r.fade=0;camPos=r.toCam;yawDir=r.toLook.clone().sub(camPos).normalize();
+      }
+    }else if(r.mode==='skyLift'){
       if(k>=.54&&!r.switched){
         S.waveIdx=r.nextIdx;loadWave(S.contract.waves[r.nextIdx],{keepClock:true});
         S.rail=r;r.switched=true;r.doors=glasshouse.cabin(scene,-16,66.13,149,-1);
@@ -7912,7 +7944,7 @@ function update(dt) {
       if(S.wave?.mode==='chase'&&p.carGunner&&p.detached){
         if(p.corpseRoadZ==null){p.corpseRoadZ=Number.isFinite(p.deathRoadZ)?p.deathRoadZ:p.z;p.corpseLane=Number.isFinite(p.deathLane)?p.deathLane:p.x;p.corpseAge=0;}
         p.corpseAge+=dt;p.corpseRoadZ+=(S.wave.forwardChase?1:-1)*27.5*dt;
-        const pose=chaseRoadPose(p.corpseRoadZ,S.chaseElapsed||S.waveT,p.corpseLane,!!S.wave.forwardChase);
+        const pose=S.wave.sgFlight&&window.sgLane?window.sgLane(p.corpseRoadZ,S.chaseElapsed,p.corpseLane):chaseRoadPose(p.corpseRoadZ,S.chaseElapsed||S.waveT,p.corpseLane,!!S.wave.forwardChase);
         p.x=pose.x;p.y=.025;p.z=pose.z;
         if(p.corpseAge>4||p.corpseRoadZ>85||p.corpseRoadZ<-140){if(p.rig)p.rig.root.visible=false;continue;}
       }
@@ -9189,7 +9221,7 @@ function render() {
   if (lensEl) lensEl.style.display = showScope ? '' : 'none';
   if (rendererW && scene) {
     scene.userData.renderBay?.(wideCam);
-    scene.userData.renderOrchard?.(scene,wideCam);
+    scene.userData.renderOrchard?.(scene,wideCam,S.chaseElapsed||0);
     if (composerW) composerW.render();
     else rendererW.render(scene, wideCam);
     // Capture once while WebGL's drawing buffer is valid. Match the exit

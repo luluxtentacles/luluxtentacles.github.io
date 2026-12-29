@@ -1,4 +1,4 @@
-import {fieldCover} from './field.js?v=field1';
+import {fieldCover} from './field.js?v=flight1';
 import * as T from 'three';
 const view=document.createElement('canvas');
 view.id='view';
@@ -6,7 +6,8 @@ view.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-eve
 document.getElementById('stage').prepend(view);
 window.vesperCombat=true;
 window.vesperStop='03501';
-await import('./sg/assets/open-DUDOBUkd.js?v=sg2');
+window.sgDeck=new URLSearchParams(location.search).get('route')==='helix';
+await import('./sg/assets/open-DUDOBUkd.js?v=flight1');
 const deadline=performance.now()+90000;
 while(!window.__ready){
  if(performance.now()>deadline)throw Error('SGWorld startup timed out');
@@ -20,16 +21,9 @@ renderer.setPixelRatio(1);
 const rot=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),-Math.atan2(13.2,349.01));
 const origin=new T.Vector3(974.5,world.groundY(974.5,818,0),818);
 const helix=new URLSearchParams(location.search).get('route')==='helix';
-// SGWorld Helix control points, in the same order as the landmark mesh.
-const curve=new T.CatmullRomCurve3([[925.5,450.2],[937.1,480.3],[946.8,511],[953.9,545.2],[957.8,572],[959.3,599.1],[958,631.8],[952.1,661.6],[945,685.5],[935.5,709],[925,730]].map(([x,z])=>new T.Vector3(x,0,z)));
-function followBridge(cam){
- const remaining=Math.max(0,66+cam.position.z),t=1-remaining/curve.getLength();
- const dir=curve.getTangentAt(t);
- rot.setFromAxisAngle(new T.Vector3(0,1,0),Math.atan2(-dir.x,-dir.z));
- const p=curve.getPointAt(t);
- p.y=.25+4*T.MathUtils.smoothstep(remaining,0,58);
- camera.position.set(cam.position.x,cam.position.y,Math.min(0,66+cam.position.z)).applyQuaternion(rot).add(p);
-
+if(helix){
+ rot.setFromAxisAngle(new T.Vector3(0,1,0),Math.atan2(30,-68));
+ origin.set(925,.25,730).sub(new T.Vector3(0,0,-66).applyQuaternion(rot));
 }
 let last=0;
 function renderBay(cam){
@@ -37,12 +31,8 @@ function renderBay(cam){
  if(!width)return;
  const height=Math.round(width/cam.aspect);
  if(view.width!==width||view.height!==height)renderer.setSize(width,height,false);
- if(helix)followBridge(cam);else camera.position.copy(cam.position).applyQuaternion(rot).add(origin);
+ camera.position.copy(cam.position).applyQuaternion(rot).add(origin);
  camera.quaternion.copy(rot).multiply(cam.quaternion);
- if(helix&&cam.position.z>-66){
-  const u=T.MathUtils.clamp((cam.position.z+66)/58,0,1);
-  camera.rotateX(-Math.atan(24*u*(1-u)/58));
- }
  camera.aspect=cam.aspect;camera.fov=cam.fov;camera.zoom=cam.zoom;
  camera.updateProjectionMatrix();
  const now=performance.now();

@@ -114,6 +114,15 @@ export function skyline(scene){
  for(let x=-12;x<=12;x++)box(x,78,-13,.24,4.4,.54,slate);
  box(0,80.4,-18,27,.55,13,stone);
  box(-16,65.8,148,32,.66,20,0x808c95);
+ const ring=new T.Mesh(new T.RingGeometry(4.85,5.05,72),new T.MeshBasicMaterial({color:0xf4d378}));
+ ring.rotation.x=-Math.PI/2;ring.position.set(-7,66.15,144);scene.add(ring);
+ for(const x of [-8.2,-5.8])box(x,66.15,144,.43,.025,3.9,0xe9e6cc);
+ box(-7,66.15,144,2.4,.025,.48,0xe9e6cc);
+ const c=document.createElement('canvas');c.width=c.height=128;
+ const ctx=c.getContext('2d'),rad=ctx.createRadialGradient(64,64,0,64,64,64);
+ rad.addColorStop(0,'#121820');rad.addColorStop(1,'#12182000');ctx.fillStyle=rad;ctx.fillRect(0,0,128,128);
+ const shade=new T.Mesh(new T.PlaneGeometry(5,9),new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true,opacity:0,depthWrite:false}));
+ shade.rotation.x=-Math.PI/2;shade.position.set(-7,66.18,144);shade.raycast=()=>{};scene.add(shade);scene.userData.padShade=shade;
  box(-16,66.39,138,32,.55,.48,slate);
  for(let i=-31;i<0;i+=2)box(i,66.7,138,1.98,.11,.58,trim);
  for(const x of [-31,-1])box(x,66.6,148,.45,1,20,stone);
@@ -171,7 +180,7 @@ if(params.get('section')==='ion'){
   }
   return landmark('meridian','Meridian Tower',-2396,-1279,115,[172518510,172518508],build,build);
  };
- await import('./sg/assets/open-DUDOBUkd.js?v=field1');
+ await import('./sg/assets/open-DUDOBUkd.js?v=flight1');
  const until=performance.now()+90000;
  while(!window.__ready){
   if(performance.now()>until)throw Error('Orchard streaming timed out');
@@ -207,5 +216,69 @@ if(params.get('section')==='ion'){
   back.position.set(0,0,-dist).applyQuaternion(orient).add(base);
   const stats=window.__open.stream.stats;
   next=now+(stats.queue||stats.inflight?450:12000);
+ };
+}
+
+// Use one moving reference frame for the camera and all convoy vehicles.
+function convoyFrame(world){
+ const route=world.routes.find(r=>String(r.id)==='106');
+ const points=[],ds=[];let len=0;
+ route.pathEdges.forEach((id,index)=>{
+  const path=world.edges[id].pts;
+  for(let j=0;j<path.length;j+=3){
+   const i=route.pathDirs[index]>0?j:path.length-j-3;
+   const p=new T.Vector3(path[i],path[i+1],path[i+2]);
+   const distance=points.length?points.at(-1).distanceTo(p):0;
+   if(points.length&&distance<.01)continue;
+   len+=distance;points.push(p);ds.push(len);
+  }
+ });
+ function at(d){
+  let l=0,r=ds.length-1;
+  while(l+1<r){const m=(l+r)>>1;if(ds[m]<d)l=m;else r=m}
+  return points[l].clone().lerp(points[r],(d-ds[l])/(ds[r]-ds[l]||1));
+ }
+ const yaw=d=>{const v=at(d+7).sub(at(d-7));return Math.atan2(-v.x,-v.z)};
+ const axis=new T.Vector3(0,1,0);
+ // Keep the chase inside the authored road even with bonus time.
+ const meter=t=>180+(len-310)*Math.tanh(t*14/(len-310));
+ window.sgLane=(z,t,lane)=>{
+  const s=meter(t),d=s-z,a=yaw(d);
+  const v=at(d).sub(at(s)).add(new T.Vector3(lane*.76,0,0).applyAxisAngle(axis,a)).applyAxisAngle(axis,-yaw(s));
+  return {x:v.x,z:v.z,y:v.y,yaw:Math.atan2(Math.sin(a-yaw(s)),Math.cos(a-yaw(s)))};
+ };
+ return t=>({base:at(meter(t)),angle:yaw(meter(t))});
+}
+export function mountFlight(scene,wave){
+ if(scene.userData.airMounted)return;
+ scene.userData.airMounted=true;
+ scene.getObjectByName('night-sky')?.removeFromParent();
+ const {camera,renderer,world}=window.__open;
+ const convoy=wave.airConvoy,insert=wave.sgFlight==='TROOF';
+ if(!insert)for(const child of scene.children)if(!child.isLight)child.visible=false;
+ scene.fog=null;
+ const frame=convoy?convoyFrame(world):null;
+ const center=wave.airborne?.center||wave.missionLayout?.rooms[0].center;
+ const base=insert?new T.Vector3(-2035-center.x,120-wave.missionLayout.rooms[0].floorY,-1190-center.z):new T.Vector3(-2224,165,-1220);
+ const buffer=document.createElement('canvas');buffer.width=1152;buffer.height=648;
+ const map=new T.CanvasTexture(insert?buffer:renderer.domElement);
+ const sky=new T.Mesh(new T.PlaneGeometry(),new T.MeshBasicMaterial({map,fog:false,depthWrite:false,toneMapped:false}));
+ if(insert){sky.renderOrder=-10000;sky.raycast=()=>{};sky.userData.sightIgnore=true;scene.add(sky)}map.colorSpace=T.SRGBColorSpace;
+ map.generateMipmaps=false;map.minFilter=T.LinearFilter;
+ const rotation=new T.Quaternion(),axis=new T.Vector3(0,1,0);
+ let last=performance.now();
+ scene.userData.renderOrchard=(sc,cam,t)=>{
+  const f=frame?.(t);rotation.setFromAxisAngle(axis,f?.angle||0);
+  camera.position.copy(cam.position).applyQuaternion(rotation).add(f?.base||base);
+  camera.quaternion.copy(rotation).multiply(cam.quaternion);
+  camera.fov=cam.fov;camera.aspect=cam.aspect;camera.zoom=cam.zoom;camera.updateProjectionMatrix();
+  const now=performance.now();window.drawBay(Math.min(.05,(now-last)/1000));last=now;
+  if(insert){
+   buffer.getContext('2d').drawImage(renderer.domElement,0,0,buffer.width,buffer.height);
+   const d=400,h=2*d*Math.tan(cam.fov*Math.PI/360)/cam.zoom;
+   sky.scale.set(h*cam.aspect,h,1);sky.quaternion.copy(cam.quaternion);
+   sky.position.set(0,0,-d).applyQuaternion(cam.quaternion).add(cam.position);
+  }else sc.background=map;
+  map.needsUpdate=true;
  };
 }

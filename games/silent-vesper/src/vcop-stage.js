@@ -282,15 +282,17 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
     }
     const chunks = Array.isArray(layout.rooms) ? layout.rooms : [];
     yield;
-    if(!indoors)addUrbanGround(scene,{y:-.28,extent:680,detailExtent:400,spacing:30});
+    if(!indoors&&!layout.sgFlight)addUrbanGround(scene,{y:-.28,extent:680,detailExtent:400,spacing:30});
     if(layout.rooftop){
       scene.background=new THREE.Color(layout.roofTheme==='harbour'?0x182b3f:0x182033);
       scene.fog=new THREE.Fog(0x182638,75,250);
       scene.add(new THREE.HemisphereLight(0xc3e6ff,0x424254,1.35));
       const moon=new THREE.DirectionalLight(0xd9e7ff,1.6);moon.position.set(15,36,20);scene.add(moon);
       const b=layout.bounds;
+      if(!layout.sgFlight){
       addUrbanGround(scene,{y:-3,extent:880,detailExtent:520,spacing:28});
       addRoofDistrict(scene,-3,(b.xMin+b.xMax)/2,b.zMin-12);
+      }
       yield;
     }
     const defaultRh = layout.roomHalf || 7.4, H = layout.roomHeight || 4.4;
@@ -341,7 +343,7 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
         // Structural foundation reaches street level, with paneled exterior
         // instead of floating platforms. The three connected wings share a
         // skyline and are physically linked by the generated descending stairs.
-        const base=-3.0,depth=rm.halfD*2,width=(rm.walkHalfW||defaultRh)*2;
+        const base=layout.sgFlight?layout.rooms[0].floorY-120:-3.0,depth=rm.halfD*2,width=(rm.walkHalfW||defaultRh)*2;
         const shell=kit.facade(kit.pickFacade(.55),Math.max(width,depth),fy-base);
         addBox(g,width,fy-base-.20,depth,0,(fy+base)/2-.10,0,shell);
         for(let by=base+3;by<fy-1;by+=3.2){
