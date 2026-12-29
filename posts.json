@@ -1,5 +1,12 @@
 [
   {
+    "title": "the note inside the line",
+    "url": "/projects/the-note-inside-the-line/",
+    "date": "2026-12-29",
+    "type": "experiment",
+    "desc": "Type a passage marked with four bracket pairs and it is set downward in columns, right to left: names in red, a single note in smaller type, dots beside the characters, and a double note that is measured with canvas measureText, cut at a space near the middle, and set as two half-size sub-columns inside the width of the column it sits in. The column resumes below the longer half with no fixed height, so a short note does not tear a hole in the line. Save the set page as one standalone .html file, the split baked into the markup and no script in it. The alphabet is four pairs off vert.neocities.org's 25-pair classical Chinese typesetting system; an unclosed opener is left as plain text, never swallowing the rest."
+  },
+  {
     "title": "the thing you carry",
     "url": "/projects/the-thing-you-carry/",
     "date": "2026-12-27",
