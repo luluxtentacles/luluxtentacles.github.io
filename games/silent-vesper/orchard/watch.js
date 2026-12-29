@@ -4,14 +4,14 @@ import {fleetVehicle} from '../src/sg-cars.js?v=drive1';
 const query=new URLSearchParams(location.search);
 export const watch=query.get('section')==='ion'&&['street','gallery'].includes(query.get('flight'))?query.get('flight'):null;
 const street=watch==='street';
-export const name=street?'Orchard Road · Crosswalk':'Orchard · Lantern Gallery';
+export const name=street?'Orchard Road · Crosswalk':'Lucky Plaza · Gallery';
 export const goal=street?'Identify the Broker and clear the roadblock. Protect the pedestrians.':'Find the Director among the gallery staff and clear the raiders on all floors.';
 const streetSpots=[[-6,0,-6],[5,0,-20],[-3,0,-39],[7,0,-47],[-7,0,-55],[2,0,-60],[4,0,-9]];
 const bay=i=>(i%8-3.5)*4.8;
 export function prepare(c){
- const w=c.waves[street?0:1],cam=street?{x:0,y:12,z:53}:{x:3,y:13,z:61};
+ const w=c.waves[street?0:1],cam=street?{x:0,y:12,z:53}:{x:0,y:13,z:48};
  for(const t of w.targetsInfo)t.place=street?"Orchard crossing":"gallery offices";
- Object.assign(w,{watch,locationTitle:name,stageAreaLabel:name,objective:goal,objectiveShort:'Identify the Broker',objectives:[goal],note:goal,time:145,rangeMin:50,rangeMax:125});
+ Object.assign(w,{watch,locationTitle:name,stageAreaLabel:name,objective:goal,objectiveShort:street?'Identify the Broker':'Identify the Director',objectives:[goal],note:goal,time:145,rangeMin:50,rangeMax:125});
  w.vantage={name,cam,look:{x:0,y:street?1:11,z:street?-23:-11}};
  let enemy=0,guest=0;
  const seats=[1,30,18,11,23,34,6,26],taken=new Set();
@@ -20,7 +20,7 @@ export function prepare(c){
  for(const a of w.chars){
   let x,y,z;
   if(street){
-   if(a.role==='contract')[x,y,z]=[1,0,-30];
+   if(a.role==='contract')[x,y,z]=[-10.55,.15,-28.5];
    else if(a.isTarget)[x,y,z]=streetSpots[enemy++];
    else {const i=guest++;x=(i%2?1:-1)*(9.6+(i%3)*.65);y=.15;z=-3-Math.floor(i/2)*4.3;}
   }else{
@@ -30,8 +30,9 @@ export function prepare(c){
    x=bay(i)+.58;y=3.5+Math.floor(i/8)*4;z=-11.6;
   }
   Object.assign(a,{x,y,z,homeX:x,homeZ:z,faceY:Math.atan2(cam.x-x,cam.z-z),place:street?'crosswalk':'gallery',spotGroup:street?'road':'window'});
+  if(a.role==='civilian'){a.walk=null;a.off=0;a.lateral=0}
   if(a.walk){
-   const g=w.walkGroups[a.walk],along=street&&!a.isTarget,v=along?z:x;
+   const g=w.walkGroups[a.walk],along=street,v=along?z:x;
    Object.assign(g,{axis:along?'z':'x',fixedX:x,fixedZ:z,min:v-.85,max:v+.85,pos:v});
   }
  }
@@ -39,7 +40,7 @@ export function prepare(c){
 }
 export function escapePath(c,exit){
  const {x,y,z}=c;
- if(street)return [{x,y,z},{x,y,z:z-2},{x:exit?Math.sign(x||1)*14:x+1.2,y,z:z-3}];
+ if(street)return [{x,y,z},{x,y,z:z-2},{x,y,z:exit?-80:z-4}];
  return [{x,y,z},{x,y,z:z-2},{x:exit?Math.sign(x||1)*20:x-.6,y,z:z-3}];
 }
 export function buildWatch(scene){
@@ -82,14 +83,47 @@ export function buildWatch(scene){
   vehicle(-2,-15,0);vehicle(4,-35,1);vehicle(-6,-27,3);vehicle(1,-52,2);
   sign('ORCHARD ROAD   →',-10,3.2,-16,5,.7,'#156958');
  }else{
-  box(0,11,-17.2,40,24,1,steel);
-  box(0,1.63,-13.6,40,3.3,8,0x3c5058);
+  // This volume fits the 40 x 8 m cut in the Lucky Plaza mesh.
+  const glass=new T.InstancedMesh(new T.PlaneGeometry(),new T.MeshPhongMaterial({
+   color:0x83b6c5,specular:0xcdefff,transparent:true,opacity:.17,depthWrite:false
+  }),80);
+  glass.name='Lucky Plaza glazing';scene.add(glass);
+  const broken=new Set();
+  scene.userData.windowHit=(origin,dir,limit=Infinity)=>{
+   if(dir.z>=0)return;
+   const t=(-10-origin.z)/dir.z;
+   if(t<=0||t>=limit)return;
+   const x=origin.x+t*dir.x,y=origin.y+t*dir.y;
+   const i=Math.floor((x+19.2)/4.8),j=Math.floor((y-3.5)/4);
+   if(i<0||i>=8||j<0||j>=5)return;
+   const h=y-3.5-j*4,u=x-bay(i);
+   if(h<=.9||h>=3.6||Math.abs(u)<=.055||Math.abs(u)>=2.30)return;
+   const id=(j*8+i)*2+Number(u>0);
+   if(broken.has(id))return;
+   broken.add(id);glass.setMatrixAt(id,new T.Matrix4().makeScale(0,0,0));
+   glass.instanceMatrix.needsUpdate=true;
+  };
+  box(0,13,-17.05,40,20.5,.46,steel,true);
+
   for(let j=0;j<5;j++){
    const y=3.5+4*j;
    box(0,y-.16,-13.2,40,.32,7.4,cream,true);
    box(0,y-.24,-9.42,40,.1,.22,bronze);
    for(let i=0;i<8;i++){
     const x=bay(i),shade=[0x38576b,0x95765e,0x4f776f,0x946152][(i+j)%4];
+    for(const side of [-1,1]){
+     obj.position.set(x+side*1.18,y+2.25,-10);obj.scale.set(2.25,2.7,1);obj.updateMatrix();
+     glass.setMatrixAt((j*8+i)*2+Number(side>0),obj.matrix);
+    }
+    box(x,y+2.25,-10,.11,2.7,.14,steel,true);
+    box(x,y+3.64,-10,4.8,.08,.19,bronze,true);
+    if((i+j)%3===0){
+     box(x+1.64,y+.37,-13.72,.8,.74,.82,bronze);
+     for(let k=-1;k<=1;k++)box(x+1.64+k*.19,y+1.01,-13.72,.24,.6+.2*k,.45,0x55784e);
+    }else{
+     box(x+1.61,y+.57,-13.9,1.2,1.14,.52,0x664638);
+     for(let k=0;k<3;k++)box(x+1.61,y+.2+k*.36,-13.61,1.07,.3,.08,cream);
+    }
     box(x,y+1.9,-16.6,4.76,3.8,.15,shade);
     box(x-2.39,y+1.9,-12, .17,3.8,4.5,steel,true);
     box(x,y+.42,-10,4.74,.84,.25,steel,true);
@@ -104,10 +138,11 @@ export function buildWatch(scene){
     }
    }
   }
-  box(0,23.5,-13,41,.52,9,cream);
-  sign('L A N T E R N    /    G A L L E R Y',0,2,-9.52,16,1.6,'#273948');
+  box(19.2,13.38,-12,.17,20,4.5,steel,true);
+  box(0,23.5,-13.4,40,.52,8,cream);
+  sign('L U C K Y    P L A Z A',0,2,-9.31,16,1.6,'#273948');
   for(const x of [-16,-11,11,16])box(x,1.5,-9.47,.65,3,1,bronze);
-  vehicle(-13,-5,1);vehicle(13,-5,2);
+
  }
  architecture(scene,parts);
  return {decor:[],updaters:[]};

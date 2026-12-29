@@ -1,4 +1,5 @@
-import {watch,buildWatch} from './watch.js?v=watch1';
+import {frontage,plaza} from './plaza.js?v=sv177';
+import {watch,buildWatch} from './watch.js?v=sv177';
 import * as T from 'three';
 export function suites(scene){
  const root=new T.Group();scene.add(root);
@@ -172,6 +173,7 @@ if(params.get('section')==='ion'){
  document.body.append(view);
  window.vesperCombat=true;
  window.vesperStop='09023';
+ if(watch==='gallery')window.vesperInsertion=plaza;
  window.vesperRoof=(landmark,material,W)=>{
   function build(b){
    const wall=material(0x385269,W.CURT,{cw:1.9,ch:3.5,a:.85,b:.1}),trim=material(0xb9c3c7,W.METAL);
@@ -200,13 +202,16 @@ if(params.get('section')==='ion'){
  const ctx=frame.getContext('2d'),bg=new T.CanvasTexture(frame);
  bg.colorSpace=T.SRGBColorSpace;bg.anisotropy=4;
  const anchor=new T.Vector3(-2396,152,-1279);
- if(watch){
-  const pts=window.__open.world.edges[watch==='street'?3851:3810].pts;
+ if(watch==='gallery'){
+  rot.setFromAxisAngle(new T.Vector3(0,1,0),frontage.yaw);
+  anchor.set(frontage.x,0,frontage.z).sub(new T.Vector3(0,0,frontage.lip).applyQuaternion(rot));
+ }else if(watch==='street'){
+  const pts=window.__open.world.edges[3851].pts;
   const start=new T.Vector3().fromArray(pts),along=new T.Vector3().fromArray(pts,pts.length-3).sub(start).normalize();
   const angle=Math.atan2(-along.x,-along.z);
   rot.setFromAxisAngle(new T.Vector3(0,1,0),angle);
-  anchor.copy(start).addScaledVector(along,watch==='street'?81:127);
-  if(watch==='gallery')anchor.add(new T.Vector3(-13,0,0).applyQuaternion(rot));
+  anchor.copy(start).addScaledVector(along,81);
+
  }
 
  const back=new T.Mesh(new T.PlaneGeometry(),new T.MeshBasicMaterial({map:bg,fog:false,toneMapped:false,depthWrite:false}));

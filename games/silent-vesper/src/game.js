@@ -1,3 +1,4 @@
+import {assignPedestrians,stepPedestrian,pavementEscape} from './pedestrians.js?v=sv177';
 import {stageOpeningCover,stepOpeningHold} from './opening-cover.js?v=sv133';
 import {rivals,rivalAction,warningRGB} from './battle.js?v=sv112';
 import {battlePhase} from './mechanical-encounters.js?v=sv108';
@@ -1220,7 +1221,7 @@ function applyWideFov() {
   if(S.touchMode&&!S.arcadeView&&S.watchView){
     // Keep enough vertical space for the HUD, without zooming a narrow
     // portrait display all the way out to the campaign's 16:9 framing.
-    const width=S.watchView==='street'?.27:S.watchView==='gallery'?.32:.22;
+    const width=S.watchView==="street" ? .27 : S.watchView==="gallery" ? .36 : .22;
     const min=S.watchView==='meridian'?37:30;
     fov=Math.max(min,Math.atan(width/wideCam.aspect)*360/Math.PI);
   }
@@ -1452,7 +1453,7 @@ function ensureWorldScene(locId){
   do{step=work.next();}while(!step.done);return step.value;
 }
 function* ensureWorldSceneSteps(locId) {
-  const id = LOCATIONS[locId] ? locId : 'avenue';
+  const id = (locId==='glasshouse' && glasshouse) || LOCATIONS[locId] ? locId : 'avenue';
   if (!WORLD_SCENES[id]) {
     const sc = new THREE.Scene();
     const ref = id==='glasshouse' ? glasshouse.build(sc) : yield* buildLocationSteps(sc, id);
@@ -2373,6 +2374,7 @@ function loadWave(wave, opts) {
   for (const ch of S.chars) {
     if (ch.role === 'contract') ch.aimT = 1e9;
   }
+  assignPedestrians(wave,S.chars);
   // Ground-clamp sniper actors to their platform: elevated spots keep their
   // balcony/window/bridge height, avenue sidewalk spots sit on the kerb plane,
   // and negative/undefined ground positions can never sink a rig into the road.
@@ -3001,7 +3003,10 @@ function isAmbientCivilian(c) {
   return (c.role==='civilian'||c.role==='contract')&&!c.escaping&&!c.escaped&&!c.contractRun&&!(c.panicT>0)&&!c.down;
 }
 function stepCivilianLoiter(c,dt) {
-  if(c.shopEscape)return;
+  if(c.ped){
+    if(isAmbientCivilian(c)&&S.phase==='playing'&&!c.fleeRequest)stepPedestrian(c,dt,S.chars);
+    return;
+  }
   if(!isAmbientCivilian(c)||c.walk||c.pose==='sit'||!scene||S.phase!=='playing'||c.contractShelter)return;
   if(c.socialPartner){const partner=S.chars.find(o=>o.id===c.socialPartner);if(partner&&!partner.down&&!partner.escaped&&!partner.panicKind)return;c.socialPartner=null;c.activity='look';}
   if(S.wave?.location==='avenue' && (c.stairPatrol||onAvenueBridge(c))){
@@ -4041,6 +4046,10 @@ function onAllyDown(slain) {
 // roof-access exit or sidewalk edge; sniper bystanders take a stair path down
 // from elevated perches before running out along the ground.
 function vcopFleePlan(c, gx, gz, lay) {
+  if(lay.train&&c.ped){
+    const door=lay.portals[c.arcadeScene];
+    return {mode:'door',path:[{x:c.x,y:c.y,z:c.z},{x:c.x,y:c.y,z:door.inside.z},door.inside,door.end]};
+  }
   if(lay.ion&&c.shopEscape?.length)return {mode:'door',path:[{x:c.x,y:c.y,z:c.z},...c.shopEscape]};
   const indoor = lay.kind === 'rooms';
   const extra = typeof vcopNavExtras === 'function' ? vcopNavExtras() : [];
@@ -4099,6 +4108,7 @@ function vcopFleePlan(c, gx, gz, lay) {
   return { path: path && path.length >= 2 ? path : [], mode };
 }
 function sniperFleePlan(c, gx, gz) {
+  if(c.ped?.street)return pavementEscape(c,gz);
   if(S.wave?.location==='glasshouse'&&c.z<0)return {path:glasshouse.officePath(c,true),mode:'door'};
   const locId=S.wave?.location,loc=LOCATIONS[locId]||{},portals=sniperExitPortals(locId,loc.routes||[]);
   const stairs=(c.y||0)>.55?bridgeEscape(locId,c):null;
@@ -4123,16 +4133,17 @@ function stepScheduledFlee(){
 }
 function startCivilianFlee(c, gx, gz, minT, now=false) {
   if (c.role !== 'civilian' || c.down || c.escaped || c.escaping) return false;
+  if(S.road&&c.arcadeScene!=null&&(c.arcadeScene!==S.road.idx||S.road.moving))return false;
   if(c.shopEscape){
-    if(c.arcadeScene!==S.road?.idx||S.road.moving)return false;
     now=true;c.activity=null;c.loiterGoal=null;
   }
   if(!now&&S.wave?.arcadeLayout&&!c.panicKind){c.fleeRequest??=[gx,gz,minT];return true;}
-  c.walk = null; c.off = 0;
   if (!c.panicKind) {
     const plan = civilianEscapePlan(c, gx, gz);
     c.stairPatrol=null;
     if (!plan.path || plan.path.length < 2) return false;
+    c.walk=null;c.off=0;c.activity=null;c.loiterGoal=null;c.fleeRequest=null;
+    c.fleeDelay=.07+Math.random()*.38;
     c.pose = null;
     c.panicKind = 'flee';
     c.fleePath = plan.path;
@@ -4165,8 +4176,8 @@ function startCombatPanic() {
   if (!S.wave) return;
   const panicSection = S.road ? S.road.idx : 0;
   if (S.combatPanicSection === panicSection && S.combatPanic) return;
-  // Sniper missions only scatter locals when someone dies beside them.
-  if (S.wave.mode === 'sniper') return;
+  if(S.road?.moving)return;
+  if(S.wave.mode==='sniper'&&S.wave.location!=='glasshouse')return;
   S.combatPanic = true; S.combatPanicSection = panicSection;
   for (const c of S.chars) {
     if (S.road && c.arcadeScene != null && c.arcadeScene !== panicSection) continue;
@@ -6360,7 +6371,7 @@ function resolveShot(){
   const shot=S.shot;if(!shot)return;
   const shotCam=shot.cam||CAM_V;
   let {hits,blockT}=traceShot(shot);
-  scene.userData.windowHit?.(shotCam,shot.dir);
+  scene.userData.windowHit?.(shotCam,shot.dir,blockT);
   if(shot.rays){
     const grouped=new Map(), props=new Set();
     shot.pelletEnds=[];
@@ -8097,13 +8108,15 @@ function update(dt) {
       continue;
     }
     if (p.panicT > 0) {
+      if(p.fleeDelay>0){p.fleeDelay-=dt;continue}
       // civilian panic: follow the planned door/stairs/lane path; nobody cowers
       p.panicT = Math.max(0, p.panicT - dt);
       if (p.panicKind !== 'flee') p.panicKind = 'flee';
       const path = Array.isArray(p.fleePath) && p.fleePath.length ? p.fleePath : null;
       if (path) {
         if (!(p.fleePathI >= 1)) p.fleePathI = 1;
-        let move = (p.fleeSpeed || 6.2) * CHAR_SCALE * dt;
+        p.escapePace=Math.min(p.fleeSpeed||6.2,(p.escapePace??p.ped?.speed??0)+dt*10);
+        let move = p.escapePace * CHAR_SCALE * dt;
         let guard = 0;
         while (move > 0 && guard++ < 8) {
           const wp = path[p.fleePathI];

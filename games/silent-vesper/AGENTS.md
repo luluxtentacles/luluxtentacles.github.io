@@ -1,0 +1,10 @@
+# Silent Vesper outdoor environments
+
+Pull the latest remote changes before editing and preserve concurrent work.
+Use existing SGWorld architecture for every outdoor scene, including VCOP, sniper, chase, helicopter and transition views. Select a mapped building or street and modify its SGWorld geometry. Preserve the footprint, street alignment, elevation and surrounding roads. Never place a separate substitute building over the map or on a carriageway.
+
+For accessible interiors, open the existing façade and fit floors, rooms, props and collision geometry inside it. Keep a single visible shell across detail levels. Record the SGWorld block and feature ID. Verify placement from street level, gameplay cameras and the scope.
+
+Keep pedestrian routes and evacuation paths on walkable surfaces. Use crossings for intentional road crossings. Check normal and panic behaviour on desktop and mobile.
+
+For building sniper missions, first find an existing SGWorld building with many suitable windows. Inspect its façade, window spacing, sightlines and footprint before editing. Modify the mapped mesh to open real rooms behind the windows, then furnish and populate them. Give panes independent break states and allow shots through glass. Test that frames, solid wall sections and floor slabs stop rounds and that exposed occupants are hittable.
