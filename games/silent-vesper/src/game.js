@@ -1453,6 +1453,7 @@ function applyFlightSky(scn){
   applyNightSky(scn);
 }
 function prepareEnvironmentSky(scn,wave,locId){
+  if(scn.userData.renderBay)return;
   if(locId==='glasshouse')return;
   applyNightSky(scn);
   if(wave?.airborne||wave?.airSniper||wave?.roofLanding||wave?.roofExtraction||wave?.missionLayout?.rooftop||['pursuit','heliv'].includes(wave?.mechanicalEncounter)){
@@ -3214,21 +3215,30 @@ function resetBossAim(ch) {
 // the section's cover obstacles.
 function lateral(L,i,p){
   const origin=L.scenes[i].cam;
-  return L.folded&&i===(L.ascent?5:2)?p.z-origin.z:p.x-origin.x;
+  return (L.bay?L.scenes[i].east:L.folded&&i===(L.ascent?5:2))?p.z-origin.z:p.x-origin.x;
 }
 function safePost(L,i,p){
+ if(L.bay){
+   const s=L.scenes[i],eye=s.advance.cam;
+   return (s.east?p.x-eye.x:eye.z-p.z)>5;
+ }
  if(!L.newton&&!L.ascent)return true;
  const eye=L.scenes[i].advance.cam;
  const forward=L.ascent?(i===5?eye.x-p.x:p.z-eye.z):eye.z-p.z;
  return forward>=4.5&&Math.hypot(p.x-eye.x,p.z-eye.z)>=5;
 }
 function orchardStage(L,i){
+ if(L.bay)return 'Bay '+(1+Math.floor(i/3))+' / 3 · Area '+(i%3+1)+' / 3';
  if(L.newton)return 'Newton   '+(i+1)+' / 3';
  if(L.ascent)return i<3?'MRT   '+(i+1)+' / 3':'ION   '+Math.ceil((i-2)/2)+' / 3';
  const mall=L.mrtOnly?0:5;
  return i<mall?'ION   '+(Math.floor(i/2)+1)+' / 3':'MRT   '+(i-mall+1)+' / 3';
 }
 function vcopBackupEntry(ch, lay, sceneIdx) {
+  if(lay.bay){
+    const n=(ch.vcopReserveOrder-1)%3;
+    return {...lay.scenes[sceneIdx].entries[n],kind:n===2?'back':'side'};
+  }
   if(lay.ion){
     const stage=sceneIdx+(lay.mrtOnly?3:0), cam=lay.scenes[sceneIdx].cam;
     const balcony=lay.scenes[sceneIdx].balcony;
@@ -3445,7 +3455,7 @@ function releaseVcopReserve(ch) {
     const closest=()=>options.sort((a,b)=>rank.get(a)-rank.get(b)||distance(a)-distance(b)).find(p=>
       rank.get(p)<2&&(!side||lateral(layout,ch.roadGroup,p)*lateral(layout,ch.roadGroup,origin)>0)&&planVcopVaultPath(layout,origin,p,extras)?.length>1);
     let spot=closest();
-    if(!spot&&side){const axis=layout.folded&&ch.roadGroup===(layout.ascent?5:2)?'z':'x';
+    if(!spot&&side){const axis=(layout.bay?layout.scenes[ch.roadGroup].east:layout.folded&&ch.roadGroup===(layout.ascent?5:2))?'z':'x';
       origin[axis]=2*layout.scenes[ch.roadGroup].cam[axis]-origin[axis];spot=closest();}
     ch.entryX=origin.x;ch.entryZ=origin.z;
     if(!spot){ch.entryRetry=S.clock+.45;return false;}
@@ -4597,7 +4607,7 @@ function advanceOrchard(r,L,dt){
   const t=Math.min(1,p.time/.83),k=t*t*(3-2*t);
   const a=sc.cam,b=sc.advance.cam;
   // Swing around the existing seats and settle behind the second barrier.
-  const east=L.folded&&i===(L.ascent?5:2),distance=Math.hypot(b.x-a.x,b.z-a.z);
+  const east=(L.bay?L.scenes[i].east:L.folded&&i===(L.ascent?5:2)),distance=Math.hypot(b.x-a.x,b.z-a.z);
   const clearance=Math.min(1,k*distance/1.55,(1-k)*distance/.52);
   const arc=p.side*(2.25-1.35*k)*clearance*clearance*(3-2*clearance);
   const cam={x:a.x+(b.x-a.x)*k+(east?0:arc),y:a.y,z:a.z+(b.z-a.z)*k+(east?arc:0)};
@@ -9176,6 +9186,7 @@ function render() {
   const showScope = S.phase === 'playing' && !S.rail && !S.arcadeView;
   if (lensEl) lensEl.style.display = showScope ? '' : 'none';
   if (rendererW && scene) {
+    scene.userData.renderBay?.(wideCam);
     if (composerW) composerW.render();
     else rendererW.render(scene, wideCam);
     // Capture once while WebGL's drawing buffer is valid. Match the exit
@@ -9402,7 +9413,7 @@ async function init() {
     const qc = qualityCaps(S.quality, S.touchMode);
     const shadowType = qc.shadowType === 'soft' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     const worldCanvas = document.getElementById('world');
-    rendererW = new THREE.WebGLRenderer({ canvas: worldCanvas, antialias: qc.antialias, alpha: false, powerPreference: 'high-performance' });
+    rendererW = new THREE.WebGLRenderer({ canvas: worldCanvas, antialias: qc.antialias, alpha: !!window.vesperCombat, powerPreference: 'high-performance' });
     rendererW.localClippingEnabled = true;
     rendererW.toneMapping = THREE.ACESFilmicToneMapping;
     rendererW.toneMappingExposure = 1.1;
@@ -9432,7 +9443,7 @@ async function init() {
   // Bloom on desktop; direct rendering on touch devices avoids allocating
   // two extra sets of large HDR render targets on mobile GPUs.
   try {
-    if (S.touchMode) throw new Error('mobile direct rendering');
+    if (S.touchMode || window.vesperCombat) throw new Error('direct rendering');
     if (!qualityCaps(S.quality, S.touchMode).bloom) throw new Error('light quality tier: direct rendering');
     renderPassW = new RenderPass(new THREE.Scene(), wideCam);
     composerW = new EffectComposer(rendererW);

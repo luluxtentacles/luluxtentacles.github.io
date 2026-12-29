@@ -22,7 +22,7 @@ function fail(){
  if($('boot'))$('boot').innerHTML='<b>Singapore unavailable</b><a href="../classic.html">Open Orchard 40</a>';
 }
 window.addEventListener('unhandledrejection',()=>{if(!window.__ready)fail()});
-import('./assets/open-DUDOBUkd.js?v=sg1').catch(fail);
+import('./assets/open-DUDOBUkd.js?v=sg2').catch(fail);
 let focus,deadline=performance.now()+90000;
 function jump(){
  const {world,fly,stream}=window.__open;
@@ -55,8 +55,12 @@ setInterval(()=>{
  $('street').textContent=p.y-world.groundY(p.x,p.z,0)>4?'Street':'Aerial';
  const stats=window.__stats||stream.stats;
  near=world.places.find(t=>t.kind==='mrt'&&['Newton','Orchard'].includes(t.name)&&Math.hypot(t.x-p.x,t.z-p.z)<95);
- gate.hidden=!near||!!focus;
- if(near){
+ const bay=Math.hypot(p.x-976,p.z-830)<105;
+ gate.hidden=!(near||bay)||!!focus;
+ if(bay){
+  gate.href='../mission.html?section=bay';
+  gate.textContent='Marina Bay · Outdoor VCOP ↵';
+ }else if(near){
   gate.href='../mission.html?section='+(near.name==='Newton'?'ion':'station');
   gate.textContent='Enter '+near.name+' MRT ↵';
  }

@@ -25,14 +25,14 @@
     "./src/appearance.js?v=sv107": "./src/appearance.js?v=stride1",
     "./src/area-streaming.js?v=sv168": "./src/area-streaming.js?v=sky22",
     "./src/destination-arrival.js?v=sv171": "./src/destination-arrival.js?v=sky22",
-    "./src/game.js?v=sv175": "./src/game.js?v=lean23",
+    "./src/game.js?v=sv175": "./src/game.js?v=bay1",
     "./src/contracts.js?v=sv169": "./src/contracts.js?v=sky22",
-    "./src/vcop-nav.js?v=sv150": "./src/vcop-nav.js?v=sky22",
-    "./src/vcop-nav.js?v=sv107": "./src/vcop-nav.js?v=sky22",
+    "./src/vcop-nav.js?v=sv150": "./src/vcop-nav.js?v=bay1",
+    "./src/vcop-nav.js?v=sv107": "./src/vcop-nav.js?v=bay1",
     "./src/characters.js?v=sv120": "./src/characters.js?v=ion1",
-    "./src/glasshouse.js?v=2": "./orchard/route.js?v=sky22",
-    "./src/vcop-stage.js?v=sv170": "./orchard/station.js?v=sky22",
-    "./src/vcop-gen.js?v=sv131": "./orchard/layout.js?v=sky22",
+    "./src/glasshouse.js?v=2": "./orchard/route.js?v=bay1",
+    "./src/vcop-stage.js?v=sv170": "./orchard/station.js?v=bay1",
+    "./src/vcop-gen.js?v=sv131": "./orchard/layout.js?v=bay1",
     "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
     "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
   }
@@ -41,7 +41,7 @@
 </head>
 <body data-mission="glasshouse">
 <main>
-  <p class="out"><a href="./orchard/?v=sg1">&larr; Singapore</a> &middot; <a href="./orchard/cast.html">Wardrobe</a> &middot; <a href="./">Full campaign</a> &middot; <a href="./orchard/mission.html?section=hotel">Hotel</a> &middot; <a href="./orchard/mission.html?section=ion">Newton → ION</a> · <a href="./orchard/mission.html?section=station">MRT</a></p>
+  <p class="out"><a href="./orchard/?v=sg2">&larr; Singapore</a> &middot; <a href="./orchard/cast.html">Wardrobe</a> &middot; <a href="./">Full campaign</a> &middot; <a href="./orchard/mission.html?section=hotel">Hotel</a> &middot; <a href="./orchard/mission.html?section=ion">Newton → ION</a> · <a href="./orchard/mission.html?section=bay">Marina Bay</a> · <a href="./orchard/mission.html?section=station">MRT</a></p>
 
   <header>
     <h1>silent vesper</h1>
@@ -202,6 +202,12 @@
   <p class="door"><a href="/games/">&larr; the arcade</a> &middot; <a href="/">the site</a></p>
 </main>
 <script type="module">
+  if(new URLSearchParams(location.search).get('section')==='bay'){
+    document.querySelector('#start-screen h2').textContent='Marina Bay · Roadblock';
+    document.querySelector('#boot-status').innerHTML='Streaming Bayfront Avenue from SGWorld <span id="pct"></span>';
+    const help=[...document.querySelectorAll('p > b')].find(b=>b.textContent==='Clear each area');
+    if(help)help.parentElement.textContent='Clear three areas per stage. Advance to captured cover and watch for reinforcements from the sides. Protect the civilians.';
+  }
   import('./script.js?v=sv175').catch(error => {
     console.error('Game modules failed to load', error);
     document.getElementById('boot-status').textContent = 'Could not load game files. Reload to retry. (' + error.message + ')';

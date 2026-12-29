@@ -1,8 +1,10 @@
 import {cabin} from './sky.js?v=sky22';
 import {buildVcopStageSteps as standard} from '../src/vcop-stage.js?v=sky22';
+const bayView=new URLSearchParams(location.search).get('section')==='bay'?await import('./bay-view.js?v=bay1'):null;
 const mall=['ion','station'].includes(new URLSearchParams(location.search).get('section'))?await import('./ion-gallery.js?v=sky22'):null;
 import * as T from 'three';
 export function* buildVcopStageSteps(scene,loc,layout){
+ if(layout.bay)return yield* bayView.buildBay(scene,layout);
  if(layout.ascent){
   scene.userData.skyDoors=cabin(scene,0,36,208.5,1);scene.userData.skyDoors(0);
  }

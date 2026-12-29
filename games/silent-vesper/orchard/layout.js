@@ -1,7 +1,9 @@
+import {bayLayout} from './bay.js?v=bay1';
 let leg;export function selectLeg(v){leg=v}
 import {generateVcopLayout as standard} from '../src/vcop-gen.js?v=sv131-original';
 export function generateVcopLayout(opts){
  const section=new URLSearchParams(location.search).get('section'),mrtOnly=leg==='newton'||section==='station',ion=section==='ion'||mrtOnly;
+ if(section==='bay'&&opts.locId==='metro')return bayLayout(opts.seed);
  if(opts.locId!=='metro'||!ion&&section!=='station')return standard(opts);
  const offset=mrtOnly?3:0;
  const floors=[30,24,18,12,6,0].slice(offset);
