@@ -68,7 +68,7 @@ export function suites(scene){
 
 // Fictional Orchard skyline. Suite bands match the actor and glass hit grids.
 export function skyline(scene){
- scene.background=new T.Color(0xc8e4f1);
+ scene.userData.renderOrchard=roofView;
  scene.fog=new T.FogExp2(0xc6dce5,.0023);
  scene.userData.suiteBoxes=[];
  const rooms=suites(scene);rooms.rotation.y=Math.PI;rooms.position.set(-120.25,0,340);
@@ -79,7 +79,7 @@ export function skyline(scene){
   b.position.set(x,y,z);b.scale.set(w,h,d);b.updateMatrix();parts.push([b.matrix.clone(),color]);
  }
  const stone=0xe3dccb,slate=0x253d50,glass=0x487287,trim=0x889eab;
- box(0,-27,0,1100,1,1100,0x607663);
+
  // Setback service core, projecting floor plates and vertical fins.
  box(0,27,-23,35,102,12,slate);
  for(const [y,h] of [[-2,46],[48,14]]){
@@ -113,15 +113,6 @@ export function skyline(scene){
  box(0,78,-19,22,4,11,trim);
  for(let x=-12;x<=12;x++)box(x,78,-13,.24,4.4,.54,slate);
  box(0,80.4,-18,27,.55,13,stone);
- for(let i=0;i<165;i++){
-  const x=((i*71)%43-21)*12,z=105-(i*101%355);
-  if(Math.abs(x)<35&&z>-40)continue;
-  const h=21+(i*37%88);
-  box(x,h/2-26,z,11,h,12,[0x7891a1,0x94a8ae,0xc2b7aa][i%3]);
-  for(let j=4;j<h;j+=3.6)box(x,j-26,z,11.15,2,12.1,i%2?glass:slate);
-  for(let j=-4;j<=4;j+=2)box(x+j,h/2-26,z+6.12,.19,h,.24,trim);
-  box(x,h-25,z,7,2,6,trim);
- }
  box(-16,65.8,148,32,.66,20,0x808c95);
  box(-16,66.39,138,32,.55,.48,slate);
  for(let i=-31;i<0;i+=2)box(i,66.7,138,1.98,.11,.58,trim);
@@ -154,5 +145,67 @@ export function cabin(scene,x,y,z,dir){
  return k=>{
   for(const {door,s,side} of doors)door.position.x=side*(.81+1.61*T.MathUtils.clamp(s<0?( .45-k)*10:(k-.69)*10,0,1));
   lamps.forEach((m,i)=>m.visible=i<=Math.floor((k-.4)*42));
+ };
+}
+
+// Match the lift roof to SGWorld's ION roof datum. Replace both overlapping
+// shells through the chunk workers' landmark exclusion list for this mission.
+const params=new URLSearchParams(location.search);
+let roofView;
+if(params.get('section')==='ion'){
+ const yaw=Math.atan2(172,59)+Math.atan2(16,166);
+ const rot=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),yaw);
+ const view=document.createElement('canvas');view.id='view';view.hidden=true;
+ document.body.append(view);
+ window.vesperCombat=true;
+ window.vesperStop='09023';
+ window.vesperRoof=(landmark,material,W)=>{
+  function build(b){
+   const wall=material(0x385269,W.CURT,{cw:1.9,ch:3.5,a:.85,b:.1}),trim=material(0xb9c3c7,W.METAL);
+   b.at(0,0,yaw,()=>{
+    b.box(0,63.5,0,36,127,17,wall);
+    for(let i=0;i<=36;i++)b.box(0,1+i*3.5,0,36.5,.24,17.5,trim);
+    for(const side of [-1,1])b.box(side*17,63.5,0,2,127,18,trim);
+    b.box(0,9,0,39,18,29,wall);
+   });
+  }
+  return landmark('meridian','Meridian Tower',-2396,-1279,115,[172518510,172518508],build,build);
+ };
+ await import('./sg/assets/open-DUDOBUkd.js?v=field1');
+ const until=performance.now()+90000;
+ while(!window.__ready){
+  if(performance.now()>until)throw Error('Orchard streaming timed out');
+  await new Promise(r=>setTimeout(r,60));
+ }
+ const {fly,g,camera,renderer}=window.__open;
+ fly.dispose();renderer.setPixelRatio(1);renderer.setSize(1152,648,false);
+ g.crowd.mesh.visible=g.fleet.mesh.visible=false;
+ // Reproject the same SGWorld frame through the two Vesper cameras.
+ // The distant plane is behind every interactive object and never raycast.
+ const frame=document.createElement('canvas');frame.width=1152;frame.height=648;
+ const ctx=frame.getContext('2d'),bg=new T.CanvasTexture(frame);
+ bg.colorSpace=T.SRGBColorSpace;bg.anisotropy=4;
+ const anchor=new T.Vector3(-2396,152,-1279);
+ const back=new T.Mesh(new T.PlaneGeometry(),new T.MeshBasicMaterial({map:bg,fog:false,toneMapped:false,depthWrite:false}));
+ back.renderOrder=-10000;back.raycast=()=>{};back.userData.sightIgnore=true;
+ let next=0,aspect=0,fov=0;
+ const base=new T.Vector3(),orient=new T.Quaternion();
+ roofView=(scene,cam)=>{
+  if(back.parent!==scene){scene.add(back);next=0}
+  const now=performance.now();
+  if(now<next&&aspect===cam.aspect&&cam.fov<=fov-2&&orient.angleTo(cam.quaternion)<.04&&base.distanceTo(cam.position)<2)return;
+  base.copy(cam.position);orient.copy(cam.quaternion);
+  camera.position.copy(base);camera.position.z+=18;
+  camera.position.applyQuaternion(rot).add(anchor);
+  camera.quaternion.copy(rot).multiply(orient);
+  fov=cam.fov+8;aspect=cam.aspect;
+  camera.fov=fov;camera.aspect=aspect;camera.zoom=cam.zoom;camera.updateProjectionMatrix();
+  window.drawBay(1/30);
+  ctx.drawImage(view,0,0,frame.width,frame.height);bg.needsUpdate=true;
+  const dist=480,h=2*dist*Math.tan(fov*Math.PI/360)/cam.zoom;
+  back.scale.set(h*aspect,h,1);back.quaternion.copy(orient);
+  back.position.set(0,0,-dist).applyQuaternion(orient).add(base);
+  const stats=window.__open.stream.stats;
+  next=now+(stats.queue||stats.inflight?450:12000);
  };
 }

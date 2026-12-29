@@ -1,6 +1,6 @@
-import {cabin} from './sky.js?v=sky22';
+import {cabin} from './sky.js?v=field1';
 import {buildVcopStageSteps as standard} from '../src/vcop-stage.js?v=sky22';
-const bayView=new URLSearchParams(location.search).get('section')==='bay'?await import('./bay-view.js?v=helix1'):null;
+const bayView=new URLSearchParams(location.search).get('section')==='bay'?await import('./bay-view.js?v=field1'):null;
 const mall=['ion','station'].includes(new URLSearchParams(location.search).get('section'))?await import('./ion-gallery.js?v=sky22'):null;
 import * as T from 'three';
 export function* buildVcopStageSteps(scene,loc,layout){

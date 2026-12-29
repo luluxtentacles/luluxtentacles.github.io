@@ -15,7 +15,7 @@ export function bayLayout(seed){
   const pt=(u,d,y=0)=>({x:x+(east?d:u),y,z:z+(east?u:-d)});
   const side=i%2?1:-1;
   L.scenes.push({cam:pt(0,0,1.62),look:pt(0,14,1.32),east,
-    advance:{cam:pt(side*1.35,4.4,1.62),look:pt(0,16,1.35)},
+    advance:i%3!==1?null:{cam:pt(side*1.35,4.4,1.62),look:pt(0,16,1.35)},
     entries:[pt(-edge,bridge?19:12+i%3),pt(edge,bridge?17:15-i%3),pt(-side*(bridge?1:3),helix?19:21)]});
   L.areas.push({name:labels[i],scene:i,floorY:0,theme:'plaza'});
   const posts=bridge?[[1.35,6.55],[-1.76,10.2],[1.78,11.9],[-1.72,14.8],[1.89,16.4],[-1.6,18.6]]:
@@ -26,9 +26,11 @@ export function bayLayout(seed){
     [[1.35,6.55],[-2.75,10.3],[3.6,12.3],[.35,14.4],[-4.7,17],[3.25,18.3]]
   ][Math.floor(i/3)];
   posts.forEach(([u,d],j)=>{
-   u*=side;const pillar=j===4,shared=j===0,group=pillar?'vc-pillar':'vc-barrier';
+   // Short holds use three opening posts and one flank. Leave the lane open.
+   if(!L.scenes[i].advance&&(j===3||j===5))return;
+   u*=side;const pillar=helix&&(i>=6||i===4)&&j===4,shared=j===0,group=pillar?'vc-pillar':'vc-barrier';
    const p=pt(u,d+(pillar?1:.63)),peek=pt(u-(pillar?Math.sign(u)*1.12:0),d+(pillar?1:.63));
-   L.covers.push({...pt(u,d),rot:east?-Math.PI/2:0,scene:i,kind:pillar?'pillar':'barrier',shared,group});
+   L.covers.push({...pt(u,d),slot:j,rot:east?-Math.PI/2:0,scene:i,kind:pillar?'pillar':'barrier',shared,group});
    L.enemySpots.push({...p,peekX:peek.x,peekZ:peek.z,peekSide:-Math.sign(u),scene:i,id:'bay-'+i+'-'+j,group,shared,faceY:Math.atan2(x-p.x,z-p.z),place:labels[i]});
   });
   for(const s of [-1,1])L.civSpots.push({...pt(s*(bridge?2.38:6.2),9),scene:i,group:'visitor',place:labels[i],id:'guest-'+i+'-'+s,faceY:east?(s>0?Math.PI:0):-s*1.57,escape:bridge?[pt(s*2.42,5),pt(s*2.42,-3)]:[pt(s*6.5,6),pt(s*8.5,2),pt(s*10,1)]});

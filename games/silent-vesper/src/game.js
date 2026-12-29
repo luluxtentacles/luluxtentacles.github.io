@@ -1372,7 +1372,7 @@ function* buildVcopEntrySteps(locId, lay, wave, waveIndex, key) {
       const column=(lay.newton||lay.ascent)&&si%2===1;
       if(column)Object.assign(cfg,{kind:'column',cameraKind:'pillar',label:'column',columnH:sc.cam.y>18&&sc.cam.y<29?7.5:4.1});
       const hb = column?[.54,.54]:PLAYER_COVER_BOX[cfg.kind] || PLAYER_COVER_BOX.lowbarricade;
-      const g = buildPlayerCoverGroup(cfg);
+      const g = lay.bay?vsc.userData.fieldStart(si,cfg):buildPlayerCoverGroup(cfg);
       placePlayerCoverAt(g, sc.cam, sc.look);
       prepareCoverFade(g);
       g.userData.stagedCover = true;
@@ -2521,7 +2521,8 @@ function loadWave(wave, opts) {
         }
         if(crew.length>2)crew.splice(1,0,crew.pop());
         const fixed=aimTargets.filter(c=>c.roadGroup===crew[0].roadGroup&&!crew.includes(c)&&!c.vest).length;
-        const startAt = wave.arcadeLayout.ion ? Math.max(0,Math.min(4-fixed,crew.length-3)) : Math.min(crew.length,Math.max(0,4-fixed-(wave.bossBattle&&!crew.some(c=>c.role==='boss')&&crew[0].roadGroup>0?1:0)),2+Math.floor(Math.random()*3));
+        const shortHold=wave.arcadeLayout.bay&&!wave.arcadeLayout.scenes[crew[0].roadGroup].advance;
+        const startAt = shortHold ? Math.max(0,Math.min(3-fixed,crew.length-1)) : wave.arcadeLayout.ion ? Math.max(0,Math.min(4-fixed,crew.length-3)) : Math.min(crew.length,Math.max(0,4-fixed-(wave.bossBattle&&!crew.some(c=>c.role==='boss')&&crew[0].roadGroup>0?1:0)),2+Math.floor(Math.random()*3));
         stageTeam(crew,scene.userData.upperPosts?.[crew[0].roadGroup],startAt,view);
         let activeIdx = 0;
         crew.forEach((ch, i) => {
@@ -3219,7 +3220,7 @@ function lateral(L,i,p){
 }
 function safePost(L,i,p){
  if(L.bay){
-   const s=L.scenes[i],eye=s.advance.cam;
+   const s=L.scenes[i],eye=s.advance?.cam||s.cam;
    return (s.east?p.x-eye.x:eye.z-p.z)>5;
  }
  if(!L.newton&&!L.ascent)return true;
@@ -3532,7 +3533,7 @@ function releaseVcopReserve(ch) {
 
 // Replace a casualty even when the casualty was itself a reinforcement.
 function tryReleaseVcopReserves(roadIdx){
- if(S.wave?.arcadeLayout?.ion&&S.road?.advancedAt!==roadIdx)return 0;
+ if(S.wave?.arcadeLayout?.ion&&S.wave.arcadeLayout.scenes[roadIdx]?.advance&&S.road?.advancedAt!==roadIdx)return 0;
  if(S.wave?.mode!=='vcop'||S.road?.moving||S.rail||S.clock<(S.nextEntryAt||0))return 0;
  const crew=S.chars.filter(c=>c.isTarget&&c.roadGroup===roadIdx&&!c.down&&!c.escaped),active=crew.filter(c=>!c.vcopReserve||c.vcopReleased);
  const casualties=S.chars.filter(c=>c.isTarget&&c.roadGroup===roadIdx&&(c.down||c.escaped)&&(!c.vcopReserve||c.vcopReleased)).length;
@@ -4619,7 +4620,7 @@ function advanceOrchard(r,L,dt){
     S.baseCam={...b};S.baseLook={...sc.advance.look};
     S.playerCover=scene.userData.sharedCounters[i];
     S.peekKind='barricade';S.peekSide=S.playerCover.userData.peekSide;
-    S.playerCoverLabel='captured counter';
+    S.playerCoverLabel=L.bay?'captured cover':'captured counter';
     S.nextEntryAt=S.clock;
     queueVcopReserveRelease(i);
   }
@@ -9188,6 +9189,7 @@ function render() {
   if (lensEl) lensEl.style.display = showScope ? '' : 'none';
   if (rendererW && scene) {
     scene.userData.renderBay?.(wideCam);
+    scene.userData.renderOrchard?.(scene,wideCam);
     if (composerW) composerW.render();
     else rendererW.render(scene, wideCam);
     // Capture once while WebGL's drawing buffer is valid. Match the exit

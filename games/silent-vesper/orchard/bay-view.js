@@ -1,3 +1,4 @@
+import {fieldCover} from './field.js?v=field1';
 import * as T from 'three';
 const view=document.createElement('canvas');
 view.id='view';
@@ -51,35 +52,36 @@ function paint(w,h,fn){
  const c=document.createElement('canvas');c.width=w;c.height=h;fn(c.getContext('2d'),w,h);
  const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;return t;
 }
-const ink=0x1b3442,cream=0xffedcc,brass=0xe9a944,sea=0x147b80,red=0xbe4739;
+
 export function* buildBay(scene,L){
  scene.fog=new T.FogExp2(0xbcd7df,.0035);
  scene.background=null;scene.userData.renderBay=renderBay;
  scene.add(new T.HemisphereLight(0xfff9ee,0xc2dae9,1.7));
  const sun=new T.DirectionalLight(0xffe6be,1.9);sun.position.set(-70,90,35);scene.add(sun);
- const cube=new T.BoxGeometry(),o=new T.Object3D();
+ const o=new T.Object3D();
  const shadow=paint(128,128,g=>{const r=g.createRadialGradient(64,64,1,64,64,64);r.addColorStop(0,'#0f1c28c0');r.addColorStop(1,'#0f1c2800');g.fillStyle=r;g.fillRect(0,0,128,128)});
  const shades=[];
  function shade(x,z,w,d){o.position.set(x,.031,z);o.rotation.set(-Math.PI/2,0,0);o.scale.set(w,d,1);o.updateMatrix();shades.push(o.matrix.clone())}
  if(L.helix)buildWalk(scene);
  scene.userData.sharedCounters=[];
+ scene.userData.fieldStart=(i,cfg)=>{
+  const type=L.helix&&i>=6?'column':i%2?'bags':'cases';
+  const root=new T.Group(),mesh=fieldCover(type,1.72,11.9);
+  mesh.position.z=2.15;root.add(mesh);
+  cfg.label=type==='column'?'atrium column':type==='bags'?'sandbags':'supply cases';
+  cfg.cameraKind=type==='column'?'pillar':'barricade';
+  return root;
+ };
  for(const c of L.covers){
-  const g=new T.Group();g.position.set(c.x,c.y,c.z);g.rotation.y=c.rot;scene.add(g);
-  const panel=(w,h,d,y,color,x=0)=>{const m=new T.Mesh(cube,new T.MeshLambertMaterial({color}));m.scale.set(w,h,d);m.position.set(x,y,0);g.add(m)};
-  if(L.helix&&c.kind!=='pillar'){
-   const w=c.scene<3?1.42:2.04;
-   panel(w,.85,.62,.43,c.scene<3?0x334553:c.scene<6?0x886047:0x294043);
-   panel(w+.08,.09,.68,.9,c.scene<3?0xa8bcc6:brass);
-   for(const y of [.14,.72])panel(w+.02,.045,.64,y,brass);
-   panel(.26,.1,.65,.46,cream);
-  }else if(c.kind==='pillar'){
-   panel(1.1,3.3,1.1,1.65,ink);panel(1.15,.15,1.15,3.28,brass);panel(1.13,.13,1.13,1.14,cream);
-   panel(.77,1.65,1.13,2.24,sea);
-  }else{
-   const district=Math.floor(c.scene/3);
-   panel(2.08,.89,.59,.45,[0xe6ddc4,0x87523a,sea][district]);panel(2.16,.075,.66,.928,district===1?cream:ink);
-   for(let j=-2;j<=2;j++)panel(.16,.36,.615,.56,district===0?red:brass,j*.39);
+  const narrow=L.helix&&c.scene<3;
+  const type=c.kind==='pillar'?'column':(narrow?['cases','bags']:['cases','hesco','bags'])[(c.slot+c.scene)%(narrow?2:3)];
+  const g=fieldCover(type,narrow?1.42:2.04,c.scene===4?6.5:11.9);
+  if(type==='column'&&c.scene===4){
+   const beam=new T.Mesh(new T.BoxGeometry(.62,.27,5.7),new T.MeshLambertMaterial({color:0x9c8977}));
+   beam.position.set(0,6.34,c.z+88>0?2.5:-2.5);scene.add(beam);
+   beam.position.x=c.x;beam.position.z+=c.z;
   }
+  g.position.set(c.x,c.y,c.z);g.rotation.y=c.rot;scene.add(g);
   if(c.shared){g.userData.sharedCounter=true;scene.userData.sharedCounters[c.scene]=g}
   shade(c.x,c.z,3.7,2.4);
  }
@@ -104,8 +106,15 @@ function buildWalk(scene){
   m.position.set(x,y,z);m.rotation.y=angle;scene.add(m);
  }
  // The bridge opens onto the court, which doglegs into the arcade.
- box(22,-.16,-85,68,.32,40,stone);
- box(44,-.16,-132,24,.32,54,ivory);
+ function paving(x,z,w,d,name,tint){
+  const map=new T.TextureLoader().load(new URL('./sg/scan/hi/'+name+'.webp',import.meta.url).href);
+  map.wrapS=map.wrapT=T.RepeatWrapping;map.repeat.set(w/4,d/4);
+  map.anisotropy=8;map.colorSpace=T.SRGBColorSpace;
+  const floor=new T.Mesh(new T.PlaneGeometry(w,d),new T.MeshLambertMaterial({map,color:tint}));
+  floor.rotation.x=-Math.PI/2;floor.position.set(x,0,z);scene.add(floor);
+ }
+ paving(22,-85,68,40,'flag',0xfff0d7);
+ paving(44,-132,24,54,'granite',0xfff9eb);
  for(let k=0;k<47;k++){
   const z=-66-k*2;
   box(k<20?22:44,.003,z,k<20?68:24,.006,.045,0xac9981);
