@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Orchard Vesper</title><style>body{background:#10202d;color:#bcf0da;font:16px system-ui;display:grid;place-items:center;height:95vh}</style><p id="progress">Loading Orchard Vesper…</p><script type="module">
+const el=document.querySelector('#progress');
+try {
+ let count=0;
+ const parts=await Promise.all(Array.from({length:8},async(_,i)=>{
+ const response=await fetch('./build-2fb09868-'+i+'.bin');
+ if(!response.ok)throw Error('Download failed ('+response.status+')');
+ const data=await response.arrayBuffer();el.textContent='Loading Orchard Vesper · '+(++count)+' / 8';return data;
+ }));
+ const bytes=await new Response(new Blob(parts).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+ const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+ if(hash!=='2fb098688da057eba8a43701a9ee1205ab5f36e4bd772ae9a8c19e3124243e69')throw Error('Incomplete download');
+ const html=new TextDecoder().decode(bytes).replace("Vesper cast · 27 looks","Vesper wardrobe");
+ const navigation = `<script>document.addEventListener("click",e=>{const id=e.target.id;if(["sniper","play","retry","castOpen"].includes(id)){e.stopImmediatePropagation();location.assign(id==="castOpen"?"cast.html":"mission.html?section="+(id==="sniper"?"hotel":"ion"))}},true)<\/script>`;
+
+ document.open();document.write(html.replace("<meta charset=\"utf-8\">","<meta charset=\"utf-8\">"+navigation));document.close();
+} catch(e){el.textContent=e.message+' · Refresh to retry.'}
+</script></html>
+

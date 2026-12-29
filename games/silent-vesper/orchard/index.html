@@ -1,19 +1,37 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Orchard Vesper</title><style>body{background:#10202d;color:#bcf0da;font:16px system-ui;display:grid;place-items:center;height:95vh}</style><p id="progress">Loading Orchard Vesper…</p><script type="module">
-const el=document.querySelector('#progress');
-try {
- let count=0;
- const parts=await Promise.all(Array.from({length:8},async(_,i)=>{
- const response=await fetch('./build-2fb09868-'+i+'.bin');
- if(!response.ok)throw Error('Download failed ('+response.status+')');
- const data=await response.arrayBuffer();el.textContent='Loading Orchard Vesper · '+(++count)+' / 8';return data;
- }));
- const bytes=await new Response(new Blob(parts).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
- const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
- if(hash!=='2fb098688da057eba8a43701a9ee1205ab5f36e4bd772ae9a8c19e3124243e69')throw Error('Incomplete download');
- const html=new TextDecoder().decode(bytes).replace("Vesper cast · 27 looks","Vesper wardrobe");
- const navigation = `<script>document.addEventListener("click",e=>{const id=e.target.id;if(["sniper","play","retry","castOpen"].includes(id)){e.stopImmediatePropagation();location.assign(id==="castOpen"?"cast.html":"mission.html?section="+(id==="sniper"?"hotel":"ion"))}},true)<\/script>`;
-
- document.open();document.write(html.replace("<meta charset=\"utf-8\">","<meta charset=\"utf-8\">"+navigation));document.close();
-} catch(e){el.textContent=e.message+' · Refresh to retry.'}
-</script></html>
-
+<!doctype html>
+<html lang="en-SG">
+<head>
+<meta charset="utf-8">
+<base href="./sg/">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Singapore · Silent Vesper</title>
+<style>
+*{box-sizing:border-box}body{margin:0;overflow:hidden;background:#10232d;color:#f6f1e5;font:14px system-ui;user-select:none}
+#view,#boot{position:fixed;inset:0;width:100%;height:100%;touch-action:none}#view{cursor:grab}#boot{display:grid;place-content:center;text-align:center;background:radial-gradient(ellipse at center,#234753,#0b1925);font:15px monospace}
+#boot b{font:600 32px Georgia;margin-bottom:16px;color:#ffda99}
+nav,footer,#travel{background:#081720ed;border:1px solid #d3e5eb38;box-shadow:0 5px 22px #0003;border-radius:10px;position:fixed;left:max(14px,env(safe-area-inset-left));backdrop-filter:blur(9px)}
+nav{top:max(14px,env(safe-area-inset-top));width:min(334px,calc(100% - 28px));padding:13px}
+header,section,footer{display:flex;align-items:center;gap:7px}header{justify-content:space-between;color:#ebc58b;font:bold 12px monospace;letter-spacing:1.4px}
+section{margin-top:10px}a{color:inherit;text-decoration:none}select,button,section a{font:600 13px system-ui;color:inherit;background:#203743;border:1px solid #fff2;padding:8px;border-radius:6px;cursor:pointer;text-align:center}
+select,section a{flex:1;min-width:0}select{text-align:left}button:hover,section a:hover{background:#365767}a:hover{text-decoration:underline}
+#play{background:#96e0cc;color:#092f30;flex:1.5}#metrics{font:11px monospace;color:#abe1d7;margin-top:12px}
+footer{bottom:max(14px,env(safe-area-inset-bottom));padding:9px 12px;font-size:12px;flex-wrap:wrap;max-width:94vw}
+footer a{text-decoration:underline}#travel{left:50%;top:50%;transform:translate(-50%,-50%);padding:12px 18px}
+#pad{display:none}body.compact section,body.compact #metrics,body.locked nav,body.locked footer{display:none}
+@media(pointer:coarse){#pad{display:grid;position:fixed;bottom:70px;left:14px;grid-template-columns:repeat(3,48px);gap:5px}#pad button{touch-action:none;font-size:18px;height:45px}#keys{display:none}}
+@media(max-height:490px){#pad{left:auto;right:12px}nav{padding:7px}section{margin-top:4px}}
+</style></head>
+<body>
+<canvas id="view" aria-label="Singapore free flight"></canvas>
+<div id="boot"><b>Silent Vesper</b><span>Building Singapore · <span id="pct">0%</span></span></div>
+<nav aria-label="Singapore">
+<header>VESPER / SINGAPORE <button id="fold" aria-label="Toggle controls" aria-expanded="true">−</button></header>
+<section><select id="places" aria-label="Travel to district" disabled></select><button disabled id="street">Street</button><select id="quality" aria-label="Graphics quality" style="flex:.61"><option value="">Auto</option><option value="low">Low</option><option value="mid">Mid</option><option value="high">High</option></select></section>
+<section><a id="play" href="../mission.html?section=ion">Newton → ION</a><a href="../mission.html?section=hotel">Hotel</a><a href="../mission.html?section=ion&amp;roof=1">Rooftop</a></section>
+<section><a href="../cast.html">Wardrobe</a><a href="../classic.html">Orchard 40</a><a href="../../">Campaign</a></section>
+<div id="metrics">Preparing district…</div>
+</nav>
+<div id="travel" hidden></div>
+<div id="pad"><button data-key="KeyQ">↓</button><button data-key="KeyW">▲</button><button data-key="KeyE">↑</button><button data-key="KeyA">◀</button><button data-key="KeyS">▼</button><button data-key="KeyD">▶</button></div>
+<footer><span id="keys">WASD fly · Q/E height · Shift fast · Scroll speed · Esc menu</span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></footer>
+<script type="module" src="world.js?v=sg1"></script></body></html>
