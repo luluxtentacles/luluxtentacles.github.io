@@ -1,3 +1,4 @@
+import {architecture,floorMaterial} from './finishes.js?v=stone1';
 import {fieldCover} from './field.js?v=flight1';
 import * as T from 'three';
 const view=document.createElement('canvas');
@@ -104,7 +105,8 @@ function buildWalk(scene){
   floor.rotation.x=-Math.PI/2;floor.position.set(x,0,z);scene.add(floor);
  }
  paving(22,-85,68,40,'flag',0xfff0d7);
- paving(44,-132,24,54,'granite',0xfff9eb);
+ const aisle=new T.Mesh(new T.PlaneGeometry(24,54),floorMaterial('marble',24,54));
+ aisle.rotation.x=-Math.PI/2;aisle.position.set(44,0,-132);scene.add(aisle);
  for(let k=0;k<47;k++){
   const z=-66-k*2;
   box(k<20?22:44,.003,z,k<20?68:24,.006,.045,0xac9981);
@@ -154,7 +156,20 @@ function buildWalk(scene){
    box(x,3,z+4.8,.65,6,.48,gold);
    for(let k=0;k<4;k++){
     box(x+side*2.5,.6+k*.83,z,.8,.09,9,gold);
-    for(let j=0;j<10;j++)box(x+side*2.45,.91+k*.83,z-4+j*.87,.55,.5,.58,[0x95633c,stone,0xa34540,0x549494][(i+j+k)%4]);
+    box(x+side*2.08,.57+k*.83,z,.04,.036,8.9,0xfff3da);
+    for(let j=0;j<10;j++){
+     const tone=[0x95633c,stone,0xa34540,0x549494,0x272327,0xbd8969][(i*3+j+2*k)%6];
+     const v=z-4+j*.87,b=.65+k*.83,u=x+side*2.45;
+     if((i+k)%3===0){
+      for(let l=0;l<3;l++)box(u,b+.06+l*.12,v,.49,.11,.65-l*.03,l===1?ivory:tone);
+     }else{
+      const h=.3+.06*((j+i)%4);
+      box(u,b+h/2,v,.45,h,.51,tone);
+      box(u-side*.23,b+h*.75,v,.022,.044,.16,gold);
+      for(const dz of [-.1,.1])box(u,b+h+.05,v+dz,.035,.15,.03,trim);
+      box(u,b+h+.12,v,.035,.025,.22,trim);
+     }
+    }
    }
    box(x,5.8,z,3,.35,10,stone);box(x-side*1.4,6.48,z,.1,1,10,0x55797a);
    box(x-side*1.4,7,z,.16,.08,10,gold);
@@ -167,7 +182,5 @@ function buildWalk(scene){
   box(44,11.15,z,10,.12,.17,ivory);
   for(const side of [-1,1])box(44+side*6,.01,z,.16,.02,3,gold);
  }
- const batch=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshLambertMaterial(),parts.length);
- parts.forEach(([matrix,color],i)=>{batch.setMatrixAt(i,matrix);batch.setColorAt(i,new T.Color(color))});
- scene.add(batch);
+ architecture(scene,parts);
 }

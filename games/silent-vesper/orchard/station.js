@@ -1,14 +1,19 @@
+import {contacts,architecture,floorMaterial,fixture,dressTrain} from './finishes.js?v=stone1';
 import {cabin} from './sky.js?v=flight1';
 import {buildVcopStageSteps as standard} from '../src/vcop-stage.js?v=flight1';
-const bayView=new URLSearchParams(location.search).get('section')==='bay'?await import('./bay-view.js?v=flight1'):null;
-const mall=['ion','station'].includes(new URLSearchParams(location.search).get('section'))?await import('./ion-gallery.js?v=sky22'):null;
+const bayView=new URLSearchParams(location.search).get('section')==='bay'?await import('./bay-view.js?v=stone1'):null;
+const mall=['ion','station'].includes(new URLSearchParams(location.search).get('section'))?await import('./ion-gallery.js?v=stone1'):null;
 import * as T from 'three';
 export function* buildVcopStageSteps(scene,loc,layout){
  if(layout.bay)return yield* bayView.buildBay(scene,layout);
  if(layout.ascent){
   scene.userData.skyDoors=cabin(scene,0,36,208.5,1);scene.userData.skyDoors(0);
  }
- if(layout.train||layout.sgFlight)return yield* standard(scene,loc,layout);
+ if(layout.train||layout.sgFlight){
+  const ref=yield* standard(scene,loc,layout);
+  if(layout.nsLine)dressTrain(scene);
+  return ref;
+ }
  const root=new T.Group();root.position.z=12;scene.add(root);
  const steel=0x83969e,ink=0x182b37,ice=0xd3deda,red=0xb92639,gold=0xffbf41,light=0xf3ffff;
  const geo=new T.BoxGeometry(),dummy=new T.Object3D(),pieces=[];
@@ -29,11 +34,8 @@ export function* buildVcopStageSteps(scene,loc,layout){
   m.rotation.y=side?side>0?Math.PI:0:layout.ascent?Math.PI/2:-Math.PI/2;m.position.set(x,y,z);root.add(m);
  }
  function floor(a,b,y,r){
-  const c=document.createElement('canvas');c.width=c.height=512;
-  const g=c.getContext('2d');g.fillStyle='#65757c';g.fillRect(0,0,512,512);
-  for(let i=0;i<64;i++){g.fillStyle=['#acb9bc','#afbbbe','#a6b5b9','#b0bcc2'][(i*17+i*i*7+Math.floor(i/7))%4];g.fillRect(i%8*64,Math.floor(i/8)*64,63,63)}
-  const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;map.repeat.set((b-a)/6,r/3);map.anisotropy=8;
-  const m=new T.Mesh(new T.PlaneGeometry(b-a,2*r),new T.MeshBasicMaterial({map}));m.rotation.x=-Math.PI/2;m.position.set((a+b)/2,y,0);root.add(m);
+  const finish=y<0||layout.newton?'terrazzo':'marble';
+  const m=new T.Mesh(new T.PlaneGeometry(b-a,2*r),floorMaterial(finish,b-a,2*r));m.rotation.x=-Math.PI/2;m.position.set((a+b)/2,y,0);root.add(m);
  }
  if(layout.ion){
   if(!layout.mrtOnly){
@@ -180,12 +182,13 @@ export function* buildVcopStageSteps(scene,loc,layout){
  }
  sign(42,-3.25,-8.4,5,.56,'Tickets   /   Top up','#13615e',-1);
  sign(143.86,-9.65,0,7,1,'NS22    Orchard','#b02237');
+ contacts(scene,layout.covers);
  scene.userData.sharedCounters=[];
  for(const cover of layout.covers){
   if(cover.kind==="pillar"){
    const h=cover.y===18||cover.y===24?7.5:4.1;
    for(const [w,height,y,color] of [[1.1,h,h/2,cover.y<13?0x788b94:0xdbcbb7],[1.2,.19,.1,ink],[1.13,.07,2.25,gold],[1.13,.12,2.36,cover.y<13?red:ink]]){
-    const m=new T.Mesh(geo,new T.MeshLambertMaterial({color}));m.position.set(cover.x,cover.y+y,cover.z);m.scale.set(w,height,w);scene.add(m);
+    const m=new T.Mesh(geo,fixture(color,height>1?"wall":"steel"));m.position.set(cover.x,cover.y+y,cover.z);m.scale.set(w,height,w);scene.add(m);
    }continue;
   }
   if(cover.shared||layout.ascent){
@@ -193,16 +196,19 @@ export function* buildVcopStageSteps(scene,loc,layout){
    const dining=layout.folded&&cover.scene===4;
    const finish=dining?0x173d36:cover.y>=18?0x614234:ink;
    function panel(w,h,d,y,z,color){
-    const m=new T.Mesh(geo,new T.MeshLambertMaterial({color}));
+    const m=new T.Mesh(geo,fixture(color,h>.5&&cover.y>=12?"wood":"steel"));
     m.scale.set(w,h,d);m.position.set(0,y,z);g.add(m);
    }
    panel(1.92,.91,.6,.455,0,finish);
    panel(2,.06,.69,.92,0,0xede6d9);
    panel(1.95,.045,.64,.77,0,gold);
    panel(1.95,.08,.64,.05,0,steel);
+   const slats=new T.InstancedMesh(geo,fixture(dining?gold:steel,'steel'),13);
    for(let n=-6;n<=6;n++){
-    panel(.038,.59,.62,.41,0,dining?gold:steel);g.children.at(-1).position.x=n*.14;
+    const m=new T.Matrix4().makeScale(.038,.59,.62).setPosition(n*.14,.41,0);
+    slats.setMatrixAt(n+6,m);
    }
+   g.add(slats);
    g.userData.sharedCounter=true;scene.add(g);if(cover.shared)scene.userData.sharedCounters[cover.scene]=g;
    continue;
   }
@@ -293,8 +299,7 @@ export function* buildVcopStageSteps(scene,loc,layout){
    }
   }
  }
- const mesh=new T.InstancedMesh(geo,new T.MeshLambertMaterial(),pieces.length);
- pieces.forEach(([m,c],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,new T.Color(c))});root.add(mesh);
+ architecture(root,pieces);
  root.rotation.y=Math.PI/2;root.position.set(0,12,50);
  scene.add(new T.HemisphereLight(0xffffff,0xabbcce,1.65));const sun=new T.DirectionalLight(0xfff4df,1.7);sun.position.set(4,8,6);scene.add(sun);
  return {decor:[],updaters:[]};

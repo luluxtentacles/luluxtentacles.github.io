@@ -1,3 +1,4 @@
+import {floorMaterial} from './finishes.js?v=stone1';
 import * as T from 'three';
 // Same retail atlas and local +X axis as the Orchard district's ION entrance.
 const atlas=await new T.TextureLoader().loadAsync(new URL('./interior.png',import.meta.url).href);
@@ -35,19 +36,8 @@ function boutique(box,x,z,s,w,i){
 }
 export function gallery(root,box,sign,level,ascent){
  const brass=0xc39a60,stone=0xeee5d6,trim=0x382c2b,light=0xfff3da,ink=0x171e26;
- const tile=document.createElement('canvas');tile.width=tile.height=512;
- const g=tile.getContext('2d');g.fillStyle='#aca396';g.fillRect(0,0,512,512);
- for(let i=0;i<16;i++){
-  const x=i%4*128,y=Math.floor(i/4)*128;
-  g.fillStyle=['#dfd9ce','#e9e3d8','#dcd5cb','#efe9de'][(i*7+Math.floor(i/4))%4];g.fillRect(x,y,127,127);
- }
  let seed=27;function rand(){seed=seed*16807%2147483647;return seed/2147483647}
- for(let i=0;i<150;i++){
-  let x=rand()*512,y=rand()*512;g.strokeStyle='rgba(138,126,110,.075)';g.beginPath();g.moveTo(x,y);
-  for(let j=0;j<9;j++){x+=rand()*12;y-=rand()*9;g.lineTo(x,y)}g.stroke()
- }
- const map=new T.CanvasTexture(tile);map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;map.repeat.set(6,4);map.anisotropy=8;
- const floor=new T.Mesh(new T.PlaneGeometry(27,18),new T.MeshBasicMaterial({map}));floor.rotation.x=-Math.PI/2;floor.position.x=10.5;root.add(floor);
+ const floor=new T.Mesh(new T.PlaneGeometry(27,18),floorMaterial('marble',27,18*root.scale.z));floor.rotation.x=-Math.PI/2;floor.position.x=10.5;root.add(floor);
  box(10.5,7.6,0,27,.22,18,stone);if(level===4)box(-3,3.8,0,.2,7.6,18,trim);
  else for(const s of [-1,1])box(-3,3.8,s*6.91,.2,7.6,4.18,trim);
  const sheets=Array.from({length:4},(_,i)=>{const m=atlas.clone();m.repeat.set(1,.249);m.offset.y=.75-i*.25;m.needsUpdate=true;return new T.MeshBasicMaterial({map:m})});
