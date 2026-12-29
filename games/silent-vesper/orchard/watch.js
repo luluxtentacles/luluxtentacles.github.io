@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {architecture} from './finishes.js?v=stone1';
+import {fixture} from './finishes.js?v=stone1';
 import {fleetVehicle} from '../src/sg-cars.js?v=drive1';
 const query=new URLSearchParams(location.search);
 export const watch=query.get('section')==='ion'&&['street','gallery'].includes(query.get('flight'))?query.get('flight'):null;
@@ -65,7 +65,7 @@ export function buildWatch(scene){
  }
  if(street){
   for(const s of [-1,1]){
-   box(s*10.56,.06,-30,3.66,.16,69,0xa9a6a0);
+
    box(s*8.8,.11,-30,.22,.15,69,cream);
    for(let j=0;j<31;j++)box(s*8.8,.195,3-j*2.2,.23,.015,1.1,steel);
    for(const z of [-1,-16,-41,-59]){
@@ -108,7 +108,9 @@ export function buildWatch(scene){
   for(let j=0;j<5;j++){
    const y=3.5+4*j;
    box(0,y-.16,-13.2,40,.32,7.4,cream,true);
-   box(0,y-.24,-9.42,40,.1,.22,bronze);
+   // Stone spandrels conceal the cropped edges of the former window grid.
+   box(0,y+.255,-9.34,38.5,1.18,.16,j%2?0xe2d5bb:0xc5bda9);
+   box(0,y+.815,-9.28,38.55,.065,.33,bronze);
    for(let i=0;i<8;i++){
     const x=bay(i),shade=[0x38576b,0x95765e,0x4f776f,0x946152][(i+j)%4];
     for(const side of [-1,1]){
@@ -124,15 +126,31 @@ export function buildWatch(scene){
      box(x+1.61,y+.57,-13.9,1.2,1.14,.52,0x664638);
      for(let k=0;k<3;k++)box(x+1.61,y+.2+k*.36,-13.61,1.07,.3,.08,cream);
     }
+    // Recessed jambs bridge the native facade and inset glazing.
+    for(const side of [-1,1])box(x+side*2.35,y+2.25,-9.71,.1,2.8,.67,bronze,true);
+    for(const h of [.88,3.62])box(x,y+h,-9.71,4.8,.08,.67,steel,true);
     box(x,y+1.9,-16.6,4.76,3.8,.15,shade);
     box(x-2.39,y+1.9,-12, .17,3.8,4.5,steel,true);
     box(x,y+.42,-10,4.74,.84,.25,steel,true);
     box(x,y+.86,-10,4.76,.08,.3,bronze);
     box(x,y+3.56,-12,3.6,.07,.24,0xffefcf);
-    box(x-1.52,y+.48,-12.5,1.27,.96,.83,0x9c7753);
-    box(x-1.52,y+1.24,-12.5,.74,.49,.08,steel);
-    box(x-1.52,y+1.24,-12.45,.65,.41,.02,0x87ced7);
-    for(let k=0;k<3;k++){
+    const variant=(i*3+j*7+i*j)%5;
+    const desk=x+(variant%2?1:-1)*1.52;
+    box(desk,y+.84,-12.5,1.48,.09,.83,0x9c7753);
+    for(const dx of [-.62,.62])box(desk+dx,y+.4,-12.5,.08,.8,.73,steel);
+    if(variant<3){
+    box(desk,y+.98,-12.5,.075,.22,.1,steel);
+    box(desk,y+1.24,-12.5,.74,.49,.08,steel);
+    box(desk,y+1.24,-12.45,.65,.41,.02,0x87ced7);
+    }else{
+     for(let k=0;k<6;k++)box(desk-.48+k*.15,y+1.08,-12.5,.13,.35+(k%3)*.06,.3,[cream,shade,steel][k%3]);
+    }
+    if(variant===1||variant===3){
+     for(let k=0;k<5;k++){
+      box(x,y+.5+k*.54,-16,3.7,.06,.48,0x664638);
+      for(let h=0;h<11;h++)box(x-1.57+h*.31,y+.74+k*.54,-16,.25,.34+.05*((k+h)%3),.32,[shade,cream,bronze,steel][(k+h+i)%4]);
+     }
+    }else for(let k=0;k<3;k++){
      box(x+k-1,y+2.1,-16.4,.86,1.4,.09,cream);
      box(x+k-1,y+2.1,-16.32,.71,.52+(i+j+k)%3*.29,.1,k===1?bronze:shade);
     }
@@ -144,6 +162,33 @@ export function buildWatch(scene){
   for(const x of [-16,-11,11,16])box(x,1.5,-9.47,.65,3,1,bronze);
 
  }
- architecture(scene,parts);
+ const batches=new Map();
+ for(const [matrix,color] of parts){
+  const size=new T.Vector3().setFromMatrixScale(matrix);
+  const kind=color===0xffefcf||color===0x87ced7?'light':
+   color===steel||color===bronze?'steel':
+   color===0x9c7753||color===0x664638?'wood':
+   street&&size.z>60?'slab':street?'concrete':
+   size.z>6&&size.y<1?'granite':'plaster';
+  if(!batches.has(kind))batches.set(kind,[]);
+  batches.get(kind).push([matrix,color]);
+ }
+ const geo=new T.BoxGeometry();
+ for(const [kind,items] of batches){
+  const mat=kind==='light'?new T.MeshBasicMaterial():fixture(0xffffff,['wood','steel'].includes(kind)?kind:'wall');
+  if(['slab','concrete','granite','plaster'].includes(kind)){
+   const map=new T.TextureLoader().load(new URL('./sg/scan/hi/'+kind+'.webp',import.meta.url).href);
+   map.wrapS=map.wrapT=T.RepeatWrapping;map.anisotropy=8;map.colorSpace=T.SRGBColorSpace;
+   mat.map=map;mat.bumpMap=map;mat.bumpScale=.006;
+   const fit=mat.onBeforeCompile;mat.onBeforeCompile=s=>{fit(s);s.vertexShader=s.vertexShader.replace('vMapUv=uv*metric/tileSize;','vMapUv=uv*metric/tileSize; vBumpMapUv=vMapUv;')};
+  }
+  const mesh=new T.InstancedMesh(geo,mat,items.length);
+  mesh.name='Watch · '+kind;
+  items.forEach(([matrix,color],i)=>{
+   mesh.setMatrixAt(i,matrix);
+   mesh.setColorAt(i,new T.Color(color).multiplyScalar(kind==='light'?1:1.4));
+  });
+  scene.add(mesh);
+ }
  return {decor:[],updaters:[]};
 }

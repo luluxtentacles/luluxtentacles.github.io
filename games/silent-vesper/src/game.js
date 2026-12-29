@@ -1,4 +1,4 @@
-import {assignPedestrians,stepPedestrian,pavementEscape} from './pedestrians.js?v=sv177';
+import {assignPedestrians,fadePedestrian,stepPedestrian,pavementEscape} from './pedestrians.js?v=sv178';
 import {stageOpeningCover,stepOpeningHold} from './opening-cover.js?v=sv133';
 import {rivals,rivalAction,warningRGB} from './battle.js?v=sv112';
 import {battlePhase} from './mechanical-encounters.js?v=sv108';
@@ -8187,6 +8187,7 @@ function update(dt) {
       continue;
     }
     stepCivilianLoiter(p,dt);
+    if(p.ped?.street)fadePedestrian(p);
     if (p.walk && !p.runT && !p.bossMove && !p.coverMotion) {
       const g = S.walkGroups[p.walk];
       if (g) {
@@ -8926,7 +8927,7 @@ function drawFx() {
     g.beginPath();
     g.rect(0, 0, w, h);
     g.arc(lx, ly, R, 0, TAU, true);
-    g.fillStyle = 'rgba(3,5,11,0.72)';
+    g.fillStyle = S.watchView==='gallery'||S.watchView==='street'?'rgba(3,5,11,0.35)':'rgba(3,5,11,0.72)';
     g.fill('evenodd');
     g.restore();
 

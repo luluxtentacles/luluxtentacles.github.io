@@ -8,3 +8,5 @@ For accessible interiors, open the existing façade and fit floors, rooms, props
 Keep pedestrian routes and evacuation paths on walkable surfaces. Use crossings for intentional road crossings. Check normal and panic behaviour on desktop and mobile.
 
 For building sniper missions, first find an existing SGWorld building with many suitable windows. Inspect its façade, window spacing, sightlines and footprint before editing. Modify the mapped mesh to open real rooms behind the windows, then furnish and populate them. Give panes independent break states and allow shots through glass. Test that frames, solid wall sections and floor slabs stop rounds and that exposed occupants are hittable.
+
+Every environment edit must match SGWorld's visual quality. Preserve native meshes, UVs, façade atlases and detail layers. Use SGWorld scans or comparably detailed materials at real-world repeat scales for new surfaces, furniture and props. No flat-colour placeholder geometry, cached city backdrops or independent camera-relative layers. Check close-up, scoped and moving views for detail, depth, alignment, texture focus and shader errors before release.

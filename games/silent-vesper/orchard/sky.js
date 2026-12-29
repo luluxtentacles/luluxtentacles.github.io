@@ -1,5 +1,5 @@
-import {frontage,plaza} from './plaza.js?v=sv177';
-import {watch,buildWatch} from './watch.js?v=sv177';
+import {frontage,cutPlaza} from './plaza.js?v=sv178';
+import {watch,buildWatch} from './watch.js?v=sv178';
 import * as T from 'three';
 export function suites(scene){
  const root=new T.Group();scene.add(root);
@@ -173,7 +173,7 @@ if(params.get('section')==='ion'){
  document.body.append(view);
  window.vesperCombat=true;
  window.vesperStop='09023';
- if(watch==='gallery')window.vesperInsertion=plaza;
+
  window.vesperRoof=(landmark,material,W)=>{
   function build(b){
    const wall=material(0x385269,W.CURT,{cw:1.9,ch:3.5,a:.85,b:.1}),trim=material(0xb9c3c7,W.METAL);
@@ -214,6 +214,85 @@ if(params.get('section')==='ion'){
 
  }
 
+ if(watch){
+  // Only the stream manager uses SG coordinates. Both Vesper cameras render
+  // the native geometry directly, sharing depth with actors and furniture.
+  const stream=window.__open.stream,world=stream.group;
+  const frameRoot=new T.Group(),dir=new T.Vector3();
+  frameRoot.name='SGWorld native streets';
+  frameRoot.quaternion.copy(rot).invert();
+  frameRoot.position.copy(anchor).negate().applyQuaternion(frameRoot.quaternion);
+  frameRoot.add(world);frameRoot.userData.sightIgnore=true;
+  const seen=new WeakSet(),adapted=new WeakSet();
+  const versions=new WeakMap(),tree=new T.Vector3();
+  const paving={walk:'slab',plaza:'granite',kerb:'concrete',road:'asphalt',lanes:'asphalt',grass:'grass'};
+  const surfaces=new Map(),surfaced=new WeakSet();
+  function adapt(o){
+   // The native ground shader depends on render targets owned by a
+   // different WebGL context. Keep its indexed mesh and use the hi scans.
+   if(o.parent?.name.startsWith('ground ')&&paving[o.name]&&!surfaced.has(o)){
+    surfaced.add(o);
+    const kind=paving[o.name],span=kind==='asphalt'?5:kind==='slab'?1.8:3;
+    if(!surfaces.has(kind)){
+     const map=new T.TextureLoader().load(new URL('./sg/scan/hi/'+kind+'.webp',import.meta.url).href);
+     map.wrapS=map.wrapT=T.RepeatWrapping;map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;
+     surfaces.set(kind,new T.MeshStandardMaterial({map,bumpMap:map,bumpScale:.006,roughness:.86,color:kind==='asphalt'?0x868686:0xffffff}));
+    }
+    const pos=o.geometry.attributes.position,uv=new Float32Array(pos.count*2);
+    for(let i=0;i<pos.count;i++){
+     uv[2*i]=(pos.getX(i)+o.position.x)/span;
+     uv[2*i+1]=(pos.getZ(i)+o.position.z+pos.getY(i))/span;
+    }
+    o.geometry.setAttribute('uv',new T.BufferAttribute(uv,2));
+    o.material=surfaces.get(kind);
+    return;
+   }
+   // Thin obstructing crowns in the shared instance buffer, including the
+   // depth-only pass. Repeat when SGWorld streams or re-sorts a batch.
+   const a=o.geometry?.attributes.iA;
+   if(a?.isInterleavedBufferAttribute&&o.geometry.attributes.iB&&versions.get(a)!==a.data.version){
+    for(let i=0;i<o.geometry.instanceCount;i++){
+     tree.set(a.getX(i),a.getY(i),a.getZ(i)).sub(anchor).applyQuaternion(frameRoot.quaternion);
+     const x=Math.abs(tree.x),z=tree.z;
+     if(watch==='gallery'?z>-10&&z<52&&x<26-z*.28:z>-66&&z<56&&x<16)a.setY(i,-100);
+    }
+    a.data.needsUpdate=true;versions.set(a,a.data.version);
+   }
+   const m=o.material;
+   if(!m||Array.isArray(m)||adapted.has(m))return;
+   adapted.add(m);
+   const key=m.customProgramCacheKey(),compile=m.onBeforeCompile;
+   if(!key.startsWith('flora')&&!key.startsWith('sg-shell')&&!key.startsWith('ground-'))return;
+   // SGWorld ships r188. Keep its surface shaders, but use Vesper's
+   // lighting chunk and physical material fields on r170.
+   m.onBeforeCompile=function(shader,renderer){
+    compile.call(this,shader,renderer);
+    if(key.startsWith('sg-shell')){
+     const lights=T.ShaderChunk.lights_fragment_begin.replace(/getDirectionalLightInfo\([^;]*\);/g,'$& directLight.color *= F.sun;');
+     shader.fragmentShader=shader.fragmentShader.replace(/#include <lights_physical_fragment>[\s\S]*?#include <lights_fragment_maps>/,
+      '#include <lights_physical_fragment>\n'+lights+'\n#include <lights_fragment_maps>');
+    }
+    shader.fragmentShader=shader.fragmentShader.replace(/NUM_SUN_LIGHTS|NUM_LIGHT_PROBE_GRIDS|NUM_SUN_LIGHT_SHADOWS/g,'0').replaceAll('material.specularColorBlended*=gSheen;','');
+    if(key.startsWith('flora')){
+     shader.vertexShader=shader.vertexShader.replace('vec3 toC=cameraPosition-iA.xyz','vec3 toC=uEye-iA.xyz');
+    }
+   };
+   m.customProgramCacheKey=()=>key+'-vesper178';
+  }
+  roofView=(scene,cam)=>{
+   if(frameRoot.parent!==scene)scene.add(frameRoot);
+   camera.position.copy(cam.position).applyQuaternion(rot).add(anchor);
+   camera.quaternion.copy(rot).multiply(cam.quaternion);
+   camera.updateMatrixWorld();camera.getWorldDirection(dir);
+   g.px=camera.position.x;g.pz=camera.position.z;
+   stream.update(.016,g,g.px,g.pz,Math.atan2(dir.x,dir.z));
+   world.traverse(adapt);
+   for(const child of world.children)if(!seen.has(child)){
+    seen.add(child);
+    if(watch==='gallery')cutPlaza(child);
+   }
+  };
+ }else{
  const back=new T.Mesh(new T.PlaneGeometry(),new T.MeshBasicMaterial({map:bg,fog:false,toneMapped:false,depthWrite:false}));
  back.renderOrder=-10000;back.raycast=()=>{};back.userData.sightIgnore=true;
  let next=0,aspect=0,fov=0;
@@ -235,6 +314,7 @@ if(params.get('section')==='ion'){
   back.position.set(0,0,-dist).applyQuaternion(orient).add(base);
   const stats=window.__open.stream.stats;
   next=now+(stats.queue||stats.inflight?450:12000);
+ }
  };
 }
 

@@ -1,21 +1,75 @@
-// SGWorld 4_4 / 172518492, Lucky Plaza. All 25 vertices of the source
-// footprint in metres relative to the midpoint of its Orchard Road frontage.
-const ring=[54.568, -46.48, 47.682, -54.499, -14.145, -74.769, -14.08, -71.827, -22.959, -71.604, -23.04, -75.964, -44.143, -82.685, -55.403, -82.683, -55.596, -49.239, -54.822, -49.231, -53.412, -48.428, -52.593, -47.096, -52.538, -45.541, -53.823, -43.309, -54.043, -42.401, -54.311, -0.0, 54.311, -0.0, 54.521, -37.107, 54.346, -37.886, 53.964, -38.521, 51.87, -40.252, 51.399, -41.847, 51.773, -43.403, 52.833, -44.542, 54.561, -45.062];
+// Native SGWorld block 4_4, Lucky Plaza 172518492, edge 15→16.
 export const frontage={x:-2017.66,z:-1236.48,yaw:-Math.atan2(50.86,95.98),lip:-9.4};
-export function plaza(landmark,material,W){
- const inset=ring.slice();
- // Recess the centre of edge 15, leaving both wings and the roof intact.
- inset.splice(32,0,-20,0,-20,-8,20,-8,20,0);
- function build(b){
-  const wall=material(0xb5ac9b,W.CURT,{cw:2.4,ch:3.85,a:.72,b:.19});
-  const edge=material(0xd7cfbb,W.METAL),base=material(0x3c5058,W.CURT,{cw:2,ch:3.2,a:.85,b:.12});
-  b.at(0,0,frontage.yaw,()=>{
-   b.prism(ring,0,3.18,base,edge);
-   b.prism(inset,3.18,23.76,wall,edge);
-   b.prism(ring,23.76,30.6,wall,edge);
-   for(const y of [3,23.8,30.2])b.band(ring,y,.28,.12,edge);
-   for(const side of [-1,1])for(let i=0;i<5;i++)b.box(side*37.1,7.24+i*4,-.1,34.2,.32,.2,edge);
-  });
+const done=new WeakSet();
+const cos=Math.cos(frontage.yaw),sin=Math.sin(frontage.yaw);
+// Cut the indexed shell and its near-detail layer. Interpolate the original
+// packed attributes at each new edge so the building atlas remains continuous.
+export function cutPlaza(mesh){
+ const g=mesh.geometry;
+ if(!g?.index||done.has(g))return;
+ done.add(g);
+ const a=g.attributes;
+ if(!a.aDim&&!a.aX)return;
+ const ox=mesh.position.x-frontage.x,oz=mesh.position.z-frontage.z;
+ if(Math.abs(ox+110.59)>.05||Math.abs(oz+93.73)>.05)return;
+ const attrs=Object.values(a),extra=attrs.map(()=>[]),idx=g.index.array,out=[];
+ const pos=a.position.array,n=a.position.count;
+ const points=new Map();
+ function point(i){
+  if(points.has(i))return points.get(i);
+  const x=pos[3*i]+ox,z=pos[3*i+2]+oz;
+  const p=[cos*x-sin*z,pos[3*i+1],sin*x+cos*z,i];points.set(i,p);return p;
  }
- return landmark('lucky-plaza','Lucky Plaza',frontage.x,frontage.z,118,[172518492],build,build);
+ function split(p,q,t){
+  const id=n+extra[0].length/3;
+  attrs.forEach(({array,itemSize:s},j)=>{
+   const get=(i,k)=>i<n?array[i*s+k]:extra[j][(i-n)*s+k];
+   for(let k=0;k<s;k++){
+    const v=get(p[3],k)*(1-t)+get(q[3],k)*t;
+    extra[j].push(array instanceof Float32Array?v:Math.round(v));
+   }
+  });
+  return [0,1,2].map(i=>p[i]+t*(q[i]-p[i])).concat(id);
+ }
+ function emit(poly){
+  for(let i=2;i<poly.length;i++)out.push(poly[0][3],poly[i-1][3],poly[i][3]);
+ }
+ function subtract(poly,planes){
+  const kept=[];
+  for(const [axis,bound,sign] of planes){
+   if(!poly.length)break;
+   const inside=[],outside=[];
+   let prev=poly.at(-1),d=(prev[axis]-bound)*sign;
+   for(const p of poly){
+    const e=(p[axis]-bound)*sign;
+    if((d<0)!==(e<0)){
+     const v=split(prev,p,d/(d-e));inside.push(v);outside.push(v);
+    }
+    (e<0?outside:inside).push(p);prev=p;d=e;
+   }
+   if(outside.length>=3)kept.push(outside);
+   poly=inside;
+  }
+  return kept;
+ }
+ let cuts=0;
+ for(let j=0;j<idx.length;j+=3){
+  const i=idx[j],k=idx[j+1],l=idx[j+2];
+  const face=[point(i),point(k),point(l)];
+  if(face.every(v=>v[2]<-1.6)||face.every(v=>v[2]>2)||face.every(v=>v[0]<-19.2)||face.every(v=>v[0]>19.2)||face.every(v=>v[1]>23.2)||face.every(v=>v[1]<4.35)){
+   out.push(i,k,l);continue;
+  }
+  let polys=[face];
+  for(let y=4.35;y<23;y+=4){
+   polys=polys.flatMap(p=>p.every(v=>v[1]<y)||p.every(v=>v[1]>y+2.8)?[p]:subtract(p,[[0,-19.2,1],[0,19.2,-1],[1,y,1],[1,y+2.8,-1],[2,-1.6,1],[2,2,-1]]));
+  }
+  polys.forEach(emit);cuts++;
+ }
+ if(!cuts)return;
+ attrs.forEach((attr,j)=>{
+  const buf=new attr.array.constructor(attr.array.length+extra[j].length);
+  buf.set(attr.array);buf.set(extra[j],attr.array.length);
+  attr.array=buf;attr.count=buf.length/attr.itemSize;attr.needsUpdate=true;
+ });
+ g.setIndex(out);mesh.userData.plazaCuts=cuts;
 }
