@@ -339,11 +339,11 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
         }
       }
       yOff = 0;
-      if(layout.rooftop){
+      if(layout.rooftop&&!layout.sgFlight){
         // Structural foundation reaches street level, with paneled exterior
         // instead of floating platforms. The three connected wings share a
         // skyline and are physically linked by the generated descending stairs.
-        const base=layout.sgFlight?layout.rooms[0].floorY-120:-3.0,depth=rm.halfD*2,width=(rm.walkHalfW||defaultRh)*2;
+        const base=-3.0,depth=rm.halfD*2,width=(rm.walkHalfW||defaultRh)*2;
         const shell=kit.facade(kit.pickFacade(.55),Math.max(width,depth),fy-base);
         addBox(g,width,fy-base-.20,depth,0,(fy+base)/2-.10,0,shell);
         for(let by=base+3;by<fy-1;by+=3.2){

@@ -2346,7 +2346,7 @@ function loadWave(wave, opts) {
         for(const pod of mapped.machineMesh.userData.launchers){pod.hp=0;pod.group.visible=false;}
       }
       S.crowdGroup.add(mapped.machineMesh);mapped.bossShootTime=ch.bossShootTime;mapped.aimAgain=ch.aimAgain;updateMachine(mapped,wave,0,0,CAM_V);}
-    if (car) { initChaseDurability(mapped); mapped.carMesh = buildChaseCar(mapped, S.crowdGroup); syncChaseCar(mapped); }
+    if (car) { initChaseDurability(mapped); mapped.carMesh = buildChaseCar(mapped, S.crowdGroup, !!wave.sgFlight); syncChaseCar(mapped); }
     if(ch.mountedGunner||ch.rocketChaseBoss){mapped.maxHp=chaseDurability(true).commander;mapped.hp=mapped.maxHp;}
     if(ch.carGunner){mapped.hidden=true;if(mapped.rig)mapped.rig.root.visible=false;}
     if(ch.roofReserve){mapped.pendingRoof=true;mapped.hidden=true;if(mapped.rig)mapped.rig.root.visible=false;}

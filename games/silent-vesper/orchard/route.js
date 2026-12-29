@@ -1,15 +1,16 @@
-import {skyline,cabin} from './sky.js?v=flight1';export {cabin};export {mountFlight} from './sky.js?v=flight1';
-import {selectLeg} from './layout.js?v=flight1';
+import {skyline,cabin} from './sky.js?v=drive1';export {cabin};export {mountFlight} from './sky.js?v=drive1';
+import {selectLeg} from './layout.js?v=drive1';
 import {makeTestContract} from '../src/contracts.js?v=sv169';
 const section=new URLSearchParams(location.search).get('section'),bay=section==='bay',mrtOnly=bay||section==='station',ion=section==='ion'||mrtOnly;
 const helix=bay&&new URLSearchParams(location.search).get('route')==='helix';
 const other=mrtOnly?null:await import('./mission.js?v=1');
 export const build=ion?skyline:other?.build,officePath=other?.officePath,furnishing=other?.furnishing;
 export const clearTitle=bay?'Bay secured':ion?'Orchard secured':null;
-export const clearStory=helix?'The Shoppes are secure.':bay?'The evacuation convoy can pass.':mrtOnly?'Orchard MRT is clear.':ion?'Meridian Tower and the air operation are secure.':null;
+const driving=section==='ion'&&new URLSearchParams(location.search).get('flight')==='drive';
+export const clearStory=driving?'Convoy stopped. Orchard corridor secure.':helix?'The Shoppes are secure.':bay?'The evacuation convoy can pass.':mrtOnly?'Orchard MRT is clear.':ion?'Meridian Tower and the air operation are secure.':null;
 const preview=ion&&!mrtOnly&&new URLSearchParams(location.search).get('roof')==='1';
-const title=helix?'Helix Bridge → The Shoppes':bay?'Marina Bay · Roadblock':preview?'ION Sky · Meridian Tower':mrtOnly?'Orchard MRT':'Newton → ION Sky';
-const objective=helix?'Cross the Helix, turn through the plaza and clear the atrium. Watch the shop entrances and protect civilians.':bay?'Push north along Bayfront Avenue and clear three roadblocks for the convoy. Protect the bystanders.':preview?'Identify the contract and protect the guests at Meridian Tower.':mrtOnly?'Descend from Orchard Xchange to the island platform.':'Board at Newton, clear three carriages and exit at Orchard. Fight through Food Opera to ION Art on Level 4 and take the lift to the rooftop.';
+const title=driving?'Orchard · City pursuit':helix?'Helix Bridge → The Shoppes':bay?'Marina Bay · Roadblock':preview?'ION Sky · Meridian Tower':mrtOnly?'Orchard MRT':'Newton → ION Sky';
+const objective=driving?'Pursue the armoured convoy on Route 106. Stop the roof gunner and escorts.':helix?'Cross the Helix, turn through the plaza and clear the atrium. Watch the shop entrances and protect civilians.':bay?'Push north along Bayfront Avenue and clear three roadblocks for the convoy. Protect the bystanders.':preview?'Identify the contract and protect the guests at Meridian Tower.':mrtOnly?'Descend from Orchard Xchange to the island platform.':'Board at Newton, clear three carriages and exit at Orchard. Fight through Food Opera to ION Art on Level 4 and take the lift to the rooftop.';
 if(ion){
  document.querySelector('.hud-contract-k').textContent='location';
  document.title='Silent Vesper · '+title;
@@ -19,6 +20,11 @@ if(ion){
 }
 export function contract(difficulty){
  if(!ion)return other.contract(difficulty);
+ if(driving){
+  const c=makeTestContract('TCHASEF','a',difficulty);
+  for(const w of c.waves)Object.assign(w,{sgFlight:'TCHASEF',stageAreaLabel:'City pursuit',locationTitle:title,objective,objectiveShort:'Stop the convoy',objectives:[objective],note:objective});
+  return Object.assign(c,{testMode:false,title,place:title,storyIn:objective,storyOut:clearStory});
+ }
  selectLeg(mrtOnly?'station':'newton');
  const c=makeTestContract('TPLATFORM','a',difficulty);
  Object.assign(c,{testMode:false,title,place:title,storyIn:objective,storyOut:clearStory});

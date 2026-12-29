@@ -180,7 +180,23 @@ if(params.get('section')==='ion'){
   }
   return landmark('meridian','Meridian Tower',-2396,-1279,115,[172518510,172518508],build,build);
  };
- await import('./sg/assets/open-DUDOBUkd.js?v=flight1');
+ // Block 4_4, footprint 41890074. The stepped crown follows the TROOF rooms.
+ window.vesperInsertion=(landmark,material,W)=>{
+  const ring=[-0.87, -55.32, -47.13, 29.82, -33.26, 37.24, -3.32, 52.08, -2.4, 52.29, -2.14, 52.26, 24.47, -0.26, 46.62, -31.1];
+  function build(b){
+   const glass=material(0x486778,W.CURT,{cw:1.6,ch:3.5,a:.84,b:.19}),metal=material(0xc3bbaa,W.METAL);
+   b.prism(ring,0,76,glass,metal);
+   for(let y=4;y<76;y+=7)b.band(ring,y,.36,.32,metal);
+   b.at(21,-12,1.07,()=>{
+    for(const [x,z,w,d,h] of [[0,0,14.8,18.8,90],[-11.6,-18.7,16.8,14.8,85.8],[-43.08,-18.7,26,14.8,81.6]]){
+     b.box(x,(75+h)/2-.12,z,w,h-75-.24,d,glass);
+     for(let y=h-.55;y>76;y-=3.5)b.box(x,y,z,w+.26,.35,d+.26,metal);
+    }
+   });
+  }
+  return landmark('skyline90','Skyline 90',-1775,-990,110,[41890074],build,build);
+ };
+ await import('./sg/assets/open-DUDOBUkd.js?v=drive1');
  const until=performance.now()+90000;
  while(!window.__ready){
   if(performance.now()>until)throw Error('Orchard streaming timed out');
@@ -220,7 +236,7 @@ if(params.get('section')==='ion'){
 }
 
 // Use one moving reference frame for the camera and all convoy vehicles.
-function convoyFrame(world){
+function convoyFrame(world,originZ){
  const route=world.routes.find(r=>String(r.id)==='106');
  const points=[],ds=[];let len=0;
  route.pathEdges.forEach((id,index)=>{
@@ -241,25 +257,30 @@ function convoyFrame(world){
  const yaw=d=>{const v=at(d+7).sub(at(d-7));return Math.atan2(-v.x,-v.z)};
  const axis=new T.Vector3(0,1,0);
  // Keep the chase inside the authored road even with bonus time.
- const meter=t=>180+(len-310)*Math.tanh(t*14/(len-310));
+ const meter=t=>180+Math.min(17*t,(len-310)*.78)+(len-310)*.22*Math.tanh(Math.max(0,17*t-(len-310)*.78)/((len-310)*.22));
  window.sgLane=(z,t,lane)=>{
-  const s=meter(t),d=s-z,a=yaw(d);
+  const s=meter(t),d=s+originZ-z,a=yaw(d);
   const v=at(d).sub(at(s)).add(new T.Vector3(lane*.76,0,0).applyAxisAngle(axis,a)).applyAxisAngle(axis,-yaw(s));
-  return {x:v.x,z:v.z,y:v.y,yaw:Math.atan2(Math.sin(a-yaw(s)),Math.cos(a-yaw(s)))};
+  return {x:v.x,z:v.z+originZ,y:v.y,yaw:Math.atan2(Math.sin(a-yaw(s)),Math.cos(a-yaw(s)))};
  };
- return t=>({base:at(meter(t)),angle:yaw(meter(t))});
+ // Rotate around the player's seat, not the world origin 24 m ahead.
+ return t=>{
+  const s=meter(t),angle=yaw(s);
+  const base=at(s).sub(new T.Vector3(0,0,originZ).applyAxisAngle(axis,angle));
+  return {base,angle};
+ };
 }
 export function mountFlight(scene,wave){
  if(scene.userData.airMounted)return;
  scene.userData.airMounted=true;
  scene.getObjectByName('night-sky')?.removeFromParent();
  const {camera,renderer,world}=window.__open;
- const convoy=wave.airConvoy,insert=wave.sgFlight==='TROOF';
+ const convoy=wave.airConvoy||wave.sgFlight==='TCHASEF',insert=wave.sgFlight==='TROOF';
  if(!insert)for(const child of scene.children)if(!child.isLight)child.visible=false;
  scene.fog=null;
- const frame=convoy?convoyFrame(world):null;
- const center=wave.airborne?.center||wave.missionLayout?.rooms[0].center;
- const base=insert?new T.Vector3(-2035-center.x,120-wave.missionLayout.rooms[0].floorY,-1190-center.z):new T.Vector3(-2224,165,-1220);
+ const frame=convoy?convoyFrame(world,wave.sgFlight==='TCHASEF'?wave.vantage.cam.z:0):null;
+
+ const base=insert?new T.Vector3(-1754,90-wave.missionLayout.rooms[0].floorY,-1002):new T.Vector3(-2224,165,-1220);
  const buffer=document.createElement('canvas');buffer.width=1152;buffer.height=648;
  const map=new T.CanvasTexture(insert?buffer:renderer.domElement);
  const sky=new T.Mesh(new T.PlaneGeometry(),new T.MeshBasicMaterial({map,fog:false,depthWrite:false,toneMapped:false}));
@@ -268,7 +289,7 @@ export function mountFlight(scene,wave){
  const rotation=new T.Quaternion(),axis=new T.Vector3(0,1,0);
  let last=performance.now();
  scene.userData.renderOrchard=(sc,cam,t)=>{
-  const f=frame?.(t);rotation.setFromAxisAngle(axis,f?.angle||0);
+  const f=frame?.(t);rotation.setFromAxisAngle(axis,insert?1.07:f?.angle||0);
   camera.position.copy(cam.position).applyQuaternion(rotation).add(f?.base||base);
   camera.quaternion.copy(rotation).multiply(cam.quaternion);
   camera.fov=cam.fov;camera.aspect=cam.aspect;camera.zoom=cam.zoom;camera.updateProjectionMatrix();

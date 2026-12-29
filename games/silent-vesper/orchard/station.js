@@ -1,6 +1,6 @@
 import {contacts,architecture,floorMaterial,fixture,dressTrain} from './finishes.js?v=stone1';
-import {cabin} from './sky.js?v=flight1';
-import {buildVcopStageSteps as standard} from '../src/vcop-stage.js?v=flight1';
+import {cabin} from './sky.js?v=drive1';
+import {buildVcopStageSteps as standard} from '../src/vcop-stage.js?v=drive1';
 const bayView=new URLSearchParams(location.search).get('section')==='bay'?await import('./bay-view.js?v=stone1'):null;
 const mall=['ion','station'].includes(new URLSearchParams(location.search).get('section'))?await import('./ion-gallery.js?v=stone1'):null;
 import * as T from 'three';

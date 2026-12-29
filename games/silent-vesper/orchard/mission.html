@@ -25,15 +25,15 @@
     "./src/appearance.js?v=sv107": "./src/appearance.js?v=stride1",
     "./src/area-streaming.js?v=sv168": "./src/area-streaming.js?v=sky22",
     "./src/destination-arrival.js?v=sv171": "./src/destination-arrival.js?v=sky22",
-    "./src/chase.js?v=sv170": "./src/chase.js?v=flight1",
-    "./src/game.js?v=sv175": "./src/game.js?v=flight1",
+    "./src/chase.js?v=sv170": "./src/chase.js?v=drive1",
+    "./src/game.js?v=sv175": "./src/game.js?v=drive1",
     "./src/contracts.js?v=sv169": "./src/contracts.js?v=sky22",
-    "./src/vcop-nav.js?v=sv150": "./src/vcop-nav.js?v=flight1",
-    "./src/vcop-nav.js?v=sv107": "./src/vcop-nav.js?v=flight1",
+    "./src/vcop-nav.js?v=sv150": "./src/vcop-nav.js?v=drive1",
+    "./src/vcop-nav.js?v=sv107": "./src/vcop-nav.js?v=drive1",
     "./src/characters.js?v=sv120": "./src/characters.js?v=ion1",
-    "./src/glasshouse.js?v=2": "./orchard/route.js?v=flight1",
-    "./src/vcop-stage.js?v=sv170": "./orchard/station.js?v=stone1",
-    "./src/vcop-gen.js?v=sv131": "./orchard/layout.js?v=flight1",
+    "./src/glasshouse.js?v=2": "./orchard/route.js?v=drive1",
+    "./src/vcop-stage.js?v=sv170": "./orchard/station.js?v=drive1",
+    "./src/vcop-gen.js?v=sv131": "./orchard/layout.js?v=drive1",
     "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
     "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
   }
@@ -207,7 +207,7 @@
   const params=new URLSearchParams(location.search);
   if(params.get('section')==='ion'){
     const nav=document.getElementById('flights');nav.hidden=false;
-    for(const [key,label] of [['duel','Air battle'],['insert','Insertion'],['convoy','Convoy']]){
+    for(const [key,label] of [['duel','Air battle'],['insert','Insertion'],['convoy','Convoy'],['drive','City chase']]){
       const a=document.createElement('a'),url=new URL(location.href);
       url.searchParams.set('flight',key);a.href=url;a.textContent=label;
       a.style.cssText='margin-right:16px;color:'+((params.get('flight')||'duel')===key?'#89f4d1':'#dfcebb');

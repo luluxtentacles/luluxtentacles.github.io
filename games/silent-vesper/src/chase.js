@@ -1,3 +1,4 @@
+import {fleetVehicle,armourMount} from './sg-cars.js?v=drive1';
 import {solveArm} from './weapons.js?v=sv108';
 import {pullAway} from './rail-motion.js?v=sv108';
 import {rocketCanEnter} from './npc-behaviour.js?v=sv107';
@@ -37,11 +38,12 @@ export function seatDriver(vehicle,driver){
  }
  vehicle.add(root);vehicle.userData.driver=driver;
 }
-export function buildChaseCar(ch,parent){
+export function buildChaseCar(ch,parent,sg=false){
  const colors=[0x285d70,0x6e3339,0x74674b,0x46555b,0x35374d,0x56665c,0x626975,0x392f41];
  const i=Number.parseInt(String(ch.id||'0').replace(/[^0-9]/g,''))||0;
- const g=createUrbanVehicle({color:colors[i%colors.length],variant:i,kind:ch.vehicleKind,frontOpen:!!ch.rocketBossVehicle});
+ const g=sg?fleetVehicle(ch,colors[i%colors.length],i):createUrbanVehicle({color:colors[i%colors.length],variant:i,kind:ch.vehicleKind,frontOpen:!!ch.rocketBossVehicle});
  if(ch.bossVehicle&&!ch.rocketBossVehicle)g.userData.mountedGun=mountConvoyGun(g);
+ if(sg&&g.userData.mountedGun)armourMount(g.userData.mountedGun);
  const driver=createPersonRig(ch.cast,1.72,{armed:false});
  if(driver)seatDriver(g,driver);
  g.position.set(ch.x,ch.y||0,ch.z);g.rotation.y=ch.faceY??Math.PI;
@@ -63,7 +65,7 @@ export function damageChasePart(ch,hit){
   const wheels=ch.wheels||[];
   let best=wheels.find(w=>w.index===hit.wheelIndex)||null,dist=best?0:Infinity;
   if(!best)for(const w of wheels){const d=Math.hypot(w.x-hit.point.x,w.y-hit.point.y,w.z-hit.point.z);if(d<dist){best=w;dist=d;}}
-  if(best){const w=g.userData.wheels[best.index];if(w){w.damaged=true;w.tyre.scale.set(.65,1,.65);w.tyre.material=w.tyre.material.clone();w.tyre.material.color.setHex(0x272526);ch.crashSide=w.side;}}
+  if(best){const w=g.userData.wheels[best.index];if(w){w.damaged=true;w.tyre.scale.set(...(g.userData.sgFleet?[1,.65,.65]:[.65,1,.65]));w.tyre.material=w.tyre.material.clone();w.tyre.material.color.setHex(0x272526);ch.crashSide=w.side;}}
  }else if(hit.zone==='driver'){
   ch.crashSide=(ch.x>=0?1:-1);
   const d=g.userData.driver;
