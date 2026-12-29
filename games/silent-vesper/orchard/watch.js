@@ -7,12 +7,12 @@ const street=watch==='street';
 export const name=street?'Orchard Road · Crosswalk':'Lucky Plaza · Gallery';
 export const goal=street?'Identify the Broker and clear the roadblock. Protect the pedestrians.':'Find the Director among the gallery staff and clear the raiders on all floors.';
 const streetSpots=[[-6,0,-6],[5,0,-20],[-3,0,-39],[7,0,-47],[-7,0,-55],[2,0,-60],[4,0,-9]];
-const bay=i=>(i%8-3.5)*4.8;
+import {bay,pitch,floor,step,half,sill,head,frontage} from './plaza.js?v=sv180';
 export function prepare(c){
- const w=c.waves[street?0:1],cam=street?{x:0,y:12,z:53}:{x:0,y:13,z:48};
+ const w=c.waves[street?0:1],cam=street?{x:0,y:12,z:53}:{x:0,y:20,z:48};
  for(const t of w.targetsInfo)t.place=street?"Orchard crossing":"gallery offices";
  Object.assign(w,{watch,locationTitle:name,stageAreaLabel:name,objective:goal,objectiveShort:street?'Identify the Broker':'Identify the Director',objectives:[goal],note:goal,time:145,rangeMin:50,rangeMax:125});
- w.vantage={name,cam,look:{x:0,y:street?1:11,z:street?-23:-11}};
+ w.vantage={name,cam,look:{x:0,y:street?1:20,z:street?-23:-11}};
  let enemy=0,guest=0;
  const seats=[1,30,18,11,23,34,6,26],taken=new Set();
  for(const a of w.chars)if(a.isTarget)taken.add(a.role==='contract'?13:seats[enemy++]);
@@ -20,28 +20,37 @@ export function prepare(c){
  for(const a of w.chars){
   let x,y,z;
   if(street){
-   if(a.role==='contract')[x,y,z]=[-10.55,.15,-28.5];
+   if(a.role==='contract')[x,y,z]=[-10.55,.15,-12];
    else if(a.isTarget)[x,y,z]=streetSpots[enemy++];
    else {const i=guest++;x=(i%2?1:-1)*(9.6+(i%3)*.65);y=.15;z=-3-Math.floor(i/2)*4.3;}
   }else{
    let i;
    if(a.isTarget)i=a.role==='contract'?13:seats[enemy++];
    else{while(taken.has(guest))guest++;i=guest++}
-   x=bay(i)+.58;y=3.5+Math.floor(i/8)*4;z=-11.6;
+   z=-10.75;x=bay(i)*(48-z)/(48-frontage.lip);y=floor(Math.floor(i/8));
   }
   Object.assign(a,{x,y,z,homeX:x,homeZ:z,faceY:Math.atan2(cam.x-x,cam.z-z),place:street?'crosswalk':'gallery',spotGroup:street?'road':'window'});
   if(a.role==='civilian'){a.walk=null;a.off=0;a.lateral=0}
-  if(a.walk){
-   const g=w.walkGroups[a.walk],along=street,v=along?z:x;
-   Object.assign(g,{axis:along?'z':'x',fixedX:x,fixedZ:z,min:v-.85,max:v+.85,pos:v});
+  if(street&&a.isTarget){
+   const broker=a.role==='contract';
+   a.walk='crossing-'+(broker?'broker':enemy);
+   a.off=a.lateral=0;
+   // The overhead direction board projects across the left pavement.
+   // Give the Broker a clear near leg before returning past the board.
+   w.walkGroups[a.walk]=broker
+    ?{axis:'z',fixedX:x,pos:z,min:-16,max:-3,dir:1,speed:1.48}
+    :{axis:'x',fixedZ:z,pos:x,min:x-1.36,max:x+1.36,dir:x>0?-1:1,speed:1.05};
+  }else if(a.walk){
+   Object.assign(w.walkGroups[a.walk],{axis:'x',fixedZ:z,min:x-.26,max:x+.26,pos:x});
+   a.off=a.lateral=0;
   }
  }
  return Object.assign(c,{title:name,place:name,location:w.location,storyIn:goal,storyOut:'Sector secured.',rangeMin:w.rangeMin,rangeMax:w.rangeMax,waves:[w],routeVantageOrder:[0],routeLocations:[w.location],routeTitles:[name],routeVantages:[name],modeOrder:['sniper'],modes:['sniper']});
 }
 export function escapePath(c,exit){
  const {x,y,z}=c;
- if(street)return [{x,y,z},{x,y,z:z-2},{x,y,z:exit?-80:z-4}];
- return [{x,y,z},{x,y,z:z-2},{x:exit?Math.sign(x||1)*20:x-.6,y,z:z-3}];
+ if(street)return [{x,y,z},{x,y,z:exit?-80:-6}];
+ return [{x,y,z},{x,y,z:-14.8},{x:exit?Math.sign(x||1)*14:x-.6,y,z:-14.8}];
 }
 export function buildWatch(scene){
  const parts=[],obj=new T.Object3D(),steel=0x334452,cream=0xe3dace,bronze=0xb98c56;
@@ -83,61 +92,56 @@ export function buildWatch(scene){
   vehicle(-2,-15,0);vehicle(4,-35,1);vehicle(-6,-27,3);vehicle(1,-52,2);
   sign('ORCHARD ROAD   →',-10,3.2,-16,5,.7,'#156958');
  }else{
-  // This volume fits the 40 x 8 m cut in the Lucky Plaza mesh.
+  // Architecture belongs to the native shell. Only glass and movable
+  // furnishings are separate. Collision follows the same atlas apertures.
+  const lip=frontage.lip,pane=2*half/3,depth=lip-.16;
   const glass=new T.InstancedMesh(new T.PlaneGeometry(),new T.MeshPhongMaterial({
-   color:0x83b6c5,specular:0xcdefff,transparent:true,opacity:.17,depthWrite:false
-  }),80);
+   color:0x87aeb0,specular:0xcdefff,transparent:true,opacity:.19,depthWrite:false
+  }),120);
   glass.name='Lucky Plaza glazing';scene.add(glass);
   const broken=new Set();
   scene.userData.windowHit=(origin,dir,limit=Infinity)=>{
    if(dir.z>=0)return;
-   const t=(-10-origin.z)/dir.z;
+   const t=(depth-origin.z)/dir.z;
    if(t<=0||t>=limit)return;
-   const x=origin.x+t*dir.x,y=origin.y+t*dir.y;
-   const i=Math.floor((x+19.2)/4.8),j=Math.floor((y-3.5)/4);
-   if(i<0||i>=8||j<0||j>=5)return;
-   const h=y-3.5-j*4,u=x-bay(i);
-   if(h<=.9||h>=3.6||Math.abs(u)<=.055||Math.abs(u)>=2.30)return;
-   const id=(j*8+i)*2+Number(u>0);
+   const x=origin.x+t*dir.x,y=origin.y+t*dir.y,j=Math.floor((y-floor(0))/step);
+   if(j<0||j>=5||y<=floor(j)+sill||y>=floor(j)+head)return;
+   const i=Array.from({length:8},(_,k)=>k).find(k=>Math.abs(x-bay(k))<half);
+   if(i===undefined)return;
+   const u=x-bay(i)+half,k=Math.floor(u/pane);
+   if(Math.abs(u-(k+.5)*pane)>pane/2-.018)return;
+   const id=(j*8+i)*3+k;
    if(broken.has(id))return;
    broken.add(id);glass.setMatrixAt(id,new T.Matrix4().makeScale(0,0,0));
    glass.instanceMatrix.needsUpdate=true;
   };
-  box(0,13,-17.05,40,20.5,.46,steel,true);
-
+  const solid=(x,y,z,hw,h,hd)=>boxes.push({x,y,z,hw,h,hd});
+  solid(0,0,lip,54.31,floor(0),.08);
+  solid(0,floor(5),lip,54.31,30.6-floor(5),.08);
+  solid(0,floor(0),-17,4.5*pitch,5*step,.05);
   for(let j=0;j<5;j++){
-   const y=3.5+4*j;
-   box(0,y-.16,-13.2,40,.32,7.4,cream,true);
-   // Stone spandrels conceal the cropped edges of the former window grid.
-   box(0,y+.255,-9.34,38.5,1.18,.16,j%2?0xe2d5bb:0xc5bda9);
-   box(0,y+.815,-9.28,38.55,.065,.33,bronze);
+   const y=floor(j);
+   solid(0,y-.13,-13.2,4.5*pitch,.13,3.8);
+   solid(0,y,lip-.08,54.31,sill,.08);
+   solid(0,y+head,lip-.08,54.31,step-head,.08);
+   let left=-54.31;
    for(let i=0;i<8;i++){
     const x=bay(i),shade=[0x38576b,0x95765e,0x4f776f,0x946152][(i+j)%4];
-    for(const side of [-1,1]){
-     obj.position.set(x+side*1.18,y+2.25,-10);obj.scale.set(2.25,2.7,1);obj.updateMatrix();
-     glass.setMatrixAt((j*8+i)*2+Number(side>0),obj.matrix);
+    solid((left+x-half)/2,y+sill,lip-.08,(x-half-left)/2,head-sill,.08);
+    left=x+half;
+    for(const side of [-1,1])solid(x+side*pitch/2,y,lip-2.425,.025,step,2.425);
+    for(let k=0;k<3;k++){
+     obj.position.set(x+(k-1)*pane,y+(head+sill)/2,depth);
+     obj.scale.set(pane-.036,head-sill,1);obj.updateMatrix();
+     glass.setMatrixAt((j*8+i)*3+k,obj.matrix);
     }
-    box(x,y+2.25,-10,.11,2.7,.14,steel,true);
-    box(x,y+3.64,-10,4.8,.08,.19,bronze,true);
-    if((i+j)%3===0){
-     box(x+1.64,y+.37,-13.72,.8,.74,.82,bronze);
-     for(let k=-1;k<=1;k++)box(x+1.64+k*.19,y+1.01,-13.72,.24,.6+.2*k,.45,0x55784e);
-    }else{
-     box(x+1.61,y+.57,-13.9,1.2,1.14,.52,0x664638);
-     for(let k=0;k<3;k++)box(x+1.61,y+.2+k*.36,-13.61,1.07,.3,.08,cream);
-    }
-    // Recessed jambs bridge the native facade and inset glazing.
-    for(const side of [-1,1])box(x+side*2.35,y+2.25,-9.71,.1,2.8,.67,bronze,true);
-    for(const h of [.88,3.62])box(x,y+h,-9.71,4.8,.08,.67,steel,true);
-    box(x,y+1.9,-16.6,4.76,3.8,.15,shade);
-    box(x-2.39,y+1.9,-12, .17,3.8,4.5,steel,true);
-    box(x,y+.42,-10,4.74,.84,.25,steel,true);
-    box(x,y+.86,-10,4.76,.08,.3,bronze);
-    box(x,y+3.56,-12,3.6,.07,.24,0xffefcf);
+    for(let k=0;k<=3;k++)box(x-half+k*pane,y+(head+sill)/2,depth,.036,head-sill,.048,steel,true);
+    for(const h of [sill,head])box(x,y+h,depth,2*half,.04,.048,steel,true);
+    box(x,y+step-.18,-12,1.5,.055,.28,0xffefcf);
     const variant=(i*3+j*7+i*j)%5;
-    const desk=x+(variant%2?1:-1)*1.52;
-    box(desk,y+.84,-12.5,1.48,.09,.83,0x9c7753);
-    for(const dx of [-.62,.62])box(desk+dx,y+.4,-12.5,.08,.8,.73,steel);
+    const desk=x+(i%2?1:-1)*.87;
+    box(desk,y+.84,-12.5,1.23,.09,.83,0x9c7753);
+    for(const dx of [-.54,.54])box(desk+dx,y+.4,-12.5,.08,.8,.73,steel);
     if(variant<3){
     box(desk,y+.98,-12.5,.075,.22,.1,steel);
     box(desk,y+1.24,-12.5,.74,.49,.08,steel);
@@ -147,19 +151,16 @@ export function buildWatch(scene){
     }
     if(variant===1||variant===3){
      for(let k=0;k<5;k++){
-      box(x,y+.5+k*.54,-16,3.7,.06,.48,0x664638);
-      for(let h=0;h<11;h++)box(x-1.57+h*.31,y+.74+k*.54,-16,.25,.34+.05*((k+h)%3),.32,[shade,cream,bronze,steel][(k+h+i)%4]);
+      box(x,y+.5+k*.54,-16,2.92,.06,.48,0x664638);
+      for(let h=0;h<9;h++)box(x-1.24+h*.31,y+.74+k*.54,-16,.25,.34+.05*((k+h)%3),.32,[shade,cream,bronze,steel][(k+h+i)%4]);
      }
     }else for(let k=0;k<3;k++){
      box(x+k-1,y+2.1,-16.4,.86,1.4,.09,cream);
      box(x+k-1,y+2.1,-16.32,.71,.52+(i+j+k)%3*.29,.1,k===1?bronze:shade);
     }
    }
+   solid((left+54.31)/2,y+sill,lip-.08,(54.31-left)/2,head-sill,.08);
   }
-  box(19.2,13.38,-12,.17,20,4.5,steel,true);
-  box(0,23.5,-13.4,40,.52,8,cream);
-  sign('L U C K Y    P L A Z A',0,2,-9.31,16,1.6,'#273948');
-  for(const x of [-16,-11,11,16])box(x,1.5,-9.47,.65,3,1,bronze);
 
  }
  const batches=new Map();
