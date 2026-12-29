@@ -228,6 +228,15 @@ if(params.get('section')==='ion'){
   const paving={walk:'slab',plaza:'granite',kerb:'concrete',road:'asphalt',lanes:'asphalt',grass:'grass'};
   const surfaces=new Map(),surfaced=new WeakSet();
   function adapt(o){
+   // SGWorld r188 writes road marking distances as native Float16Array.
+   // Vesper r170 expects the same binary16 bits in a Uint16Array.
+   // Adapt each streamed paint mesh once, before either camera uploads it.
+   const edge=o.geometry?.attributes.aEdge;
+   if(edge&&typeof Float16Array!=='undefined'&&edge.array instanceof Float16Array){
+    const {buffer,byteOffset,length}=edge.array;
+    const bits=new Uint16Array(buffer,byteOffset,length);
+    o.geometry.setAttribute('aEdge',new T.Float16BufferAttribute(bits,edge.itemSize,edge.normalized));
+   }
    // The native ground shader depends on render targets owned by a
    // different WebGL context. Keep its indexed mesh and use the hi scans.
    if(o.parent?.name.startsWith('ground ')&&paving[o.name]&&!surfaced.has(o)){
