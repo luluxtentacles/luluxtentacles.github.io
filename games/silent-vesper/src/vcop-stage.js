@@ -513,6 +513,19 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
         addBox(g,4.96,.22,3.86,0,fy+3,-hd+1.8,concreteMat);
         addBox(g,2.2,.49,.24,0,fy+2.68,-hd+3.6,trimMat);
         for(const sx of [-1,1])addBox(g,.12,2.40,.30,sx*1.06,fy+1.20,-hd+3.6,trimMat);
+        if(layout.sgFlight){
+          const front=-hd+3.6;
+          signAt('ROOF   /   333',0,fy+2.67,front+.17,2,.32,0xffe2a2,0,g);
+          for(const side of [-1,1]){
+            // Protect the door returns while keeping the two-metre opening clear.
+            const x=side*1.77;
+            addBox(g,1.32,.78,.51,x,fy+.39,front+.39,concreteMat);
+            addBox(g,1.35,.09,.53,x,fy+.81,front+.39,trimMat);
+            for(let i=-2;i<=2;i++)addBox(g,.13,.16,.03,x+i*.24,fy+.59,front+.66,paint);
+            addBox(g,.44,.10,.16,x,fy+2.32,front+.17,glowPick(0xffc277));
+            addBox(g,.09,2.38,.07,side*1.13,fy+1.19,front+.17,paint);
+          }
+        }
         // The real open stair entrance is framed but never walled off.
         for(const sx of [-1,1])addBox(g,.20,2.7,.45,sx*2.27,fy+1.35,-hd,trimMat);
         addBox(g,4.75,.23,.45,0,fy+2.72,-hd,trimMat);

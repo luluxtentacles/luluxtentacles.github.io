@@ -182,9 +182,9 @@ export function rayCapsule(cam,dir,a,b,r){
 }
 export function posedPersonHit(volumes,cam,dir){
   let best=null;
-  for(const {a,b,r,zone} of volumes||[]){
+  for(const {a,b,r,zone,part} of volumes||[]){
     const s=rayCapsule(cam,dir,a,b,r);
-    if(s!=null&&(!best||s<best.s))best={zone,s,point:bulletAt(cam,dir,null,s,0)};
+    if(s!=null&&(!best||s<best.s))best={zone,s,part,point:bulletAt(cam,dir,null,s,0)};
   }
   return best;
 }

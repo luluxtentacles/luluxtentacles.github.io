@@ -180,22 +180,7 @@ if(params.get('section')==='ion'){
   }
   return landmark('meridian','Meridian Tower',-2396,-1279,115,[172518510,172518508],build,build);
  };
- // Block 4_4, footprint 41890074. The stepped crown follows the TROOF rooms.
- window.vesperInsertion=(landmark,material,W)=>{
-  const ring=[-0.87, -55.32, -47.13, 29.82, -33.26, 37.24, -3.32, 52.08, -2.4, 52.29, -2.14, 52.26, 24.47, -0.26, 46.62, -31.1];
-  function build(b){
-   const glass=material(0x486778,W.CURT,{cw:1.6,ch:3.5,a:.84,b:.19}),metal=material(0xc3bbaa,W.METAL);
-   b.prism(ring,0,76,glass,metal);
-   for(let y=4;y<76;y+=7)b.band(ring,y,.36,.32,metal);
-   b.at(21,-12,1.07,()=>{
-    for(const [x,z,w,d,h] of [[0,0,14.8,18.8,90],[-11.6,-18.7,16.8,14.8,85.8],[-43.08,-18.7,26,14.8,81.6]]){
-     b.box(x,(75+h)/2-.12,z,w,h-75-.24,d,glass);
-     for(let y=h-.55;y>76;y-=3.5)b.box(x,y,z,w+.26,.35,d+.26,metal);
-    }
-   });
-  }
-  return landmark('skyline90','Skyline 90',-1775,-990,110,[41890074],build,build);
- };
+ // Leave block 4_4 building 41890074 in SGWorld's native building batch.
  await import('./sg/assets/open-DUDOBUkd.js?v=drive1');
  const until=performance.now()+90000;
  while(!window.__ready){
@@ -280,26 +265,40 @@ export function mountFlight(scene,wave){
  scene.fog=null;
  const frame=convoy?convoyFrame(world,wave.sgFlight==='TCHASEF'?wave.vantage.cam.z:0):null;
 
- const base=insert?new T.Vector3(-1754,90-wave.missionLayout.rooms[0].floorY,-1002):new T.Vector3(-2224,165,-1220);
- const buffer=document.createElement('canvas');buffer.width=1152;buffer.height=648;
- const map=new T.CanvasTexture(insert?buffer:renderer.domElement);
- const sky=new T.Mesh(new T.PlaneGeometry(),new T.MeshBasicMaterial({map,fog:false,depthWrite:false,toneMapped:false}));
- if(insert){sky.renderOrder=-10000;sky.raycast=()=>{};sky.userData.sightIgnore=true;scene.add(sky)}map.colorSpace=T.SRGBColorSpace;
- map.generateMipmaps=false;map.minFilter=T.LinearFilter;
- const rotation=new T.Quaternion(),axis=new T.Vector3(0,1,0);
+ // Orchard 333, roof at 90 m. The slab rests directly on the native roof.
+ const seat=new T.Vector3(-1762,90.2,-1005);
+ const axis=new T.Vector3(0,1,0),rotation=new T.Quaternion();
+ const base=insert?seat.sub(new T.Vector3(0,wave.missionLayout.rooms[0].floorY,0)):new T.Vector3(-2224,165,-1220);
+ // The city colour pass has no shared depth buffer. Restore the mapped
+ // roof depth in both game cameras, leaving a cutout for the stairwell.
+ let depth;
+ if(insert){
+  const outline=[[28.71,-31.53],[-68.19,-31.23],[-68.04,-15.5],[-66.68,17.89],[-66.42,18.8],[-66.27,19.01],[-7.42,17.14],[30.26,21.76]];
+  const shape=new T.Shape(outline.map(([x,z])=>new T.Vector2(x,-z)));
+  const opening=new T.Path();
+  opening.moveTo(-2.25,6);opening.lineTo(2.25,6);opening.lineTo(2.25,12);opening.lineTo(-2.25,12);opening.closePath();
+  shape.holes.push(opening);
+  depth=new T.Mesh(new T.ShapeGeometry(shape),new T.MeshBasicMaterial({colorWrite:false,side:T.DoubleSide}));
+  depth.rotation.x=-Math.PI/2;depth.position.y=wave.missionLayout.rooms[0].floorY-.2;
+  depth.renderOrder=-10000;depth.raycast=()=>{};depth.userData.sightIgnore=true;scene.add(depth);
+ }
+ const map=new T.CanvasTexture(renderer.domElement);
+ map.colorSpace=T.SRGBColorSpace;map.generateMipmaps=false;map.minFilter=T.LinearFilter;
  let last=performance.now();
- scene.userData.renderOrchard=(sc,cam,t)=>{
-  const f=frame?.(t);rotation.setFromAxisAngle(axis,insert?1.07:f?.angle||0);
+ function draw(sc,cam,t,lens=false){
+  if(depth)depth.visible=cam.position.y>depth.position.y&&cam.position.z>-9.4;
+  const f=frame?.(t);
+  rotation.setFromAxisAngle(axis,insert?1.07:f?.angle||0);
   camera.position.copy(cam.position).applyQuaternion(rotation).add(f?.base||base);
   camera.quaternion.copy(rotation).multiply(cam.quaternion);
   camera.fov=cam.fov;camera.aspect=cam.aspect;camera.zoom=cam.zoom;camera.updateProjectionMatrix();
-  const now=performance.now();window.drawBay(Math.min(.05,(now-last)/1000));last=now;
-  if(insert){
-   buffer.getContext('2d').drawImage(renderer.domElement,0,0,buffer.width,buffer.height);
-   const d=400,h=2*d*Math.tan(cam.fov*Math.PI/360)/cam.zoom;
-   sky.scale.set(h*cam.aspect,h,1);sky.quaternion.copy(cam.quaternion);
-   sky.position.set(0,0,-d).applyQuaternion(cam.quaternion).add(cam.position);
-  }else sc.background=map;
-  map.needsUpdate=true;
- };
+  // Match even an asymmetric projection, retaining SGWorld's far clip distance.
+  for(const i of [0,5,8,9])camera.projectionMatrix.elements[i]=cam.projectionMatrix.elements[i];
+  camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+  const now=performance.now();window.drawBay(lens?0:Math.min(.05,(now-last)/1000));
+  if(!lens)last=now;
+  sc.background=map;map.needsUpdate=true;
+ }
+ scene.userData.renderOrchard=draw;
+ if(insert&&wave.airborne)scene.userData.renderInsertionScope=cam=>draw(scene,cam,0,true);
 }

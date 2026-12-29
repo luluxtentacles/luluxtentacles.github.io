@@ -31,7 +31,7 @@ import {
 import { difficultyRules, normalizeDifficulty, routeChoices } from './difficulty.js?v=sv107';
 import { aimPriority, eligibleAim, selectAimSlots, releaseAimSlot, chaseAimSeconds, aimHandoffDelay, stepAimHandoff, recordAimHandoff, arcadeThreatVisual } from './aim-budget.js?v=sv133';
 import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv169';
-import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=sv107';
+import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=deck2';
 import { rushViews, rushInFrame, rushDestinations, rushArrived, addHitStagger, markProximity, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv107';
 import { rocketCommander, isRocketActor, rocketLockSeconds, chasePeekFuse } from './aim-budget.js?v=sv133';
 import { buildDestinationArrival, buildDeparture, arrivalPose, buildInsertionHelicopter } from './destination-arrival.js?v=sv171';
@@ -1136,6 +1136,34 @@ function aimDepth() {
 
 // Silent Scope scope furniture on the fx canvas: threat warning box and the
 // target inset.
+// Each round strips at most one layer, regardless of weapon multipliers.
+function stripSniperLayer(ch,head){
+ const key=head?'helmet':'body',layers=ch.sniperLayers;
+ if(!layers[key])return null;
+ layers[key]--;
+ if(head){
+  ch.rig?.root?.traverse(o=>{
+   if(o.name==='UrbanHelmet'||/_helmet$/i.test(o.material?.name||''))o.visible=false;
+   if(o.name.startsWith('Hair_'))o.visible=true;
+  });
+  return 'HELMET OFF';
+ }
+ ch.armor=layers.body;
+ if(!layers.body)ch.rig?.root?.traverse(o=>{if(o.name.startsWith('Armor_'))o.visible=false});
+ return layers.body?'BODY ARMOUR · 1 LEFT':'BODY ARMOUR BROKEN';
+}
+function recordSniperImpact(ch,hit,shot){
+ const pose=shot.snap?.get(ch)||ch,part=hit.part||'';
+ const up=clamp((hit.point.y-(pose.y||0))/(pose.height||1.8),0,1);
+ const lateral=((hit.point.x-pose.x)*shot.right.x+(hit.point.z-pose.z)*shot.right.z)/(pose.height||1.8);
+ const leg=part?/^(thigh|calf|foot)/.test(part):up<.46;
+ const arm=part?/^(upperarm_|lowerarm_|hand_)/.test(part)&&part!=='shoulders':!leg&&Math.abs(lateral)>.118;
+ const side=lateral<0?-1:1;
+ const row={pelvis:46,spine_02:33,neck_01:22,shoulders:25,upperarm:31,lowerarm:43,hand:51,thigh:56,calf:69,foot:78};
+ const y=hit.head?13:row[part.replace(/_[lr]$/,'')]??clamp(80-up*68,23,78);
+ const x=hit.head?42:42+(leg?side*7:arm?side*(10+(clamp(y,25,51)-25)*.31):clamp(lateral*70,-7,7));
+ S.sniperImpact={x,y:arm&&!hit.head?Math.min(y,51):y,label:hit.head?'HEAD':leg?'LEG':arm?'ARM':'BODY',until:S.clock+1.2};
+}
 function drawSniperScopeHud(g, w, h, lx, ly, R) {
   const mono = 'ui-monospace, "Courier New", monospace';
   // threat warning box, SS-style, flashing faster as the shot nears
@@ -1155,43 +1183,24 @@ function drawSniperScopeHud(g, w, h, lx, ly, R) {
     g.fillText('WATCH OUT! THE ENEMY IS GOING TO SHOOT!', w / 2, by + bh / 2);
     g.restore();
   }
-  // target inset: blue silhouette + red dot when the reticle is on a target
-  let tgt = null, tgtDist = 0;
-  for (const c of S.chars) {
-    if (!c.isTarget || c.down || c.escaped || c.hidden) continue;
-    const dx = c.x - CAM_V.x, dy = (c.y || 0) + (c.height || 1.8) * 0.55 - CAM_V.y, dz = c.z - CAM_V.z;
-    const s = dx * S.dir.x + dy * S.dir.y + dz * S.dir.z;
-    if (s < 2) continue;
-    _v.set(dx, dy, dz).addScaledVector(S.dir, -s);
-    if (_v.length() < (c.height || 1.8) * 0.75 && (!tgt || s < tgtDist)) { tgt = c; tgtDist = s; }
+  const mark=S.sniperImpact;
+  if(!mark||mark.until<=S.clock)return;
+  g.save();
+  g.globalAlpha=Math.min(1,(mark.until-S.clock)*4);
+  const scale=Math.min(1,w/420,h/360);
+  g.translate(14,Math.min(78,h*.13));g.scale(scale,scale);
+  g.fillStyle='rgba(6,14,24,.89)';g.fillRect(0,0,84,100);
+  g.strokeStyle='#8dc5eb';g.lineWidth=8;g.lineCap='round';
+  for(const side of [-1,1]){
+    g.beginPath();g.moveTo(42+side*10,25);g.lineTo(42+side*18,51);g.stroke();
+    g.beginPath();g.moveTo(42+side*5,49);g.lineTo(42+side*8,78);g.stroke();
   }
-  if (tgt) {
-    const pw = Math.min(78, w * 0.085), ph = Math.min(64, h * 0.078);
-    const px = Math.min(16, w * 0.018), py = Math.min(64, h * 0.085);
-    g.save();
-    g.fillStyle = 'rgba(6,10,17,0.82)';
-    g.strokeStyle = 'rgba(150,190,220,0.45)';
-    g.lineWidth = 1.5;
-    g.beginPath();
-    if (g.roundRect) g.roundRect(px, py, pw, ph, 7); else g.rect(px, py, pw, ph);
-    g.fill(); g.stroke();
-    const cxp = px + pw / 2, cyp = py + ph * 0.62, sc = ph * 0.055;
-    g.fillStyle = 'rgba(110,170,255,0.85)';
-    g.beginPath(); g.arc(cxp, cyp - sc * 3.4, sc * 1.15, 0, TAU); g.fill();
-    g.fillRect(cxp - sc * 1.5, cyp - sc * 2.2, sc * 3, sc * 4.4);
-    g.fillRect(cxp - sc * 1.3, cyp + sc * 2.2, sc * 1.1, sc * 2.6);
-    g.fillRect(cxp + sc * 0.2, cyp + sc * 2.2, sc * 1.1, sc * 2.6);
-    g.fillStyle = '#ff4d4d';
-    g.beginPath(); g.arc(px + pw - 10, py + 10, 3.2, 0, TAU); g.fill();
-    g.textAlign = 'center';
-    g.font = `700 ${Math.round(Math.min(11, w * 0.012))}px ${mono}`;
-    g.fillStyle = '#e8f2fa';
-    g.fillText('TARGET', cxp, py + ph - 6);
-    g.font = `700 ${Math.round(Math.min(12, w * 0.013))}px ${mono}`;
-    g.fillStyle = '#8ff0a0';
-    g.fillText(tgtDist.toFixed(1) + 'm', cxp, py + 14);
-    g.restore();
-  }
+  g.fillStyle='#8dc5eb';g.fillRect(33,21,18,32);
+  g.beginPath();g.arc(42,13,7,0,TAU);g.fill();
+  g.fillStyle='#ff453d';g.strokeStyle='white';g.lineWidth=1.4;
+  g.beginPath();g.arc(mark.x,mark.y,4.2,0,TAU);g.fill();g.stroke();
+  g.fillStyle='#fff';g.textAlign='center';g.font='bold 11px '+mono;g.fillText(mark.label,42,95);
+  g.restore();
 }
 
 // Keep the full 16:9 horizontal field on narrower viewports by widening the
@@ -2670,10 +2679,23 @@ function loadWave(wave, opts) {
   }
   if(areaMode==='vcop')for(const post of scene.userData.upperPosts||[])if(post)losBoxes.push(...post.boxes);
   losBoxes.push(...streetSightScreens(wave.arcadeLayout));
-  losBoxes.push(...roofShell(wave.missionLayout||wave.arcadeLayout));
+  S.accessWalls=roofShell(wave.missionLayout||wave.arcadeLayout);
+  if(wave.sgFlight==='TROOF'){
+    const r=wave.missionLayout.rooms[0];
+    for(const side of [-1,1])S.accessWalls.push({x:r.center.x+side*1.77,z:r.center.z-r.halfD+3.99,y:r.floorY,hw:.675,hd:.265,h:.855,rot:0});
+  }
+  losBoxes.push(...S.accessWalls);
   if(scene.userData.suiteBoxes)losBoxes.push(...scene.userData.suiteBoxes);
   S.losBoxes = losBoxes;
   S.wave = wave;
+  S.sniperImpact=null;
+  if(areaMode==='sniper')for(const ch of S.chars){
+    if(ch.mechanicalBoss||ch.car||(ch.rocketTrooper&&!ch.rpgBoss))continue;
+    if(ch.role==='boss'||ch.role==='subboss'||ch.armor>0&&ch.isTarget){
+      ch.sniperLayers={body:2,helmet:1};
+      ch.armor=2;ch.plate=0;ch.hp=ch.maxHp=1;
+    }
+  }
   if(areaMode==='sniper'&&wave.location!=='glasshouse'&&!wave.airborne&&!wave.mechanicalEncounter)for(const c of S.chars.filter(c=>c.role==='contract')){
     const ay=c.y||0,cam=wave.vantage.cam;
     if(ay>.55)continue;
@@ -5883,20 +5905,20 @@ export function captureHitVolumes(p) {
   rig.root.updateMatrixWorld(true);
   const h=p.height||1.8,points=new Map(),volumes=[];
   const at=(n)=>{if(!b[n])return null;if(!points.has(n))points.set(n,b[n].getWorldPosition(new THREE.Vector3()));return points.get(n);};
-  const add=(a,z,r,zone='body')=>{if(a&&z)volumes.push({a,b:z,r:r*h,zone});};
-  const seg=(n,m,r)=>add(at(n),at(m),r);
+  const add=(a,z,r,zone='body',part='torso')=>{if(a&&z)volumes.push({a,b:z,r:r*h,zone,part});};
+  const seg=(n,m,r)=>add(at(n),at(m),r,'body',n==='pelvis'&&m.startsWith('thigh')?m:n);
   const head=at('head'),q=b.head.getWorldQuaternion(new THREE.Quaternion());
   const up=new THREE.Vector3(0,1,0).applyQuaternion(q);
   add(head.clone().addScaledVector(up,-.025*h),head.clone().addScaledVector(up,.065*h),.071,'head');
   seg('pelvis','spine_02',.105);
   seg('spine_02','neck_01',.105);
-  seg('upperarm_l','upperarm_r',.075);
+  add(at('upperarm_l'),at('upperarm_r'),.075,'body','shoulders');
   seg('neck_01','head',.048);
   for(const side of ['l','r']){
     seg('upperarm_'+side,'lowerarm_'+side,.051);
     seg('lowerarm_'+side,'hand_'+side,.041);
     const hand=at('hand_'+side);
-    if(hand)add(hand,hand,.047);
+    if(hand)add(hand,hand,.047,'body','hand_'+side);
     seg('pelvis','thigh_'+side,.075);
     seg('thigh_'+side,'calf_'+side,.065);
     seg('calf_'+side,'foot_'+side,.050);
@@ -5968,7 +5990,7 @@ function fire() {
   startCombatPanic();
   if(!(spec.special&&S.contract?.testMode))S.mag--;if(spec.special)S.reserves[weapon]=S.mag;else S.standardMags[weapon]=S.mag;
   S.fireCooldown=(S.wave.airSniper ? .24 : spec.interval)+((weapon==='smg'||weapon==='machinegun')&&S.autoFire?Math.min(0,S.fireCooldown):0);
-  S.shots++;
+  S.shots++;S.sniperImpact=null;
   const dir = aimDir().clone();
   const right = new THREE.Vector3().crossVectors(dir, UP_V).normalize();
   const depth = aimDepth();
@@ -6276,6 +6298,10 @@ function traceShot(shot) {
     const blockHit=rayCastBoxes(S.losBoxes||[],shotCam,shot.dir,800);
     if(blockHit)blockT=blockHit.t;
   }
+  if(S.wave.sgFlight==='TROOF'&&S.accessWalls?.length){
+    const wall=rayCastBoxes(S.accessWalls,shotCam,shot.dir,800);
+    if(wall)blockT=Math.min(blockT,wall.t);
+  }
   const snap = shot.snap || null;
   let hits = findAllHits(shotCam, shot.dir, shot.right, S.wind, S.chars, snap ? (p) => snap.get(p) || p : null).filter(h=>h.s<blockT);
   if (snap) {
@@ -6523,14 +6549,27 @@ function resolveShot(){
       spawnImpactFx(hit.point,'armor');addPopup(sc.x,sc.y-14,'HOSTAGE SHIELD · HEADSHOT REQUIRED','bad',1.15);continue;
     }
     // ---- armed targets: bullet passes through all of them ----
-    // Stage-final bosses: fixed HP pool (sniper 10 / Virtua Cop 30), always
+    if(S.wave.mode==='sniper'&&!S.sniperImpact&&!ch.car&&!ch.down)recordSniperImpact(ch,hit,shot);
+    if(ch.sniperLayers){
+      const message=stripSniperLayer(ch,hit.head);
+      if(message){
+        hitAnyTarget=true;penetrateCount++;S.hits++;S.streak++;
+        ch.kick=1;ch.flinch=1;S.mark=1;S.markKind='good';
+        spawnImpactFx(hit.point,'armor');addPopup(sc.x,sc.y-14,message,'good',1.1);
+        if(ch.bossBattle&&!ch.rpgBoss){ch.inDanger=false;beginBossCoverShift(ch)}
+        else if(ch.hasCover&&!ch.rpgBoss)takeCoverFromFire(ch,VCOP_HIT_COVER_CHANCE);
+        continue;
+      }
+      ch.hp=0;
+    }
+    // Stage-final VCOP bosses use the existing health pool, always
     // aiming; every hit cancels the shot, resets aim and forces a cover shift.
     // Headshots deal 2 damage.
-    if(ch.rpgBoss){ch.hp=Math.max(0,(ch.hp??10)-(hit.damage??(hit.head?2:1)));
+    if(ch.rpgBoss&&!ch.sniperLayers){ch.hp=Math.max(0,(ch.hp??10)-(hit.damage??(hit.head?2:1)));
       if(ch.hp>0){S.hits++;S.streak++;hitAnyTarget=true;penetrateCount++;ch.flinch=1;ch.kick=1;S.mark=1;S.markKind='good';spawnImpactFx(hit.point,'good');addPopup(sc.x,sc.y-14,'ROCKET COMMANDER · '+ch.hp+' HP','good',1);continue;}
     }
     const bossCh = !!(ch.role === 'boss' && ch.bossBattle&&!rocketCommander(ch));
-    if (bossCh) {
+    if (bossCh && !ch.sniperLayers) {
       if (ch.bossRetreating) continue;
       if(ch.plate>0&&!hit.head){
         ch.plate=Math.max(0,ch.plate-(hit.damage??1));
@@ -6694,7 +6733,7 @@ function resolveShot(){
       ch.dyingT = DYING_WINDOW;
       ch.overkill = 0;
       vcopCombo = S.comboHits;
-    } else if (!bossCh && !ch.rpgBoss && (ch.armor > 0 || ch.role === 'boss' || ch.role === 'subboss') && !hit.head) {
+    } else if (!ch.sniperLayers && !bossCh && !ch.rpgBoss && (ch.armor > 0 || ch.role === 'boss' || ch.role === 'subboss') && !hit.head) {
       const broke = ch.armor > 0;
       if (broke) ch.armor--;
       spawnImpactFx(hit.point, 'armor');
@@ -6717,7 +6756,7 @@ function resolveShot(){
         continue;
       }
     }
-    if(!bossCh&&!isRocketActor(ch)&&!ch.car&&!vcopHit&&(hit.damage!=null||ch.hp!=null)){
+    if(!ch.sniperLayers&&!bossCh&&!isRocketActor(ch)&&!ch.car&&!vcopHit&&(hit.damage!=null||ch.hp!=null)){
       ch.hp=(ch.hp??1)-(hit.damage??1);
       if(ch.hp>0){S.hits++;S.streak++;hitAnyTarget=true;penetrateCount++;ch.kick=1;ch.flinch=1;S.mark=1;S.markKind='good';spawnImpactFx(hit.point,'good');addPopup(sc.x,sc.y-14,ch.hp+' HP LEFT','good',1);continue;}
     }
@@ -7434,7 +7473,8 @@ function updateTimeBar() {
       const boss = S.chars.find((c) => c.role === 'boss' && c.bossBattle && !c.down);
       if (boss) {
         if(boss.plate>0)obj='PLATE '+boss.plate+' · '+obj;
-        obj = (obj ? obj + ' \u00b7 ' : '') + `BOSS ${boss.hp == null ? boss.maxHp : boss.hp}/${boss.maxHp || (S.wave.mode === 'vcop' ? 30 : 10)} HP`;
+        if(boss.sniperLayers)obj+=' · BODY '+boss.sniperLayers.body+' · HELMET '+boss.sniperLayers.helmet;
+        else obj = (obj ? obj + ' \u00b7 ' : '') + `BOSS ${boss.hp == null ? boss.maxHp : boss.hp}/${boss.maxHp || (S.wave.mode === 'vcop' ? 30 : 10)} HP`;
         if(boss.mechanicalBoss)obj+=' · PHASE '+(battlePhase(boss)+1)+'/3';
         if (boss.bossPhaseTotal > 1) obj += ` \u00b7 PHASE ${Math.min(boss.bossPhaseTotal, (boss.bossPhaseIndex || 0) + 1)}/${boss.bossPhaseTotal}`;
       }
@@ -8340,7 +8380,7 @@ function update(dt) {
           if(shotFired&&ch.rival){
             ch.salvos++;
             const action=rivalAction(ch);
-            if(ch.rival==='guard'&&ch.salvos%3===0&&ch.plate<=0&&!ch.replated){
+            if(!ch.sniperLayers&&ch.rival==='guard'&&ch.salvos%3===0&&ch.plate<=0&&!ch.replated){
               ch.plate=2;ch.replated=true;duckIntoCover(ch,1.25);continue;
             }
             if(ch.rival==='pair'&&action==='duck'&&ch.bossPhaseIndex>0&&beginBossCoverShift(ch))continue;
@@ -8939,6 +8979,13 @@ function drawFx() {
       if (sx < 20 || sx > w - 20 || sy < 18 || sy > h - 10) continue;
       const barW = ch.role === 'boss' ? 64 : 42, barH = 5;
       const x0 = Math.round(sx - barW / 2), y0 = Math.round(sy);
+      if(ch.sniperLayers){
+        for(let i=0;i<3;i++){
+          g.fillStyle=(i===2?ch.sniperLayers.helmet:i<ch.sniperLayers.body)?(i===2?'#91daf5':'#ffd166'):'#383f46';
+          g.fillRect(x0+i*barW/3,y0,barW/3-2,barH);
+        }
+        continue;
+      }
       const frac = clamp((ch.hp == null ? 1 : ch.hp) / Math.max(1, ch.maxHp), 0, 1);
       g.fillStyle = 'rgba(6,4,14,0.78)';
       g.fillRect(x0 - 1, y0 - 1, barW + 2, barH + 2);
@@ -9237,6 +9284,7 @@ function render() {
   if (showScope && rendererL && scene) {
     // Exclude the near-camera laser endpoint from the magnified view.
     for(const l of sniperLasers.values())l.mesh.visible=l.dot.visible=false;
+    scene.userData.renderInsertionScope?.(scopeCam);
     if (composerL) composerL.render();
     else rendererL.render(scene, scopeCam);
     for(const l of sniperLasers.values())l.mesh.visible=l.dot.visible=true;

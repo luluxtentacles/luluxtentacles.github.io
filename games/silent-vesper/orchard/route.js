@@ -1,4 +1,4 @@
-import {skyline,cabin} from './sky.js?v=drive1';export {cabin};export {mountFlight} from './sky.js?v=drive1';
+import {skyline,cabin} from './sky.js?v=deck2';export {cabin};export {mountFlight} from './sky.js?v=deck2';
 import {selectLeg} from './layout.js?v=drive1';
 import {makeTestContract} from '../src/contracts.js?v=sv169';
 const section=new URLSearchParams(location.search).get('section'),bay=section==='bay',mrtOnly=bay||section==='station',ion=section==='ion'||mrtOnly;
