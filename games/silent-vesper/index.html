@@ -22,7 +22,7 @@
 {
   "imports": {
     "./src/appearance.js?v=sv107": "./src/appearance.js?v=stride1",
-    "./src/game.js?v=sv175": "./src/game.js?v=watch1",
+    "./src/game.js?v=sv176": "./src/game.js?v=watch2",
     "./src/characters.js?v=sv120": "./src/characters.js?v=ion1",
     "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
     "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
@@ -180,7 +180,7 @@
     </div>
   </section>
 
-  <p class="version" id="game-version">silent vesper &middot; version sv175</p>
+  <p class="version" id="game-version">silent vesper &middot; version sv176</p>
 
   <section class="how">
     <h2>how to play</h2>
@@ -194,7 +194,7 @@
   <p class="door"><a href="/games/">&larr; the arcade</a> &middot; <a href="/">the site</a></p>
 </main>
 <script type="module">
-  import('./script.js?v=sv175').catch(error => {
+  import('./script.js?v=sv176').catch(error => {
     console.error('Game modules failed to load', error);
     document.getElementById('boot-status').textContent = 'Could not load game files. Reload to retry. (' + error.message + ')';
     const button = document.getElementById('start-btn');

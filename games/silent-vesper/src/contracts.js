@@ -5,12 +5,12 @@ import {
   CAST, ENEMY_CASTS, SUBBOSS_CAST, SUBBOSS_CAST_FEMALE, SNIPER_CAST, SNIPER_CAST_FEMALE, BOSS_CASTS, HOSTAGE_CASTS, CONTRACT_NAMES, BOSS_HP,
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, WAVES_PER_STAGE, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SNIPER_LOOK_DROP, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel, hashSeed,
-} from './config.js?v=sv175';
+} from './config.js?v=sv176';
 import {assignEnemyArmour,rocketTrooperHp} from './enemy-armour.js?v=sv107';
 import {hostagePairPose} from './npc-behaviour.js?v=sv107';
 import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv107';
 import { rooftopFlight, aerialPose } from './aerial-flight.js?v=sv108';
-import {metroLine} from './metro-line.js?v=sv169';
+import {metroLine} from './metro-line.js?v=sv176';
 import { generateVcopLayout } from './vcop-gen.js?v=sv131';
 import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv107';
 import { SHOTGUN_RUSHER_HP, SNIPER_HABITS, splitSniperPatrols } from './engagement.js?v=sv107';
@@ -561,9 +561,11 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
     if (!cands.length) return null;
     return cands[Math.floor(r() * cands.length)];
   }
-  // Virtua Cop street: keep the sidewalk crowd light so raiders stay readable
-  // and few bystanders ever share a lane with the action.
-  const civCount = vp?.arcadeLayout?.ion ? vp.arcadeLayout.civSpots.length : isChase ? 0 : (isVcop ? Math.min(7, Math.max(4, Math.round(wcfg.civilians * 0.3))) : (wcfg.civilians>0?wcfg.civilians+6:0));
+  // Virtua Cop: keep the crowd lively but readable, with more bystanders in the
+  // MRT carriages and slightly fuller streets than before.
+  const civMax = vp?.arcadeLayout?.train ? 12 : 10;
+  const civMin = vp?.arcadeLayout?.train ? 8 : 6;
+  const civCount = vp?.arcadeLayout?.ion ? vp.arcadeLayout.civSpots.length : isChase ? 0 : (isVcop ? Math.min(civMax, Math.max(civMin, Math.round(wcfg.civilians * 0.75))) : (wcfg.civilians>0?wcfg.civilians+6:0));
   const restCasts = shuffle(CAST.filter((c) => c.id !== contractCast.id && c.id !== decoyCast.id), r);
   for (let i = 0; i < civCount; i++) {
     const cast = i === 0 ? decoyCast : restCasts[(i - 1) % restCasts.length];

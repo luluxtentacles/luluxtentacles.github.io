@@ -15,6 +15,7 @@ export function metroLine(seed=1){
      enemySpots.push({...point(x,p-1.5),scene:i,id:'commuter-'+i+'-'+j,place:'behind a seat',group:'vc-shelf',faceY:0,peekSide:-s,peekX:x,peekZ:p-1.5});
    }
    for(const s of [-1,1])civSpots.push({...point(s*1.86,z+5.1),scene:i,id:'passenger-'+i+'-'+s,group:'passenger',place:'in the aisle',faceY:0});
+   for(const [x,zc] of [[-1.86,1.7],[1.86,1.7],[-1.86,-5.4],[1.86,-5.4]])civSpots.push({...point(x,z+zc),scene:i,id:'passenger-'+i+'-'+civSpots.length,group:'passenger',place:'in the aisle',faceY:0});
    if(i){
      const exit=rooms[i-1].exitDoor,entry=rooms[i].entryDoor;
      transitions.push({from:i-1,to:i,exit,entry,corner:point(0,z+11.5),dirOut:{x:0,z:-1},dirIn:{x:0,z:-1},straight:true,enclosed:true,armA:1,armB:1,halfW:1.14,y0:0,y1:0,z0:exit.z,z1:entry.z,kind:'corridor',label:'NEXT CARRIAGE',route:[exit,entry].map(p=>({...p,y:1.59}))});

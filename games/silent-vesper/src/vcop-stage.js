@@ -1,5 +1,5 @@
 import {addRoofDistrict} from './roof-district.js?v=sv169';
-import {fillDistrictSteps} from './city-blocks.js?v=sv175';
+import {fillDistrictSteps} from './city-blocks.js?v=sv176';
 import {paintSign} from './signage.js?v=sv107';
 import {addUrbanGround} from './urban-ground.js?v=sv107';
 import {streetSightScreens} from './vcop-connectors.js?v=sv107';
@@ -11,13 +11,36 @@ import {finishEnvironmentSteps,separateCoplanarWalls,cargoCrate,ventilationUnit}
 // (vcop-gen.js). All cover props are placed from layout.covers; all camera
 // scene data comes from layout.scenes. One scene per generated layout.
 import * as THREE from 'three';
-import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv175';
+import { VCOP_LAYOUT, mulberry32 } from './config.js?v=sv176';
 import { makeCityKit, addVesperCityBackdrop } from './city-kit.js?v=sv169';
 
 function hashStr(s) {
   let h = 2166136261 >>> 0;
   for (const ch of String(s)) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619); }
   return h >>> 0;
+}
+
+const tempBarrierMats = {
+  concrete: new THREE.MeshStandardMaterial({ color: 0x4d5767, roughness: 0.82, metalness: 0.12 }),
+  top: new THREE.MeshStandardMaterial({ color: 0x69758a, roughness: 0.7, metalness: 0.12 }),
+  orange: new THREE.MeshStandardMaterial({ color: 0xff8a3c, roughness: 0.55, metalness: 0.12, emissive: 0xff6a20, emissiveIntensity: 0.32 }),
+};
+
+// Temporary road barrier prop shared by street VCOP, the Orchard station VCOP
+// sections and the MRT train covers.
+export function buildTemporaryBarrier(band = null, length = 2.2) {
+  const g = new THREE.Group();
+  g.name = 'temporary-barrier';
+  const add = (w, h, d, x, y, z, m) => {
+    const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+    o.position.set(x, y, z);
+    g.add(o);
+    return o;
+  };
+  add(length, 0.82, 0.42, 0, 0.41, 0, tempBarrierMats.concrete);
+  add(length + 0.06, 0.1, 0.46, 0, 0.87, 0, tempBarrierMats.top);
+  add(length, 0.15, 0.43, 0, 0.62, 0, band || tempBarrierMats.orange);
+  return g;
 }
 
 const THEME_BY_LOC = {
@@ -355,9 +378,11 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
       }
       if(layout.train){
         const windowMat=glassMat.clone();windowMat.transparent=true;windowMat.opacity=.29;windowMat.depthWrite=false;
-        const shell=new THREE.MeshStandardMaterial({color:0xa6b3b5,metalness:.31,roughness:.47});
-        const fabric=new THREE.MeshStandardMaterial({color:layout.nsLine?[0x247c94,0x548c77,0xd58446][idx]:[0x296777,0x783e4a,0x354f78][idx],roughness:.91});
-        const warm=glowPick(0xffebbc),signal=glowPick(layout.nsLine?0xdd2437:[0x63e2dc,0xffb55c,0x86bdff][idx]);
+        // SMRT North-South Line carriage: off-white shell, blue bench seats,
+        // red NSL line accent and white strip lighting.
+        const shell=new THREE.MeshStandardMaterial({color:layout.nsLine?0xe3eaed:0xa6b3b5,metalness:.24,roughness:.5});
+        const fabric=new THREE.MeshStandardMaterial({color:layout.nsLine?0x1f4f96:[0x296777,0x783e4a,0x354f78][idx],roughness:.91});
+        const warm=glowPick(layout.nsLine?0xf4f8ff:0xffebbc),signal=glowPick(layout.nsLine?0xd8202f:[0x63e2dc,0xffb55c,0x86bdff][idx]);
         const dark=new THREE.MeshStandardMaterial({color:0x152535,roughness:.32,metalness:.54});
         addBox(g,5.76,.18,21,0,-.09,0,roomFloorMats[idx]);
         addBox(g,5.76,.18,21,0,2.99,0,shell);
@@ -440,7 +465,11 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
         }
         for(const c of layout.covers.filter(c=>c.scene===idx)){
           const z=c.z-rm.center.z;
-          if(layout.nsLine){equipment((w,h,d,u,v,t,m)=>addBox(g,w,h,d,c.x+u,v,z+t,m));continue}
+          if(layout.nsLine){
+            const b=buildTemporaryBarrier();
+            b.position.set(c.x+Math.sign(c.x)*.18,0,z);
+            g.add(b);continue;
+          }
           addBox(g,1.74,.86,.18,c.x,.47,z,fabric);
           addBox(g,1.77,.08,.21,c.x,.94,z,chromeMat);
           for(const dx of [-.43,.43]){
@@ -460,7 +489,7 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
           const seatRowAt=(sd,mx,mz,rot)=>{
             const row=new THREE.Group();row.name='train-seat-row';
             const rb=(w,h,d,x,y,z,m)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);row.add(o);return o;};
-            if(layout.nsLine){row.name="equipment-case";equipment(rb)}else{
+            if(layout.nsLine){row.name="temporary-barrier-row";row.add(buildTemporaryBarrier())}else{
             rb(1.74,.86,.18,0,.47,0,fabric);rb(1.77,.08,.21,0,.94,0,chromeMat);
             for(const dxx of [-.43,.43]){rb(.82,.15,.54,dxx,.44,.32,fabric);rb(.13,.39,.36,dxx,.20,.29,dark);}
             }
@@ -846,7 +875,7 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
             const seatRowAt=(sd,mx,mz,rot)=>{
               const row=new THREE.Group();row.name='subway-seat-row';
               const rb=(w,h,d,x,y,z,m)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);row.add(o);return o;};
-              if(layout.nsLine){row.name="equipment-case";equipment(rb)}else{
+              if(layout.nsLine){row.name="temporary-barrier-row";row.add(buildTemporaryBarrier())}else{
             rb(1.74,.86,.18,0,.47,0,seatMat);rb(1.77,.08,.21,0,.94,0,chromeMat);
               for(const dxx of [-.43,.43]){rb(.82,.15,.54,dxx,.44,.32,seatMat);rb(.13,.39,.36,dxx,.20,.29,darkMetal);}
               }
@@ -1502,12 +1531,8 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
     g.position.set(c.x,c.y||0,c.z);g.rotation.y=c.rot||0;scene.add(g);
   }
   function addBarrier(c) {
-    const g = new THREE.Group();
-    addBox(g, 2.2, 0.82, 0.42, 0, 0.41, 0, concreteMat);
-    addBox(g, 2.26, 0.1, 0.46, 0, 0.87, 0, concreteTop);
-    addBox(g, 2.2, 0.15, 0.43, 0, 0.62, 0, indoors
-      ? new THREE.MeshBasicMaterial({ color: pick(), toneMapped: false })
-      : new THREE.MeshStandardMaterial({ color: 0xff8a3c, roughness: 0.55, metalness: 0.12, emissive: 0xff6a20, emissiveIntensity: 0.32 }));
+    const band = indoors ? new THREE.MeshBasicMaterial({ color: pick(), toneMapped: false }) : null;
+    const g = buildTemporaryBarrier(band);
     g.position.set(c.x, c.y || 0, c.z); g.rotation.y = c.rot || 0; scene.add(g);
   }
   function addDumpster(c) {

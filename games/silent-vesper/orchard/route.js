@@ -1,7 +1,7 @@
 import {watch,prepare,escapePath,name,goal} from './watch.js?v=watch1';
 import {skyline,cabin} from './sky.js?v=watch1';export {cabin};export {mountFlight} from './sky.js?v=watch1';
-import {selectLeg} from './layout.js?v=drive1';
-import {makeTestContract} from '../src/contracts.js?v=sv169';
+import {selectLeg} from './layout.js?v=drive2';
+import {makeTestContract} from '../src/contracts.js?v=sv176';
 const section=new URLSearchParams(location.search).get('section'),bay=section==='bay',mrtOnly=bay||section==='station',ion=section==='ion'||mrtOnly;
 const helix=bay&&new URLSearchParams(location.search).get('route')==='helix';
 const other=mrtOnly?null:await import('./mission.js?v=1');

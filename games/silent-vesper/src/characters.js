@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { buildGaitClips } from './gait.js?v=stride1';
 import { ROLES, ARMED_ROLES, lookFor, fittedLook } from './cast-looks.js?v=sv107';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
-import { CHAR_SCALE, clamp } from './config.js?v=sv175';
+import { CHAR_SCALE, clamp } from './config.js?v=sv176';
 import {applyCivilianTextile} from './clothing-textures.js?v=sv107';
 import { WardrobeLibrary } from './wardrobe.js?v=face3';
 import { createPumpWeapon, createRocketWeapon } from './weapon-art.js?v=sv107';

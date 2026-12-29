@@ -5,12 +5,12 @@
 // Every static part is an InstancedMesh batch, so the whole street is a few
 // dozen draw calls instead of thousands of one-off boxes.
 import * as THREE from 'three';
-import { AVENUE_SPOTS, TAU, mulberry32, REDUCED } from './config.js?v=sv175';
+import { AVENUE_SPOTS, TAU, mulberry32, REDUCED } from './config.js?v=sv176';
 import { AVENUE_STAIR } from './sniper-nav.js?v=sv107';
 import { addUrbanGround } from './urban-ground.js?v=sv107';
 import { dressDistrict } from './district-detail.js?v=sv107';
-import { getQualityTier, qualityCaps } from './quality-tier.js?v=sv175';
-import { THAI_EMBASSY_OSM } from './thai-embassy-osm.js?v=sv175';
+import { getQualityTier, qualityCaps } from './quality-tier.js?v=sv176';
+import { THAI_EMBASSY_OSM } from './thai-embassy-osm.js?v=sv176';
 
 // ---------- small helpers ----------
 function canvasTex(w, h, draw) {

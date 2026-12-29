@@ -264,7 +264,7 @@ for(const {g,m,list} of batches.values()){
 // this mission playable during asset downloads and on an interrupted connection.
 let cast=null
 async function prepare(){
- const [rigs,config]=await Promise.all([import('./src/characters.js?v=sv120'),import('./src/config.js?v=sv175')])
+ const [rigs,config]=await Promise.all([import('./src/characters.js?v=sv120'),import('./src/config.js?v=sv176')])
  await rigs.loadModels()
  cast={...rigs,...config}
 }

@@ -1,6 +1,6 @@
 // Fitted V5 variations. All deformations use bind-space coordinates and preserve skin weights.
 import * as T from 'three';
-import {CAST} from './config.js?v=sv175';
+import {CAST} from './config.js?v=sv176';
 import {ROLES} from './cast-looks.js?v=sv107';
 const rows=[
  ['m_urban','buttonup','short02','sweep','black',0x251e22,'teal',0x398687,'plaid'],

@@ -527,6 +527,35 @@ never fired there.
   (15 chars, 0 outside frustum); `node test/run-tests.mjs` — same 26 suites
   pass, same 6 pre-existing failures. Not verified: live browser look.
 
+## sv176 — ION L3 gallery restage, temporary barriers everywhere, crowd flees on arrival
+
+- **ION L3 Design gallery (ascent)**: the L2 escalator lands at z=152.5 and the
+  exhibition runs z 160–172. Scene 6 now stands on the landing (cam z 155.4)
+  facing straight into the gallery (look z 170) and the whole encounter lives
+  inside it: shared barrier (0, 161.6), three stalls at (-2.95,164.7) /
+  (2.95,165.0) / (-2.4,169.1), pillars at (±4.3,167.2), advance straight ahead
+  to z 159.25. No more right-turn cover behind a slatted counter across the
+  escalator mouth.
+- **One temporary barrier prop everywhere**: exported `buildTemporaryBarrier`
+  from vcop-stage.js (concrete foot, pale cap, reflective band) now draws
+  street VCOP barriers, all ION/MRT station covers in station.js (replacing
+  the slatted shared counters, boutique cases and dark pedestals) and the NSL
+  train covers / player cover (replacing the yellow equipment cases).
+- **SMRT-style NSL carriage**: off-white shell, blue bench seats, red line
+  accent and white strip lighting; NS21/NS22 signage kept.
+- **Barrier placement**: L3 restored to the gallery; Food Opera side barriers
+  nudged to ±9.45 so diner escape lanes clear them; every ION spawn and
+  escape lane checked against barrier footprints.
+- **Civilians flee on arrival**: VCOP sections call `startCombatPanic()` as
+  soon as the player reaches the area (no more waiting for aim/shots), so
+  bystanders and shop shoppers run out immediately. More pedestrians: +14
+  across the ascent scenes, 4 design guests in L3, 6 passengers per train car;
+  generic VCOP crowd 6–10 (train 8–12).
+- Verified headless: layout dump and barrier-clearance checks pass for ION
+  ascent and all three train cars; `node test/run-tests.mjs` — same 14
+  pre-existing env failures as HEAD, no new failures. Not verified: live
+  browser look.
+
 ## Rules to keep
 
 - Bump the `?v=svNN` cache-buster on every JS change.

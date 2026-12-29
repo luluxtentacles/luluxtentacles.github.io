@@ -118,7 +118,7 @@ export function generateVcopLayout(opts){
   for(const side of [-1,1]){
    const p=local(3,side*9,18);
    shops.push({scene:3,side,door:13,depth:18,origin:local(3,side*14.4,18),post:{...p,scene:3,peekX:p.x,peekZ:p.z,peekSide:-side,group:'vc-barrier'}});
-   covers.push({...local(3,side*9,17.42),stripX:side*9,stripZ:22.58,scene:3,kind:'barrier',rot:0,group:'vc-barrier'});
+   covers.push({...local(3,side*9.45,17.42),stripX:side*9.45,stripZ:22.58,scene:3,kind:'barrier',rot:0,group:'vc-barrier'});
    for(const d of [11,19])civSpots.push({...local(3,side*8,d),scene:3,id:'diner-'+side+'-'+d,place:'dining room',group:'visitor',faceY:-side*1.57,escape:[local(3,side*7.9,d-1),local(3,side*7.9,3),local(3,side*6,1)]});
   }
  }
@@ -144,7 +144,7 @@ export function generateVcopLayout(opts){
   turn.route=[turn.exit,...turn.via,turn.entry].map(p=>({...p,y:p.y+1.62}));
   const exit={x:0,y:36,z:184},entry={x:0,y:30,z:172};
   transitions.unshift({from:0,to:1,exit,entry,corner:{x:0,y:33,z:178},kind:'escalator',label:'L3 design gallery',straight:true,halfW:1.34,y0:36,y1:30,z0:184,z1:172,via:[],after:[],route:[exit,entry].map(p=>({...p,y:p.y+1.62}))});
-  for(const [x,z] of [[-2.65,162],[3,161],[-4.3,155],[3.5,154]]){
+  for(const [x,z] of [[-2.65,162],[3,161],[-4.3,166.8],[3.5,166]]){
    enemySpots.push({x,y:30,z,scene:1,id:'design-'+x,group:'vc-barrier',place:'display case',faceY:Math.atan2(-x,170-z),peekX:x,peekZ:z,peekSide:-Math.sign(x)});
    covers.push({x,y:30,z:z+.58,scene:1,kind:'barrier',rot:0,group:'vc-barrier'});
   }
@@ -173,12 +173,77 @@ export function generateVcopLayout(opts){
   areas.forEach((a,i)=>a.name=['Newton · Entrance A','B1 · Newton ticket hall','B2 · Platform B'][i]);
   transitions.forEach((t,i)=>t.label=areas[i+1].name);
  }
- if(leg==='ascent')return reinforce(ascend(L));
+ if(leg==='ascent')return stageAscent(reinforce(ascend(L)));
  return L.newton?reinforce(L):L;
 }
 
 // Keep the original floor projection for collision queries. Reverse the
 // encounters about each wing's centre, including peek and evacuation points.
+function stageAscent(L){
+ // Restage L3 Design gallery for the climb: the L2 escalator drops the player
+ // on the landing at z=152.5 and the gallery runs straight ahead (z 160..172).
+ // The fight and its temporary barriers live inside the gallery, not across the
+ // escalator mouth.
+ const sc=L.scenes[6];
+ if(sc&&L.areas[6]&&/Design/.test(L.areas[6].name)){
+  sc.cam={x:0,y:30+1.62,z:155.4};
+  sc.look={x:0,y:30+1.3,z:170};
+  sc.advance={cam:{x:0,y:30+1.62,z:159.25},look:{x:0,y:30+1.3,z:172.5}};
+  const sharedCover=L.covers.find(c=>c.scene===6&&c.shared&&c.kind==='barrier');
+  const sharedPost=L.enemySpots.find(p=>p.scene===6&&p.shared);
+  if(sharedPost)Object.assign(sharedPost,{x:0,y:30,z:162.18,peekX:0,peekZ:162.18,peekSide:1,faceY:Math.PI});
+  if(sharedCover)Object.assign(sharedCover,{x:0,y:30,z:161.6,rot:0});
+  const bCovers=L.covers.filter(c=>c.scene===6&&!c.shared&&c.kind==='barrier');
+  const bPosts=L.enemySpots.filter(p=>p.scene===6&&!p.shared&&p.group==='vc-barrier');
+  const stalls=[[-2.95,164.7],[2.95,165.0],[-2.4,169.1]];
+  bPosts.forEach((p,j)=>{
+   const [x,z]=stalls[j]||stalls[stalls.length-1];
+   Object.assign(p,{x,y:30,z:z+.58,peekX:x,peekZ:z+.58,peekSide:-Math.sign(x)||1,faceY:Math.atan2(sc.cam.x-x,sc.cam.z-(z+.58))});
+   const c=bCovers[j];if(c)Object.assign(c,{x,y:30,z,rot:0});
+  });
+  const pilCovers=L.covers.filter(c=>c.scene===6&&c.kind==='pillar');
+  const pilPosts=L.enemySpots.filter(p=>p.scene===6&&p.group==='vc-pillar');
+  pilPosts.forEach((p,j)=>{
+   const s=p.x<0?-1:1,x=s*4.3,z=167.2;
+   Object.assign(p,{x,y:30,z:z+1.0,peekX:x-s*1.08,peekZ:z+.95,peekSide:-s,faceY:Math.atan2(sc.cam.x-x,sc.cam.z-(z+1))});
+   const c=pilCovers.find(c=>Math.sign(c.x)===s)||pilCovers[j];
+   if(c)Object.assign(c,{x,y:30,z,rot:0});
+  });
+  const old=L.civSpots.filter(c=>c.scene===6);
+  const guests=[[-5.25,162.6],[-5.25,165.8],[5.25,162.6],[5.25,165.8]];
+  guests.forEach(([x,z],j)=>{
+   const s=Math.sign(x),y=30;
+   const escape=[{x:5.25*s,y,z:162.2},{x:5.4*s,y,z:159.2},{x:5.4*s,y,z:153},{x:4.8*s,y,z:148.5}];
+   if(j<old.length)Object.assign(old[j],{x,y,z,scene:6,group:'visitor',place:'design gallery',faceY:-s*1.57,escape});
+   else{const spot={id:'design-guest-extra-'+j,x,y,z,scene:6,group:'visitor',place:'design gallery',faceY:-s*1.57,escape};L.civSpots.push(spot);L.spots.push(spot);}
+  });
+ }
+ // More foot traffic across the Orchard climb.
+ const extra=[
+  [0,59.6,-8.2,[[59.6,-19],[59.6,-22.5]]],
+  [0,70.6,-19.0,[[70.6,-22.5],[70.6,-25.5]]],
+  [1,59.9,31.2,[[59.8,27.6],[59.8,25.8]]],
+  [1,71.6,40.2,[[71.9,36],[71.9,30],[71.7,27.2]]],
+  [2,58.5,59.5,[[58.5,63],[58.5,68],[60,72]]],
+  [2,72.5,60.5,[[72.5,65],[72.5,70]]],
+  [3,60.0,92.5,[[59.5,89],[59.5,83.5],[62.5,79.5]]],
+  [3,71.6,92.5,[[71.6,88.5],[71.6,83.5],[68.5,79.5]]],
+  [4,58.6,121.5,[[58.6,126],[58.6,131]]],
+  [4,72.6,122.5,[[72.6,127.5],[72.6,132]]],
+  [5,33.2,139.2,[[35.4,142],[37.2,147],[40,147],[44.5,147.8]]],
+  [5,33.2,165.8,[[35.4,163],[37.2,158],[40,158],[44.5,157.2]]],
+  [7,-5.9,190.5,[[-5.9,187.2],[-5.6,185.4]]],
+  [7,4.9,189.5,[[5.4,186.8],[5.2,185.2]]],
+ ];
+ for(const [scene,x,z,es] of extra){
+  const cam=L.scenes[scene]?.cam;if(!cam)continue;
+  const y=L.floors[scene];
+  const spot={id:'visitor-'+scene+'-'+Math.round(-z*10),scene,x,y,z,group:'visitor',place:'public walkway',faceY:Math.atan2(cam.x-x,cam.z-z),escape:es.map(([ex,ez])=>({x:ex,y,z:ez}))};
+  L.civSpots.push(spot);L.spots.push(spot);
+ }
+ return L;
+}
+
 function ascend(L){
  const navBase={...L,shops:[],transitions:L.transitions};
  const starts=[185.5,147,45.5,120,77.5,57.5,26.5,-24];
@@ -200,7 +265,8 @@ function ascend(L){
   for(const s of L.shops)if(s.scene===i&&!s.reversed){
    s.scene=7-i;s.reversed=true;flip(s.origin);post(s.post);
    if(i===4){s.depth=9.5;s.post.z=s.origin.z=87;s.post.peekZ=87;
-    L.covers.find(p=>p.scene===3&&p.x===s.post.x&&p.y===12).z=86.42}
+    const shopCover=L.covers.find(p=>p.scene===3&&p.y===12&&Math.abs(p.x-s.post.x)<1.4);
+    if(shopCover)shopCover.z=86.42}
   }
  });
  const areas=L.areas.slice().reverse().map((a,scene)=>({...a,scene}));

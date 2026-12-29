@@ -1,6 +1,6 @@
 import {contacts,architecture,floorMaterial,fixture,dressTrain} from './finishes.js?v=stone1';
 import {cabin} from './sky.js?v=watch1';
-import {buildVcopStageSteps as standard} from '../src/vcop-stage.js?v=deck2';
+import {buildVcopStageSteps as standard,buildTemporaryBarrier} from '../src/vcop-stage.js?v=deck3';
 const bayView=new URLSearchParams(location.search).get('section')==='bay'?await import('./bay-view.js?v=stone1'):null;
 const mall=['ion','station'].includes(new URLSearchParams(location.search).get('section'))?await import('./ion-gallery.js?v=stone1'):null;
 import * as T from 'three';
@@ -192,24 +192,9 @@ export function* buildVcopStageSteps(scene,loc,layout){
    }continue;
   }
   if(cover.shared||layout.ascent){
-   const g=new T.Group();g.position.set(cover.x,cover.y,cover.z);g.rotation.y=cover.rot;
-   const dining=layout.folded&&cover.scene===4;
-   const finish=dining?0x173d36:cover.y>=18?0x614234:ink;
-   function panel(w,h,d,y,z,color){
-    const m=new T.Mesh(geo,fixture(color,h>.5&&cover.y>=12?"wood":"steel"));
-    m.scale.set(w,h,d);m.position.set(0,y,z);g.add(m);
-   }
-   panel(1.92,.91,.6,.455,0,finish);
-   panel(2,.06,.69,.92,0,0xede6d9);
-   panel(1.95,.045,.64,.77,0,gold);
-   panel(1.95,.08,.64,.05,0,steel);
-   const slats=new T.InstancedMesh(geo,fixture(dining?gold:steel,'steel'),13);
-   for(let n=-6;n<=6;n++){
-    const m=new T.Matrix4().makeScale(.038,.59,.62).setPosition(n*.14,.41,0);
-    slats.setMatrixAt(n+6,m);
-   }
-   g.add(slats);
-   g.userData.sharedCounter=true;scene.add(g);if(cover.shared)scene.userData.sharedCounters[cover.scene]=g;
+   const g=buildTemporaryBarrier();
+   g.position.set(cover.x,cover.y,cover.z);g.rotation.y=cover.rot||0;scene.add(g);
+   if(cover.shared){g.userData.sharedCounter=true;scene.userData.sharedCounters[cover.scene]=g;}
    continue;
   }
   const x=50-(cover.stripZ??cover.z),y=cover.y-12,z=cover.stripX??cover.x;
@@ -222,8 +207,10 @@ export function* buildVcopStageSteps(scene,loc,layout){
    if(i===1)for(let j=-6;j<=6;j++)box(x-.35,y+.48,z+j*.095,.04,.72,.026,0x392821);
    sign(x-.385,y+.52,z,.86,.26,cover.scene===1?'DESIGN':['ION ART','L 2','I O N'][i]);continue;
   }
-  box(x,y+.46,z,.57,.92,1.32,ink);box(x,y+.49,z,.59,.72,1.35,steel);
-  box(x,y+.79,z,.62,.055,1.37,gold);
+  {
+   const g=buildTemporaryBarrier();
+   g.position.set(cover.x,cover.y,cover.z);g.rotation.y=cover.rot||0;scene.add(g);
+  }
  }
  if(layout.ion){
   box(49,-4.75,8,5,2.5,3,0x5e3940);

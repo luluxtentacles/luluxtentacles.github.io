@@ -1,6 +1,6 @@
 import {createPersonRig,updateLocomotion} from './characters.js?v=sv120';
-import {CAST} from './config.js?v=sv175';
-import {frontage} from './city-blocks.js?v=sv175';
+import {CAST} from './config.js?v=sv176';
+import {frontage} from './city-blocks.js?v=sv176';
 import * as THREE from 'three';
 import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv107';
 import {makeCityKit,addVesperCityBackdrop} from './city-kit.js?v=sv169';

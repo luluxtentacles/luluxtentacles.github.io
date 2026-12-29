@@ -27,10 +27,10 @@ import {
   STAGES, STAGE_COUNT, LOCATIONS, CAST, REDUCED, CHAR_SCALE, WEATHER_INFO,
   RECOIL, recoilKick, stepRecoil, RAIL_TRANSIT_TIME, RAIL_INTRO_TIME, RAIL_WAVE_DRIFT, RAIL_BANK, STAGE_TIME_BONUS, runStageOrder, stageRoute, AIM_AGAIN, AIM_TIME_MULT,
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, CONTRACT_LEAVE_TIME, enemyWeaponKind, enemyFireMode, clamp, hashSeed, randomSeed, rankForScore,
-} from './config.js?v=sv175';
+} from './config.js?v=sv176';
 import { difficultyRules, normalizeDifficulty, routeChoices } from './difficulty.js?v=sv107';
 import { aimPriority, eligibleAim, selectAimSlots, releaseAimSlot, chaseAimSeconds, aimHandoffDelay, stepAimHandoff, recordAimHandoff, arcadeThreatVisual } from './aim-budget.js?v=sv133';
-import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv169';
+import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv176';
 import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=deck2';
 import { rushViews, rushInFrame, rushDestinations, rushArrived, addHitStagger, markProximity, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv107';
 import { rocketCommander, isRocketActor, rocketLockSeconds, chasePeekFuse } from './aim-budget.js?v=sv133';
@@ -45,9 +45,9 @@ import { solveArm, poseRappelGrip, poseHostageGrip } from './weapons.js?v=sv108'
 import { describeAppearance } from './appearance.js?v=sv107';
 import { loadModels, createPersonRig, setAnim, poseArmedArms, updateLocomotion } from './characters.js?v=sv120';
 import {loadEnvironmentArt,applyPhotoSky} from './art-images.js?v=sv152';
-import { detectQualityTier, qualityCaps } from './quality-tier.js?v=sv175';
-import { buildLocationSteps } from './world-builders.js?v=sv175';
-import { buildVcopStageSteps } from './vcop-stage.js?v=sv170';
+import { detectQualityTier, qualityCaps } from './quality-tier.js?v=sv176';
+import { buildLocationSteps } from './world-builders.js?v=sv176';
+import { buildVcopStageSteps } from './vcop-stage.js?v=sv176';
 import { buildChaseStageSteps, chaseRoadPose } from './chase-stage.js?v=sv170';
 import { createUrbanVehicle } from './vehicle-art.js?v=sv162';
 import { chaseDurability, initChaseDurability, damageChaseHealth, canRetreatConvoy, CONVOY_PHASES } from './chase-damage.js?v=sv107';
@@ -1380,7 +1380,7 @@ function* buildVcopEntrySteps(locId, lay, wave, waveIndex, key) {
       seatRow.userData.stagedCover = true;
       seatRow.userData.peekKind = 'barricade';
       seatRow.userData.peekSide = lay.train ? -side : side;
-      seatRow.userData.label = lay.nsLine?'equipment case':'seat row';
+      seatRow.userData.label = lay.nsLine?'temporary barrier':'seat row';
       covers.push(seatRow);
     } else {
       const cfgBase = choosePlayerCoverConfig(wave || { mode: 'vcop', location: locId, arcadeLayout: lay }, 'vcop', si);
@@ -3744,7 +3744,9 @@ function stepAreaMode(dt) {
   const preparing=!!S.rail||!!S.road?.moving;
   const roadIdx=S.road?(S.road.moving?S.road.toIdx:S.road.idx):0;
   if(preparing)return;
-  if(w.arcadeLayout?.ion&&S.chars.some(c=>c.isTarget&&c.roadGroup===roadIdx&&!c.down&&c.sceneReady&&!c.openingHidden&&c.popUp))startCombatPanic();
+  // Locals bolt the moment the player reaches a section, before anyone draws
+  // a bead or fires a shot.
+  if(vcop)startCombatPanic();
   if(vcop&&!preparing&&S.clock>=(S.reserveCheckAfter||0)){S.reserveCheckAfter=S.clock+.2;queueVcopReserveRelease(roadIdx);}
   
   for (const ch of S.chars) {

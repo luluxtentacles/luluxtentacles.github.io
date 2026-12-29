@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {CAST,ENEMY_CASTS,SNIPER_CAST,SUBBOSS_CAST,STAGES,LOCATIONS,AIM_AGAIN,targetLabel} from './config.js?v=sv175'
+import {CAST,ENEMY_CASTS,SNIPER_CAST,SUBBOSS_CAST,STAGES,LOCATIONS,AIM_AGAIN,targetLabel} from './config.js?v=sv176'
 const waves=[
  [[-10.5,0],[3.5,1],[10.5,2]],
  [[-3.5,3],[10.5,4],[-10.5,2],[3.5,0]],

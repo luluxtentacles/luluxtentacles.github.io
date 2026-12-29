@@ -1,6 +1,6 @@
 import {chaseRoadPose,CHASE_SPEED} from './chase-stage.js?v=sv107';
 // Arrival geometry is part of the destination, not a disposable transition set.
-import {STOREY,addressAt} from './city-blocks.js?v=sv175';
+import {STOREY,addressAt} from './city-blocks.js?v=sv176';
 import {makeCityKit} from './city-kit.js?v=sv107';
 import * as THREE from 'three';
 import {vehicleMesh} from './asset-models.js?v=sv124';
@@ -10,7 +10,7 @@ import {sampleTransfer,transferKind,transferLabel,transferEndpoint,roundTransfer
 import {railProgress,railTravelDuration,carStopProgress,pullAway,roadsideCarExitPlan} from './rail-motion.js?v=sv171';
 import {planVcopPath} from './vcop-nav.js?v=sv149';
 import {STAIR,buildStairwell,isContinuousClimb,clearStairwellVolume} from './stairwell.js?v=sv168';
-import {nearestTrainSideExit} from './metro-line.js?v=sv169';
+import {nearestTrainSideExit} from './metro-line.js?v=sv176';
 const arr=p=>[p.x,p.y,p.z];
 const V=p=>new THREE.Vector3(...p);
 const pathLength=points=>points.reduce((sum,p,i)=>sum+(i?V(p).distanceTo(V(points[i-1])):0),0);
