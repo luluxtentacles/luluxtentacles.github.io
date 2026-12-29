@@ -1,16 +1,17 @@
-import {skyline,cabin} from './sky.js?v=deck2';export {cabin};export {mountFlight} from './sky.js?v=deck2';
+import {watch,prepare,escapePath,name,goal} from './watch.js?v=watch1';
+import {skyline,cabin} from './sky.js?v=watch1';export {cabin};export {mountFlight} from './sky.js?v=watch1';
 import {selectLeg} from './layout.js?v=drive1';
 import {makeTestContract} from '../src/contracts.js?v=sv169';
 const section=new URLSearchParams(location.search).get('section'),bay=section==='bay',mrtOnly=bay||section==='station',ion=section==='ion'||mrtOnly;
 const helix=bay&&new URLSearchParams(location.search).get('route')==='helix';
 const other=mrtOnly?null:await import('./mission.js?v=1');
-export const build=ion?skyline:other?.build,officePath=other?.officePath,furnishing=other?.furnishing;
-export const clearTitle=bay?'Bay secured':ion?'Orchard secured':null;
+export const build=ion?skyline:other?.build,officePath=watch?escapePath:other?.officePath,furnishing=other?.furnishing;
+export const clearTitle=watch?'Sector secured':bay?'Bay secured':ion?'Orchard secured':null;
 const driving=section==='ion'&&new URLSearchParams(location.search).get('flight')==='drive';
-export const clearStory=driving?'Convoy stopped. Orchard corridor secure.':helix?'The Shoppes are secure.':bay?'The evacuation convoy can pass.':mrtOnly?'Orchard MRT is clear.':ion?'Meridian Tower and the air operation are secure.':null;
+export const clearStory=watch?'The Orchard watch is complete.':driving?'Convoy stopped. Orchard corridor secure.':helix?'The Shoppes are secure.':bay?'The evacuation convoy can pass.':mrtOnly?'Orchard MRT is clear.':ion?'Meridian Tower and the air operation are secure.':null;
 const preview=ion&&!mrtOnly&&new URLSearchParams(location.search).get('roof')==='1';
-const title=driving?'Orchard · City pursuit':helix?'Helix Bridge → The Shoppes':bay?'Marina Bay · Roadblock':preview?'ION Sky · Meridian Tower':mrtOnly?'Orchard MRT':'Newton → ION Sky';
-const objective=driving?'Pursue the armoured convoy on Route 106. Stop the roof gunner and escorts.':helix?'Cross the Helix, turn through the plaza and clear the atrium. Watch the shop entrances and protect civilians.':bay?'Push north along Bayfront Avenue and clear three roadblocks for the convoy. Protect the bystanders.':preview?'Identify the contract and protect the guests at Meridian Tower.':mrtOnly?'Descend from Orchard Xchange to the island platform.':'Board at Newton, clear three carriages and exit at Orchard. Fight through Food Opera to ION Art on Level 4 and take the lift to the rooftop.';
+const title=watch?name:driving?'Orchard · City pursuit':helix?'Helix Bridge → The Shoppes':bay?'Marina Bay · Roadblock':preview?'ION Sky · Meridian Tower':mrtOnly?'Orchard MRT':'Newton → ION Sky';
+const objective=watch?goal:driving?'Pursue the armoured convoy on Route 106. Stop the roof gunner and escorts.':helix?'Cross the Helix, turn through the plaza and clear the atrium. Watch the shop entrances and protect civilians.':bay?'Push north along Bayfront Avenue and clear three roadblocks for the convoy. Protect the bystanders.':preview?'Identify the contract and protect the guests at Meridian Tower.':mrtOnly?'Descend from Orchard Xchange to the island platform.':'Board at Newton, clear three carriages and exit at Orchard. Fight through Food Opera to ION Art on Level 4 and take the lift to the rooftop.';
 if(ion){
  document.querySelector('.hud-contract-k').textContent='location';
  document.title='Silent Vesper · '+title;
@@ -20,6 +21,7 @@ if(ion){
 }
 export function contract(difficulty){
  if(!ion)return other.contract(difficulty);
+ if(watch)return prepare(other.contract(difficulty));
  if(driving){
   const c=makeTestContract('TCHASEF','a',difficulty);
   for(const w of c.waves)Object.assign(w,{sgFlight:'TCHASEF',stageAreaLabel:'City pursuit',locationTitle:title,objective,objectiveShort:'Stop the convoy',objectives:[objective],note:objective});
@@ -48,7 +50,7 @@ function connect(c,difficulty){
   Object.assign(w,{locationTitle:name,stageAreaLabel:name,objective:goal,objectiveShort:goal,objectives:[goal],note:goal});
  }
  const roof=other.contract(difficulty).waves[2];
- Object.assign(roof,{skyLift:true,locationTitle:'ION Sky · Meridian Tower',stageAreaLabel:'Rooftop',vantage:{...roof.vantage,look:{x:0,y:66.5,z:-12},name:'ION Sky'}});
+ Object.assign(roof,{skyLift:true,locationTitle:'ION Sky · Meridian Tower',stageAreaLabel:'Rooftop',vantage:{...roof.vantage,look:{x:0,y:48.5,z:-12},name:'ION Sky'}});
  const choice=new URLSearchParams(location.search).get('flight');
  const code=choice==='insert'?'TROOF':choice==='convoy'?'TAIRROAD':'THELICHASE';
  const air=makeTestContract(code,'a',difficulty).waves;

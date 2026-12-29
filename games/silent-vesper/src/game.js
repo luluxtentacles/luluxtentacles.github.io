@@ -1216,7 +1216,14 @@ function applyWideFov() {
   if (!wideCam) return;
   if(S.road)S.road.peekFrame=null;
   const base = S.arcadeView ? VCOP_FOV : FOV_WIDE;
-  const fov = fitWideFov(base, wideCam.aspect);
+  let fov = fitWideFov(base, wideCam.aspect);
+  if(S.touchMode&&!S.arcadeView&&S.watchView){
+    // Keep enough vertical space for the HUD, without zooming a narrow
+    // portrait display all the way out to the campaign's 16:9 framing.
+    const width=S.watchView==='street'?.27:S.watchView==='gallery'?.32:.22;
+    const min=S.watchView==='meridian'?37:30;
+    fov=Math.max(min,Math.atan(width/wideCam.aspect)*360/Math.PI);
+  }
   if (Math.abs(wideCam.fov - fov) > 0.01) {
     wideCam.fov = fov;
     wideCam.updateProjectionMatrix();
@@ -1708,6 +1715,7 @@ function applyLocation(locId, wave) {
   const cam = wave && wave.vantage ? wave.vantage.cam : L.cam;
   const look = wave && wave.vantage ? wave.vantage.look : L.look;
   const chaseMode = !!(wave && wave.mode === 'chase');
+  S.watchView=wave?.location==='glasshouse'?(wave.watch||'meridian'):null;
   setArcadeView(!wave?.airSniper&&!!(wave && (chaseMode || wave.mode === 'vcop' || wave.arcade || (wave.vantage && wave.vantage.arcade))));
   let machineEntry=null;
   if(wave?.mechanicalEncounter){
@@ -2783,7 +2791,7 @@ function loadWave(wave, opts) {
   S.roundCallout = null;
   if (!keepClock) {
     S.pointer.x = S.cssW * 0.5;
-    S.pointer.y = S.cssH * 0.52;
+    S.pointer.y = S.cssH * (S.touchMode&&S.watchView ? .42 : .52);
   }
   // No area streaming during combat: the handoff measured 7.1s combat freezes
   // from atomic builder steps on this path (0.4s without it). The stats card
@@ -4796,6 +4804,8 @@ function setPhase(p) {
   // cursor back whenever a menu, pause card or route choice needs clicking.
   if (p !== 'playing' && p !== 'resolved') releaseStagePointerLock();
   if (stageEl) stageEl.dataset.phase = p;
+  if(p==='playing'&&S.touchMode&&S.watchView&&stageEl&&!document.fullscreenElement)
+    stageEl.scrollIntoView({block:'center',behavior:'instant'});
   if (p !== 'paused') S.pausedFrom = null;
   updateOverlay();
 }
@@ -6983,7 +6993,14 @@ function bindEvents() {
     const touch = forceTouch === true || isTouchPointer(e);
     if(touch){
       const em=parseFloat(getComputedStyle(stageEl).fontSize)||16;
-      Object.assign(S.pointer,touchAimPoint(e.clientX,e.clientY,r,em,S.touchScopeOffset));
+      const aim=touchAimPoint(e.clientX,e.clientY,r,em,S.touchScopeOffset);
+      if(S.wave?.mode==='sniper'){
+        // Keep the chosen offset over the action and taper it at the lower edge.
+        const y=e.clientY-r.top,offset=Math.min(r.height*.32,em*S.touchScopeOffset);
+        const k=clamp((r.height-y)/(.23*r.height),0,1);
+        aim.y=clamp(y-offset*k,2,r.height-2);
+      }
+      Object.assign(S.pointer,aim);
     }else Object.assign(S.pointer,desktopAim(S.pointer,e,r,document.pointerLockElement===stageEl,S.zoom,ZOOM_DEFAULT,S.arcadeView));
   };
   function pressTouch(id, pos) {
@@ -7143,7 +7160,11 @@ function bindEvents() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && S.phase === 'playing') togglePause();
   });
-  const onViewportChange = () => { kickResize(140); setTimeout(resize, 380); };
+  const onViewportChange = () => { kickResize(140); setTimeout(()=>{
+    resize();
+    if(S.touchMode&&S.watchView&&S.phase==='playing'&&!document.fullscreenElement)
+      stageEl.scrollIntoView({block:'center',behavior:'instant'});
+  },380); };
   window.addEventListener('resize', onViewportChange);
   window.addEventListener('orientationchange', onViewportChange);
   if (window.visualViewport) window.visualViewport.addEventListener('resize', onViewportChange);
@@ -7513,8 +7534,14 @@ function resize() {
   const r = stageEl.getBoundingClientRect();
   if (r.width < 2 || r.height < 2) return;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
+  // Keep the idle lens on the same part of the playfield after rotation.
+  if(S.touchMode&&S.watchView&&!S.touchStick?.active&&S.cssW>1&&S.cssH>1){
+    S.pointer.x*=r.width/S.cssW;
+    S.pointer.y*=r.height/S.cssH;
+  }
   S.cssW = Math.max(1, r.width);
   S.cssH = Math.max(1, r.height);
+  S.stageEm=parseFloat(getComputedStyle(stageEl).fontSize)||16;
   S.dpr = dpr;
   const qc = qualityCaps(S.quality, S.touchMode);
   S.pointer.x = clamp(S.pointer.x, 2, Math.max(2, S.cssW - 2));
@@ -7749,6 +7776,13 @@ function update(dt) {
       wideCam.lookAt(LOOK_V);
       wideCam.updateMatrixWorld(true);
     }
+  }
+  // Reserve room below the action for the finger. The camera was reset
+  // above, so this pitch never accumulates between frames.
+  if(coverShown&&S.touchMode&&S.wave.mode==='sniper'&&wideCam&&(S.wave.location==='glasshouse'||S.wave.sgFlight==='TROOF')){
+    const margin=Math.min(S.watchView==="meridian"?.066:.095,.42*S.touchScopeOffset*(S.stageEm||16)/S.cssH);
+    wideCam.rotateX(-Math.atan(2*margin*Math.tan(wideCam.fov*Math.PI/360)));
+    wideCam.updateMatrixWorld(true);
   }
   // recoil spring + heat cooldown
   stepRecoil(S.recoil, dt);

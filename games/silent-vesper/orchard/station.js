@@ -1,5 +1,5 @@
 import {contacts,architecture,floorMaterial,fixture,dressTrain} from './finishes.js?v=stone1';
-import {cabin} from './sky.js?v=deck2';
+import {cabin} from './sky.js?v=watch1';
 import {buildVcopStageSteps as standard} from '../src/vcop-stage.js?v=deck2';
 const bayView=new URLSearchParams(location.search).get('section')==='bay'?await import('./bay-view.js?v=stone1'):null;
 const mall=['ion','station'].includes(new URLSearchParams(location.search).get('section'))?await import('./ion-gallery.js?v=stone1'):null;

@@ -1,3 +1,4 @@
+import {watch,buildWatch} from './watch.js?v=watch1';
 import * as T from 'three';
 export function suites(scene){
  const root=new T.Group();scene.add(root);
@@ -71,9 +72,10 @@ export function skyline(scene){
  scene.userData.renderOrchard=roofView;
  scene.fog=new T.FogExp2(0xc6dce5,.0023);
  scene.userData.suiteBoxes=[];
- const rooms=suites(scene);rooms.rotation.y=Math.PI;rooms.position.set(-120.25,0,340);
+ const rooms=watch?null:suites(scene);if(rooms){rooms.rotation.y=Math.PI;rooms.position.set(-120.25,0,340);}
  scene.add(new T.HemisphereLight(0xfff6df,0x8a9fbe,1.85));
  const sun=new T.DirectionalLight(0xffefd3,2.1);sun.position.set(-40,85,34);scene.add(sun);
+ if(watch)return buildWatch(scene);
  const b=new T.Object3D(),parts=[],geo=new T.BoxGeometry();
  function box(x,y,z,w,h,d,color){
   b.position.set(x,y,z);b.scale.set(w,h,d);b.updateMatrix();parts.push([b.matrix.clone(),color]);
@@ -162,6 +164,8 @@ export function cabin(scene,x,y,z,dir){
 const params=new URLSearchParams(location.search);
 let roofView;
 if(params.get('section')==='ion'){
+ // Frame the road from its directed SGWorld centreline, in metres.
+
  const yaw=Math.atan2(172,59)+Math.atan2(16,166);
  const rot=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),yaw);
  const view=document.createElement('canvas');view.id='view';view.hidden=true;
@@ -196,6 +200,15 @@ if(params.get('section')==='ion'){
  const ctx=frame.getContext('2d'),bg=new T.CanvasTexture(frame);
  bg.colorSpace=T.SRGBColorSpace;bg.anisotropy=4;
  const anchor=new T.Vector3(-2396,152,-1279);
+ if(watch){
+  const pts=window.__open.world.edges[watch==='street'?3851:3810].pts;
+  const start=new T.Vector3().fromArray(pts),along=new T.Vector3().fromArray(pts,pts.length-3).sub(start).normalize();
+  const angle=Math.atan2(-along.x,-along.z);
+  rot.setFromAxisAngle(new T.Vector3(0,1,0),angle);
+  anchor.copy(start).addScaledVector(along,watch==='street'?81:127);
+  if(watch==='gallery')anchor.add(new T.Vector3(-13,0,0).applyQuaternion(rot));
+ }
+
  const back=new T.Mesh(new T.PlaneGeometry(),new T.MeshBasicMaterial({map:bg,fog:false,toneMapped:false,depthWrite:false}));
  back.renderOrder=-10000;back.raycast=()=>{};back.userData.sightIgnore=true;
  let next=0,aspect=0,fov=0;
@@ -205,7 +218,7 @@ if(params.get('section')==='ion'){
   const now=performance.now();
   if(now<next&&aspect===cam.aspect&&cam.fov<=fov-2&&orient.angleTo(cam.quaternion)<.04&&base.distanceTo(cam.position)<2)return;
   base.copy(cam.position);orient.copy(cam.quaternion);
-  camera.position.copy(base);camera.position.z+=18;
+  camera.position.copy(base);if(!watch)camera.position.z+=18;
   camera.position.applyQuaternion(rot).add(anchor);
   camera.quaternion.copy(rot).multiply(orient);
   fov=cam.fov+8;aspect=cam.aspect;

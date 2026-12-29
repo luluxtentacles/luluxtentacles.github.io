@@ -26,19 +26,28 @@
     "./src/area-streaming.js?v=sv168": "./src/area-streaming.js?v=sky22",
     "./src/destination-arrival.js?v=sv171": "./src/destination-arrival.js?v=sky22",
     "./src/chase.js?v=sv170": "./src/chase.js?v=drive1",
-    "./src/game.js?v=sv175": "./src/game.js?v=deck2",
+    "./src/game.js?v=sv175": "./src/game.js?v=watch1",
     "./src/contracts.js?v=sv169": "./src/contracts.js?v=sky22",
     "./src/vcop-nav.js?v=sv150": "./src/vcop-nav.js?v=drive1",
     "./src/vcop-nav.js?v=sv107": "./src/vcop-nav.js?v=drive1",
     "./src/characters.js?v=sv120": "./src/characters.js?v=ion1",
-    "./src/glasshouse.js?v=2": "./orchard/route.js?v=deck2",
-    "./src/vcop-stage.js?v=sv170": "./orchard/station.js?v=deck2",
+    "./src/glasshouse.js?v=2": "./orchard/route.js?v=watch1",
+    "./src/vcop-stage.js?v=sv170": "./orchard/station.js?v=watch1",
     "./src/vcop-gen.js?v=sv131": "./orchard/layout.js?v=drive1",
     "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
     "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
   }
 }
 </script>
+<style>
+#flights a{display:inline-block;padding:4px 0}
+@media(pointer:coarse),(max-width:700px){
+ .stage.touch-mode[data-view="scope"]:not(:fullscreen){height:min(96dvh,115vw);aspect-ratio:auto}
+ .stage.touch-mode[data-view="scope"] :is(.rail-strip,.hud-stage,.hud-contract-k){display:none}
+ .stage.touch-mode[data-view="scope"] .hud-left{max-width:42%;pointer-events:none}
+ .stage.touch-mode[data-view="scope"] .hud{padding:5px;gap:4px}
+}
+</style>
 </head>
 <body data-mission="glasshouse">
 <main>
@@ -48,7 +57,7 @@
     <h1>silent vesper</h1>
   </header>
 
-  <nav id="flights" hidden style="margin:10px 0;color:#dbbf92;font:14px system-ui">Roof pickup &nbsp; </nav>
+  <nav id="flights" hidden style="margin:10px 0;color:#dbbf92;font:14px system-ui">Missions &nbsp; </nav>
   <section class="stage-wrap" aria-label="silent vesper game">
     <div class="stage" id="stage" data-phase="loading">
       <canvas id="world" aria-hidden="true"></canvas>
@@ -207,9 +216,9 @@
   const params=new URLSearchParams(location.search);
   if(params.get('section')==='ion'){
     const nav=document.getElementById('flights');nav.hidden=false;
-    for(const [key,label] of [['duel','Air battle'],['insert','Insertion'],['convoy','Convoy'],['drive','City chase']]){
+    for(const [key,label] of [['duel','Air battle'],['insert','Insertion'],['convoy','Convoy'],['drive','City chase'],['street','Crosswalk · Sniper'],['gallery','Gallery · Sniper']]){
       const a=document.createElement('a'),url=new URL(location.href);
-      url.searchParams.set('flight',key);a.href=url;a.textContent=label;
+      url.searchParams.set('flight',key);if(['street','gallery'].includes(key))url.searchParams.set('roof','1');a.href=url;a.textContent=label;
       a.style.cssText='margin-right:16px;color:'+((params.get('flight')||'duel')===key?'#89f4d1':'#dfcebb');
       nav.append(a);
     }
