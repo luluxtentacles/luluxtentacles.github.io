@@ -7352,8 +7352,9 @@ function renderTargets() {
   ui.contractLine.innerHTML=targets.map(t=>{
     const ch=S.chars.find(c=>c.tag===t.tag);
     const title=ch?.escaped?'contract escaped':(!ch||ch.down)?'contract eliminated':t.name;
-    const appearance=describeAppearance(t.cast);
-    return '<span class="contract-entry">'+(appearance.hairHex?`<i class="swatch" style="background:${appearance.hairHex}"></i>`:'')+`<i class="swatch" style="background:${appearance.clothingHex}"></i><span class="ttext">${title} &middot; ${t.label}</span><span class="tplace">${t.place}</span></span>`;
+    // Imported missions can carry a label from before the rig was fitted.
+    const appearance=describeAppearance(ch?.rig?.fittedCast || ch?.cast || t.cast);
+    return '<span class="contract-entry">'+(appearance.hairHex?`<i class="swatch" style="background:${appearance.hairHex}"></i>`:'')+`<i class="swatch" style="background:${appearance.clothingHex}"></i><span class="ttext">${title} &middot; ${appearance.label}</span><span class="tplace">${t.place}</span></span>`;
   }).join('');
 
 }

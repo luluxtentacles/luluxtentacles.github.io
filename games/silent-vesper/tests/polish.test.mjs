@@ -250,3 +250,22 @@ assert.equal(rappelProgress(0),0);assert.equal(rappelProgress(1),1);
 for(let i=0;i<100;i++)assert.ok(rappelProgress(i/100)<=rappelProgress((i+1)/100));
 assert.ok(rappelProgress(.05)<.05&&rappelProgress(.95)>.95);
 console.log('RAPPEL DESCENT CURVE TESTS PASSED');
+
+// Pre-fit V5 clues must give way to the equipped Rocketbox body.
+const {roster,shades}=await import('../src/roster58.js');
+const fittedClue=(id,rocketbox=roster[id])=>describeAppearance({
+  id,rocketbox,fullBody:true,hair58:shades[rocketbox],baseHair:shades[rocketbox],
+  jacket:'purple',jacketHex:'#ff00ff',wardrobe:{body:'m_urban',outfit:'street'}
+});
+for(const model of new Set(Object.values(roster))){
+  const clue=fittedClue('a',model);
+  assert.equal(clue.gender,model.includes('Female')?'Woman':'Man',model);
+  assert.match(clue.clothingHex,/^#[0-9a-f]{6}$/i,model);
+  assert.notEqual(clue.clothingHex,'#ff00ff',model);
+  assert.doesNotMatch(clue.label,/street jacket|undefined/,model);
+}
+assert.equal(fittedClue('a').garment,'black suit, red tie');
+assert.equal(fittedClue('b').garment,'black suit, white blouse');
+assert.equal(fittedClue('g').garment,'black suit, purple shirt');
+assert.equal(fittedClue('a','Female_Party_01').garment,'white tank top, turquoise trim');
+console.log('Fitted wardrobe clues and swatches passed');

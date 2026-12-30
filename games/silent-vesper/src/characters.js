@@ -124,7 +124,7 @@ export function loadModels(onProgress = () => {}) {
         const gait = gaitByBody.get(look.body);
         Object.assign(clips,gait.clips);
         await fitRocketbox(person,cast,height,look.body);
-        templates.set(cast.id, { wardrobe, person, baseLook, look, height, clips, gait:gait.speeds, crouch:gait.crouch });
+        templates.set(cast.id, { fittedCast:{...cast,wardrobe:{...look}}, wardrobe, person, baseLook, look, height, clips, gait:gait.speeds, crouch:gait.crouch });
       }),
     ];
     onProgress(done, total);
@@ -220,7 +220,7 @@ export function createPersonRig(cast, height, opts = {}) {
   for (const nm of ['Idle', 'IdleLook', 'IdleTalk', 'IdleCheck', 'Stroll', 'Walk', 'Run', 'StrafeL', 'StrafeR', 'Vault', 'Alert', 'Death', 'SitDown']) {
     if (tpl.clips[nm]) actions[nm] = mixer.clipAction(tpl.clips[nm]);
   }
-  const rig = { root, model, bones, mixer, actions, gait: tpl.gait, crouch:tpl.crouch, modelScale: height / tpl.height * (opts.charScale ?? CHAR_SCALE), animName: null, weaponRig: null, rifle: null };
+  const rig = { fittedCast:tpl.fittedCast, root, model, bones, mixer, actions, gait: tpl.gait, crouch:tpl.crouch, modelScale: height / tpl.height * (opts.charScale ?? CHAR_SCALE), animName: null, weaponRig: null, rifle: null };
   rig.hitExpressions=[];model.traverse(o=>{const i=o.morphTargetDictionary?.HitGrimace;if(Number.isInteger(i))rig.hitExpressions.push({o,i});});
   if (opts.armed) {
     const ow = cast.wardrobe && cast.wardrobe.weapon;
