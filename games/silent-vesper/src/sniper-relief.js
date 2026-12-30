@@ -4,8 +4,24 @@ const gallery=[
  {title:'Tong Building',look:[98,78,-8],spots:[[90,77,-8.3],[95,77,-8.3],[100,77,-8],[105,77,-8]]},
  {title:'Tang Plaza',look:[-108,25.8,-12],spots:[[-130,24.75,-11.5],[-115,24.75,-11.5],[-90,24.75,-12],[-80,24.75,-12]]}
 ];
-const lanes=[{x:-2.15,z:-24,delay:0},{x:2.15,z:-32,delay:1.45}];
-const road=[{title:'Orchard Road',spots:lanes.flatMap(({x,z})=>[[x-1.84,0,z],[x+1.84,0,z]])}];
+const road=[[-24,-32],[-43,-52]].map((stops,index)=>{
+ const lanes=stops.map((z,i)=>({x:i?2.15:-2.15,z,delay:i*1.45}));
+ return {title:'Orchard Road · '+(index+1)+' / 2',lanes,
+  spots:lanes.flatMap(({x,z})=>[[x-.59,0,z-2.72],[x+.59,0,z-2.72]])};
+});
+function promote(c){
+ Object.assign(c,{role:'boss',sniperChief:true,name:'Sniper commander',weapon:'sniper_heavy',armor:2});
+}
+// Use an authored guard slot and the original costume, including on levels
+// without reinforcement routes. Leave hostage holders and contracts intact.
+export function ensureSniperBoss(w){
+ if(w.mode!=='sniper'||w.mechanicalEncounter||w.watch==='street'||w.watch==='gallery')return;
+ const boss=w.chars.find(c=>c.isTarget&&c.role==='boss'&&!c.rpgBoss&&!c.rocketTrooper&&!c.mechanicalBoss);
+ if(boss){boss.sniperChief=true;boss.weapon='sniper_heavy';return;}
+ const available=w.chars.filter(c=>c.isTarget&&!c.captor&&!c.rocketTrooper&&['sniper','enemy','subboss'].includes(c.role));
+ const c=available.find(c=>c.role==='sniper')||available.at(-1);
+ if(c)promote(c);
+}
 export function reliefPlan(wave){
  if(wave.mode!=='sniper'||wave.airborne||wave.mechanicalEncounter||wave.sgFlight)return null;
  const guards=wave.chars.filter(c=>c.isTarget&&['sniper','enemy'].includes(c.role)&&!c.captor&&!c.rocketTrooper);
@@ -23,6 +39,7 @@ export function reliefPlan(wave){
    x,y,z,homeX:x,homeZ:z,walk:null,off:0,lateral:0,hp:1,armor:0,armourClass:null,
    relief:j,slot:i,spotGroup:'reinforcement',faceY:0});
  });
+ if(stages===gallery||stages===road)promote(actors.at(-1));
  return {actors,stages,index:-1,t:0,street:stages===road,roofs:stages===gallery};
 }
 const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
@@ -35,7 +52,7 @@ export function updateRelief(S,dt,spawnHeli,lead,fleetVehicle){
  if(!r.running){
   if(r.index+1>=r.stages.length)return;
   if(r.street){
-   if(!S.waveShot)return;
+   if(!S.waveShot||r.index>=0&&r.crew.some(c=>!c.down&&!c.escaped))return;
    r.alert=(r.alert||0)+dt;
    if(r.alert+1e-8<3)return;
   }else if(S.chars.some(c=>c.isTarget&&!c.down&&!c.escaped&&!c.pendingRoof))return;
@@ -44,10 +61,11 @@ export function updateRelief(S,dt,spawnHeli,lead,fleetVehicle){
   r.crew=S.chars.filter(c=>c.relief===r.index);
   const stage=r.stages[r.index];
   S.reliefTitle=stage.title;
-  S.roundCallout={text:r.street?'BACKUP':'ROOFTOP',kicker:r.street?'INCOMING':'SECTOR CLEAR',sub:stage.title,t:0,life:1.65};
+  S.roundCallout={text:r.street?'BACKUP':'ROOFTOP',kicker:r.street?'INCOMING':'SECTOR CLEAR',sub:stage.title+(r.index===r.stages.length-1&&(r.roofs||r.street)?' · SNIPER COMMANDER':''),t:0,life:1.65};
   S.timeLeft=Math.min(S.timeMax*2,S.timeLeft+18);
   if(r.street){
-   r.convoy=lanes.map(({x,z,delay},i)=>{
+   r.alert=0;
+   r.convoy=stage.lanes.map(({x,z,delay},i)=>{
     const car=fleetVehicle({},i?0x303835:0x384859,0);
     car.rotation.y=Math.PI;car.position.set(x,.04,-102);car.visible=false;
     S.crowdGroup.add(car);
@@ -69,7 +87,7 @@ export function updateRelief(S,dt,spawnHeli,lead,fleetVehicle){
  if(r.street){
   for(const {car,box,z,delay} of r.convoy){
    if(r.t<delay)continue;
-   if(!car.visible){car.visible=true;S.losBoxes.push(box)}
+   if(!car.visible){car.visible=true;S.losBoxes.push(box);(S.impactCovers??=[]).push(car)}
    const t=Math.min(1,(r.t-delay)/duration),prev=box.z;
    car.position.z=box.z=z-(102+z)*(1-t)**2;
    for(const wheel of car.userData.wheels)wheel.spin.rotation.x-=(box.z-prev)/wheel.radius;
@@ -79,7 +97,7 @@ export function updateRelief(S,dt,spawnHeli,lead,fleetVehicle){
  let complete=true;
  for(const c of r.crew){
   if(c.down||c.escaped||c.deployed)continue;
-  const lane=r.street?lanes[c.slot>>1]:null;
+  const lane=r.street?stage.lanes[c.slot>>1]:null;
   const elapsed=r.t-duration-(lane?lane.delay+(c.slot%2)*.24:r.roofs?0:c.slot*.38);
   if(elapsed<0){complete=false;continue}
   const [x,y,z]=stage.spots[c.slot];
@@ -99,7 +117,13 @@ export function updateRelief(S,dt,spawnHeli,lead,fleetVehicle){
   }
   const u=Math.min(1,elapsed/(r.street?.98:2.3));
   if(r.street){
-   c.x=lane.x+Math.sign(x-lane.x)*(1.08+.76*smooth(u));c.z=z+1.1*Math.sin(Math.PI*u);
+   const side=Math.sign(x-lane.x);
+   // Move along the door, round the rear bumper, then tuck behind the SUV.
+   c.x=lane.x+side*(1.42-.83*smooth((u-.72)/.28));
+   c.z=lane.z+.32-3.04*smooth(u/.72);
+   if(u>=1)Object.assign(c,{carPost:true,hasCover:true,popCycle:true,coverX:x,coverY:y,coverZ:z,
+    peekSide:side,peekX:lane.x+side*1.72,peekZ:z,coverState:'cover',coverK:1,
+    popUp:false,hidden:true,popT:.58+c.slot*.19,coverStyle:'car',reactT:0});
   }else{
    c.y=y+9*(1-smooth(u));c.rappel.elapsed=elapsed;c.rappel.progress=u;c.rappel.landing=smooth((u-.79)/.21);
   }

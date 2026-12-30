@@ -186,16 +186,19 @@ function stageAscent(L){
  // escalator mouth.
  const sc=L.scenes[6];
  if(sc&&L.areas[6]&&/Design/.test(L.areas[6].name)){
-  sc.cam={x:0,y:30+1.62,z:155.4};
+  // Stop at the turn, before the gallery. The first team is visible on
+  // the landing and the captured post gates the next escalator.
+  sc.cam={x:0,y:31.62,z:152.5};
+  sc.landingFight=true;
   sc.look={x:0,y:30+1.3,z:170};
-  sc.advance={cam:{x:0,y:30+1.62,z:159.25},look:{x:0,y:30+1.3,z:172.5}};
+  sc.advance={cam:{x:0,y:30+1.62,z:156.9},look:{x:0,y:30+1.3,z:172.5}};
   const sharedCover=L.covers.find(c=>c.scene===6&&c.shared&&c.kind==='barrier');
   const sharedPost=L.enemySpots.find(p=>p.scene===6&&p.shared);
-  if(sharedPost)Object.assign(sharedPost,{x:0,y:30,z:162.18,peekX:0,peekZ:162.18,peekSide:1,faceY:Math.PI});
-  if(sharedCover)Object.assign(sharedCover,{x:0,y:30,z:161.6,rot:0});
+  if(sharedPost)Object.assign(sharedPost,{x:0,y:30,z:159.63,peekX:0,peekZ:159.63,peekSide:1,faceY:Math.PI});
+  if(sharedCover)Object.assign(sharedCover,{x:0,y:30,z:159.05,rot:0});
   const bCovers=L.covers.filter(c=>c.scene===6&&!c.shared&&c.kind==='barrier');
   const bPosts=L.enemySpots.filter(p=>p.scene===6&&!p.shared&&p.group==='vc-barrier');
-  const stalls=[[-2.95,164.7],[2.95,165.0],[-2.4,169.1]];
+  const stalls=[[-2.95,161.8],[2.95,163.7],[-2.4,169.1]];
   bPosts.forEach((p,j)=>{
    const [x,z]=stalls[j]||stalls[stalls.length-1];
    Object.assign(p,{x,y:30,z:z+.58,peekX:x,peekZ:z+.58,peekSide:-Math.sign(x)||1,faceY:Math.atan2(sc.cam.x-x,sc.cam.z-(z+.58))});

@@ -77,7 +77,15 @@ export function* buildVcopStageSteps(scene,loc,layout){
   }
   for(const side of [-1,1]){
    box(a+6,y+1.34,side*2.6,13.42,.035,.14,light,-Math.atan(.5));
-   box(a+6,y+1.2,side*4.89,12,6.6,.18,steel);
+   // Full-height lining follows the pitch. Vertical bays keep both ends
+   // plumb at the floor openings and seal the low end of the flight.
+   for(let i=0;i<12;i++){
+    const x=a+i+.5,h=y-(i+.5)*.5;
+    box(x,h+1.96,side*4.89,1,5.46,.18,0xece8e1);
+    box(x-.49,h+1.9,side*4.787,.019,5.26,.026,steel);
+   }
+   for(const [h,c] of [[.24,ink],[1.05,steel],[3.56,light]])
+    box(a+6,y-3+h,side*4.765,13.41,.085,.055,c,-Math.atan(.5));
   }
   box(a+12,y+.4,0,.12,2.6,9.8,ink);
   // Three moving belts, smoked glass and rubber handrails.
@@ -293,7 +301,8 @@ export function* buildVcopStageSteps(scene,loc,layout){
     box(-121+j*2,22.8,3*s,1.6,.12,4,light);
    }
   }
-  sign(-111,21.7,0,7,.72,'D E S I G N    /    L3','#22433c');
+  if(!layout.ascent)sign(-111,21.7,0,7,.72,'D E S I G N    /    L3','#22433c');
+  if(layout.ascent)sign(-110.1,21.62,0,7,.64,'L3     /     DESIGN GALLERY','#22433c');
   for(const side of [-1,1])for(let j=0;j<3;j++){
    const x=-119+j*4,z=side*6.3;
    box(x,18.49,z,1.25,.98,1.05,ice);

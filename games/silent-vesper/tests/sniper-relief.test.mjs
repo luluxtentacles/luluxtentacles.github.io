@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {reliefPlan,updateRelief,meetBroker,stepMeeting} from '../src/sniper-relief.js';
+import {ensureSniperBoss,reliefPlan,updateRelief,meetBroker,stepMeeting} from '../src/sniper-relief.js';
 import {describeAppearance} from '../src/appearance.js';
 const guard={isTarget:true,role:'enemy',x:0,y:0,z:-20};
 for(const watch of ['street','gallery']){
@@ -21,7 +21,14 @@ for(const watch of ['street','gallery']){
   const z=S.losBoxes[0].z;run(32);assert.ok(S.losBoxes[0].z>z);
   assert.equal(S.losBoxes.length,2);run(150);
   assert.deepEqual(S.losBoxes.map(b=>b.z),[-24,-32]);
-  assert.equal(reserves.length,4);assert.ok(reserves.every(c=>c.role==='enemy'));
+  assert.equal(reserves.length,8);
+  assert.ok(reserves.slice(0,4).every(c=>c.carPost&&c.hidden&&c.coverK===1&&c.coverZ<c.peekZ+.01));
+  run(140);assert.equal(relief.index,0);
+  for(const c of reserves.slice(0,4))c.down=true;
+  run(58);assert.equal(relief.index,0);
+  run(200);assert.equal(relief.index,1);
+  assert.deepEqual(S.losBoxes.map(b=>b.z),[-24,-32,-43,-52]);
+  assert.ok(reserves.every(c=>c.hasCover&&c.carPost&&Math.abs(c.peekX-c.coverX)>1));
  }else{
   S.chars[0].down=true;run(25);assert.ok(reserves.every(c=>c.pendingRoof));
   for(const [j,x] of [0,98,-108].entries()){
@@ -31,8 +38,14 @@ for(const watch of ['street','gallery']){
    }
   }
  }
+ assert.equal(reserves.at(-1).role,'boss');
+ assert.equal(reserves.at(-1).weapon,'sniper_heavy');
  assert.equal(flights,0);assert.ok(reserves.every(c=>c.deployed&&!c.pendingRoof));
 }
+const wave={mode:'sniper',chars:[{...guard},{...guard,role:'sniper'}]};
+ensureSniperBoss(wave);ensureSniperBoss(wave);
+assert.equal(wave.chars.filter(c=>c.role==='boss').length,1);
+assert.equal(wave.chars[1].armor,2);
 const pair=[{role:'contract'},{role:'civilian',x:-10}];
 meetBroker(pair);
 const dist=()=>Math.abs(pair[0].z-pair[1].z);

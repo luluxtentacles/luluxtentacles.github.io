@@ -264,7 +264,7 @@ if(params.get('section')==='ion'){
     for(let i=0;i<o.geometry.instanceCount;i++){
      tree.set(a.getX(i),a.getY(i),a.getZ(i)).sub(anchor).applyQuaternion(frameRoot.quaternion);
      const x=Math.abs(tree.x),z=tree.z;
-     if(watch==='gallery'?z>-10&&z<52&&x<26-z*.28:z>-66&&z<56&&x<16)a.setY(i,-100);
+     if(watch==='gallery'?z>-10&&z<52&&(x<26-z*.28||tree.x<0&&z<44&&Math.abs(tree.x+1.86*(44-z))<12+.51*(44-z)):z>-66&&z<56&&x<16)a.setY(i,-100);
     }
     a.data.needsUpdate=true;versions.set(a,a.data.version);
    }

@@ -169,7 +169,7 @@ assert.equal(findAllHits(rayStart,straight,null,0,[actor]).length,1);
 assert.equal(findAllHits(rayStart,straight,null,0,[{...actor,hitVolumes:[]}]).length,0);
 
 const {SNIPER_HABITS,splitSniperPatrols,rushArrived,SHOTGUN_RUSHER_HP,SHOTGUN_COOLDOWN}=await import('../src/engagement.js?v=sv105');
-assert.equal(SHOTGUN_COOLDOWN,2.0);
+assert.equal(SHOTGUN_COOLDOWN,3.0);
 const weaponKindOf=(id)=>{const w=id||'rifle_carbine';return w.startsWith('pistol')?{category:'pistol',id:w}:w.startsWith('sniper')?{category:'sniper',id:w}:{category:'assault',id:w};};
 for(let seed=1;seed<=20;seed++)for(let si=0;si<10;si++)for(const w of makeStageContract(seed,si,'a').waves){
  if(w.mode!=='sniper')continue;

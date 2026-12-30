@@ -23,10 +23,12 @@ These rules apply to every new area and every revision, including test scenes an
 
 ## Enemy firing and floor transitions
 
-- Give visible advancing shotgun users first claim on the shared aim limit, including during handoffs. Keep firing as they approach, with no lateral strafe loop. Only duck at a physical cover position. Return to a reachable post after eight rounds.
+- Give visible advancing shotgun users first claim on the shared aim limit, including during handoffs. Use a three-second shotgun aim cycle. Keep firing as they approach, with no lateral strafe loop. Only duck at a physical cover position. Return to a reachable post after eight rounds.
 - Count each fired warning, damaging or blocked round once. Pellets and cancelled aims do not add extra rounds. Take cover at 10 rounds for pistols, 30 for rifles and five for marksmen.
-- Require combat between successive escalators. Prevent penetration shots from clearing future floors. Show depth beyond the sides of mall promenades with actual fitted shops, lit side passages and balconies. Avoid new pillars directly in front of the camera.
+- Require combat between successive escalators. Ride one flight from L2, turn into the L3 Design gallery and clear the landing and rear group before L4. Line both sides from tread to ceiling for the full length of every flight. Prevent penetration shots from clearing future floors. Show depth beyond the sides of mall promenades with actual fitted shops, lit side passages and balconies. Avoid new pillars directly in front of the camera.
 - Keep static art in the scoped browser cache. Change the asset revision in asset-cache.js or version the asset URL when replacing art. Never pin HTML, game logic or mutable manifests there.
+- Include an armoured sniper commander in each sniper combat level. Keep the insertion rocket commander separate. At the crosswalk, send two waves of two vehicles. Each team dismounts, takes cover behind its own vehicles and peeks around the rear corners. Wait for the first team to fall before the second arrives. The last wave includes the sniper commander.
+- Maintain the gallery camera height through all rooftop turns. Verify the Tang Plaza sightline clears the near railing and foliage with the scope raised and lowered.
 
 ## Before publishing
 

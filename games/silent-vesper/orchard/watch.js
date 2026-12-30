@@ -9,7 +9,7 @@ export const goal=street?'Identify the Broker and clear the roadblock. Protect t
 const streetSpots=[[-6,0,-6],[5,0,-20],[-6,0,-39],[7,0,-47],[-7,0,-55],[6,0,-60],[4,0,-9]];
 import {bay,pitch,floor,step,half,sill,head,frontage} from './plaza.js?v=sv180';
 export function prepare(c){
- const w=c.waves[street?0:1],cam=street?{x:0,y:12,z:53}:{x:0,y:20,z:48};
+ const w=c.waves[street?0:1],cam=street?{x:0,y:12,z:53}:{x:0,y:20,z:44};
  for(const t of w.targetsInfo)t.place=street?"Orchard crossing":"gallery offices";
  Object.assign(w,{watch,locationTitle:name,stageAreaLabel:name,objective:goal,objectiveShort:street?'Identify the Broker':'Identify the Director',objectives:[goal],note:goal,time:145,rangeMin:50,rangeMax:125});
  w.vantage={name,cam,look:{x:0,y:street?1:20,z:street?-23:-11}};
@@ -27,7 +27,7 @@ export function prepare(c){
    let i;
    if(a.isTarget)i=a.role==='contract'?13:seats[enemy++];
    else{while(taken.has(guest))guest++;i=guest++}
-   z=-10.75;x=bay(i)*(48-z)/(48-frontage.lip);y=floor(Math.floor(i/8));
+   z=-10.75;x=bay(i)*(cam.z-z)/(cam.z-frontage.lip);y=floor(Math.floor(i/8));
   }
   Object.assign(a,{x,y,z,homeX:x,homeZ:z,faceY:Math.atan2(cam.x-x,cam.z-z),place:street?'crosswalk':'gallery',spotGroup:street?'road':'window'});
   if(a.role==='civilian'){a.walk=null;a.off=0;a.lateral=0}
