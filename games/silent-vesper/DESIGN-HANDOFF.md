@@ -1,3 +1,35 @@
+# Silent Vesper design rules
+
+These rules apply to every new area and every revision, including test scenes and transitions. They take precedence over the historical notes below. Pull the latest remote changes before editing. Preserve concurrent work and publish tested changes to GitHub for playtesting.
+
+## World construction and visual quality
+
+- Use the actual streamed SGWorld for every exterior, including streets, bridges, rooftops, car chases, helicopter flights and views through windows. Record the block, feature ID, elevation and orientation. Keep the original footprint, roads, geometry, UVs, texture maps, window grid, material assignments and detail levels. Edit only the affected part of the source mesh. Never hide a building under a second shell or use a camera-relative city, rooftop or backdrop.
+- For a building encounter, first select a mapped building with suitable windows. Inspect its façade, floor heights and sightlines. Cut openings in that mesh, fit real rooms behind them and furnish each room for its purpose. Keep frames and slabs solid. Glass must break independently and pass shots. Check that streaming and detail changes never restore the sealed façade.
+- Match SGWorld detail indoors and outdoors, including props, cover, vehicles and transition spaces. Study location references first. Reuse the original materials or author comparably detailed textures with physical UV scale, appropriate reflections, surface relief, contact shading and edge details. Model depth, joints, frames, handles, fixtures and supports where visible. Flat colour blocks, blurry enlarged textures and overlapping replacement surfaces fail review. Check texture filtering in motion and under magnification. Instance repeated parts and stream upcoming areas gradually.
+- Design public space around pedestrian movement. Face waiting seats toward platforms, leave queue markings, tactile paths, fare gates, doors and landings clear. Group dining chairs at tables away from storefronts and combat routes. Reserve mall rest areas for perimeter recesses. Never flank the camera with seating as improvised cover.
+
+## Route, camera and combat
+
+- Start the campaign at Newton. Descend to the platform, board the train, leave at Orchard, climb through ION including Food Opera to L4, then use a lift to the roof. Keep Newton and Orchard visually distinct. Direct tests must open in the selected scene, including insertion, convoy and air battle.
+- Design three areas per level with meaningful turns and short advances. Face into the new space after turning. Avoid consecutive escalator rides without play. Connect real doors, landings, lifts and stairs at matching heights. Stream the destination before arrival. No wall fades, teleports, unexplained height changes, sliding scenery or walking through enemies. Test both peek positions on desktop and mobile.
+- Prefer existing pillars and architecture. Added combat cover must be textured sandbags or ammunition cases. Let the player capture enemy cover during advances. Avoid player-only blocks. Keep active enemies far enough ahead to remain visible during movement. Clear the near group before moving and hold rear reinforcements until the push.
+- Reinforce through real forward or side entrances, shops and upper balconies. Never enter from behind or run away from the player to reach cover. Validate the full path, prefer nearby same-side cover and put snipers toward the rear with clear sightlines. After touchdown use the roof entrance. Keep enemies hittable during the initial hold.
+- On the moving MRT use only onboard reinforcements through the aisle. Keep side doors shut, passenger benches decorative and all three cars free of civilians. Use temporary cover for both sides. Brake fully and stop tunnel lights before opening the exit. Keep the platform stationary.
+- Populate public areas with a mix of idle, talking and walking characters on the same ground surface. Use SGWorld pedestrian paths and crossings. Fade through-walkers at scene boundaries. Civilians must flee through valid exits after gunfire. At Orchard the contact meets someone, talks and walks away. Check visibility past signs.
+- Preserve Vesper character rigs, fitted bodies, animations and scope controls. Match clothing names, hair and garment colour swatches to the rendered character. Preserve hairstyle geometry when recolouring. Verify arm swing, feet, grip and clipping during movement.
+- On Normal allow at most two simultaneous sniper aims. Preserve half-strength sniper peek movement and mobile framing. Show hit location only after firing. Body armour absorbs two hits and helmets one before a lethal follow-up. Use adjacent rooftops and windows for building reinforcements. Transition between believable vantage points. Street reinforcements arrive after shots, facing forward and pulling to the kerb. Keep traffic lanes open.
+- Use continuous SGWorld roads, SGWorld vehicle styling, armoured SUVs and the gunner boss. Land and pick up on the mapped roof, with a clear entrance and no intersecting geometry. Keep flight, chase and on-foot handoffs in one world frame.
+
+## Before publishing
+
+1. Record references, edited mesh IDs, material sources and scale, and any intentional approximations.
+2. Inspect close, distant, scoped, moving and shifted views. Look for missing textures, flicker, disconnected shadows, clipping, incorrect scale, shader errors and detail swaps.
+3. Play each entry, push and exit. Check cover, sightlines, reinforcement origins, civilian escape, seating clearance and door timing. Repeat with a warm cache and mobile framing. Check that loading shows one continuous progress sequence.
+4. Record tested routes and untested cases. Confirm deployed files match the commit. Leave historical notes below for context.
+
+---
+
 # Silent Vesper • sv163 transition handoff
 
 Continue from sv162 (baaf158). That revision focused on the platform and arriving train. The December 19 handoff predates this scene streaming system. Use the current source and the test seeds below.

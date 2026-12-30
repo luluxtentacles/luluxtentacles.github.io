@@ -1,9 +1,10 @@
-import {finishCabins} from './cabin-detail.js?v=sv184';
+import {columns} from './station-kit.js?v=sv185';
+import {finishCabins} from './cabin-detail.js?v=sv185';
 import {contacts,architecture,floorMaterial,fixture,dressTrain} from './finishes.js?v=stone1';
 import {cabin} from './sky.js?v=sv177';
-import {buildVcopStageSteps as standard,buildTemporaryBarrier} from '../src/vcop-stage.js?v=sv184';
+import {buildVcopStageSteps as standard,buildTemporaryBarrier} from '../src/vcop-stage.js?v=sv185';
 const bayView=new URLSearchParams(location.search).get('section')==='bay'?await import('./bay-view.js?v=stone1'):null;
-const mall=['ion','station'].includes(new URLSearchParams(location.search).get('section'))?await import('./ion-gallery.js?v=stone1'):null;
+const mall=['ion','station'].includes(new URLSearchParams(location.search).get('section'))?await import('./ion-gallery.js?v=sv185'):null;
 import * as T from 'three';
 export function* buildVcopStageSteps(scene,loc,layout){
  if(layout.bay)return yield* bayView.buildBay(scene,layout);
@@ -13,6 +14,7 @@ export function* buildVcopStageSteps(scene,loc,layout){
  if(layout.train||layout.sgFlight){
   const ref=yield* standard(scene,loc,layout);
   if(layout.nsLine)dressTrain(scene);
+  if(layout.nsLine||layout.rooftop)contacts(scene,layout.covers);
   if(layout.nsLine||layout.rooftop)finishCabins(scene,layout);
   return ref;
  }
@@ -31,6 +33,10 @@ export function* buildVcopStageSteps(scene,loc,layout){
   const c=document.createElement('canvas');c.width=1024;c.height=Math.round(1024*h/w);
   const g=c.getContext('2d');g.fillStyle=bg;g.fillRect(0,0,c.width,c.height);
   g.fillStyle='white';g.textAlign='center';g.textBaseline='middle';g.font='bold '+c.height*.58+'px Arial';g.fillText(title,512,c.height*.52,961);
+  const shade=g.createLinearGradient(0,0,0,c.height);
+  shade.addColorStop(0,'#ffffff30');shade.addColorStop(.46,'#ffffff02');shade.addColorStop(1,'#00000036');
+  g.fillStyle=shade;g.fillRect(0,0,c.width,c.height);
+  g.strokeStyle='#cdd8db8c';g.lineWidth=3;g.strokeRect(3,3,c.width-6,c.height-6);
   const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
   const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}));
   m.rotation.y=side?side>0?Math.PI:0:layout.ascent?Math.PI/2:-Math.PI/2;m.position.set(x,y,z);root.add(m);
@@ -122,6 +128,7 @@ export function* buildVcopStageSteps(scene,loc,layout){
   box(a+12,y-.92,0,.1,2,9.6,steel);
   sign(a+11.92,y-1.36,0,6,.78,'↓    '+destination,'#a51d36');
  }
+ const piers=columns(root,layout.newton);
  for(const [a,b,y,r] of [[36,66,-6,10],[78,144,-12,7]]){
   const mid=(a+b)/2,n=b-a,platform=y===-12;
   floor(a,b,y,r);
@@ -133,16 +140,32 @@ export function* buildVcopStageSteps(scene,loc,layout){
    for(let k=0;k<4;k++)box(mid,y+.025,s*(1.15+k*.065),n,.012,.019,0xc59122);
    for(let z=1;z<r;z+=2)box(mid,y+4.09,s*z,n,.12,.085,steel);
    for(let x=a+1.5;x<b;x+=3){
-    for(const z of [2,5])box(x,y+4.02,s*z,2.75,.09,.31,light);
+    for(const z of [2,5]){
+     box(x,y+4.10,s*z,2.93,.09,.48,steel);
+     box(x,y+4.02,s*z,2.75,.09,.31,light);
+     for(const e of [-1,1])box(x,y+4.02,s*z+.18*e,2.81,.11,.036,ink);
+    }
+    box(x,y+4.11,s*3.5,1.05,.08,.77,steel);
+    for(let j=-4;j<=4;j++)box(x,y+4.055,s*3.5+j*.072,.93,.04,.035,ink);
     if(platform&&s===-1&&((layout.newton&&x===88.5)||(layout.ascent&&x===103.5))){
      if(layout.ascent)box(x,y-.08,s*7.88,2.08,.16,1.78,steel);
      box(x,y+3.55,s*r,3,.94,.18,red);
-     sign(x,y+3.55,s*6.85,2.85,.45,layout.newton?'B   •   Orchard':'NS22   Orchard','#982139',s);
+     sign(x,y+3.55,s*6.85,2.85,.45,layout.newton?'B   •   Somerset':'NS22   Orchard','#982139',s);
      box(x,y+.015,s*6.15,2.98,.025,.32,gold);continue;
     }
-    box(x,y+1.98,s*r,3,4,.18,platform?ink:ice);
+    box(x,y+1.98,s*r,3,4,.18,platform?ink:0xece8e1);
     box(x,y+2,s*(r-.13),.09,4,.12,steel);
     if(platform){
+     // Screen-door guide rails, status lamps and foot-level kick plates.
+     for(const q of [-1,1]){
+      box(x+q*1.427,y+1.66,s*6.765,.062,3.06,.105,steel);
+      box(x+q*.036,y+1.61,s*6.749,.045,2.83,.055,steel);
+      box(x+q*.71,y+.665,s*6.737,1.31,.034,.054,ice);
+      for(let j=0;j<7;j++)box(x+q*(.16+j*.178),y+1.56,s*6.73,.086,.035,.018,ice);
+      box(x+q*.63,y+3.04,s*6.74,1.16,.08,.12,steel);
+      box(x+q*.63,y+3.04,s*6.661,.29,.039,.045,light);
+     }
+     for(let j=-2;j<=2;j++)box(x+j*.49,y+.044,s*5.82,.31,.009,.056,ice);
      box(x,y+1.66,s*6.86,2.82,2.96,.07,0x244352);
      for(const q of [-1,1]){
       box(x+q*.704,y+1.58,s*6.81,1.34,2.73,.055,0x132534);
@@ -151,6 +174,12 @@ export function* buildVcopStageSteps(scene,loc,layout){
      }
      box(x,y+1.32,s*6.74,2.93,.13,.04,red);
      box(x,y+3.24,s*6.77,2.98,.09,.1,red);
+     for(const e of [-1,1]){
+      box(x+e*.99,y+.038,s*5.38,.068,.012,1.08,0xe35054);
+      box(x+e*.74,y+.038,s*4.85,.56,.012,.063,0xe35054);
+     }
+     box(x,y+.041,s*5.19,.092,.014,.64,0x399a79);
+     for(let k=0;k<6;k++)box(x,y+.041,s*(4.74+k*.045),.058+k*.054,.014,.046,0x399a79);
      box(x,y+.02,s*6.15,2.98,.026,.32,gold);
      sign(x,y+3.64,s*6.78,2.8,.42,'NS22   Orchard   •   '+(s>0?'A':'B'),'#a62037',s);
     }else{
@@ -160,11 +189,20 @@ export function* buildVcopStageSteps(scene,loc,layout){
    }
    for(let x=a+6;x<b;x+=12){
     const z=s*(platform?3.7:6.4);
-    box(x,y+2,z,.86,4,.86,platform?layout.newton?0xb68355:0x372e35:0xd9bfc0);
-    for(const h of [.18,2.5,3.78])box(x,y+h,z,.9,.23,.9,h===2.5?red:steel);
-    box(x,y+.27,z,1.35,.54,1.35,steel);
-    box(x+2,y+.45,z,2.6,.12,.63,ice);
-    for(const l of [1,3])box(x+l,y+.21,z,.11,.42,.48,ink);
+    piers.add(x,y,z);
+    // One waiting bay on the non-boarding side, clear of the gate line.
+    if(platform&&s===1&&(x===96||x===120)){
+     const mid=x+1.56;
+     box(mid,y+.34,z,1.71,.085,.23,ink);
+     for(const e of [-1,1]){
+      box(mid+e*.62,y+.16,z,.105,.32,.35,steel);
+      box(mid+e*.62,y+.026,z,.23,.05,.46,ink);
+     }
+     for(let i=-1;i<=1;i++){
+      for(let j=-3;j<=3;j++)box(mid+i*.56,y+.436-.003*j*j,z+j*.066,.54,.059,.059,steel);
+      box(mid+i*.56,y+.62,z-.23,.505,.31,.056,steel);
+     }
+    }
    }
   }
  }
@@ -174,6 +212,12 @@ export function* buildVcopStageSteps(scene,loc,layout){
  }
  for(let i=-5;i<=5;i++){
   const z=(i+.5)*1.62,gate=layout.ion?55:49;
+  for(const end of [-1,1]){
+   box(gate+end*.69,-4.9,z,.4,.062,.34,ink);
+   box(gate+end*.69,-4.864,z,.23,.012,.15,0x48bace);
+   box(gate+end*.9,-4.92,z,.05,.04,.36,0x25ffab);
+   box(gate+end*.94,-5.78,z,.18,.12,.438,ink);
+  }
   box(gate,-5.5,z,2,1,.42,steel);box(gate,-4.97,z,2,.1,.44,ink);
   box(gate-1.02,-5.28,z,.05,.19,.23,0x25ffab);
   if(i!==0&&i!==-1)box(gate,-5.32,z-Math.sign(i)*.49,.09,.56,.58,0x477c86);
@@ -288,6 +332,7 @@ export function* buildVcopStageSteps(scene,loc,layout){
    }
   }
  }
+ piers.build();
  architecture(root,pieces);
  root.rotation.y=Math.PI/2;root.position.set(0,12,50);
  scene.add(new T.HemisphereLight(0xffffff,0xabbcce,1.65));const sun=new T.DirectionalLight(0xfff4df,1.7);sun.position.set(4,8,6);scene.add(sun);
@@ -320,8 +365,7 @@ function diningHall(root,box,sign,floor,ascent){
    for(let j=-1;j<=1;j++)box(mid+j,1.26,s*12.9,.71,.31,.54,0x9ca7a5);
    box(x-3,2.8,s*12.7,.22,5.6,.24,brass);
   }
-  for(const x of [13,18,23,32,36])for(const u of [10.65,5.6]){
-   if(u<7&&x<32)continue;
+  for(const x of [14,18,22,32,36])for(const u of [9.8]){
    const z=s*u;
    box(x,.76,z,2.3,.1,1.12,wood);
    for(const j of [-1,1]){

@@ -1,3 +1,5 @@
+Read [the current design rules and release checklist](./DESIGN-HANDOFF.md) before editing any scene. They supersede conflicting historical notes.
+
 # Silent Vesper outdoor environments
 
 Pull the latest remote changes before editing and preserve concurrent work.

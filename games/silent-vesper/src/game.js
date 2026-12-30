@@ -1,3 +1,4 @@
+import {ammoCover} from './ammo-cover.js?v=sv185';
 import {entryDepth,approaches,rearFirst,assignRearPosts} from './entry-path.js?v=sv184';
 import {fleetVehicle} from './sg-cars.js?v=drive1';
 import {dress} from './fabric.js?v=sv182';
@@ -1379,17 +1380,21 @@ function* buildVcopEntrySteps(locId, lay, wave, waveIndex, key) {
     const seatRows = seatCover ? vsc.userData.seatRows?.[si] : null;
     const seatRow = seatRows ? (seatRows[side] || seatRows[-side] || seatRows[1] || seatRows[-1]) : null;
     if (seatRow) {
-      // Real left/right seat row built into the carriage/platform beside the
-      // stop: the player uses the actual seats as cover, no extra barrier prop.
+      // Bind the cover mesh already positioned at this stop.
       prepareCoverFade(seatRow);
       seatRow.userData.stagedCover = true;
       seatRow.userData.peekKind = 'barricade';
       seatRow.userData.peekSide = lay.train ? -side : side;
-      seatRow.userData.label = lay.nsLine?'temporary barrier':'seat row';
+      seatRow.userData.label = lay.nsLine?'ammo cases':'seat row';
       covers.push(seatRow);
+      if(lay.nsLine){
+        const next=vsc.userData.sharedCounters[si];
+        prepareCoverFade(next);
+        Object.assign(next.userData,{stagedCover:true,peekKind:'barricade',peekSide:-side,label:'ammo cases'});
+      }
     } else {
       const cfgBase = choosePlayerCoverConfig(wave || { mode: 'vcop', location: locId, arcadeLayout: lay }, 'vcop', si);
-      const cfg = Object.assign({}, cfgBase, { side, kind: seatCover ? 'seatrow' : cfgBase.kind, label: seatCover ? 'seat row' : cfgBase.label });
+      const cfg = Object.assign({}, cfgBase, { side, kind: seatCover ? 'seatrow' : cfgBase.kind, label: seatCover ? 'ammo cases' : cfgBase.label });
       const column=(lay.newton||lay.ascent)&&si%2===1;
       if(column)Object.assign(cfg,{kind:'column',cameraKind:'pillar',label:'column',columnH:sc.cam.y>18&&sc.cam.y<29?7.5:4.1});
       const hb = column?[.54,.54]:PLAYER_COVER_BOX[cfg.kind] || PLAYER_COVER_BOX.lowbarricade;
@@ -1895,7 +1900,7 @@ function choosePlayerCoverConfig(wave, areaMode, sectionIdx) {
   // Indoor sections use a low room barrier baked in at the camera stop - no
   // freestanding doorway wall, pillar or lone counter in the middle of the room.
   return {
-    kind: 'lowbarricade', label: indoor ? 'low barrier' : 'low barricade',
+    kind: 'lowbarricade', label: 'ammo cases',
     cameraKind: 'barricade', perch: areaMode === 'sniper', indoor,
   };
 }
@@ -1960,25 +1965,8 @@ function buildPlayerCoverGroup(cfg,forwardChase=false) {
 
   const Z = 2.15;
   if(cfg.kind==='seatrow'){
-    // The carriage / platform bench is the cover: the camera leans over the
-    // real seat row instead of a generic block dropped into the subway.
-    const fabric = new THREE.MeshStandardMaterial({ color: 0x2f6f7a, roughness: 0.88, metalness: 0.04 });
-    const fabricDark = new THREE.MeshStandardMaterial({ color: 0x1f4a55, roughness: 0.9, metalness: 0.04 });
-    const backZ = Z + 0.16, legZ = Z - 0.16;
-    for (const bx of [-1.12, 0, 1.12]) {
-      box(1.08, 0.84, 0.17, bx, 0.44, backZ, fabricDark);
-      box(0.92, 0.42, 0.04, bx, 0.5, backZ - 0.1, fabric);
-      box(0.97, 0.13, 0.5, bx, 0.43, legZ + 0.02, fabric);
-      box(0.97, 0.055, 0.5, bx, 0.365, legZ + 0.02, metal);
-      box(0.08, 0.34, 0.08, bx - 0.38, 0.17, legZ, steel);
-      box(0.08, 0.34, 0.08, bx + 0.38, 0.17, legZ, steel);
-    }
-    box(3.42, 0.06, 0.07, 0, 0.95, backZ, steel);
-    box(3.36, 0.045, 0.05, 0, 0.985, backZ, glowCyan);
-    for (const x of [-1.66, 1.66]) { box(0.09, 1.0, 0.56, x, 0.5, Z - 0.02, metal); box(0.11, 0.06, 0.58, x, 1.02, Z - 0.02, steel); }
-    box(0.07, 0.3, 0.07, -1.32, 0.32, legZ + 0.02, steel);
-    box(0.07, 0.3, 0.07, 1.32, 0.32, legZ + 0.02, steel);
-    g.userData.seatRow = true;
+    const stack=ammoCover(3.12);
+    stack.position.z=Z;g.add(stack);
     return g;
   }
   if (cfg.kind === 'busstop') {
@@ -2019,35 +2007,7 @@ function buildPlayerCoverGroup(cfg,forwardChase=false) {
     box(0.04, 0.62, 0.04, -0.48, 0.36, Z - 0.33, steel);
     box(0.04, 0.62, 0.04, 0.48, 0.36, Z - 0.33, steel);
   } else if (cfg.kind === 'lowbarricade') {
-    if (cfg.indoor) {
-      // Low room barrier built into the room: lacquered panels and steel rail
-      // with a soft neon insert, waist-high and clearly part of the furniture.
-      const lacquer = new THREE.MeshStandardMaterial({ color: 0x241a2e, roughness: 0.46, metalness: 0.34 });
-      const panel = new THREE.MeshStandardMaterial({ color: 0x33243f, roughness: 0.62, metalness: 0.18 });
-      for (const [bx, h] of [[-1.45, 0.76], [0, 0.84], [1.45, 0.76]]) {
-        box(1.5, h, 0.34, bx, h * 0.5, Z, lacquer);
-        box(1.34, h * 0.54, 0.38, bx, h * 0.52, Z, panel);
-        box(1.58, 0.07, 0.42, bx, h + 0.035, Z, steel);
-        box(1.08, 0.045, 0.02, bx, h * 0.67, Z - 0.195, glowCyan);
-        box(0.28, 0.06, 0.46, bx - 0.42, 0.03, Z, dark);
-        box(0.28, 0.06, 0.46, bx + 0.42, 0.03, Z, dark);
-      }
-      box(0.12, 0.46, 0.05, -0.74, 0.48, Z - 0.19, glowWarm);
-      box(0.12, 0.46, 0.05, 0.74, 0.48, Z - 0.19, glowWarm);
-      return g;
-    }
-    // Wide low concrete barricade row across the foreground: long enough to
-    // read as real street furniture, low enough to lean over.
-    for (const [bx, h] of [[-1.45, 0.82], [0, 0.9], [1.45, 0.82]]) {
-      box(1.5, h, 0.34, bx, h * 0.5, Z, concrete);
-      box(1.56, 0.07, 0.4, bx, h + 0.035, Z, steel);
-      box(1.5, 0.13, 0.37, bx, h * 0.68, Z, new THREE.MeshStandardMaterial({ color: 0xff8a3c, roughness: 0.55, metalness: 0.12, emissive: 0xff6a20, emissiveIntensity: 0.35 }));
-      box(1.08, 0.045, 0.02, bx, h * 0.68, Z - 0.186, glowWarm);
-      box(0.28, 0.06, 0.44, bx - 0.42, 0.03, Z, dark);
-      box(0.28, 0.06, 0.44, bx + 0.42, 0.03, Z, dark);
-    }
-    box(0.1, 0.42, 0.05, -0.76, 0.5, Z - 0.19, glowCyan);
-    box(0.1, 0.42, 0.05, 0.76, 0.5, Z - 0.19, glowCyan);
+    const cases=ammoCover(4.48);cases.position.z=Z;g.add(cases);
   } else {
     // Fallback: a plain reception counter.
     box(1.34, 0.96, 0.44, 0, 0.49, Z, dark);
@@ -2310,6 +2270,7 @@ function loadWave(wave, opts) {
   if (S.bombGroup) {removeFromParentNode(S.bombGroup);disposeOwned(S.bombGroup);S.bombGroup=null;S.bombGlowMat=null;}
   removeMedkit(true);
   applyLocation(wave.location || S.contract.location, wave);
+  scene.userData.trainMotion?.reset();
   S.impactCovers=(areaMode==='vcop'||wave.airborne)?[...(scene.userData.impactCovers||[])]:[];
   scene.updateMatrixWorld(true);
   applyWeather(wave.weather || 'clear');
@@ -2554,11 +2515,12 @@ function loadWave(wave, opts) {
           const index=crew.findIndex(c=>Math.hypot(c.x-point.x,c.z-point.z)<.1);
           if(index>0)crew.unshift(...crew.splice(index,1));
         }
-        if(crew.length>2)crew.splice(1,0,crew.pop());
+        if(wave.arcadeLayout.nsLine)crew.sort((a,b)=>b.z-a.z);
+        else if(crew.length>2)crew.splice(1,0,crew.pop());
         const fixed=aimTargets.filter(c=>c.roadGroup===crew[0].roadGroup&&!crew.includes(c)&&!c.vest).length;
         const shortHold=wave.arcadeLayout.bay&&!wave.arcadeLayout.scenes[crew[0].roadGroup].advance;
         const landing=wave.roofLanding&&crew[0].roadGroup===0;
-        const startAt = landing?0:shortHold ? Math.max(0,Math.min(3-fixed,crew.length-1)) : wave.arcadeLayout.ion ? Math.max(0,Math.min(4-fixed,crew.length-3)) : Math.min(crew.length,Math.max(0,4-fixed-(wave.bossBattle&&!crew.some(c=>c.role==='boss')&&crew[0].roadGroup>0?1:0)),2+Math.floor(Math.random()*3));
+        const startAt = wave.arcadeLayout.nsLine?crew.filter(c=>c.z>wave.arcadeLayout.rooms[groupIndex].center.z-3).length:landing?0:shortHold ? Math.max(0,Math.min(3-fixed,crew.length-1)) : wave.arcadeLayout.ion ? Math.max(0,Math.min(4-fixed,crew.length-3)) : Math.min(crew.length,Math.max(0,4-fixed-(wave.bossBattle&&!crew.some(c=>c.role==='boss')&&crew[0].roadGroup>0?1:0)),2+Math.floor(Math.random()*3));
         stageTeam(crew,scene.userData.upperPosts?.[crew[0].roadGroup],startAt,view);
         let activeIdx = 0;
         crew.forEach((ch, i) => {
@@ -3293,6 +3255,10 @@ function orchardStage(L,i){
  return i<mall?'ION   '+(Math.floor(i/2)+1)+' / 3':'MRT   '+(i-mall+1)+' / 3';
 }
 function vcopBackupEntry(ch, lay, sceneIdx) {
+  if(lay.nsLine){
+    const room=lay.rooms[sceneIdx];
+    return {x:Math.sign(ch.coverX)*.42,y:room.floorY,z:room.center.z-9.9,kind:'back'};
+  }
   if(lay.bay){
     const n=(ch.vcopReserveOrder-1)%3;
     return {...lay.scenes[sceneIdx].entries[n],kind:n===2||(lay.helix&&sceneIdx<3)?'back':'side'};
@@ -3564,7 +3530,7 @@ function releaseVcopReserve(ch) {
         route=[start,gate,...path.slice(1)];
       }
     }else{
-      const origins=[start,...[room?.portal?.inside,room?.exitInside].filter(Boolean).map(p=>({...p,y:room.floorY}))];
+      const origins=L.train?[start]:[start,...[room?.portal?.inside,room?.exitInside].filter(Boolean).map(p=>({...p,y:room.floorY}))];
       for(const a of origins){
         if(depth(a)<depth(end)-.08)continue;
         const path=planVcopVaultPath(L,a,end,extras);
@@ -3572,7 +3538,7 @@ function releaseVcopReserve(ch) {
       }
       // If a side entrance requires backtracking, emerge just behind the
       // selected barrier on its own walkable floor instead.
-      if(!route){
+      if(!route&&!L.train){
         const dx=S.baseLook.x-S.baseCam.x,dz=S.baseLook.z-S.baseCam.z,n=Math.hypot(dx,dz)||1;
         for(const d of [2.4,1.6,.9,.45]){
           const a={x:end.x+dx*d/n,y:end.y,z:end.z+dz*d/n};
@@ -3615,7 +3581,7 @@ function releaseVcopReserve(ch) {
 // Replace a casualty even when the casualty was itself a reinforcement.
 function tryReleaseVcopReserves(roadIdx){
  if(S.wave?.roofLanding&&roadIdx===0)return 0;
- if(S.wave?.arcadeLayout?.ion&&S.wave.arcadeLayout.scenes[roadIdx]?.advance&&S.road?.advancedAt!==roadIdx)return 0;
+ if(S.wave?.arcadeLayout?.scenes[roadIdx]?.advance&&S.road?.advancedAt!==roadIdx)return 0;
  if(S.wave?.mode!=='vcop'||S.road?.moving||S.rail||S.clock<(S.nextEntryAt||0))return 0;
  const crew=S.chars.filter(c=>c.isTarget&&c.roadGroup===roadIdx&&!c.down&&!c.escaped),active=crew.filter(c=>!c.vcopReserve||c.vcopReleased);
  const casualties=S.chars.filter(c=>c.isTarget&&c.roadGroup===roadIdx&&(c.down||c.escaped)&&(!c.vcopReserve||c.vcopReleased)).length;
@@ -4017,7 +3983,7 @@ function beginCoverMove(ch, vcop, roadIdx) {
       const py = Number.isFinite(s.y) ? s.y : (ch.coverY || 0);
       return postInFrame(s)&&seesPlayerFrom({ x: px, y: py + 1.5, z: pz },combatView()?.position);
     });
-    const pool = arcLayout.ion ? visible.filter(p=>lateral(arcLayout,roadIdx,p)*lateral(arcLayout,roadIdx,ch)>=0&&Math.hypot(p.x-ch.x,p.z-ch.z)<=7.5) : visible;
+    const pool = arcLayout.nsLine?visible.filter(p=>p.shared!==(S.road.advancedAt===roadIdx)):arcLayout.ion ? visible.filter(p=>lateral(arcLayout,roadIdx,p)*lateral(arcLayout,roadIdx,ch)>=0&&Math.hypot(p.x-ch.x,p.z-ch.z)<=7.5) : visible;
     if (pool.length) {
       const score=p=>arcLayout.ion?Math.hypot(p.x-ch.x,p.z-ch.z):coverBias(ch,p,playerViewPoint())+Math.hypot(p.x-ch.x,p.z-ch.z)+(ch.lastCover&&Math.hypot(p.x-ch.lastCover.x,p.z-ch.lastCover.z)<.9?6:0)+peekScreenCost(ch,p.peekX??p.x,p.peekZ??p.z)*2;
       const depth=entryDepth(S.baseCam,S.baseLook);
@@ -4704,6 +4670,10 @@ function advanceOrchard(r,L,dt){
   const clearance=Math.min(1,k*distance/1.55,(1-k)*distance/.52);
   const arc=p.side*(2.25-1.35*k)*clearance*clearance*(3-2*clearance);
   const cam={x:a.x+(b.x-a.x)*k+(east?0:arc),y:a.y,z:a.z+(b.z-a.z)*k+(east?arc:0)};
+  if(L.nsLine){
+    const ease=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t)};
+    cam.x=a.x*(1-ease(k/.16))+b.x*ease((k-.81)/.19);
+  }
   r.stops[i]=cam;
   r.looks[i]={x:sc.look.x+(sc.advance.look.x-sc.look.x)*k,y:sc.look.y+(sc.advance.look.y-sc.look.y)*k,z:sc.look.z+(sc.advance.look.z-sc.look.z)*k};
   if(t>=1){
@@ -4711,7 +4681,7 @@ function advanceOrchard(r,L,dt){
     S.baseCam={...b};S.baseLook={...sc.advance.look};
     S.playerCover=scene.userData.sharedCounters[i];
     S.peekKind='barricade';S.peekSide=S.playerCover.userData.peekSide;
-    S.playerCoverLabel=L.bay?'captured cover':'captured counter';
+    S.playerCoverLabel=L.nsLine?'captured ammo cases':L.bay?'captured cover':'captured counter';
     S.nextEntryAt=S.clock;
     queueVcopReserveRelease(i);
   }
@@ -4719,7 +4689,7 @@ function advanceOrchard(r,L,dt){
 function stepRoadCamera(dt) {
   const r = S.road;
   if (!r) return null;
-  if(S.wave?.arcadeLayout?.ion)advanceOrchard(r,S.wave.arcadeLayout,dt);
+  if(S.wave?.arcadeLayout?.scenes[r.idx]?.advance)advanceOrchard(r,S.wave.arcadeLayout,dt);
   if (!r.moving && (r.aimHold || 0) > 0) r.aimHold = Math.max(0, r.aimHold - dt);
   if (!r.moving && S.phase === 'playing' && S.wave) {
     const pendingBomb = !!(S.wave.bomb && !S.bombDone);
@@ -6134,6 +6104,11 @@ function finishWaveIfClear() {
     // above is authoritative; never require a kill for an actor that has left.
     if (S.road && (S.road.moving || S.road.idx < S.road.stops.length - 1)) return false;
     if (S.wave.bomb && !S.bombDone) return false;
+  }
+  const train=scene.userData.trainMotion;
+  if(train&&train.phase!=='stopped'){
+    train.stop();
+    return false;
   }
   S.roundCallout = null;
   const lastWave = S.waveIdx + 1 >= S.contract.waves.length;
@@ -8381,6 +8356,7 @@ function update(dt) {
 
   if (S.phase === 'playing' && !S.rail) {
     S.waveT += dt;
+    scene.userData.trainMotion?.tick(dt);
     if(S.contractLeaveT>0){S.contractLeaveT=Math.max(0,S.contractLeaveT-dt);if(S.contractLeaveT===0)for(const c of S.chars)if(c.role==='contract'&&!c.down&&!c.escaped)startContractFlee(c);}
     stepBarrels();
     stepVcopHelis(dt);stepIncomingRockets(dt);if(S.phase!=='playing')return;
@@ -8527,7 +8503,7 @@ function update(dt) {
       S.danger = anyDanger;
       S.dangerSoon = dangerSoon;
       if (dangerKey !== S.dangerKey) { S.dangerKey = dangerKey; renderTargets(); }
-      S.timeLeft -= dt;
+      if(!['braking','opening'].includes(scene.userData.trainMotion?.phase))S.timeLeft -= dt;
       updateTimeBar();
       if (S.timeLeft <= 0) {
         S.timeLeft = 0;

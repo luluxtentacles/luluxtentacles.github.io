@@ -1,3 +1,6 @@
+import {trainMotion} from './train-motion.js?v=sv185';
+import {officeDetail,roomFloor,detailCar} from './indoor-detail.js?v=sv185';
+import {ammoCover} from './ammo-cover.js?v=sv185';
 import {addRoofDistrict} from './roof-district.js?v=sv169';
 import {fillDistrictSteps} from './city-blocks.js?v=sv176';
 import {paintSign} from './signage.js?v=sv107';
@@ -20,27 +23,8 @@ function hashStr(s) {
   return h >>> 0;
 }
 
-const tempBarrierMats = {
-  concrete: new THREE.MeshStandardMaterial({ color: 0x4d5767, roughness: 0.82, metalness: 0.12 }),
-  top: new THREE.MeshStandardMaterial({ color: 0x69758a, roughness: 0.7, metalness: 0.12 }),
-  orange: new THREE.MeshStandardMaterial({ color: 0xff8a3c, roughness: 0.55, metalness: 0.12, emissive: 0xff6a20, emissiveIntensity: 0.32 }),
-};
-
-// Temporary road barrier prop shared by street VCOP, the Orchard station VCOP
-// sections and the MRT train covers.
-export function buildTemporaryBarrier(band = null, length = 2.2) {
-  const g = new THREE.Group();
-  g.name = 'temporary-barrier';
-  const add = (w, h, d, x, y, z, m) => {
-    const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-    o.position.set(x, y, z);
-    g.add(o);
-    return o;
-  };
-  add(length, 0.82, 0.42, 0, 0.41, 0, tempBarrierMats.concrete);
-  add(length + 0.06, 0.1, 0.46, 0, 0.87, 0, tempBarrierMats.top);
-  add(length, 0.15, 0.43, 0, 0.62, 0, band || tempBarrierMats.orange);
-  return g;
+export function buildTemporaryBarrier(band=null,length=2.2){
+  return ammoCover(length);
 }
 
 const THEME_BY_LOC = {
@@ -100,6 +84,7 @@ export function buildVcopStage(scene, locId, layout = VCOP_LAYOUT) {
 export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
   layout = layout || VCOP_LAYOUT;
   const worldScene = scene;
+  const motion=layout.nsLine?(scene.userData.trainMotion=trainMotion()):null;
   const stageRoot = new THREE.Group();
   stageRoot.rotation.y = Number.isFinite(layout.yaw) ? layout.yaw : 0;
   scene.add(stageRoot);
@@ -125,7 +110,8 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
     ? (indoorNeon.length ? indoorNeon : [0xff4fd8, 0x4fe6ff, 0xb388ff, 0x6bf0d0])
     : (P.neon && P.neon.length ? P.neon : fallbackNeon);
   const streetNeon = STREET_PALETTES[Math.abs(seed) % STREET_PALETTES.length].concat(neon.slice(0, 2));
-  const pick = () => (indoors ? neon : streetNeon)[Math.floor(rand() * (indoors ? neon : streetNeon).length)];
+  const officeTrim=[0x879fa4,0xc8b995,0xa2b8b5,0xdad0be];
+  const pick = () => layout.sgFlight?officeTrim[Math.floor(rand()*4)]:(indoors ? neon : streetNeon)[Math.floor(rand() * (indoors ? neon : streetNeon).length)];
   const hex = (n) => '#' + (n >>> 0).toString(16).padStart(6, '0');
   const out = { decor: [], updaters: [] };
   const parkedCars=[];
@@ -289,6 +275,7 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
       scene.background = new THREE.Color(roomPal.bg);
       scene.fog = new THREE.Fog(roomPal.fog, 24, 96);
       scene.add(new THREE.HemisphereLight(roomPal.light, roomPal.bg, 0.62));
+      if(layout.rooftop)scene.add(new THREE.HemisphereLight(0xfff8ef,0xa3a6ad,1.1));
       if(layout.train){
         scene.add(new THREE.HemisphereLight(0xe1f4ff,0x96878a,1.85));
         const key=new THREE.DirectionalLight(0xffedce,2.15);
@@ -377,7 +364,7 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
         }
       }
       if(layout.train){
-        if(layout.nsLine)g.userData.nsCar=idx;
+        if(layout.nsLine){g.userData.nsCar=idx;detailCar(g,rm)}
         const windowMat=glassMat.clone();windowMat.transparent=true;windowMat.opacity=.29;windowMat.depthWrite=false;
         // SMRT North-South Line carriage: off-white shell, blue bench seats,
         // red NSL line accent and white strip lighting.
@@ -385,7 +372,7 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
         const fabric=new THREE.MeshStandardMaterial({color:layout.nsLine?0x1f4f96:[0x296777,0x783e4a,0x354f78][idx],roughness:.91});
         const warm=glowPick(layout.nsLine?0xf4f8ff:0xffebbc),signal=glowPick(layout.nsLine?0xd8202f:[0x63e2dc,0xffb55c,0x86bdff][idx]);
         const dark=new THREE.MeshStandardMaterial({color:0x152535,roughness:.32,metalness:.54});
-        addBox(g,5.76,.18,21,0,-.09,0,roomFloorMats[idx]);
+        addBox(g,5.76,.18,21,0,-.09,0,layout.nsLine?roomFloor(5.76,21,true):roomFloorMats[idx]);
         addBox(g,5.76,.18,21,0,2.99,0,shell);
         for(const s of [-1,1]){
           for(const end of [-1,1]){
@@ -393,9 +380,24 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
             addBox(g,.09,2.4,.19,s*1.13,1.2,end*10.42,signal);
           }
           addBox(g,.12,.05,20.9,s*.82,2.84,0,warm);
-          addBox(g,.046,.012,20.9,s*.65,.009,0,signal);
+          if(!layout.nsLine)addBox(g,.046,.012,20.9,s*.65,.009,0,signal);
           addBox(g,.058,.06,20.4,s*1.48,2.28,0,chromeMat);
           if(s===rm.portal.side){
+            if(motion){
+              const z=rm.portal.threshold.z-rm.center.z;
+              for(const side of [-1,1]){
+                const leaf=new THREE.Group();leaf.name='MRT sliding door';g.add(leaf);
+                leaf.position.x=s*2.81;
+                addBox(leaf,.104,2.38,.998,0,1.19,0,shell);
+                addBox(leaf,.04,1.21,.74,-s*.062,1.58,0,dark);
+                addBox(leaf,.03,1.13,.67,-s*.091,1.58,0,windowMat);
+                addBox(leaf,.05,.115,.99,-s*.06,.81,0,signal);
+                addBox(leaf,.055,2.4,.038,-s*.065,1.2,-side*.48,dark);
+                motion.doors.push({leaf,side,car:idx,z});
+              }
+              addBox(g,.2,.52,2,s*2.78,2.64,z,shell);
+              addBox(g,.1,.055,1.96,s*2.65,2.39,z,signal);
+            }
             // Cut the platform doorway through the outer carriage shell.
             const doorZ=rm.portal.threshold.z-rm.center.z,doorHalf=(rm.portal.width||2)*.5;
             const rearLen=Math.max(0,doorZ-doorHalf+10.5),frontLen=Math.max(0,10.5-doorZ-doorHalf);
@@ -431,6 +433,7 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
           for(let k=0;k<4;k++){
             const lamp=addBox(g,.04,.33,1.95,s*4.11,1.8,0,warm);
             lamp.userData.trainTunnel=true;
+            if(motion){motion.lamps.push({lamp,offset:k*5.3+idx*2});continue}
             out.updaters.push((dt,t)=>{lamp.position.z=((k*5.3+t*13+idx*2)%21)-10.5;});
           }
         }
@@ -447,10 +450,10 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
               addBox(g,.05,1.05,.71,s*2.55,1.58,z+k*.48,dark);
               addBox(g,.035,.91,.6,s*2.51,1.58,z+k*.48,windowMat);
             }
-            signAt('NS22  •  ORCHARD',s*2.49,2.49,z,1.87,.29,0xe2ffff,-s*Math.PI/2,g);
+
           }
           for(const z of [-5.2,0,5.2]){
-            if(s===rm.portal.side&&Math.abs(z-(rm.portal.threshold.z-rm.center.z))<1)continue;
+            if(s===rm.portal.side&&Math.abs(z-(rm.portal.threshold.z-rm.center.z))<2.55)continue;
             addBox(g,.39,.27,3,s*2.47,.25,z,chromeMat);
             // Moulded seats and tubular stanchions are instanced in the NSL finish pass.
           }
@@ -465,7 +468,12 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
         for(const c of layout.covers.filter(c=>c.scene===idx)){
           const z=c.z-rm.center.z;
           if(layout.nsLine){
-            const b=buildTemporaryBarrier();
+            const b=ammoCover(1.84);
+            if(c.shared){
+              worldScene.userData.sharedCounters??=[];
+              worldScene.userData.sharedCounters[idx]=b;
+              b.userData.sharedCounter=true;
+            }
             b.position.set(c.x,0,z);
             g.add(b);continue;
           }
@@ -488,7 +496,7 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
           const seatRowAt=(sd,mx,mz,rot)=>{
             const row=new THREE.Group();row.name='train-seat-row';
             const rb=(w,h,d,x,y,z,m)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);row.add(o);return o;};
-            if(layout.nsLine){row.name="temporary-barrier-row";row.add(buildTemporaryBarrier())}else{
+            if(layout.nsLine){row.name="temporary-barrier-row";row.add(ammoCover(1.84))}else{
             rb(1.74,.86,.18,0,.47,0,fabric);rb(1.77,.08,.21,0,.94,0,chromeMat);
             for(const dxx of [-.43,.43]){rb(.82,.15,.54,dxx,.44,.32,fabric);rb(.13,.39,.36,dxx,.20,.29,dark);}
             }
@@ -585,7 +593,17 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
           }
         }
         const wm = roomWallMats[idx % roomWallMats.length], fm = roomFloorMats[idx % roomFloorMats.length];
-        addBox(g, rh * 2, 0.16, hd * 2, 0, fy - 0.08, 0, fm);
+        const fittedOffice=['vault','office','datahub','archive'].includes(localTheme);
+        if(fittedOffice){
+          wm.color.set(0xc2c0b6);
+          if(layout.sgFlight){
+            const cladding=new THREE.TextureLoader().load(new URL('../orchard/finishes/wall.webp',import.meta.url).href);
+            cladding.wrapS=cladding.wrapT=THREE.RepeatWrapping;cladding.colorSpace=THREE.SRGBColorSpace;
+            cladding.repeat.set(2,1);cladding.anisotropy=8;wm.map=wm.bumpMap=cladding;wm.bumpScale=.002;
+          }
+          officeDetail(g,rm,H);
+        }
+        addBox(g, rh * 2, 0.16, hd * 2, 0, fy - 0.08, 0, fittedOffice?roomFloor(rh*2,hd*2,false):fm);
         addBox(g, rh * 2 + 0.4, 0.22, hd * 2, 0, fy + H + 0.11, 0, ceilMat);
         for (const side of [-1,1]) {
           const special = localTheme === 'parking' || localTheme === 'subway';
@@ -692,7 +710,7 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
           signAt(localTheme==='office'?'RECEPTION':localTheme==='hotel'?'GUEST ROOMS':'DIRECTORY',side*(rh-.32),fy+2.45,hd*.62,2.45,.58,palette.accent,side>0?-Math.PI/2:Math.PI/2,g);
         }
         const pl1 = new THREE.PointLight(roomPal.light, 12, 23, 2); pl1.position.set(-rh * 0.35, fy + H - 0.55, hd * 0.28); g.add(pl1);
-        const pl2 = new THREE.PointLight(roomPal.accent, 10, 21, 2); pl2.position.set(rh * 0.35, fy + H - 0.55, -hd * 0.28); g.add(pl2);
+        const pl2 = new THREE.PointLight(fittedOffice?0xffe8cd:roomPal.accent, fittedOffice?19:10, 21, 2); pl2.position.set(rh * 0.35, fy + H - 0.55, -hd * 0.28); g.add(pl2);
         if(['clinic','foodhall','theatre'].includes(localTheme)){
           const clinic=localTheme==='clinic',food=localTheme==='foodhall',themeMat=new THREE.MeshStandardMaterial({color:clinic?0x8ba7a4:food?0x705244:0x432e47,roughness:.7,metalness:.2});
           const tiles=[-hd*.62,hd*.62];
@@ -895,7 +913,7 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
             const seatRowAt=(sd,mx,mz,rot)=>{
               const row=new THREE.Group();row.name='subway-seat-row';
               const rb=(w,h,d,x,y,z,m)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);row.add(o);return o;};
-              if(layout.nsLine){row.name="temporary-barrier-row";row.add(buildTemporaryBarrier())}else{
+              if(layout.nsLine){row.name="temporary-barrier-row";row.add(ammoCover(1.84))}else{
             rb(1.74,.86,.18,0,.47,0,seatMat);rb(1.77,.08,.21,0,.94,0,chromeMat);
               for(const dxx of [-.43,.43]){rb(.82,.15,.54,dxx,.44,.32,seatMat);rb(.13,.39,.36,dxx,.20,.29,darkMetal);}
               }
@@ -1672,7 +1690,8 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
     yield;
     if(layout.train)continue;
     const start=scene.children.length;
-    if (c.kind === 'car') {addCar(c,i);carCovers.push(...scene.children.slice(start));}
+    if(layout.sgFlight&&c.kind==='crates')addBarrier(c);
+    else if (c.kind === 'car') {addCar(c,i);carCovers.push(...scene.children.slice(start));}
     else if (c.kind === 'crates') addCrates(c, i);
     else if (c.kind === 'barrier') addBarrier(c);
     else if (c.kind === 'dumpster') addDumpster(c);
@@ -1718,6 +1737,7 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
     if(worldScene.fog?.isFog)worldScene.fog.far=Math.max(340,worldScene.fog.far);
   }
   yield;
+  motion?.reset();
   yield* finishEnvironmentSteps(stageRoot);
   yield;
   separateCoplanarWalls(stageRoot);

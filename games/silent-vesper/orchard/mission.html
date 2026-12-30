@@ -22,6 +22,7 @@
 <script type="importmap">
 {
   "imports": {
+    "./orchard/finishes.js?v=stone1": "./orchard/finishes.js?v=sv185",
     "./orchard/sky.js?v=sv179": "./orchard/sky.js?v=sv184",
     "./orchard/watch.js?v=sv178": "./orchard/watch.js?v=sv183",
     "./orchard/plaza.js?v=sv178": "./orchard/plaza.js?v=sv180",
@@ -29,14 +30,14 @@
     "./src/area-streaming.js?v=sv168": "./src/area-streaming.js?v=sky22",
     "./src/destination-arrival.js?v=sv171": "./src/destination-arrival.js?v=sky22",
     "./src/chase.js?v=sv170": "./src/chase.js?v=drive1",
-    "./src/game.js?v=sv176": "./src/game.js?v=sv184",
-    "./src/contracts.js?v=sv176": "./src/contracts.js?v=sky23",
+    "./src/game.js?v=sv176": "./src/game.js?v=sv185",
+    "./src/contracts.js?v=sv176": "./src/contracts.js?v=sv185",
     "./src/vcop-nav.js?v=sv150": "./src/vcop-nav.js?v=drive1",
     "./src/vcop-nav.js?v=sv107": "./src/vcop-nav.js?v=drive1",
     "./src/characters.js?v=sv120": "./src/characters.js?v=sv181",
-    "./src/glasshouse.js?v=2": "./orchard/route.js?v=sv184",
+    "./src/glasshouse.js?v=2": "./orchard/route.js?v=sv185",
     "./orchard/sky.js?v=sv177": "./orchard/sky.js?v=sv184",
-    "./src/vcop-stage.js?v=sv176": "./orchard/station.js?v=sv184",
+    "./src/vcop-stage.js?v=sv176": "./orchard/station.js?v=sv185",
     "./src/vcop-gen.js?v=sv131": "./orchard/layout.js?v=drive2",
     "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
     "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
@@ -204,7 +205,7 @@
     </div>
   </section>
 
-  <p class="version" id="game-version">silent vesper &middot; version sv184</p>
+  <p class="version" id="game-version">silent vesper &middot; version sv185</p>
 
   <section class="how">
     <h2>how to play</h2>
@@ -223,8 +224,8 @@
     const nav=document.getElementById('flights');nav.hidden=false;
     for(const [key,label] of [['duel','Air battle'],['insert','Insertion'],['train','MRT train'],['convoy','Convoy'],['drive','City chase'],['street','Crosswalk · Sniper'],['gallery','Gallery · Sniper']]){
       const a=document.createElement('a'),url=new URL(location.href);
-      url.searchParams.set('flight',key);url.searchParams.delete('campaign');if(key==='insert')url.searchParams.delete('roof');if(['street','gallery'].includes(key))url.searchParams.set('roof','1');a.href=url;a.textContent=label;
-      a.style.cssText='margin-right:16px;color:'+((params.get('flight')||'duel')===key?'#89f4d1':'#dfcebb');
+      url.searchParams.set('flight',key);url.searchParams.delete('campaign');url.searchParams.delete('roof');if(['street','gallery'].includes(key))url.searchParams.set('roof','1');a.href=url;a.textContent=label;
+      a.style.cssText='margin-right:16px;color:'+(params.get('flight')===key?'#89f4d1':'#dfcebb');
       nav.append(a);
     }
   }

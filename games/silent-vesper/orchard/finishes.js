@@ -1,3 +1,4 @@
+import {stationMap} from './station-kit.js?v=sv185';
 import * as T from 'three';
 
 // Derived from SGWorld scans. Physical repeat lengths are in metres.
@@ -11,7 +12,11 @@ await Promise.all(Object.keys(span).map(async k=>{
 }));
 
 function surface(k,color=0xffffff){
- const glossy=k==='glass'||k==='steel';
+ if(k==='porcelain'||k==='smoke'){
+  span[k]=k==='porcelain'?2.4:2.8;
+  maps[k]??=stationMap(k);
+ }
+ const glossy=k==='smoke'||k==='porcelain'||k==='glass'||k==='steel';
  return new T.MeshStandardMaterial({map:maps[k],color,roughness:glossy?.29:k==='marble'?.37:.68,metalness:k==='steel'?.27:.035});
 }
 export function floorMaterial(k,w,d){
@@ -52,16 +57,22 @@ function fitted(k,color){
    vec3 dims=vec3(length(axis[0]),length(axis[1]),length(axis[2]));
    vec2 metric=abs(normal.y)>.5?dims.xz:(abs(normal.x)>.5?dims.zy:dims.xy);
    vMapUv=uv*metric/tileSize;
+   #ifdef USE_BUMPMAP
+    vBumpMapUv=vMapUv;
+   #endif
   `);
  };
- m.customProgramCacheKey=()=> 'indoor-face-1';
+ if(k!=='glass'){m.bumpMap=maps[k];m.bumpScale=k==='steel'?.0008:.0025}
+ m.customProgramCacheKey=()=> 'indoor-face-2';
  return m;
 }
 export function fixture(color,kind){return fitted(kind,color)}
 const timber=new Set([0x8a5542,0x653444,0x473631,0x925730,0x614234,0x382c2b,0xb68355,0x675045,0x95633c,0x886047]);
 const metal=new Set([0x83969e,0xc39a60,0xd3a86d,0xc7a15c,0xb48c51,0x645446,0xa4a8a6,0xb69861]);
 function finish(c,w,h,d){
- if(c===0x132534||c===0x244352||c===0x49717e||c===0x395460||c===0x304951)return 'glass';
+ if(c===0x132534)return "smoke";
+ if(c===0xece8e1)return "porcelain";
+ if(c===0x244352||c===0x49717e||c===0x395460||c===0x304951)return 'glass';
  if(c===0xffffff||c===0xf3ffff||c===0xfff3da||c===0xfff3cb||c===0xffefc1||c===0xfff2bb)return 'light';
  if((c===0xffbf41||c===0xf5c349)&&d<.4&&h<.04&&w>2)return 'tactile';
  if(timber.has(c))return 'wood';
@@ -80,10 +91,10 @@ export function architecture(parent,parts){
  }
  const geo=new T.BoxGeometry();
  for(const [kind,rows] of groups){
-  const material=kind==='base'?new T.MeshLambertMaterial():kind==='light'?new T.MeshBasicMaterial():fitted(kind,0xffffff);
+  const material=kind==='base'?fitted('steel',0xffffff):kind==='light'?new T.MeshBasicMaterial():fitted(kind,0xffffff);
   const batch=new T.InstancedMesh(geo,material,rows.length);batch.name='architecture-'+kind;
   rows.forEach(([matrix,c],i)=>{
-   const color=new T.Color(kind==='tactile'?0xffffff:c);
+   const color=new T.Color(['tactile','smoke','porcelain'].includes(kind)?0xffffff:c);
    if(kind==='glass')color.lerp(new T.Color(0x7b9bb0),.22);
    if(kind==='wood')color.multiplyScalar(1.42);
    batch.setMatrixAt(i,matrix);batch.setColorAt(i,color);

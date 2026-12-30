@@ -1,3 +1,4 @@
+import {configureTrain} from '../orchard/train-run.js?v=sv185';
 import {rivals} from './battle.js?v=sv108';
 import {makeMachineWave} from './mechanical-encounters.js?v=sv108';
 // ---------- contracts: stages of waves (pure, seeded) ----------
@@ -561,11 +562,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
     if (!cands.length) return null;
     return cands[Math.floor(r() * cands.length)];
   }
-  // Virtua Cop: keep the crowd lively but readable, with more bystanders in the
-  // MRT carriages and slightly fuller streets than before.
-  const civMax = vp?.arcadeLayout?.train ? 12 : 10;
-  const civMin = vp?.arcadeLayout?.train ? 8 : 6;
-  const civCount = vp?.arcadeLayout?.ion ? vp.arcadeLayout.civSpots.length : isChase ? 0 : (isVcop ? Math.min(civMax, Math.max(civMin, Math.round(wcfg.civilians * 0.75))) : (wcfg.civilians>0?wcfg.civilians+6:0));
+  const civCount = vp?.arcadeLayout?.train?0:vp?.arcadeLayout?.ion ? vp.arcadeLayout.civSpots.length : isChase ? 0 : (isVcop ? Math.min(10, Math.max(6, Math.round(wcfg.civilians * 0.75))) : (wcfg.civilians>0?wcfg.civilians+6:0));
   const restCasts = shuffle(CAST.filter((c) => c.id !== contractCast.id && c.id !== decoyCast.id), r);
   for (let i = 0; i < civCount; i++) {
     const cast = i === 0 ? decoyCast : restCasts[(i - 1) % restCasts.length];
@@ -874,6 +871,8 @@ function makeLineWave(seed,difficulty){
   const arc=metroLine(seed),locId='metro',loc={...LOCATIONS.metro,spots:arc.spots,pairs:[],routes:[]};
   const vp={name:arc.name,...arc.scenes[0],arcade:true,arcadeLayout:arc,road:true,roadStops:arc.scenes.map(s=>s.cam),roadLooks:arc.scenes.map(s=>s.look),roadCtrl:arc.railCtrl,roadTransitions:arc.transitions,roadAreas:arc.areas,roadFloors:arc.floors,floorY:0,spots:arc.spots.map(s=>s.id),armedSpots:arc.enemySpots.map(s=>s.id),civSpots:arc.civSpots.map(s=>s.id),pairs:[],routes:[],labels:arc.labels};
   const w=makeWave(STAGES[0],loc,locId,4,1,{gunmen:5,civilians:8,scenario:'assault',time:100},mulberry32(seed),vp,'vcop',difficulty);
+  w.arcadeLayout=arc;
+  configureTrain(w);
   return Object.assign(w,{arcade:true,arcadeLayout:arc,location:locId,locationTitle:'Night Line',vantageOrderIndex:0,weather:'clear',weatherLabel:'Clear',weatherRain:false,rangeMin:3,rangeMax:66});
 }
 // Independent stream so route choices and difficulty never reroll the events.
@@ -1245,6 +1244,7 @@ export function makeTestContract(seedStr, route, difficulty = 'normal') {
   const w = makeWave(def, wLoc, locId, 0, 0, wcfg, r, vp, mode, difficulty);
   w.arcade = !!(vp && vp.arcade);
   w.arcadeLayout = (vp && vp.arcadeLayout) || null;
+  if(w.arcadeLayout?.train)configureTrain(w);
   w.location = locId;
   w.locationTitle = waveLoc.title;
   w.vantageOrderIndex = 0;

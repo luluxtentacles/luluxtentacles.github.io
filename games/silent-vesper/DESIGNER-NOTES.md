@@ -1,3 +1,5 @@
+Read [the current design rules and release checklist](./DESIGN-HANDOFF.md) before editing any scene. They supersede conflicting historical notes.
+
 # Silent Vesper — designer notes
 
 No note from the previous designer was found in this folder (only the commits

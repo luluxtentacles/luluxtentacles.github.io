@@ -40,6 +40,17 @@ export function gallery(root,box,sign,level,ascent){
  const floor=new T.Mesh(new T.PlaneGeometry(27,18),floorMaterial('marble',27,18*root.scale.z));floor.rotation.x=-Math.PI/2;floor.position.x=10.5;root.add(floor);
  box(10.5,7.6,0,27,.22,18,stone);if(level===4)box(-3,3.8,0,.2,7.6,18,trim);
  else for(const s of [-1,1])box(-3,3.8,s*6.91,.2,7.6,4.18,trim);
+ // Brushed brass ceiling tracks, recessed luminaires and return air grilles.
+ for(let i=0;i<9;i++){
+  const x=-1.5+3*i;
+  for(const s of [-1,1]){
+   box(x,7.43,s*3.4,2.99,.11,.35,trim);
+   box(x,7.362,s*3.4,2.62,.024,.21,light);
+   box(x,7.41,s*3.66,2.99,.12,.044,brass);
+   box(x,7.42,s*1.55,1.38,.1,.55,brass);
+   for(let j=-3;j<=3;j++)box(x,7.35,s*1.55+j*.063,1.31,.045,.029,trim);
+  }
+ }
  const sheets=Array.from({length:4},(_,i)=>{const m=atlas.clone();m.repeat.set(1,.249);m.offset.y=.75-i*.25;m.needsUpdate=true;return new T.MeshBasicMaterial({map:m})});
  if(level===4){art(root,box,sign);return}
  const names=level===2?['SILHOUETTE','LUMEN','MUSE','THREAD']:['ATELIER','MERIDIAN','FORM   /   08','GALLERIA'];
