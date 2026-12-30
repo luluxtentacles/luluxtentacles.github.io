@@ -7,11 +7,14 @@ const helix=bay&&new URLSearchParams(location.search).get('route')==='helix';
 const other=mrtOnly?null:await import('./mission.js?v=1');
 export const build=ion?skyline:other?.build,officePath=watch?escapePath:other?.officePath,furnishing=other?.furnishing;
 export const clearTitle=watch?'Sector secured':bay?'Bay secured':ion?'Orchard secured':null;
+const trainTest=section==='ion'&&paramsFlight()==='train';
+const insertion=section==='ion'&&paramsFlight()==='insert'&&new URLSearchParams(location.search).get('campaign')!=='1';
+function paramsFlight(){return new URLSearchParams(location.search).get('flight')}
 const driving=section==='ion'&&new URLSearchParams(location.search).get('flight')==='drive';
 export const clearStory=watch?'The Orchard watch is complete.':driving?'Convoy stopped. Orchard corridor secure.':helix?'The Shoppes are secure.':bay?'The evacuation convoy can pass.':mrtOnly?'Orchard MRT is clear.':ion?'Meridian Tower and the air operation are secure.':null;
 const preview=ion&&!mrtOnly&&new URLSearchParams(location.search).get('roof')==='1';
-const title=watch?name:driving?'Orchard · City pursuit':helix?'Helix Bridge → The Shoppes':bay?'Marina Bay · Roadblock':preview?'ION Sky · Meridian Tower':mrtOnly?'Orchard MRT':'Newton → ION Sky';
-const objective=watch?goal:driving?'Pursue the armoured convoy on Route 106. Stop the roof gunner and escorts.':helix?'Cross the Helix, turn through the plaza and clear the atrium. Watch the shop entrances and protect civilians.':bay?'Push north along Bayfront Avenue and clear three roadblocks for the convoy. Protect the bystanders.':preview?'Identify the contract and protect the guests at Meridian Tower.':mrtOnly?'Descend from Orchard Xchange to the island platform.':'Board at Newton, clear three carriages and exit at Orchard. Fight through Food Opera to ION Art on Level 4 and take the lift to the rooftop.';
+const title=trainTest?'NS21 Newton → NS22 Orchard':insertion?'Orchard 333 · Helicopter insertion':watch?name:driving?'Orchard · City pursuit':helix?'Helix Bridge → The Shoppes':bay?'Marina Bay · Roadblock':preview?'ION Sky · Meridian Tower':mrtOnly?'Orchard MRT':'Newton → ION Sky';
+const objective=trainTest?'Secure all three MRT cars.':insertion?'Clear the roof from the helicopter, land and fight down through the tower.':watch?goal:driving?'Pursue the armoured convoy on Route 106. Stop the roof gunner and escorts.':helix?'Cross the Helix, turn through the plaza and clear the atrium. Watch the shop entrances and protect civilians.':bay?'Push north along Bayfront Avenue and clear three roadblocks for the convoy. Protect the bystanders.':preview?'Identify the contract and protect the guests at Meridian Tower.':mrtOnly?'Descend from Orchard Xchange to the island platform.':'Board at Newton, clear three carriages and exit at Orchard. Fight through Food Opera to ION Art on Level 4 and take the lift to the rooftop.';
 if(ion){
  document.querySelector('.hud-contract-k').textContent='location';
  document.title='Silent Vesper · '+title;
@@ -22,6 +25,20 @@ if(ion){
 export function contract(difficulty){
  if(!ion)return other.contract(difficulty);
  if(watch)return prepare(other.contract(difficulty));
+ if(trainTest){
+  const c=makeTestContract('TTRAIN','a',difficulty);
+  configureTrain(c.waves[0]);
+  return Object.assign(c,{testMode:false,title,place:title,storyIn:objective,storyOut:'Train secured.'});
+ }
+ if(insertion){
+  const c=makeTestContract('TROOF','a',difficulty);
+  for(const [i,w] of c.waves.entries()){
+   Object.assign(w,{sgFlight:'TROOF',sgPickup:false,stageAreaLabel:i?'Landing':'Insertion',locationTitle:title});
+   w.missionLayout.sgFlight=true;
+   if(w.arcadeLayout)w.arcadeLayout.sgFlight=true;
+  }
+  return Object.assign(c,{testMode:false,title,place:title,storyIn:objective,storyOut:'Tower secured.'});
+ }
  if(driving){
   const c=makeTestContract('TCHASEF','a',difficulty);
   for(const w of c.waves)Object.assign(w,{sgFlight:'TCHASEF',stageAreaLabel:'City pursuit',locationTitle:title,objective,objectiveShort:'Stop the convoy',objectives:[objective],note:objective});
@@ -42,10 +59,7 @@ function connect(c,difficulty){
  const last=makeTestContract('TPLATFORM','a',difficulty).waves[0];
  selectLeg(null);
  const train=makeTestContract('TTRAIN','a',difficulty).waves[0];
- train.arcadeLayout.nsLine=true;
- train.vantage.name=train.arcadeLayout.name='NS21 → NS22 · Southbound';
- train.arcadeLayout.transitions.forEach((t,i)=>t.label='Car '+(i+2)+' · Orchard');
- train.arcadeLayout.areas?.forEach((a,i)=>a.name='NS22 Orchard · Car '+(i+1));
+ configureTrain(train);
  for(const [w,name,goal] of [[train,'North South Line','Clear three cars to Orchard'],[last,'Orchard MRT → ION','Reach ION Art on L4']]){
   Object.assign(w,{locationTitle:name,stageAreaLabel:name,objective:goal,objectiveShort:goal,objectives:[goal],note:goal});
  }
@@ -62,4 +76,11 @@ function connect(c,difficulty){
  const waves=preview?[roof,...air]:[first,train,last,roof,...air];
  if(preview){roof.skyLift=false;c.location=roof.location;c.rangeMin=roof.rangeMin;c.rangeMax=roof.rangeMax}
  Object.assign(c,{waves,routeVantageOrder:waves.map(w=>w===roof?2:0),routeLocations:waves.map(w=>w.location),routeTitles:waves.map(w=>w.locationTitle),routeVantages:waves.map(w=>w.vantage.name),modeOrder:waves.map(w=>w.mode),modes:waves.map(w=>w.mode)});
+}
+
+function configureTrain(train){
+ train.arcadeLayout.nsLine=true;
+ train.vantage.name=train.arcadeLayout.name='NS21 → NS22 · Southbound';
+ train.arcadeLayout.transitions.forEach((t,i)=>t.label='Car '+(i+2)+' · Orchard');
+ train.arcadeLayout.areas?.forEach((a,i)=>a.name='NS22 Orchard · Car '+(i+1));
 }

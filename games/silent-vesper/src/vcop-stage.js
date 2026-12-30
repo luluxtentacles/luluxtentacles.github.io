@@ -318,7 +318,7 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
       }
       yield;
     }
-    const defaultRh = layout.roomHalf || 7.4, H = layout.roomHeight || 4.4;
+    const defaultRh = layout.roomHalf || 7.4, H = layout.sgFlight?3.65:layout.roomHeight || 4.4;
     const doorH = layout.doorH || 3.1, doorHalf = layout.doorHalf || 2.3;
     const trimMat = new THREE.MeshStandardMaterial({ color: roomPal.trim, roughness: 0.42, metalness: 0.45 });
     const ceilMat = new THREE.MeshStandardMaterial({ color: indoors ? 0x0e0b16 : 0x1b2230, roughness: 0.9, metalness: 0.04 });
@@ -377,6 +377,7 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
         }
       }
       if(layout.train){
+        if(layout.nsLine)g.userData.nsCar=idx;
         const windowMat=glassMat.clone();windowMat.transparent=true;windowMat.opacity=.29;windowMat.depthWrite=false;
         // SMRT North-South Line carriage: off-white shell, blue bench seats,
         // red NSL line accent and white strip lighting.
@@ -415,6 +416,7 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
               addBox(g,.19,1.19,.23,s*2.78,1.63,p,shell);
               if(j===panes||pitch<.5)continue;
               addBox(g,.035,1.16,pitch-.2,s*2.74,1.63,p+sign*pitch/2,windowMat);
+              if(layout.nsLine)continue;
               addBox(g,.058,2.78,.058,s*2.37,1.39,p,chromeMat);
               const loop=new THREE.Mesh(new THREE.TorusGeometry(.088,.016,6,14),signal);
               loop.position.set(s*1.48,2.10,p);g.add(loop);
@@ -438,6 +440,7 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
         // the original game's clearance for animation and reinforcement paths.
         if(layout.nsLine)for(const s of [-1,1]){
           for(const z of [-7.8,-2.6,2.6,7.8]){
+
             if(s===rm.portal.side&&Math.abs(z-(rm.portal.threshold.z-rm.center.z))<2)continue;
             for(const k of [-1,1]){
               addBox(g,.09,2.27,.94,s*2.61,1.135,z+k*.48,shell);
@@ -448,12 +451,8 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
           }
           for(const z of [-5.2,0,5.2]){
             if(s===rm.portal.side&&Math.abs(z-(rm.portal.threshold.z-rm.center.z))<1)continue;
-            addBox(g,.4,.39,3,s*2.47,.2,z,chromeMat);
-            for(let k=-2;k<=2;k++){
-              addBox(g,.56,.13,.58,s*2.41,.45,z+k*.6,fabric);
-              addBox(g,.09,.53,.58,s*2.65,.74,z+k*.6,fabric);
-            }
-            for(const k of [-1,1])addBox(g,.055,2.8,.055,s*2.1,1.4,z+k*1.54,chromeMat);
+            addBox(g,.39,.27,3,s*2.47,.25,z,chromeMat);
+            // Moulded seats and tubular stanchions are instanced in the NSL finish pass.
           }
         }
         const caseMat=layout.nsLine?new THREE.MeshStandardMaterial({color:0xedaa30}):null;
@@ -467,7 +466,7 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
           const z=c.z-rm.center.z;
           if(layout.nsLine){
             const b=buildTemporaryBarrier();
-            b.position.set(c.x+Math.sign(c.x)*.18,0,z);
+            b.position.set(c.x,0,z);
             g.add(b);continue;
           }
           addBox(g,1.74,.86,.18,c.x,.47,z,fabric);
@@ -544,6 +543,13 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
         for(const sx of [-1,1])addBox(g,.12,2.40,.30,sx*1.06,fy+1.20,-hd+3.6,trimMat);
         if(layout.sgFlight){
           const front=-hd+3.6;
+          // Unify the stair hood with the door surround.
+          for(const side of [-1,1]){
+            for(let j=0;j<7;j++)addBox(g,.91,.045,.065,side*1.72,fy+1.53+j*.085,front+.15,trimMat);
+            addBox(g,.065,2.89,.07,side*2.32,fy+1.445,front+.155,trimMat);
+          }
+          addBox(g,4.94,.12,.38,0,fy+2.92,front+.24,trimMat);
+          addBox(g,1.68,.04,.16,0,fy+2.41,front+.13,glowPick(0xfff1ca));
           signAt('ROOF   /   333',0,fy+2.67,front+.17,2,.32,0xffe2a2,0,g);
           for(const side of [-1,1]){
             // Protect the door returns while keeping the two-metre opening clear.
@@ -564,6 +570,20 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
           const hv=ventilationUnit(1.15,.55,.5);hv.position.set(sx*(rw-1.05),fy+.01,-hd+1.6);g.add(hv);
         }
       }else if (enclosed) {
+        if(layout.sgFlight){
+          for(const side of [-1,1]){
+            for(let j=-3;j<=3;j++){
+              const z=j*2.46;
+              if(rm.portal?.side===side&&j===0)continue;
+              addBox(g,.09,H-.12,.047,side*(rh-.29),fy+H/2,z,trimMat);
+              addBox(g,.064,.14,2.42,side*(rh-.29),fy+.07,z,trimMat);
+            }
+            for(let i=-2;i<=2;i++){
+              addBox(g,.67,.09,1.84,side*2.7,fy+H-.055,i*3.5,trimMat);
+              addBox(g,.57,.028,1.72,side*2.7,fy+H-.11,i*3.5,glowPick(0xfff9e7));
+            }
+          }
+        }
         const wm = roomWallMats[idx % roomWallMats.length], fm = roomFloorMats[idx % roomFloorMats.length];
         addBox(g, rh * 2, 0.16, hd * 2, 0, fy - 0.08, 0, fm);
         addBox(g, rh * 2 + 0.4, 0.22, hd * 2, 0, fy + H + 0.11, 0, ceilMat);
@@ -1049,7 +1069,7 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
         }
       }
       if (tr.enclosed ?? indoors) {
-        const wallH = H + dy + 0.4, wallMid = lo + wallH / 2 - 0.1;
+        const wallH = (layout.sgFlight&&idx===0?2.92:H + 0.4) + dy, wallMid = lo + wallH / 2 - 0.1;
         const wm = roomWallMats[idx % roomWallMats.length];
         for (const s of [-1, 1]) {
           if (axisX) {
@@ -1062,7 +1082,7 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
             addBox(scene, 0.08, 0.12, len, a.x + s * (hw + 0.04), midY + 2.0, cz, chromeMat);
           }
         }
-        const ceilY = hi + H + 0.05;
+        const ceilY = hi + (layout.sgFlight&&idx===0?3:H+.05);
         if (axisX) addBox(scene, len + 0.45, 0.2, hw * 2 + 0.5, cx, ceilY, cz, ceilMat);
         else addBox(scene, hw * 2 + 0.5, 0.2, len + 0.45, cx, ceilY, cz, ceilMat);
       } else if (kind === 'pedestrian-bridge' || kind === 'stairs-down') {
@@ -1113,7 +1133,7 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
         const pre={x:C.x-out.x*cut,z:C.z-out.z*cut}, post={x:C.x+inn.x*cut,z:C.z+inn.z*cut};
         armShell(tr.exit,pre,y0,yCorner,hw,tr,i);
         armShell(post,tr.entry,yCorner,y1,hw,tr,i);
-        const wall=roomWallMats[i%roomWallMats.length], h=(tr.enclosed??indoors)?H:4.2;
+        const wall=roomWallMats[i%roomWallMats.length], h=layout.sgFlight&&i===0?y0+3-yCorner:(tr.enclosed??indoors)?H:4.2;
         // Only the two exterior faces of the corner landing get walls.
         for(const v of [{x:out.x,z:out.z},{x:-inn.x,z:-inn.z}]) {
           addBox(scene,v.x? .24:hw*2+.5,h,v.z?.24:hw*2+.5,
@@ -1122,7 +1142,7 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
         // corner landing + ceiling so the turn reads as a real junction
         addBox(scene, hw * 2 + 0.28, 0.2, hw * 2 + 0.28, tr.corner.x, yCorner - 0.115, tr.corner.z, mat);
         if (tr.enclosed ?? indoors) {
-          addBox(scene, hw * 2 + 0.6, 0.2, hw * 2 + 0.6, tr.corner.x, Math.max(y0, y1) + H + 0.05, tr.corner.z, ceilMat);
+          addBox(scene, hw * 2 + 0.6, 0.2, hw * 2 + 0.6, tr.corner.x, Math.max(y0, y1) + (layout.sgFlight&&i===0?3:H+.05), tr.corner.z, ceilMat);
         }
       }
       const inn = tr.dirIn || { x: 0, z: -1 };

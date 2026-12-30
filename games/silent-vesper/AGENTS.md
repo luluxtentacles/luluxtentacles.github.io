@@ -12,3 +12,9 @@ For building sniper missions, first find an existing SGWorld building with many 
 Every environment edit must match SGWorld's visual quality. Preserve native meshes, UVs, façade atlases and detail layers. Use SGWorld scans or comparably detailed materials at real-world repeat scales for new surfaces, furniture and props. No flat-colour placeholder geometry, cached city backdrops or independent camera-relative layers. Check close-up, scoped and moving views for detail, depth, alignment, texture focus and shader errors before release.
 
 Preserve original geometry and textures by default across all scenes and assets. Limit changes to the specific features the user requests. Retain original meshes, UVs, material assignments, texture maps, window grids and detail levels everywhere else. Never cover an original surface with a duplicate replacement. Check the edited area against the source from multiple camera positions.
+
+## Reinforcement paths and train cover
+
+Validate the entire entry path against the current player's viewing direction. Reinforcements must approach cover from level with it or farther back, without running away from the player. Prefer nearby cover on the same side. Give snipers priority for rear cover with a clear sightline. After helicopter touchdown, send the landing crew through the actual roof access doorway.
+
+Use only temporary barriers for MRT carriage combat cover, for players and enemies alike. Keep longitudinal passenger seating decorative and preserve open doorways.

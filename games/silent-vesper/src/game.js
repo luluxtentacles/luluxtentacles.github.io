@@ -1,3 +1,4 @@
+import {entryDepth,approaches,rearFirst,assignRearPosts} from './entry-path.js?v=sv184';
 import {fleetVehicle} from './sg-cars.js?v=drive1';
 import {dress} from './fabric.js?v=sv182';
 import {reliefPlan,updateRelief,meetBroker,stepMeeting} from './sniper-relief.js?v=sv183';
@@ -2492,7 +2493,7 @@ function loadWave(wave, opts) {
           }
           return;
         }
-        if (ch.shotgunner) { ch.sceneReady=false;ch.hasCover=true;ch.popCycle=true;ch.hidden=true;ch.coverState='cover';ch.coverK=1;ch.rushWait=0;setCoverMeta(ch);return; }
+        if (ch.shotgunner&&!(wave.roofLanding&&g===0)) { ch.sceneReady=false;ch.hasCover=true;ch.popCycle=true;ch.hidden=true;ch.coverState='cover';ch.coverK=1;ch.rushWait=0;setCoverMeta(ch);return; }
         if(ch.walk&&!ch.captor){
           const spots=(wave.arcadeLayout?.enemySpots||[]).filter(p=>p.scene===g&&!aimTargets.some(o=>o!==ch&&Math.hypot(o.x-p.x,o.z-p.z)<1.1));
           const spot=spots.sort((a,b)=>Math.hypot(a.x-ch.x,a.z-ch.z)-Math.hypot(b.x-ch.x,b.z-ch.z))[0];
@@ -2535,13 +2536,17 @@ function loadWave(wave, opts) {
       // active per section; hold the rest off-stage as backup reinforcements.
       const crewByGroup = new Map();
       for (const ch of S.chars) {
-        if (!ch.isTarget || !['enemy','sniper'].includes(ch.role) || ch.captor || ch.shotgunner || ch.walk || !ch.popCycle) continue;
+        if (!ch.isTarget || !['enemy','sniper'].includes(ch.role) || ch.captor || (ch.shotgunner&&!(wave.roofLanding&&ch.roadGroup===0)) || ch.walk || !ch.popCycle) continue;
         const g = ch.roadGroup;
         if (!crewByGroup.has(g)) crewByGroup.set(g, []);
         crewByGroup.get(g).push(ch);
       }
       for (const crew of crewByGroup.values()) {
-        // Keep an established cover team in every section, including rooftop landings.
+        const groupIndex=crew[0].roadGroup;
+        const shared=wave.arcadeLayout.enemySpots.find(p=>p.scene===groupIndex&&p.shared);
+        for(const c of assignRearPosts(crew,wave.arcadeLayout.scenes[groupIndex],shared)){
+          setCoverMeta(c);c.rig?.root.position.set(c.x,c.y||0,c.z);
+        }
         const view=stops[crew[0].roadGroup];
         crew.sort((a,b)=>Math.hypot(a.x-view.x,a.z-view.z)-Math.hypot(b.x-view.x,b.z-view.z));
         if(wave.arcadeLayout.ion){
@@ -2552,10 +2557,12 @@ function loadWave(wave, opts) {
         if(crew.length>2)crew.splice(1,0,crew.pop());
         const fixed=aimTargets.filter(c=>c.roadGroup===crew[0].roadGroup&&!crew.includes(c)&&!c.vest).length;
         const shortHold=wave.arcadeLayout.bay&&!wave.arcadeLayout.scenes[crew[0].roadGroup].advance;
-        const startAt = shortHold ? Math.max(0,Math.min(3-fixed,crew.length-1)) : wave.arcadeLayout.ion ? Math.max(0,Math.min(4-fixed,crew.length-3)) : Math.min(crew.length,Math.max(0,4-fixed-(wave.bossBattle&&!crew.some(c=>c.role==='boss')&&crew[0].roadGroup>0?1:0)),2+Math.floor(Math.random()*3));
+        const landing=wave.roofLanding&&crew[0].roadGroup===0;
+        const startAt = landing?0:shortHold ? Math.max(0,Math.min(3-fixed,crew.length-1)) : wave.arcadeLayout.ion ? Math.max(0,Math.min(4-fixed,crew.length-3)) : Math.min(crew.length,Math.max(0,4-fixed-(wave.bossBattle&&!crew.some(c=>c.role==='boss')&&crew[0].roadGroup>0?1:0)),2+Math.floor(Math.random()*3));
         stageTeam(crew,scene.userData.upperPosts?.[crew[0].roadGroup],startAt,view);
         let activeIdx = 0;
         crew.forEach((ch, i) => {
+          ch.roofWave=!!landing;
           ch.vcopReserve = i >= startAt;
           ch.vcopReserveOrder = ch.vcopReserve ? i - startAt + 1 : 0;
           ch.vcopReleased = false;
@@ -3487,6 +3494,8 @@ function releaseVcopReserve(ch) {
   if(!rocketCanEnter(S.chars,ch,ch.roadGroup))return false;
   if (!ch || !ch.vcopReserve || ch.vcopReleased || ch.down || ch.escaped || S.clock<(ch.entryRetry||0)) return false;
   const layout=S.wave.arcadeLayout;
+  const depth=entryDepth(S.baseCam,S.baseLook);
+  if(ch.entryKind==='balcony'&&depth(layout.scenes[ch.roadGroup].balcony.lane)>depth({x:ch.entryX,z:ch.entryZ})+.08)ch.entryKind='back';
   if(ch.entryKind==='balcony'){
     const {lane}=layout.scenes[ch.roadGroup].balcony;
     Object.assign(ch,{upperPost:{lanes:[lane]},laneIndex:0,coverX:lane.x,coverY:lane.y,coverZ:lane.z,
@@ -3503,12 +3512,13 @@ function releaseVcopReserve(ch) {
     const extras=vcopNavExtras();
     const visible=p=>postInFrame(p)&&seesPlayerFrom({x:p.peekX??p.x,y:p.y+1.45,z:p.peekZ??p.z},combatView()?.position);
     const rank=new Map(options.map(p=>[p,visible(p)?0:postInFrame(p)?1:2]));
-    const closest=()=>options.sort((a,b)=>rank.get(a)-rank.get(b)||distance(a)-distance(b)).find(p=>
-      rank.get(p)<2&&(!side||lateral(layout,ch.roadGroup,p)*lateral(layout,ch.roadGroup,origin)>0)&&planVcopVaultPath(layout,origin,p,extras)?.length>1);
+    const closest=()=>options.sort((a,b)=>rank.get(a)-rank.get(b)||rearFirst(ch,depth,a,b)||distance(a)-distance(b)).find(p=>
+      rank.get(p)<2&&depth(p)<=depth(origin)+.08&&(!side||lateral(layout,ch.roadGroup,p)*lateral(layout,ch.roadGroup,origin)>0)&&planVcopVaultPath(layout,origin,p,extras)?.length>1);
     let spot=closest();
     if(!spot&&side){const axis=(layout.bay?layout.scenes[ch.roadGroup].east:layout.folded&&ch.roadGroup===(layout.ascent?5:2))?'z':'x';
       origin[axis]=2*layout.scenes[ch.roadGroup].cam[axis]-origin[axis];spot=closest();}
     ch.entryX=origin.x;ch.entryZ=origin.z;
+    if(!spot)spot=options.filter(p=>rank.get(p)<2).sort((a,b)=>rearFirst(ch,depth,a,b)||distance(a)-distance(b))[0];
     if(!spot){ch.entryRetry=S.clock+.45;return false;}
     Object.assign(ch,{coverX:spot.x,coverY:spot.y,coverZ:spot.z,coverGroup:spot.group,
       peekX:spot.peekX,peekZ:spot.peekZ,peekSide:spot.peekSide});
@@ -3539,21 +3549,43 @@ function releaseVcopReserve(ch) {
     const L=S.wave.arcadeLayout, extras=vcopNavExtras();
     const end={x:ch.coverX,y:ch.coverY,z:ch.coverZ};
     // Go straight to cover: a waypoint behind it made entrants overshoot and double back.
-    let route=planVcopVaultPath(L,{x:ch.x,y:ch.y,z:ch.z},end,extras);
-
-    if(!route){const r=L.rooms?.[ch.roadGroup],start=r?.entryInside;if(start){const a={...start,y:r.floorY};route=planVcopVaultPath(L,a,end,extras);if(route){ch.x=a.x;ch.y=a.y;ch.z=a.z;}}}
-    if(!route){
-      const room=L.rooms?.[ch.roadGroup];
-      for(const origin of [room?.portal?.inside,room?.exitInside,room?.entryInside].filter(Boolean)){
-        const a={...origin,y:room.floorY||0};
-        for(const goal of [end,...L.enemySpots.filter(o=>o.scene===ch.roadGroup&&!S.chars.some(c=>c!==ch&&!c.down&&c.sceneReady&&Math.hypot(c.coverX-o.x,c.coverZ-o.z)<.9))]){
-          route=planVcopPath(L,a,goal,extras);
-          if(!route?.length)continue;
-          Object.assign(ch,{x:a.x,y:a.y,z:a.z,coverX:goal.x,coverY:goal.y||0,coverZ:goal.z,peekX:goal.peekX??goal.x,peekZ:goal.peekZ??goal.z,coverGroup:goal.group||ch.coverGroup});
-          break;
-        }
-        if(route)break;
+    const start={x:ch.x,y:ch.y,z:ch.z};
+    const room=L.rooms?.[ch.roadGroup];
+    let route;
+    if(ch.roofWave){
+      // Stay on the doorway centreline until clear of both concrete returns.
+      const threshold={x:start.x,y:start.y,z:room.center.z-room.halfD+4.55};
+      const path=planVcopVaultPath(L,threshold,end,extras);
+      if(path&&approaches([start,...path],depth))route=[start,...path];
+      // Grid snapping can put the first waypoint a few centimetres
+      // behind the threshold. Start the route further inside the door.
+      if(!route&&path&&approaches([start,...path.slice(1)],depth)){
+        const gate={...threshold,z:Math.min(threshold.z,path[1].z-.02)};
+        route=[start,gate,...path.slice(1)];
       }
+    }else{
+      const origins=[start,...[room?.portal?.inside,room?.exitInside].filter(Boolean).map(p=>({...p,y:room.floorY}))];
+      for(const a of origins){
+        if(depth(a)<depth(end)-.08)continue;
+        const path=planVcopVaultPath(L,a,end,extras);
+        if(approaches(path,depth)){route=path;break}
+      }
+      // If a side entrance requires backtracking, emerge just behind the
+      // selected barrier on its own walkable floor instead.
+      if(!route){
+        const dx=S.baseLook.x-S.baseCam.x,dz=S.baseLook.z-S.baseCam.z,n=Math.hypot(dx,dz)||1;
+        for(const d of [2.4,1.6,.9,.45]){
+          const a={x:end.x+dx*d/n,y:end.y,z:end.z+dz*d/n};
+          const f=vcopFloorAt(L,a.x,a.z,.12);
+          if(!f||Math.abs(f.y-end.y)>.2||vcopPointBlocked(L,a.x,a.z,extras,.18))continue;
+          const path=planVcopVaultPath(L,a,end,extras);
+          if(approaches(path,depth)){route=path;ch.entryKind='back';break}
+        }
+      }
+    }
+    if(route){
+      const a=route[0];
+      ch.x=ch.entryX=ch.runFromX=a.x;ch.y=ch.entryY=ch.runFromY=a.y;ch.z=ch.entryZ=ch.runFromZ=a.z;
     }
     if (route && route.length>=2) { ch.runPath=pathMove(route,1); ch.runDur=Math.max(.5,ch.runPath.len/6.5); }
     else { ch.vcopReleased=false;ch.vcopEntering=false;ch.hidden=true;ch.popUp=false;ch.coverState='cover';ch.coverK=1;ch.entryRetry=S.clock+.85;
@@ -3582,6 +3614,7 @@ function releaseVcopReserve(ch) {
 
 // Replace a casualty even when the casualty was itself a reinforcement.
 function tryReleaseVcopReserves(roadIdx){
+ if(S.wave?.roofLanding&&roadIdx===0)return 0;
  if(S.wave?.arcadeLayout?.ion&&S.wave.arcadeLayout.scenes[roadIdx]?.advance&&S.road?.advancedAt!==roadIdx)return 0;
  if(S.wave?.mode!=='vcop'||S.road?.moving||S.rail||S.clock<(S.nextEntryAt||0))return 0;
  const crew=S.chars.filter(c=>c.isTarget&&c.roadGroup===roadIdx&&!c.down&&!c.escaped),active=crew.filter(c=>!c.vcopReserve||c.vcopReleased);
@@ -3792,7 +3825,7 @@ function stepAreaMode(dt) {
     if (ch.role === 'boss' && ch.bossBattle && (ch.bossWaitingClear || ch.bossRetreating)) continue;
     if(ch.pendingRoof||ch.roofEntering||ch.staggerT>0&&ch.vaultPhase==null)continue;
     if(!preparing&&vcop&&ch.role==='boss'&&ch.bossBattle&&!ch.hidden&&!ch.bossMove&&ch.popUp&&!enemySeesPlayer(ch)){ch.blockedBossT=(ch.blockedBossT||0)+dt;if(ch.blockedBossT>1){beginBossCoverShift(ch);ch.blockedBossT=0;}}else if(!ch.rpgBoss)ch.blockedBossT=0;
-    if(ch.shotgunner){if(!preparing&&!ch.down&&!ch.escaped&&ch.sceneReady&&ch.roadGroup===roadIdx)stepShotgunRusher(ch,dt);continue;}
+    if(ch.shotgunner&&!ch.vcopEntering){if(!preparing&&!ch.down&&!ch.escaped&&ch.sceneReady&&ch.roadGroup===roadIdx)stepShotgunRusher(ch,dt);continue;}
     if (!ch.isTarget || ch.down || ch.escaped || !ch.hasCover || ch.captor) continue;
     // Backup raider sprinting in from the scene's back/side entry point.
     if (vcop && ch.vcopEntering) {
@@ -3987,7 +4020,8 @@ function beginCoverMove(ch, vcop, roadIdx) {
     const pool = arcLayout.ion ? visible.filter(p=>lateral(arcLayout,roadIdx,p)*lateral(arcLayout,roadIdx,ch)>=0&&Math.hypot(p.x-ch.x,p.z-ch.z)<=7.5) : visible;
     if (pool.length) {
       const score=p=>arcLayout.ion?Math.hypot(p.x-ch.x,p.z-ch.z):coverBias(ch,p,playerViewPoint())+Math.hypot(p.x-ch.x,p.z-ch.z)+(ch.lastCover&&Math.hypot(p.x-ch.lastCover.x,p.z-ch.lastCover.z)<.9?6:0)+peekScreenCost(ch,p.peekX??p.x,p.peekZ??p.z)*2;
-      const ranked=pool.slice().sort((a,b)=>score(a)-score(b));
+      const depth=entryDepth(S.baseCam,S.baseLook);
+      const ranked=pool.slice().sort((a,b)=>rearFirst(ch,depth,a,b)||score(a)-score(b));
       for(const pick of ranked){
       const py = Number.isFinite(pick.y) ? pick.y : (Number.isFinite(ch.coverY) ? ch.coverY : (ch.y || 0));
       if (startCoverRun(ch, pick.x, py, pick.z, ch.tactic==='flanker'?5.4:3.9,arcLayout.ion)) {
@@ -5935,7 +5969,7 @@ export function captureHitVolumes(p) {
   const rig=p.rig,b=rig?.bones;
   if(!b?.head||!b?.pelvis)return null;
   // Opening hold suppresses AI, not hit detection. Actual cover meshes block shots.
-  if(!rig.root.visible||p.pendingChase||p.pendingRoof||p.escaped||p.vcopReserve&&!p.vcopReleased||p.shotgunner&&!p.sceneReady||p.carGunner&&p.hidden)return [];
+  if(!rig.root.visible||p.pendingChase||p.pendingRoof||p.escaped||p.vcopReserve&&!p.vcopReleased||p.shotgunner&&!p.sceneReady&&!p.vcopEntering||p.carGunner&&p.hidden)return [];
   rig.root.updateMatrixWorld(true);
   const h=p.height||1.8,points=new Map(),volumes=[];
   const at=(n)=>{if(!b[n])return null;if(!points.has(n))points.set(n,b[n].getWorldPosition(new THREE.Vector3()));return points.get(n);};
@@ -7936,7 +7970,7 @@ function update(dt) {
 
   if (S.phase === 'playing') {
     stepScheduledFlee();
-    if(!S.rail)stepRoofReinforcements(dt);
+    if(!S.rail){stepRoofReinforcements(dt);stepRoofLandingWave(dt);}
     stepAreaMode(dt);
   }
   if(S.wave?.mode==='chase'&&S.phase==='playing'){
@@ -8086,7 +8120,7 @@ function update(dt) {
       if (p.rig && p.rig.rifle) p.rig.rifle.visible = false;
       continue;
     }
-    if (p.escaped || p.pendingChase || p.pendingRoof || (p.shotgunner&&!p.sceneReady)) {if(p.rig)p.rig.root.visible=false;continue;}
+    if (p.escaped || p.pendingChase || p.pendingRoof || (p.shotgunner&&!p.sceneReady&&!p.vcopEntering)) {if(p.rig)p.rig.root.visible=false;continue;}
     if(p.role==='contract'&&!p.down&&p.contractShelter)stepContractShelter(p,dt);
     if (p.role === 'contract' && p.contractRun && !p.down) {
       const sp = p.contractSpeed || 5.6;

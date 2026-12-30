@@ -1,3 +1,4 @@
+import {cutAccess} from './roof-cut.js?v=sv184';
 import {frontage,cutPlaza} from './plaza.js?v=sv178';
 import {watch,buildWatch} from './watch.js?v=sv178';
 import * as T from 'three';
@@ -163,7 +164,7 @@ export function cabin(scene,x,y,z,dir){
 // Match the lift roof to SGWorld's ION roof datum. Replace both overlapping
 // shells through the chunk workers' landmark exclusion list for this mission.
 const params=new URLSearchParams(location.search);
-let roofView;
+let roofView,nativeView;
 if(params.get('section')==='ion'){
  // Frame the road from its directed SGWorld centreline, in metres.
 
@@ -214,7 +215,7 @@ if(params.get('section')==='ion'){
 
  }
 
- if(watch){
+ nativeView=(anchor,rot,insertion=false)=>{
   // Only the stream manager uses SG coordinates. Both Vesper cameras render
   // the native geometry directly, sharing depth with actors and furniture.
   const stream=window.__open.stream,world=stream.group;
@@ -259,7 +260,7 @@ if(params.get('section')==='ion'){
    // Thin obstructing crowns in the shared instance buffer, including the
    // depth-only pass. Repeat when SGWorld streams or re-sorts a batch.
    const a=o.geometry?.attributes.iA;
-   if(a?.isInterleavedBufferAttribute&&o.geometry.attributes.iB&&versions.get(a)!==a.data.version){
+   if(!insertion&&a?.isInterleavedBufferAttribute&&o.geometry.attributes.iB&&versions.get(a)!==a.data.version){
     for(let i=0;i<o.geometry.instanceCount;i++){
      tree.set(a.getX(i),a.getY(i),a.getZ(i)).sub(anchor).applyQuaternion(frameRoot.quaternion);
      const x=Math.abs(tree.x),z=tree.z;
@@ -288,7 +289,7 @@ if(params.get('section')==='ion'){
    };
    m.customProgramCacheKey=()=>key+'-vesper178';
   }
-  roofView=(scene,cam)=>{
+  return (scene,cam)=>{
    if(frameRoot.parent!==scene)scene.add(frameRoot);
    camera.position.copy(cam.position).applyQuaternion(rot).add(anchor);
    camera.quaternion.copy(rot).multiply(cam.quaternion);
@@ -298,9 +299,12 @@ if(params.get('section')==='ion'){
    world.traverse(adapt);
    for(const child of world.children)if(!seen.has(child)){
     seen.add(child);
-    if(watch==='gallery')cutPlaza(child);
+    if(insertion)child.traverse(cutAccess);
+    else if(watch==='gallery')cutPlaza(child);
    }
   };
+ };
+ if(watch){roofView=nativeView(anchor,rot);
  }else{
  const back=new T.Mesh(new T.PlaneGeometry(),new T.MeshBasicMaterial({map:bg,fog:false,toneMapped:false,depthWrite:false}));
  back.renderOrder=-10000;back.raycast=()=>{};back.userData.sightIgnore=true;
@@ -376,24 +380,17 @@ export function mountFlight(scene,wave){
  const seat=new T.Vector3(-1762,90.2,-1005);
  const axis=new T.Vector3(0,1,0),rotation=new T.Quaternion();
  const base=insert?seat.sub(new T.Vector3(0,wave.missionLayout.rooms[0].floorY,0)):new T.Vector3(-2224,165,-1220);
- // The city colour pass has no shared depth buffer. Restore the mapped
- // roof depth in both game cameras, leaving a cutout for the stairwell.
- let depth;
  if(insert){
-  const outline=[[28.71,-31.53],[-68.19,-31.23],[-68.04,-15.5],[-66.68,17.89],[-66.42,18.8],[-66.27,19.01],[-7.42,17.14],[30.26,21.76]];
-  const shape=new T.Shape(outline.map(([x,z])=>new T.Vector2(x,-z)));
-  const opening=new T.Path();
-  opening.moveTo(-2.25,6);opening.lineTo(2.25,6);opening.lineTo(2.25,12);opening.lineTo(-2.25,12);opening.closePath();
-  shape.holes.push(opening);
-  depth=new T.Mesh(new T.ShapeGeometry(shape),new T.MeshBasicMaterial({colorWrite:false,side:T.DoubleSide}));
-  depth.rotation.x=-Math.PI/2;depth.position.y=wave.missionLayout.rooms[0].floorY-.2;
-  depth.renderOrder=-10000;depth.raycast=()=>{};depth.userData.sightIgnore=true;scene.add(depth);
+  scene.background=new T.Color(0xbad4e3);
+  scene.fog=new T.FogExp2(0xbad4e3,.002);
+  scene.userData.renderOrchard=nativeView(base,rotation.setFromAxisAngle(axis,1.07),true);
+  return;
  }
  const map=new T.CanvasTexture(renderer.domElement);
  map.colorSpace=T.SRGBColorSpace;map.generateMipmaps=false;map.minFilter=T.LinearFilter;
  let last=performance.now();
  function draw(sc,cam,t,lens=false){
-  if(depth)depth.visible=cam.position.y>depth.position.y&&cam.position.z>-9.4;
+
   const f=frame?.(t);
   rotation.setFromAxisAngle(axis,insert?1.07:f?.angle||0);
   camera.position.copy(cam.position).applyQuaternion(rotation).add(f?.base||base);
@@ -407,5 +404,5 @@ export function mountFlight(scene,wave){
   sc.background=map;map.needsUpdate=true;
  }
  scene.userData.renderOrchard=draw;
- if(insert&&wave.airborne)scene.userData.renderInsertionScope=cam=>draw(scene,cam,0,true);
+
 }

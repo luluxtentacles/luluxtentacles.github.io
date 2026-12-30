@@ -1,6 +1,7 @@
+import {finishCabins} from './cabin-detail.js?v=sv184';
 import {contacts,architecture,floorMaterial,fixture,dressTrain} from './finishes.js?v=stone1';
 import {cabin} from './sky.js?v=sv177';
-import {buildVcopStageSteps as standard,buildTemporaryBarrier} from '../src/vcop-stage.js?v=deck3';
+import {buildVcopStageSteps as standard,buildTemporaryBarrier} from '../src/vcop-stage.js?v=sv184';
 const bayView=new URLSearchParams(location.search).get('section')==='bay'?await import('./bay-view.js?v=stone1'):null;
 const mall=['ion','station'].includes(new URLSearchParams(location.search).get('section'))?await import('./ion-gallery.js?v=stone1'):null;
 import * as T from 'three';
@@ -12,6 +13,7 @@ export function* buildVcopStageSteps(scene,loc,layout){
  if(layout.train||layout.sgFlight){
   const ref=yield* standard(scene,loc,layout);
   if(layout.nsLine)dressTrain(scene);
+  if(layout.nsLine||layout.rooftop)finishCabins(scene,layout);
   return ref;
  }
  const root=new T.Group();root.position.z=12;scene.add(root);
