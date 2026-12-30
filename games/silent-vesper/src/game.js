@@ -1,4 +1,5 @@
-import {ammoCover} from './ammo-cover.js?v=sv185';
+import {shotLimit,countShot,commanderHit,breakBossPlate,fitHelmet} from './fire-cycle.js?v=sv186';
+import {ammoCover} from './ammo-cover.js?v=sv186';
 import {entryDepth,approaches,rearFirst,assignRearPosts} from './entry-path.js?v=sv184';
 import {fleetVehicle} from './sg-cars.js?v=drive1';
 import {dress} from './fabric.js?v=sv182';
@@ -35,11 +36,11 @@ import {
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, CONTRACT_LEAVE_TIME, enemyWeaponKind, enemyFireMode, clamp, hashSeed, randomSeed, rankForScore,
 } from './config.js?v=sv176';
 import { difficultyRules, normalizeDifficulty, routeChoices } from './difficulty.js?v=sv107';
-import { aimPriority, eligibleAim, selectAimSlots, releaseAimSlot, chaseAimSeconds, aimHandoffDelay, stepAimHandoff, recordAimHandoff, arcadeThreatVisual } from './aim-budget.js?v=sv182';
+import { aimPriority, eligibleAim, selectAimSlots, releaseAimSlot, chaseAimSeconds, aimHandoffDelay, stepAimHandoff, recordAimHandoff, arcadeThreatVisual } from './aim-budget.js?v=sv186';
 import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv176';
 import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=deck2';
 import { rushViews, rushInFrame, rushDestinations, rushArrived, addHitStagger, markProximity, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv107';
-import { rocketCommander, isRocketActor, rocketLockSeconds, chasePeekFuse } from './aim-budget.js?v=sv182';
+import { rocketCommander, isRocketActor, rocketLockSeconds, chasePeekFuse } from './aim-budget.js?v=sv186';
 import { buildDestinationArrival, buildDeparture, arrivalPose, buildInsertionHelicopter } from './destination-arrival.js?v=sv171';
 import { aerialPose } from './aerial-flight.js?v=sv108';
 import { avenueWalkable, avenueStairPath, bridgeEscape, onAvenueBridge, sniperNavPath, sniperExitPortals, sniperExitPath } from './sniper-nav.js?v=sv107';
@@ -1145,13 +1146,19 @@ function aimDepth() {
 // Each round strips at most one layer, regardless of weapon multipliers.
 function stripSniperLayer(ch,head){
  const key=head?'helmet':'body',layers=ch.sniperLayers;
+ if(layers.shared){
+  const message=breakBossPlate(layers,head);
+  ch.armor=layers.body;
+  if(!layers.body){
+   ch.helmetOn=fitHelmet(ch.rig,false);
+   ch.rig?.root?.traverse(o=>{if(o.name.startsWith('Armor_'))o.visible=false});
+  }
+  return message;
+ }
  if(!layers[key])return null;
  layers[key]--;
  if(head){
-  ch.rig?.root?.traverse(o=>{
-   if(o.name==='UrbanHelmet'||/_helmet$/i.test(o.material?.name||''))o.visible=false;
-   if(o.name.startsWith('Hair_'))o.visible=true;
-  });
+  ch.helmetOn=fitHelmet(ch.rig,false);
   return 'HELMET OFF';
  }
  ch.armor=layers.body;
@@ -1385,19 +1392,20 @@ function* buildVcopEntrySteps(locId, lay, wave, waveIndex, key) {
       seatRow.userData.stagedCover = true;
       seatRow.userData.peekKind = 'barricade';
       seatRow.userData.peekSide = lay.train ? -side : side;
-      seatRow.userData.label = lay.nsLine?'ammo cases':'seat row';
+      seatRow.userData.label = lay.nsLine?'temporary cover':'seat row';
       covers.push(seatRow);
       if(lay.nsLine){
         const next=vsc.userData.sharedCounters[si];
         prepareCoverFade(next);
-        Object.assign(next.userData,{stagedCover:true,peekKind:'barricade',peekSide:-side,label:'ammo cases'});
+        Object.assign(next.userData,{stagedCover:true,peekKind:'barricade',peekSide:-side,label:'temporary cover'});
       }
     } else {
       const cfgBase = choosePlayerCoverConfig(wave || { mode: 'vcop', location: locId, arcadeLayout: lay }, 'vcop', si);
-      const cfg = Object.assign({}, cfgBase, { side, kind: seatCover ? 'seatrow' : cfgBase.kind, label: seatCover ? 'ammo cases' : cfgBase.label });
-      const column=(lay.newton||lay.ascent)&&si%2===1;
-      if(column)Object.assign(cfg,{kind:'column',cameraKind:'pillar',label:'column',columnH:sc.cam.y>18&&sc.cam.y<29?7.5:4.1});
-      const hb = column?[.54,.54]:PLAYER_COVER_BOX[cfg.kind] || PLAYER_COVER_BOX.lowbarricade;
+      const cfg = Object.assign({}, cfgBase, { side, kind: seatCover ? 'seatrow' : cfgBase.kind, label: seatCover ? 'temporary cover' : cfgBase.label });
+      // Use mapped columns at their own anchors. A new centreline pillar
+      // here used to obscure the next gallery and its entire entrance.
+      if(seatCover)cfg.cameraKind='barricade';
+      const hb = seatCover?[1.56,.29]:PLAYER_COVER_BOX[cfg.kind] || PLAYER_COVER_BOX.lowbarricade;
       const g = lay.bay?vsc.userData.fieldStart(si,cfg):buildPlayerCoverGroup(cfg);
       placePlayerCoverAt(g, sc.cam, sc.look);
       prepareCoverFade(g);
@@ -1417,7 +1425,7 @@ function* buildVcopEntrySteps(locId, lay, wave, waveIndex, key) {
       navObstacles.push({
         x: sc.cam.x + (fx / fl) * 2.15,
         z: sc.cam.z + (fz / fl) * 2.15,
-        rot: Math.atan2(fx / fl, fz / fl), hw: column?.54:seatCover ? 1.56 : hb[0], hd: hb[1], y:sc.cam.y-1.62, vaultTop:cfg.kind==='lowbarricade'?.98:undefined,
+        rot: Math.atan2(fx / fl, fz / fl), hw: hb[0], hd: hb[1], y:sc.cam.y-1.62, vaultTop:cfg.kind==='lowbarricade'?.98:undefined,
       });
     }
   }
@@ -1900,7 +1908,7 @@ function choosePlayerCoverConfig(wave, areaMode, sectionIdx) {
   // Indoor sections use a low room barrier baked in at the camera stop - no
   // freestanding doorway wall, pillar or lone counter in the middle of the room.
   return {
-    kind: 'lowbarricade', label: 'ammo cases',
+    kind: 'lowbarricade', label: 'temporary cover',
     cameraKind: 'barricade', perch: areaMode === 'sniper', indoor,
   };
 }
@@ -2289,6 +2297,7 @@ function loadWave(wave, opts) {
   preparedRigs.delete(wave);
   S.relief=reliefPlan(wave);S.reliefTitle=null;
   if(wave.watch&&scene.fog)scene.background=scene.fog.color.clone();
+  const headgear=new Map();
   S.chars = wave.chars.concat(S.relief?.actors||[]).map((ch,actorIndex) => {
     const vest=false; // explosive runners retired; retain armed shotgun role
     const armed = ch.role === 'enemy' || ch.role === 'boss' || ch.role === 'subboss' || ch.role === 'sniper';
@@ -2305,6 +2314,16 @@ function loadWave(wave, opts) {
       else setAnim(rig, (ch.role==='civilian'||ch.role==='contract')?civilianIdleName(ch):'Idle');
     }
     const mapped = Object.assign({}, ch, { id:ch.id??'actor-'+actorIndex, height: ch.mechanicalBoss?modelH:modelH * CHAR_SCALE, rig, rigYaw: ch.faceY || 0, car, carMesh: null, wheels: [], waitPeek: false, down: false, dying: false, dyingT: 0, overkill: 0, escaped: false, escaping: false, aimT: 0, aimWait: 0, aimSlot: false, aimQueueTime:0, inDanger: false, vcopAimOn: false, kick: 0, hidden: false, popCycle: false, popUp: false, popT: 0, coverK: 0, hasCover: false, coverState: 'exposed', coverX: ch.x, coverY: ch.y || 0, coverZ: ch.z, reactT: 0, runT: 0, runDur: 0, runFromX: ch.x, runFromY: ch.y || 0, runFromZ: ch.z, panicT: 0, panicKind: null, fleeX: ch.x, fleeZ: ch.z, fleeSpeed: 0, fleeDirX: 0, fleeDirZ: 0, fleeMode: null, coverGroup: ch.spotGroup || null, coverTop: 0, coverHittable: false, peekX: Number.isFinite(ch.peekX) ? ch.peekX : ch.x, peekZ: Number.isFinite(ch.peekZ) ? ch.peekZ : ch.z, peekSide: ch.peekSide || 1, flinch: 0, flinchSide: 1 });
+    if(armed&&rig){
+      const group=ch.arcadeScene??0;
+      const count=headgear.get(group)||0;
+      const boss=ch.role==='boss'||ch.role==='subboss'||ch.rpgBoss;
+      mapped.helmetOn=fitHelmet(rig,true);
+      if(!boss&&mapped.helmetOn){
+        if((count+group)%2===0)mapped.helmetOn=fitHelmet(rig,false);
+        headgear.set(group,count+1);
+      }
+    }
     if(vest){
       mapped.vest=true;mapped.name='Blast runner';mapped.weapon=null;
       const lamp=new THREE.MeshStandardMaterial({color:0xff4110,emissive:0xff2100});
@@ -2454,7 +2473,7 @@ function loadWave(wave, opts) {
           }
           return;
         }
-        if (ch.shotgunner&&!(wave.roofLanding&&g===0)) { ch.sceneReady=false;ch.hasCover=true;ch.popCycle=true;ch.hidden=true;ch.coverState='cover';ch.coverK=1;ch.rushWait=0;setCoverMeta(ch);return; }
+        if (ch.shotgunner&&!(wave.roofLanding&&g===0)) { ch.coverX=ch.x;ch.coverY=ch.y||0;ch.coverZ=ch.z;ch.sceneReady=false;ch.hasCover=true;ch.popCycle=true;ch.hidden=true;ch.coverState='cover';ch.coverK=1;ch.rushWait=0;setCoverMeta(ch);return; }
         if(ch.walk&&!ch.captor){
           const spots=(wave.arcadeLayout?.enemySpots||[]).filter(p=>p.scene===g&&!aimTargets.some(o=>o!==ch&&Math.hypot(o.x-p.x,o.z-p.z)<1.1));
           const spot=spots.sort((a,b)=>Math.hypot(a.x-ch.x,a.z-ch.z)-Math.hypot(b.x-ch.x,b.z-ch.z))[0];
@@ -2525,7 +2544,8 @@ function loadWave(wave, opts) {
         let activeIdx = 0;
         crew.forEach((ch, i) => {
           ch.roofWave=!!landing;
-          ch.vcopReserve = i >= startAt;
+          ch.rearHold = stagedMrt(wave.arcadeLayout,groupIndex) && i>=startAt;
+          ch.vcopReserve = !ch.rearHold && i >= startAt;
           ch.vcopReserveOrder = ch.vcopReserve ? i - startAt + 1 : 0;
           ch.vcopReleased = false;
           ch.vcopEntering = false;
@@ -2678,8 +2698,9 @@ function loadWave(wave, opts) {
   S.sniperImpact=null;
   if(areaMode==='sniper')for(const ch of S.chars){
     if(ch.mechanicalBoss||ch.car||(ch.rocketTrooper&&!ch.rpgBoss))continue;
+    if(ch.rpgBoss){ch.commanderArmor=4;ch.hp=ch.maxHp=5;ch.armor=ch.plate=0;continue;}
     if(ch.role==='boss'||ch.role==='subboss'||ch.armor>0&&ch.isTarget){
-      ch.sniperLayers={body:2,helmet:1};
+      ch.sniperLayers={body:2,helmet:Number(!!ch.helmetOn),shared:ch.role==='boss'||ch.role==='subboss'};
       ch.armor=2;ch.plate=0;ch.hp=ch.maxHp=1;
     }
   }
@@ -3169,7 +3190,7 @@ function assignAimSlots(dt) {
     else if(c.rival&&c.bossBattle)c.aimT=Math.max(1.1,Math.min(c.aimT||c.bossShootTime,c.bossShootTime-.2*(c.bossPhaseIndex||0)));
     else if(c.mechanicalBoss){const plan=machineAttackPlan(c);c.machineAttack=plan.kind;c.machineLauncher=plan.launcher;c.machineAimSpan=plan.span;c.aimT=c.aimAgain=plan.span;}
     else if(isRocketActor(c)){c.rocketLockSpan=mode==='chase'?chasePeekFuse(c):rocketLockSeconds(c,mode);c.aimT=c.aimAgain=c.rocketLockSpan;}
-    else if(c.shotgunner&&mode!=='vcop') c.aimT=Math.max(0.5,Number.isFinite(c.aimT)?c.aimT:SHOTGUN_COOLDOWN);
+    else if(c.shotgunner)c.aimT=c.aimAgain=SHOTGUN_COOLDOWN;
     else if(mode==='vcop'&&(!aimPriority(c)||c.shotgunner)){
       c.aimT=3+Math.random();
       // Pick a different full tell within the allowed range if possible.
@@ -3635,38 +3656,9 @@ function stepShotgunRusher(ch,dt){
   const frame=rushViews(cam,look,S.peekSide||1,S.peekKind==='pillar'?PEEK_PILLAR_SHIFT:PEEK_BARRICADE_SHIFT,S.peekKind==='pillar'?.22:.32,wideCam?.fov||VCOP_FOV,wideCam?.aspect||16/9);
   const visible=(p)=>rushInFrame(frame,p)&&frame.views.every(v=>!boxesBlockSegment(S.losBoxes||[],{x:p.x,y:(p.y||0)+1.5,z:p.z},v));
   const ready=()=>!ch.vest&&rushArrived(ch,ch.rushGoal)&&visible(ch);
-  // Keep the shotgun aimed while moving laterally between clear positions.
-  if(ch.strafePath){
-    const m=ch.strafePath;m.t+=dt;const k=clamp(m.t/m.dur,0,1);
-    stepAlongPath(ch,m,k);ch.faceY=facePlayerY(ch);ch.rushClose=visible(ch);
-    if(k>=1){ch.strafePath=null;ch.rushGoal={x:ch.x,y:ch.y,z:ch.z};ch.strafeWait=.15+Math.random()*.25;}
-    return;
-  }
-  ch.rushClose=ready();
-  if(ch.rushClose){
-    ch.rushPath=null;ch.faceY=facePlayerY(ch);
-    // The shared aim budget now owns the rusher's countdown and trigger.
-    if(!Number.isFinite(ch.aimT))ch.aimT=SHOTGUN_COOLDOWN;
-    ch.strafeWait=(ch.strafeWait??0)-dt;
-    if(ch.strafeWait<=0&&layout){
-      const dx=ch.x-cam.x,dz=ch.z-cam.z,len=Math.hypot(dx,dz)||1;
-      const side=ch.strafeSide||1;
-      const extras=vcopNavExtras(),boxes=vcopObstacleBoxes(layout,extras);
-      for(const sign of [side,-side])for(const dist of [2.1,1.3,.8]){
-        if(ch.strafePath)continue;
-        const goal={x:ch.x-dz/len*sign*dist,y:ch.y,z:ch.z+dx/len*sign*dist,height:ch.height};
-        const f=vcopFloorAt(layout,goal.x,goal.z,.3);
-        if(!f||f.zone!==ch.roadGroup||Math.abs(f.y-ch.y)>.2||vcopPointBlocked(layout,goal.x,goal.z,boxes,.38)||!visible(goal))continue;
-        const route=planVcopPath(layout,ch,goal,extras);
-        if(!route||route.length<2||route.some(p=>!visible({...p,height:ch.height})))continue;
-        const m=pathMove(route,1);if(m.len>dist*1.35)continue;
-        m.dur=Math.max(.25,m.len/2.8);ch.strafePath=m;ch.strafeSide=-sign;
-      }
-      ch.strafeWait=.4;
-    }
-    return;
-  }
-  ch.aimT=SHOTGUN_COOLDOWN;
+  ch.rushClose=!ch.vest&&ch.vaultPhase==null&&rushInFrame(frame,ch);
+  ch.faceY=facePlayerY(ch);
+  if(ready()){ch.rushPath=null;return;}
   if(!ch.rushPath){
     if((ch.rushReplan||0)>0){ch.rushReplan-=dt;return;}
     let pts=null;
@@ -3690,10 +3682,10 @@ function stepShotgunRusher(ch,dt){
         if(ch.vest){
           // Retreat when the whole approach is disconnected, never hit from afar.
           if(ch.failedRush>=6){ch.escaped=true;ch.rig.root.visible=false;releaseAimSlot(ch);queueVcopReserveRelease(ch.roadGroup);}
-        }else{ch.shotgunner=false;ch.hasCover=true;ch.popCycle=true;ch.coverState='exposed';ch.reactT=.1;}
+        }else{ch.rushReplan=1;}
       }
       return;}
-    const m=pathMove(pts,1);m.dur=Math.max(.08,m.len/5.2);ch.rushPath=m;
+    const m=pathMove(pts,1);m.dur=Math.max(.08,m.len/(ch.vest?5.2:1.85));ch.rushPath=m;
   }
   const m=ch.rushPath;m.t+=dt;const k=clamp(m.t/m.dur,0,1);stepAlongPath(ch,m,k);
   if(k>=1){
@@ -3770,6 +3762,7 @@ function stepAreaMode(dt) {
     if(ch.down||ch.escaped)continue;
     if(ch.openingHidden){
       if(vcop&&ch.roadGroup!=null&&ch.roadGroup!==roadIdx)continue;
+      if(ch.rearHold&&S.road?.advancedAt!==roadIdx)continue;
       if(!stepOpeningHold(ch,dt))continue;
       if(ch.shotgunner){ch.hasCover=false;ch.popCycle=false;ch.coverState='exposed';ch.coverK=0;ch.hidden=false;ch.popUp=true;ch.rushWait=0;if(ch.rig)ch.rig.root.visible=true;}
       else if(ch.hasCover){popFromCover(ch);ch.popT=4.1+Math.random()*1.3;}
@@ -3783,7 +3776,7 @@ function stepAreaMode(dt) {
         if(ch.rival==='guard')for(const ally of S.chars.filter(o=>o.roadGroup===roadIdx&&o.sceneReady&&!o.down&&o.role==='enemy'&&o.hidden&&!o.runT))ally.popT=.15;
         if(ch.rival==='pair'){ch.aimWait=0;ch.aimT=1.45;}
       }
-      if(ch.role==='enemy'&&ch.hasCover&&!ch.captor&&!ch.aimSlot&&!ch.runT&&!ch.coverMotion&&ch.popUp&&S.clock>=(ch.decisionAt||0)){
+      if(!cycleLimit(ch)&&ch.role==='enemy'&&ch.hasCover&&!ch.captor&&!ch.aimSlot&&!ch.runT&&!ch.coverMotion&&ch.popUp&&S.clock>=(ch.decisionAt||0)){
         ch.decisionAt=S.clock+2+Math.random()*3;
         if(!elevatedVcopGuard(ch)&&Math.random()<.38){ch.aimWait=.9+Math.random()*1.5;duckIntoCover(ch,ch.aimWait);continue;}
       }
@@ -3791,7 +3784,7 @@ function stepAreaMode(dt) {
     if (ch.role === 'boss' && ch.bossBattle && (ch.bossWaitingClear || ch.bossRetreating)) continue;
     if(ch.pendingRoof||ch.roofEntering||ch.staggerT>0&&ch.vaultPhase==null)continue;
     if(!preparing&&vcop&&ch.role==='boss'&&ch.bossBattle&&!ch.hidden&&!ch.bossMove&&ch.popUp&&!enemySeesPlayer(ch)){ch.blockedBossT=(ch.blockedBossT||0)+dt;if(ch.blockedBossT>1){beginBossCoverShift(ch);ch.blockedBossT=0;}}else if(!ch.rpgBoss)ch.blockedBossT=0;
-    if(ch.shotgunner&&!ch.vcopEntering){if(!preparing&&!ch.down&&!ch.escaped&&ch.sceneReady&&ch.roadGroup===roadIdx)stepShotgunRusher(ch,dt);continue;}
+    if(ch.shotgunner&&!ch.vcopEntering&&!ch.returning){if(!preparing&&!ch.down&&!ch.escaped&&ch.sceneReady&&ch.roadGroup===roadIdx)stepShotgunRusher(ch,dt);continue;}
     if (!ch.isTarget || ch.down || ch.escaped || !ch.hasCover || ch.captor) continue;
     // Backup raider sprinting in from the scene's back/side entry point.
     if (vcop && ch.vcopEntering) {
@@ -3807,7 +3800,8 @@ function stepAreaMode(dt) {
         if(ch.runT<=0){
           ch.rappel=null;ch.vcopEntering=false;ch.sceneReady=true;
           ch.x=ch.coverX;ch.z=ch.coverZ;ch.y=r.floor;ch.coverK=.5;
-          duckIntoCover(ch,.22+Math.random()*.18);
+          if(ch.shotgunner){ch.hasCover=false;ch.coverK=0;ch.coverState='exposed';ch.rushWait=0;}
+          else duckIntoCover(ch,.22+Math.random()*.18);
         }
         continue;
       }
@@ -3828,6 +3822,9 @@ function stepAreaMode(dt) {
         ch.sceneReady = true;
         ch.x = ch.coverX; ch.z = ch.coverZ; ch.y = ch.coverY || 0; ch.runPath = null;
         setCoverMeta(ch);
+        if(ch.shotgunner){
+          ch.coverMotion=null;ch.hasCover=false;ch.coverState='exposed';ch.hidden=false;ch.coverK=0;ch.popUp=true;ch.rushWait=0;continue;
+        }
         duckIntoCover(ch,ch.tactic==='flanker'?.09:.38);
         ch.relocateT=ch.tactic==='flanker'?2.3:6.5;
         const watch=S.chars.find(o=>o.upperPost&&o.roadGroup===roadIdx&&!o.down&&o.hidden);
@@ -3882,7 +3879,7 @@ function stepAreaMode(dt) {
         if (ch.runT > 0) continue;
       }
     }
-    if(!preparing && (vcop||(!sniperUnalerted()&&w.mode==='sniper')) && ch.role!=='boss' && !ch.captor && !ch.shotgunner && ch.hasCover){
+    if(!ch.rounds&&!preparing && (vcop||(!sniperUnalerted()&&w.mode==='sniper')) && ch.role!=='boss' && !ch.captor && !ch.shotgunner && ch.hasCover){
       ch.relocateT=(ch.relocateT??(2.5+Math.random()*4.5))-dt;
       const otherMoving=S.chars.some(o=>o!==ch&&o.roadGroup===roadIdx&&o.runT>0&&!o.vcopEntering);
       if(ch.relocateT<=0&&!otherMoving&&!enemyMidAim(ch)&&(!playerPeeking()||ch.hidden)){
@@ -3891,6 +3888,13 @@ function stepAreaMode(dt) {
         if(ch.runT>0)continue;
       }
     }
+    if(ch.returning&&!(ch.runT>0)&&!ch.coverMotion&&!ch.popUp){
+      if((ch.popT-=dt)<=0){
+        ch.returning=false;ch.hidden=false;ch.coverK=0;ch.popUp=true;ch.hasCover=false;ch.coverState='exposed';ch.rushGoal=null;
+      }
+      continue;
+    }
+    if(cycleLimit(ch)&&ch.popUp&&enemySeesPlayer(ch))continue;
     const habit=sniperHabit(ch);
     if (ch.coverState === 'exposed') {
       ch.popUp = true;
@@ -4548,9 +4552,10 @@ function playerRailDistance(a,b,kind=''){
 function playerRailDuration(length){return Math.max(.22,length/(10.2*.84));}
 function beginRoadMove(r, next, opts) {
   if (!r || r.moving || !Number.isFinite(next) || next <= r.idx || next >= r.stops.length) return false;
+  if(S.wave?.arcadeLayout?.ascent&&next!==r.idx+1)return false;
   r.moving = true; r.t = 0; r.toIdx = next; r.readyT = 0;
   r.bossRetreat = !!(opts && opts.bossRetreat);
-  const waitForLanding=S.wave?.arcadeLayout?.ion;
+  const waitForLanding=S.wave?.arcadeLayout?.ion&&!stagedMrt(S.wave.arcadeLayout,next);
   if(!waitForLanding)activateRoadGroup(next,{preparing:true});
   r.preparedGroup=waitForLanding?null:next;
   // Drop every aim token while the camera walks; nobody starts aiming until
@@ -4650,13 +4655,16 @@ function beginRoadMove(r, next, opts) {
 
 // Virtua Cop scripted rail: after a section is cleared the camera snaps onto a
 // bent bezier rail and sweeps to the next section faster than before.
+function stagedMrt(L,i){return L.nsLine||L.mrtOnly||L.ascent&&i<3}
 function advanceOrchard(r,L,dt){
   const i=r.idx,sc=L.scenes[i];
   if(!sc?.advance||r.advancedAt===i||r.moving||S.phase!=='playing')return;
   if(!r.push){
     const living=S.chars.filter(c=>c.isTarget&&c.roadGroup===i&&!c.down&&!c.escaped);
-    if(living.some(c=>c.vcopEntering||c.sceneReady||c.rig?.root.visible))return;
-    if(!living.length||living.some(c=>!c.vcopReserve||c.vcopReleased)||S.rockets?.some(c=>!c.down))return;
+    if(!living.length||S.rockets?.some(c=>!c.down))return;
+    if(stagedMrt(L,i)){
+      if(living.some(c=>!c.rearHold))return;
+    }else if(living.some(c=>!c.vcopReserve||c.vcopReleased||c.vcopEntering||c.sceneReady||c.rig?.root.visible))return;
     r.push={time:0,side:(i%2?1:-1)*(L.ascent?-1:1)};
     releasePeekInputs();
     S.aimHandoff=0;
@@ -4681,7 +4689,7 @@ function advanceOrchard(r,L,dt){
     S.baseCam={...b};S.baseLook={...sc.advance.look};
     S.playerCover=scene.userData.sharedCounters[i];
     S.peekKind='barricade';S.peekSide=S.playerCover.userData.peekSide;
-    S.playerCoverLabel=L.nsLine?'captured ammo cases':L.bay?'captured cover':'captured counter';
+    S.playerCoverLabel=L.nsLine?'captured cover':L.bay?'captured cover':'captured counter';
     S.nextEntryAt=S.clock;
     queueVcopReserveRelease(i);
   }
@@ -5729,11 +5737,35 @@ function spawnMuzzleFlash(point,critical=false) {
 // Supporting fire while an aim clock runs (non-sniper modes): tracer, muzzle
 // flash, recoil and the weapon's report, no damage. The round that actually
 // hurts still lands from enemyShoot() when the timer reaches zero.
+function cycleLimit(ch){
+ if(!['vcop','sniper'].includes(S.wave?.mode)||!ch.isTarget||rocketAim(ch))return 0;
+ return shotLimit(ch,enemyWeaponKind(enemyWeaponSpec(ch)));
+}
+function firedRound(ch){
+ if(!countShot(ch,cycleLimit(ch)))return;
+ if(ch.shotgunner){
+   const layout=S.wave.arcadeLayout;
+   // Use a reachable physical post. Never crouch on the approach path.
+   const posts=layout.enemySpots.filter(p=>p.scene===ch.roadGroup&&Math.abs((p.y||0)-ch.y)<.35&&
+     !S.chars.some(o=>o!==ch&&!o.down&&!o.escaped&&o.roadGroup===ch.roadGroup&&Math.hypot(o.coverX-p.x,o.coverZ-p.z)<.8));
+   const distance=p=>Math.hypot(p.x-ch.x,p.z-ch.z);
+   for(const p of posts.sort((a,b)=>distance(a)-distance(b))){
+     if(!planVcopVaultPath(layout,ch,p,vcopNavExtras())?.[1])continue;
+     if(!startCoverRun(ch,p.x,p.y,p.z,4.4))continue;
+     Object.assign(ch,{rounds:0,returning:true,hasCover:true,rushPath:null,rushClose:false,coverGroup:p.group,peekX:p.peekX??p.x,peekZ:p.peekZ??p.z});
+     setCoverMeta(ch);return;
+   }
+ }else if(ch.hasCover){
+   duckIntoCover(ch,.82);
+   if(!ch.popUp)ch.rounds=0;
+ }
+}
 function enemySuppressShot(ch) {
   const { muzzle, endpoint, blocked } = enemyShotGeometry(ch);
   panicCiviliansAt(muzzle.x,muzzle.z,9.5);
   addEnemyTracer(muzzle, endpoint, blocked);
   spawnMuzzleFlash(muzzle);
+  firedRound(ch);
   ch.kick = Math.max(ch.kick || 0, 0.8);
   sfxEnemyShot(ch.shotgunner ? 'shotgun' : enemyWeaponKind(enemyWeaponSpec(ch)));
 }
@@ -5746,14 +5778,17 @@ function stepSuppressFire(dt) {
   if (!w) return;
   if (S.rail || (S.road && S.road.moving)) return;
   for (const ch of S.chars) {
-    if(ch.shotgunner||ch.pendingChase||ch.role==='sniper'||rocketAim(ch)||ch.staggerT>0)continue;
+    if(ch.pendingChase||ch.role==='sniper'||rocketAim(ch)||ch.staggerT>0)continue;
     const mode = enemyFireMode(enemyWeaponSpec(ch));
     if (mode === 'sniper') continue;
     const aiming = ch.isTarget && !ch.down && !ch.escaped && !ch.hidden && ch.role !== 'contract' && !ch.car && isAimingAtPlayer(ch);
     if (!aiming) { ch.fireT = 0; ch.burstLeft = 0; continue; }
     ch.fireT = (ch.fireT || 0) - dt;
     if (ch.fireT > 0) continue;
-    if(ch.tactic==='support'&&mode!=='semi'){
+    if(ch.shotgunner){
+      if(ch.aimT>.8){enemySuppressShot(ch);ch.pumpTime=.48;}
+      ch.fireT=1.08;
+    }else if(ch.tactic==='support'&&mode!=='semi'){
       if(!ch.burstLeft)ch.burstLeft=3;
       enemySuppressShot(ch);
       ch.burstLeft--;ch.fireT=ch.burstLeft ? .12 : .86;
@@ -5772,7 +5807,7 @@ function stepSuppressFire(dt) {
 let rocketSerial=0;
 function clearIncomingRockets(){for(const r of S.rockets||[])r.mesh?.removeFromParent();S.rockets=[];}
 function rocketAim(ch){return isRocketActor(ch)||(ch.mechanicalBoss&&ch.machineAttack==='rocket'&&ch.machineLauncher?.hp>0);}
-function launchIncomingRocket(ch){
+function launchIncomingRocket(ch,final=false){
  const muzzle=ch.machineLauncher?.hp>0&&ch.machineAttack==='rocket'?ch.machineLauncher.muzzle.getWorldPosition(new THREE.Vector3()):enemyShotGeometry(ch).muzzle;
  const target=wideCam.position.clone().addScaledVector(wideCam.getWorldDirection(new THREE.Vector3()),1.2);
  if(!rocketCommander(ch)&&!ch.mechanicalBoss&&!(ch.rocketTrooper&&['sniper','chase'].includes(S.wave?.mode))){
@@ -5781,7 +5816,7 @@ function launchIncomingRocket(ch){
  }
  // Commit the whole salvo at trigger time. Pending shots remain in the
  // wave-clear check and survive a shooter hit, retreat or vehicle loss.
- const shots=ch.rpgBoss&&ch.hp<=ch.maxHp/2?barragePattern(0):ch.rocketChaseBoss?barragePattern(S.chasePhase):ch.mechanicalBoss&&!ch.machineSlot?barragePattern(ch.battleStage||0):[{delay:0,lane:0}];
+ const shots=final?[{delay:0,lane:0}]:ch.rpgBoss&&ch.hp<=ch.maxHp/2?barragePattern(0):ch.rocketChaseBoss?barragePattern(S.chasePhase):ch.mechanicalBoss&&!ch.machineSlot?barragePattern(ch.battleStage||0):[{delay:0,lane:0}];
  for(const shot of shots){
  const r=Object.assign(makeRocket(muzzle,target,++rocketSerial,3.0),shot,{launcherId:ch.id,pod:ch.machineLauncher?.id});
  const group=new THREE.Group(),body=new THREE.Mesh(new THREE.CapsuleGeometry(.13,.52,5,12),new THREE.MeshStandardMaterial({color:0x85919b,metalness:.5,roughness:.45}));
@@ -6360,6 +6395,8 @@ function traceShot(shot) {
     }
     hits.sort((a, b) => a.s - b.s);
   }
+  // A penetration shot on one floor must never clear a later landing.
+  if(S.wave.arcadeLayout?.ascent&&S.road)hits=hits.filter(h=>!h.p.isTarget||h.p.roadGroup===S.road.idx);
   hits=hits.filter(h=>!h.p.roofSheltered&&(!h.partId||h.p.machineMesh?.userData.launchers.some(l=>l.id===h.partId&&l.hp>0)));
   // Incoming rockets and flight support are shootable even though they are not
   // part of the mission's mandatory actor count.
@@ -6608,8 +6645,14 @@ function resolveShot(){
     // Stage-final VCOP bosses use the existing health pool, always
     // aiming; every hit cancels the shot, resets aim and forces a cover shift.
     // Headshots deal 2 damage.
-    if(ch.rpgBoss&&!ch.sniperLayers){ch.hp=Math.max(0,(ch.hp??10)-(hit.damage??(hit.head?2:1)));
-      if(ch.hp>0){S.hits++;S.streak++;hitAnyTarget=true;penetrateCount++;ch.flinch=1;ch.kick=1;S.mark=1;S.markKind='good';spawnImpactFx(hit.point,'good');addPopup(sc.x,sc.y-14,'ROCKET COMMANDER · '+ch.hp+' HP','good',1);continue;}
+    if(ch.rpgBoss){
+      if(commanderHit(ch,hit.head)){
+        S.hits++;S.streak++;hitAnyTarget=true;penetrateCount++;ch.flinch=1;ch.kick=1;S.mark=1;S.markKind='good';
+        spawnImpactFx(hit.point,'armor');
+        addPopup(sc.x,sc.y-14,ch.commanderArmor?'COMMANDER ARMOUR · '+ch.commanderArmor:'ARMOUR BROKEN · FINISH HIM','good',1);
+        continue;
+      }
+      ch.hp=0;
     }
     const bossCh = !!(ch.role === 'boss' && ch.bossBattle&&!rocketCommander(ch));
     if (bossCh && !ch.sniperLayers) {
@@ -6803,6 +6846,7 @@ function resolveShot(){
       ch.hp=(ch.hp??1)-(hit.damage??1);
       if(ch.hp>0){S.hits++;S.streak++;hitAnyTarget=true;penetrateCount++;ch.kick=1;ch.flinch=1;S.mark=1;S.markKind='good';spawnImpactFx(hit.point,'good');addPopup(sc.x,sc.y-14,ch.hp+' HP LEFT','good',1);continue;}
     }
+    if(ch.rpgBoss&&!ch.finalLaunched){ch.finalLaunched=true;launchIncomingRocket(ch,true);}
     ch.down = true; ch.dying = true; ch.dyingT = DYING_WINDOW; ch.deathFrozen = false; ch.coverMotion = null; ch.runPath = null;
     if (ch.role === 'contract') {
       // Stop the sprint in the same frame and drop at the hit spot.
@@ -7536,7 +7580,8 @@ function updateTimeBar() {
       const boss = S.chars.find((c) => c.role === 'boss' && c.bossBattle && !c.down);
       if (boss) {
         if(boss.plate>0)obj='PLATE '+boss.plate+' · '+obj;
-        if(boss.sniperLayers)obj+=' · BODY '+boss.sniperLayers.body+' · HELMET '+boss.sniperLayers.helmet;
+        if(boss.sniperLayers?.shared)obj+=' · ARMOUR '+boss.sniperLayers.body+'/2';
+        else if(boss.sniperLayers)obj+=' · BODY '+boss.sniperLayers.body+' · HELMET '+boss.sniperLayers.helmet;
         else obj = (obj ? obj + ' \u00b7 ' : '') + `BOSS ${boss.hp == null ? boss.maxHp : boss.hp}/${boss.maxHp || (S.wave.mode === 'vcop' ? 30 : 10)} HP`;
         if(boss.mechanicalBoss)obj+=' · PHASE '+(battlePhase(boss)+1)+'/3';
         if (boss.bossPhaseTotal > 1) obj += ` \u00b7 PHASE ${Math.min(boss.bossPhaseTotal, (boss.bossPhaseIndex || 0) + 1)}/${boss.bossPhaseTotal}`;
@@ -8454,7 +8499,7 @@ function update(dt) {
       if(ch.shotgunner){
         if(shotFired){ch.rushPump=.5;ch.pumpTime=.5;}
         ch.aimT=SHOTGUN_COOLDOWN;
-        ch.aimWait=Math.max(.35,ch.rushPump||0);
+        ch.aimWait=0;ch.fireT=.66;
       }else{
         if(ch.rpgBoss){ch.aimT=ch.aimAgain=rocketLockSeconds(ch,'sniper');ch.aimWait=.35;if(shotFired&&ch.hasCover&&!beginBossCoverShift(ch))duckIntoCover(ch,.4);}
         else if(ch.mechanicalBoss){if(shotFired)ch.machineCycle=(ch.machineCycle||0)+1;ch.aimT=ch.aimAgain=ch.bossShootTime;ch.aimWait=ch.machineEncounter==='pursuit'?.55:.85;}
@@ -8474,7 +8519,7 @@ function update(dt) {
         }
         else if(S.wave?.mode==='vcop'){
           resetVcopAim(ch,true);
-          if(shotFired&&ch.hasCover&&!elevatedVcopGuard(ch))duckIntoCover(ch,.25+Math.random()*.3);
+          if(shotFired&&!cycleLimit(ch)&&ch.hasCover&&!elevatedVcopGuard(ch))duckIntoCover(ch,.25+Math.random()*.3);
         }
         else{
           ch.aimWait=nextAimDelay(ch);
@@ -8485,6 +8530,8 @@ function update(dt) {
           }
         }
       }
+      if(shotFired)firedRound(ch);
+      if(ch.shotgunner&&shotFired&&!ch.returning){ch.warningSpan=ch.aimT;continue;}
       releaseAimSlot(ch);
     }
     stepSuppressFire(dt);
@@ -9063,9 +9110,10 @@ function drawFx() {
       const barW = ch.role === 'boss' ? 64 : 42, barH = 5;
       const x0 = Math.round(sx - barW / 2), y0 = Math.round(sy);
       if(ch.sniperLayers){
-        for(let i=0;i<3;i++){
+        const segments=ch.sniperLayers.shared?2:3;
+        for(let i=0;i<segments;i++){
           g.fillStyle=(i===2?ch.sniperLayers.helmet:i<ch.sniperLayers.body)?(i===2?'#91daf5':'#ffd166'):'#383f46';
-          g.fillRect(x0+i*barW/3,y0,barW/3-2,barH);
+          g.fillRect(x0+i*barW/segments,y0,barW/segments-2,barH);
         }
         continue;
       }

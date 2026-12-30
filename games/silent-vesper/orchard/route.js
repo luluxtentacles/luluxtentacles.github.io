@@ -14,9 +14,10 @@ const insertion=section==='ion'&&paramsFlight()==='insert'&&new URLSearchParams(
 function paramsFlight(){return new URLSearchParams(location.search).get('flight')}
 const driving=section==='ion'&&new URLSearchParams(location.search).get('flight')==='drive';
 export const clearStory=watch?'The Orchard watch is complete.':driving?'Convoy stopped. Orchard corridor secure.':helix?'The Shoppes are secure.':bay?'The evacuation convoy can pass.':mrtOnly?'Orchard MRT is clear.':ion?'Meridian Tower and the air operation are secure.':null;
+const mallTest=section==='ion'&&paramsFlight()==='mall';
 const preview=ion&&!mrtOnly&&new URLSearchParams(location.search).get('roof')==='1';
-const title=flightCode==='TAIRROAD'?'Orchard · Convoy intercept':flightCode==='THELICHASE'?'Orchard · Air battle':trainTest?'NS21 Newton → NS22 Orchard':insertion?'Orchard 333 · Helicopter insertion':watch?name:driving?'Orchard · City pursuit':helix?'Helix Bridge → The Shoppes':bay?'Marina Bay · Roadblock':preview?'ION Sky · Meridian Tower':mrtOnly?'Orchard MRT':'Newton → ION Sky';
-const objective=flightCode==='TAIRROAD'?'Intercept the convoy from the helicopter.':flightCode==='THELICHASE'?'Defend the helicopter and destroy the pursuing gunship.':trainTest?'Secure all three MRT cars.':insertion?'Clear the roof from the helicopter, land and fight down through the tower.':watch?goal:driving?'Pursue the armoured convoy on Route 106. Stop the roof gunner and escorts.':helix?'Cross the Helix, turn through the plaza and clear the atrium. Watch the shop entrances and protect civilians.':bay?'Push north along Bayfront Avenue and clear three roadblocks for the convoy. Protect the bystanders.':preview?'Identify the contract and protect the guests at Meridian Tower.':mrtOnly?'Descend from Orchard Xchange to the island platform.':'Board at Newton, clear three carriages and exit at Orchard. Fight through Food Opera to ION Art on Level 4 and take the lift to the rooftop.';
+const title=mallTest?'Orchard MRT → ION Art':flightCode==='TAIRROAD'?'Orchard · Convoy intercept':flightCode==='THELICHASE'?'Orchard · Air battle':trainTest?'NS21 Newton → NS22 Orchard':insertion?'Orchard 333 · Helicopter insertion':watch?name:driving?'Orchard · City pursuit':helix?'Helix Bridge → The Shoppes':bay?'Marina Bay · Roadblock':preview?'ION Sky · Meridian Tower':mrtOnly?'Orchard MRT':'Newton → ION Sky';
+const objective=mallTest?'Ascend from the platform through Food Opera to Level 4.':flightCode==='TAIRROAD'?'Intercept the convoy from the helicopter.':flightCode==='THELICHASE'?'Defend the helicopter and destroy the pursuing gunship.':trainTest?'Secure all three MRT cars.':insertion?'Clear the roof from the helicopter, land and fight down through the tower.':watch?goal:driving?'Pursue the armoured convoy on Route 106. Stop the roof gunner and escorts.':helix?'Cross the Helix, turn through the plaza and clear the atrium. Watch the shop entrances and protect civilians.':bay?'Push north along Bayfront Avenue and clear three roadblocks for the convoy. Protect the bystanders.':preview?'Identify the contract and protect the guests at Meridian Tower.':mrtOnly?'Descend from Orchard Xchange to the island platform.':'Board at Newton, clear three carriages and exit at Orchard. Fight through Food Opera to ION Art on Level 4 and take the lift to the rooftop.';
 if(ion){
  document.querySelector('.hud-contract-k').textContent='location';
  document.title='Silent Vesper · '+title;
@@ -27,6 +28,13 @@ if(ion){
 export function contract(difficulty){
  if(!ion)return other.contract(difficulty);
  if(watch)return prepare(other.contract(difficulty));
+ if(mallTest){
+  selectLeg('ascent');
+  const c=makeTestContract('TPLATFORM','a',difficulty);
+  selectLeg(null);
+  Object.assign(c.waves[0],{locationTitle:title,objective,objectiveShort:objective,objectives:[objective]});
+  return Object.assign(c,{title,place:title,storyIn:objective,storyOut:'ION Art secured.'});
+ }
  if(flightCode){
   const c=makeTestContract(flightCode,'a',difficulty);
   for(const w of c.waves)Object.assign(w,{sgFlight:flightCode,sgPickup:false,stageAreaLabel:title,locationTitle:title,objective,objectives:[objective],note:objective});

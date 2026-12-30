@@ -2,9 +2,9 @@ import {columns} from './station-kit.js?v=sv185';
 import {finishCabins} from './cabin-detail.js?v=sv185';
 import {contacts,architecture,floorMaterial,fixture,dressTrain} from './finishes.js?v=stone1';
 import {cabin} from './sky.js?v=sv177';
-import {buildVcopStageSteps as standard,buildTemporaryBarrier} from '../src/vcop-stage.js?v=sv185';
+import {buildVcopStageSteps as standard,buildTemporaryBarrier} from '../src/vcop-stage.js?v=sv186';
 const bayView=new URLSearchParams(location.search).get('section')==='bay'?await import('./bay-view.js?v=stone1'):null;
-const mall=['ion','station'].includes(new URLSearchParams(location.search).get('section'))?await import('./ion-gallery.js?v=sv185'):null;
+const mall=['ion','station'].includes(new URLSearchParams(location.search).get('section'))?await import('./ion-gallery.js?v=sv186'):null;
 import * as T from 'three';
 export function* buildVcopStageSteps(scene,loc,layout){
  if(layout.bay)return yield* bayView.buildBay(scene,layout);
@@ -189,7 +189,7 @@ export function* buildVcopStageSteps(scene,loc,layout){
    }
    for(let x=a+6;x<b;x+=12){
     const z=s*(platform?3.7:6.4);
-    piers.add(x,y,z);
+    piers.add(x-(layout.folded?29.5:0),y,z+(layout.folded?65.5:0));
     // One waiting bay on the non-boarding side, clear of the gate line.
     if(platform&&s===1&&(x===96||x===120)){
      const mid=x+1.56;
@@ -281,12 +281,15 @@ export function* buildVcopStageSteps(scene,loc,layout){
   for(const [m] of pieces){const f=frame(m.elements[12]);if(f)m.premultiply(f)}
   for(const obj of root.children){const f=frame(obj.position.x);if(f)obj.applyMatrix4(f)}
   // L3 design exhibition between the two escalators.
-  floor(-122,-110,18,7);
-  box(-116,23,0,12,.25,14,ice);
+  floor(-122,-110,18,12);
+  box(-116,23,0,12,.25,24,ice);
   for(const s of [-1,1]){
-   box(-116,20.5,7*s,12,5,.18,ink);
+   box(-116,20.5,12*s,12,5,.18,ink);
+   for(const edge of [-122,-110])box(edge,20.5,9.45*s,.16,5,5.1,ice);
+   for(const depth of [7.8,10.3])box(-116,22.73,depth*s,11.8,.09,.24,light);
+   for(const x of [-121.5,-110.5])box(x,20.5,7.8*s,.64,5,.64,0xd9bfc0);
    for(let j=0;j<6;j++){
-    box(-121+j*2,20.4,6.86*s,1.83,3.3,.16,[0x12675f,0xc18742,0xa44533][j%3]);
+    box(-121+j*2,20.4,11.86*s,1.83,3.3,.16,[0x12675f,0xc18742,0xa44533][j%3]);
     box(-121+j*2,22.8,3*s,1.6,.12,4,light);
    }
   }

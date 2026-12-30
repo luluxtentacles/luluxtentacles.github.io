@@ -1,6 +1,6 @@
 import {trainMotion} from './train-motion.js?v=sv185';
 import {officeDetail,roomFloor,detailCar} from './indoor-detail.js?v=sv185';
-import {ammoCover} from './ammo-cover.js?v=sv185';
+import {ammoCover} from './ammo-cover.js?v=sv186';
 import {addRoofDistrict} from './roof-district.js?v=sv169';
 import {fillDistrictSteps} from './city-blocks.js?v=sv176';
 import {paintSign} from './signage.js?v=sv107';

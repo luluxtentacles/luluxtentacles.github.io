@@ -27,6 +27,7 @@ export function chasePeekFuse(actor, random = Math.random) {
   return rocketLockSeconds(actor,'chase',chaseAimSeconds(actor.role === 'sniper' ? 1.8 + random() * .55 : 1.6 + random() * 2.6));
 }
 export function aimPriority(c) {
+  if(c.shotgunner&&!c.vest)return 3;
   return c.role === 'boss' || c.mountedGunner || c.rocketChaseBoss ? 2 : c.role === 'subboss' ? 1 : 0;
 }
 export function eligibleAim(c, {mode, section = 0, transition = false, awake = true, canSee = () => true} = {}) {
@@ -38,7 +39,7 @@ export function eligibleAim(c, {mode, section = 0, transition = false, awake = t
   if (mode === 'sniper' && !awake && c.role !== 'boss') return false;
   if (mode === 'vcop' && (c.roadGroup != null && c.roadGroup !== section ||
       c.hasCover && !c.sceneReady && c.role !== 'boss')) return false;
-  if (c.shotgunner && (!c.sceneReady || !c.rushClose || c.rushWait > 0)) return false;
+  if (c.shotgunner && (c.vest || c.returning || !c.sceneReady || !c.rushClose || c.rushWait > 0)) return false;
   return canSee(c);
 }
 export function releaseAimSlot(c) {
@@ -61,9 +62,9 @@ export function selectAimSlots(chars, context, dt, onGrant = () => {}) {
   // receive the next vacant slot, rather than favouring list order forever.
   ready.sort((a,b) => aimPriority(b)-aimPriority(a) ||
     Number(!!b.aimSlot)-Number(!!a.aimSlot) || b.aimQueueTime-a.aimQueueTime);
-  // During the hand-off no new actor (even a returning boss) may start
+  // Only advancing shotgun users can bypass the hand-off and start
   // aiming. Once it expires, boss priority immediately applies again.
-  const pool = context.handoffWait > 0 ? ready.filter(c=>c.aimSlot) : ready;
+  const pool = context.handoffWait > 0 ? ready.filter(c=>c.aimSlot||c.shotgunner&&!c.vest) : ready;
   const chosen = pool.slice(0, context.mode==='sniper'&&normalizeDifficulty(context.difficulty)==='normal'?2:difficultyRules(context.difficulty).maxAim), selected = new Set(chosen);
   const newHolders = chosen.filter(c => !c.aimSlot);
   for (const c of chars) {

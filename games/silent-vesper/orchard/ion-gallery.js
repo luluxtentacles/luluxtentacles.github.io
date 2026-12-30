@@ -85,7 +85,24 @@ export function gallery(root,box,sign,level,ascent){
   const s=side;
   for(let i=0;i<4;i++){
    const x=.375+i*6.75;
-   shop(x,0,s*8.8,s,(i+(s===1?2:0)+(level===2?1:0))%4,6.73);
+   // Keep the live shop entrances. Open the adjoining bay to a deep side arcade.
+   if(i===(ascent?2:1)){
+    const depth=13.5;
+    const pavement=new T.Mesh(new T.PlaneGeometry(6.73,depth),floorMaterial('marble',6.73,depth*root.scale.z));
+    pavement.rotation.x=-Math.PI/2;pavement.position.set(x,0,s*(9+depth/2));root.add(pavement);
+    box(x,3.72,s*15.7,6.74,.17,13.6,stone);
+    for(const side of [-1,1])for(let j=0;j<3;j++){
+     const z=s*(11.22+j*4.47),cx=x+side*3.3;
+     const panel=new T.Mesh(new T.PlaneGeometry(4.38,2.81),sheets[(j+level+(side>0?1:0))%4]);
+     panel.position.set(cx,1.46,z);panel.rotation.y=-side*Math.PI/2;root.add(panel);
+     box(cx,3.27,z,.13,.76,4.48,trim);
+     box(cx-side*.08,2.91,z,.06,.05,4.39,light);
+     box(cx,1.48,z-s*2.21,.12,2.96,.1,brass);
+     box(x+side*1.95,3.57,z,.18,.06,4.08,light);
+    }
+    shop(x,0,s*22.46,s,level%4,6.73);
+    sign(x,3.32,s*8.85,4.7,.54,level===1?'Galleria     /     West wing':'Fashion     /     East wing','#302722',s);
+   }else shop(x,0,s*8.8,s,(i+(s===1?2:0)+(level===2?1:0))%4,6.73);
    shop(x,3.85,s*8.8,s,(i+1)%4,6.73);
    
    box(x+3.33,3.7,s*8.36,.38,7.45,.8,stone);

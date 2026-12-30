@@ -20,3 +20,5 @@ Preserve original geometry and textures by default across all scenes and assets.
 Validate the entire entry path against the current player's viewing direction. Reinforcements must approach cover from level with it or farther back, without running away from the player. Prefer nearby cover on the same side. Give snipers priority for rear cover with a clear sightline. After helicopter touchdown, send the landing crew through the actual roof access doorway.
 
 Use only temporary barriers for MRT carriage combat cover, for players and enemies alike. Keep longitudinal passenger seating decorative and preserve open doorways.
+
+Apply the weapon cycles, shared sniper boss armour, mixed helmets and cache rules in DESIGN-HANDOFF.md. Randomise temporary barriers among ammunition cases, sandbags and HESCO gabions. Pre-position MRT rear teams in cover. Require an encounter at each escalator landing and check both player camera positions.
