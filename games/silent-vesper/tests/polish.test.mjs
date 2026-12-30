@@ -193,7 +193,7 @@ for(let seed=1;seed<=20;seed++)for(let si=0;si<10;si++)for(const w of makeStageC
  }
 }
 const {CONTRACT_LEAVE_TIME}=await import('../src/config.js?v=sv105');
-assert.equal(CONTRACT_LEAVE_TIME,20,'contract escapes 20 seconds after first shot');
+assert.equal(CONTRACT_LEAVE_TIME,30,'contract escapes 30 seconds after first shot');
 const gameSrc=readFileSync(new URL('../src/game.js',import.meta.url),'utf8');
 assert.match(gameSrc,/if \(ch\?\.shotgunner\) return SHOTGUN_COOLDOWN;/);
 assert.match(gameSrc,/drawDangerArrow\(g, lx, ly, R, ang, ch\.aimT, \{ w, h \},aimDisplaySpan\(ch\),rocketAim\(ch\)\);/);

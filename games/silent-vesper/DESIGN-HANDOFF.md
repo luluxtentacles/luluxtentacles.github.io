@@ -2,6 +2,14 @@
 
 These rules apply to every new area and every revision, including test scenes and transitions. They take precedence over the historical notes below. Pull the latest remote changes before editing. Preserve concurrent work and publish tested changes to GitHub for playtesting.
 
+## Sniper encounters and transitions
+
+- Only display a sniper boss health bar and armour count after a confirmed hit on that boss. Reset on each encounter. Never reveal ordinary enemies through this HUD.
+- Scale relative mouse, keyboard and finger drag movement by default magnification divided by current zoom. Preserve initial touch placement and fixed arcade controls.
+- Vary contact starts and routines. After first gunfire, surviving contacts take cover, peek and relocate until they start escaping at 30 seconds. Use actual collision geometry and clear walking routes.
+- Stagger civilian actions, align seated staff with desks and keyboards, and keep a low foreground parapet visible while sheltered in Gallery. Check mobile framing after applying camera pitch.
+- Keep both sides of the ION lift transfer visually identical. Use textured panels, recessed doors, lit controls and a readable floor indicator.
+
 ## World construction and visual quality
 
 - Use the actual streamed SGWorld for every exterior, including streets, bridges, rooftops, car chases, helicopter flights and views through windows. Record the block, feature ID, elevation and orientation. Keep the original footprint, roads, geometry, UVs, texture maps, window grid, material assignments and detail levels. Edit only the affected part of the source mesh. Never hide a building under a second shell or use a camera-relative city, rooftop or backdrop.

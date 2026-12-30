@@ -93,3 +93,4 @@ function connect(c,difficulty){
  Object.assign(c,{waves,routeVantageOrder:waves.map(w=>w===roof?2:0),routeLocations:waves.map(w=>w.location),routeTitles:waves.map(w=>w.locationTitle),routeVantages:waves.map(w=>w.vantage.name),modeOrder:waves.map(w=>w.mode),modes:waves.map(w=>w.mode)});
 }
 
+export {officeRoutine,watchShelter,parapet} from './watch.js?v=sv178';

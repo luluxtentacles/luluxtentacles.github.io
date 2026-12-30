@@ -14,7 +14,7 @@ export function prepare(c){
  Object.assign(w,{watch,locationTitle:name,stageAreaLabel:name,objective:goal,objectiveShort:street?'Identify the Broker':'Identify the Director',objectives:[goal],note:goal,time:145,rangeMin:50,rangeMax:125});
  w.vantage={name,cam,look:{x:0,y:street?1:20,z:street?-23:-11}};
  let enemy=0,guest=0;
- const seats=[1,30,18,11,23,34,6,26],taken=new Set();
+ const seats=[1,30,18,11,23,34,6,26],taken=new Set([12,14]);
  for(const a of w.chars)if(a.isTarget)taken.add(a.role==='contract'?13:seats[enemy++]);
  enemy=0;
  for(const a of w.chars){
@@ -27,9 +27,15 @@ export function prepare(c){
    let i;
    if(a.isTarget)i=a.role==='contract'?13:seats[enemy++];
    else{while(taken.has(guest))guest++;i=guest++}
+   if(a.role==='civilian'){
+    const col=i%8,row=Math.floor(i/8),hasPC=(col*3+row*7+col*row)%5<3;
+    a.galleryTask={i,desk:hasPC&&i%3!==0,offset:Math.random()*27,rate:.76+Math.random()*.52};
+    a.pose=a.galleryTask.desk?'sit':'stand';
+   }
    z=-10.75;x=bay(i)*(cam.z-z)/(cam.z-frontage.lip);y=floor(Math.floor(i/8));
   }
   Object.assign(a,{x,y,z,homeX:x,homeZ:z,faceY:Math.atan2(cam.x-x,cam.z-z),place:street?'crosswalk':'gallery',spotGroup:street?'road':'window'});
+  if(a.galleryTask){officeRoutine(a,0);a.homeX=a.x;a.homeZ=a.z}
   if(a.role==='civilian'){a.walk=null;a.off=0;a.lateral=0}
   if(street&&a.isTarget){
    a.off=a.lateral=0;
@@ -43,9 +49,60 @@ export function prepare(c){
  }
  return Object.assign(c,{title:name,place:name,location:w.location,storyIn:goal,storyOut:'Sector secured.',rangeMin:w.rangeMin,rangeMax:w.rangeMax,waves:[w],routeVantageOrder:[0],routeLocations:[w.location],routeTitles:[name],routeVantages:[name],modeOrder:['sniper'],modes:['sniper']});
 }
+export function officeRoutine(c,time){
+ const {i,desk,offset,rate}=c.galleryTask,t=time*rate+offset;
+ if(desk){
+  c.x=bay(i)+(i%2?1:-1)*.87;c.z=-11.64;c.faceY=Math.PI+.22*Math.sin(t*.72);
+  c.pose='sit';return;
+ }
+ const actions=['look','pause','phone','pause','talk','look','phone'];
+ c.activity=actions[(i+Math.floor(t/4.7))%actions.length];
+ c.faceY=.95*Math.sin(t*.53+i);
+ if(i%4===0){
+  c.z=-10.8+.64*Math.sin(t*.91);c.faceY=Math.cos(t*.91)>0?0:Math.PI;
+ }
+}
+const stops=[-12,-22,-32,-42,-52];
+export function watchShelter(c,occupied){
+ const {x,y,z}=c,start={x,y,z};
+ if(street){
+  const s=Math.sign(x)||1;
+  const options=stops.map(v=>({x:s*8.25,y,z:v-.87})).filter(p=>p.z!==c.lastStop)
+    .sort((a,b)=>Math.abs(z-a.z)-Math.abs(z-b.z));
+  const home=options.find(p=>!occupied(p))||options[0];
+  c.lastStop=home.z;
+  return {path:[start,{x:s*10.14,y,z},{x:s*10.14,y,z:home.z},home],peek:{x:s*9.55}};
+ }
+ const i=c.lastBay===undefined?5:({5:4,4:6,6:5})[c.lastBay];
+ const prev=c.lastBay??5;c.lastBay=i;
+ const aisle=k=>bay(k)-(k%2?1:-1)*.26;
+ const home={x:bay(i)+1.35,y,z:-10.04};
+ const path=prev===i?[start,home]:[start,{x:aisle(prev),y,z:-10.7},{x:aisle(prev),y,z:-14.95},{x:aisle(i),y,z:-14.95},{x:aisle(i),y,z:-10.7},home];
+ return {path,peek:{x:bay(i)*((44-home.z)/(44-frontage.lip))}};
+}
+export function parapet(){
+ const g=new T.Group();g.userData.parapet=true;
+ function part(x,y,z,w,h,d,kind,color){
+  const o=new T.Mesh(new T.BoxGeometry(w,h,d),fixture(color,kind));
+  o.position.set(x,y,z);g.add(o);
+ }
+ part(0,-.38,0,6,.7,.14,'wall',0x817f77);
+ part(0,-.039,.078,6,.024,.022,'rubber',0x151b23);
+ for(let i=-3;i<=3;i++){
+  part(i*.86,-.016,0,.855,.032,.204,'steel',0x939ea7);
+  part(i*.86,-.036,.098,.855,.036,.013,'steel',0x455265);
+  for(const s of [-1,1])part(i*.86+s*.38,.001,.052,.016,.003,.016,'steel',0x303c44);
+ }
+ return g;
+}
 export function escapePath(c,exit){
  const {x,y,z}=c;
- if(street)return [{x,y,z},{x,y,z:exit?-80:-6}];
+ if(street)return [{x,y,z},{x:Math.sign(x)*10.3,y,z},{x:Math.sign(x)*10.3,y,z:exit?-80:-6}];
+ if(exit&&z>-14.8){
+  const k=Array.from({length:8},(_,i)=>i).sort((a,b)=>Math.abs(bay(a)-x)-Math.abs(bay(b)-x))[0];
+  const lane=bay(k)-(k%2?1:-1)*.26;
+  return [{x,y,z},{x:lane,y,z},{x:lane,y,z:-14.9},{x:Math.sign(x||1)*14,y,z:-14.9}];
+ }
  return [{x,y,z},{x,y,z:-14.8},{x:exit?Math.sign(x||1)*14:x-.6,y,z:-14.8}];
 }
 export function buildWatch(scene){
@@ -65,6 +122,11 @@ export function buildWatch(scene){
  if(street){
   for(const s of [-1,1]){
 
+   for(const z of stops){
+    box(s*8.05,.62,z,1.38,1.18,.55,0x666f62,true);
+    box(s*8.05,1.23,z,1.41,.07,.58,steel);
+    for(const dx of [-.61,.61])box(s*8.05+dx,.62,z+.29,.06,1.17,.04,bronze);
+   }
    box(s*8.8,.11,-30,.22,.15,69,cream);
    for(let j=0;j<31;j++)box(s*8.8,.195,3-j*2.2,.23,.015,1.1,steel);
    for(const z of [-1,-16,-41,-59]){
@@ -133,6 +195,11 @@ export function buildWatch(scene){
     box(desk,y+.84,-12.5,1.23,.09,.83,0x9c7753);
     for(const dx of [-.54,.54])box(desk+dx,y+.4,-12.5,.08,.8,.73,steel);
     if(variant<3){
+    box(desk,y+.91,-12.18,.48,.035,.155,steel);
+    box(desk,y+.48,-11.64,.52,.09,.5,shade);
+    box(desk,y+.8,-11.4,.47,.59,.075,shade);
+    box(desk,y+.24,-11.64,.072,.46,.072,steel);
+    box(desk,y+.04,-11.64,.48,.06,.4,steel);
     box(desk,y+.98,-12.5,.075,.22,.1,steel);
     box(desk,y+1.24,-12.5,.74,.49,.08,steel);
     box(desk,y+1.24,-12.45,.65,.41,.02,0x87ced7);

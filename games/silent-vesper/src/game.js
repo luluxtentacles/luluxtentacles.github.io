@@ -3,7 +3,7 @@ import {ammoCover} from './ammo-cover.js?v=sv186';
 import {entryDepth,approaches,rearFirst,assignRearPosts} from './entry-path.js?v=sv184';
 import {fleetVehicle} from './sg-cars.js?v=drive1';
 import {dress} from './fabric.js?v=sv182';
-import {ensureSniperBoss,reliefPlan,updateRelief,meetBroker,stepMeeting} from './sniper-relief.js?v=sv187';
+import {ensureSniperBoss,reliefPlan,updateRelief,meetBroker,stepMeeting,nextMeeting} from './sniper-relief.js?v=sv188';
 import {assignPedestrians,fadePedestrian,stepPedestrian,pavementEscape} from './pedestrians.js?v=sv178';
 import {stageOpeningCover,stepOpeningHold} from './opening-cover.js?v=sv133';
 import {rivals,rivalAction,warningRGB} from './battle.js?v=sv112';
@@ -15,7 +15,7 @@ import {firstRailObstruction,stopShortOf} from './rail-clearance.js?v=sv126';
 import {applyNightSky,NIGHT_SKY_BG} from './night-sky.js?v=sv162';
 import {createAreaTransition, destinationEntrance, destinationLocalPath, connectorSurfaceTexture, vcopSceneKey, trimDepartureAtGate, warmSharedStage} from './area-streaming.js?v=sv168';
 // Stage scenes remain isolated; don't scan thousands of meshes for unused offsets.
-import {desktopAim} from './desktop-aim.js?v=sv107';
+import {desktopAim,dragAim,zoomGain} from './desktop-aim.js?v=sv188';
 import {loadVehicleArt} from './asset-models.js?v=sv124';
 import {barragePattern,makeRocket,stepRocket,rocketHit,damageRocket,launcherDamage,machineAttackPlan} from './rocket-projectiles.js?v=sv108';
 import {buildMachine,updateMachine,buildMachineArena,buildDoorGun} from './machine-art.js?v=sv124';
@@ -2094,8 +2094,8 @@ function setupPlayerCover(wave, areaMode) {
   if (areaMode === 'vcop' && !wave.mechanicalEncounter && bindVcopPlayerCover(S.road ? S.road.idx : 0)) return;
   if (areaMode === 'chase') S.peekSide = 1;
   S.peekKind = cfg.cameraKind || 'barricade';
-  S.playerCoverLabel = cfg.label;
-  S.playerCover = buildPlayerCoverGroup(cfg,!!wave.forwardChase);
+  S.playerCoverLabel = wave.watch==='gallery'?'roof parapet':cfg.label;
+  S.playerCover = wave.watch==='gallery'?glasshouse.parapet():buildPlayerCoverGroup(cfg,!!wave.forwardChase);
   prepareCoverFade(S.playerCover);
   S.playerCover.visible = false;
   if (S.crowdGroup) S.crowdGroup.add(S.playerCover);
@@ -2140,6 +2140,11 @@ function positionPlayerCoverProp() {
   // barricade / pillar / car frame can never clip across the shooting view.
   applyCoverFade(g, fade);
   if (!g.visible) return;
+  if(g.userData.parapet){
+    g.quaternion.copy(wideCam.quaternion);
+    g.position.set(0,-1.2*.90*Math.tan(wideCam.fov*Math.PI/360),-1.2).applyQuaternion(g.quaternion).add(wideCam.position);
+    return;
+  }
   if ((parked && !on) || (S.wave?.location==='glasshouse' && S.baseCam && S.baseLook)) {
     const ax = S.baseLook.x - S.baseCam.x, az = S.baseLook.z - S.baseCam.z, al = Math.hypot(ax, az) || 1;
     g.position.set(S.baseCam.x, S.wave?.mode === 'chase' ? 0 : S.baseCam.y - 1.62, S.baseCam.z);
@@ -2316,7 +2321,7 @@ function loadWave(wave, opts) {
       else if (ch.pose === 'sit') setAnim(rig, 'SitDown', { freeze: true });
       else setAnim(rig, (ch.role==='civilian'||ch.role==='contract')?civilianIdleName(ch):'Idle');
     }
-    const mapped = Object.assign({}, ch, { id:ch.id??'actor-'+actorIndex, height: ch.mechanicalBoss?modelH:modelH * CHAR_SCALE, rig, rigYaw: ch.faceY || 0, car, carMesh: null, wheels: [], waitPeek: false, down: false, dying: false, dyingT: 0, overkill: 0, escaped: false, escaping: false, aimT: 0, aimWait: 0, aimSlot: false, aimQueueTime:0, inDanger: false, vcopAimOn: false, kick: 0, hidden: false, popCycle: false, popUp: false, popT: 0, coverK: 0, hasCover: false, coverState: 'exposed', coverX: ch.x, coverY: ch.y || 0, coverZ: ch.z, reactT: 0, runT: 0, runDur: 0, runFromX: ch.x, runFromY: ch.y || 0, runFromZ: ch.z, panicT: 0, panicKind: null, fleeX: ch.x, fleeZ: ch.z, fleeSpeed: 0, fleeDirX: 0, fleeDirZ: 0, fleeMode: null, coverGroup: ch.spotGroup || null, coverTop: 0, coverHittable: false, peekX: Number.isFinite(ch.peekX) ? ch.peekX : ch.x, peekZ: Number.isFinite(ch.peekZ) ? ch.peekZ : ch.z, peekSide: ch.peekSide || 1, flinch: 0, flinchSide: 1 });
+    const mapped = Object.assign({}, ch, { bossHit:false, id:ch.id??'actor-'+actorIndex, height: ch.mechanicalBoss?modelH:modelH * CHAR_SCALE, rig, rigYaw: ch.faceY || 0, car, carMesh: null, wheels: [], waitPeek: false, down: false, dying: false, dyingT: 0, overkill: 0, escaped: false, escaping: false, aimT: 0, aimWait: 0, aimSlot: false, aimQueueTime:0, inDanger: false, vcopAimOn: false, kick: 0, hidden: false, popCycle: false, popUp: false, popT: 0, coverK: 0, hasCover: false, coverState: 'exposed', coverX: ch.x, coverY: ch.y || 0, coverZ: ch.z, reactT: 0, runT: 0, runDur: 0, runFromX: ch.x, runFromY: ch.y || 0, runFromZ: ch.z, panicT: 0, panicKind: null, fleeX: ch.x, fleeZ: ch.z, fleeSpeed: 0, fleeDirX: 0, fleeDirZ: 0, fleeMode: null, coverGroup: ch.spotGroup || null, coverTop: 0, coverHittable: false, peekX: Number.isFinite(ch.peekX) ? ch.peekX : ch.x, peekZ: Number.isFinite(ch.peekZ) ? ch.peekZ : ch.z, peekSide: ch.peekSide || 1, flinch: 0, flinchSide: 1 });
     if(armed&&rig){
       const group=ch.arcadeScene??0;
       const count=headgear.get(group)||0;
@@ -2366,7 +2371,7 @@ function loadWave(wave, opts) {
     if (ch.role === 'contract') ch.aimT = 1e9;
   }
   assignPedestrians(wave,S.chars);
-  if(wave.watch==='street')meetBroker(S.chars);
+  if(wave.watch==='street')meetBroker(S.chars,nextMeeting());
   // Ground-clamp sniper actors to their platform: elevated spots keep their
   // balcony/window/bridge height, avenue sidewalk spots sit on the kerb plane,
   // and negative/undefined ground positions can never sink a rig into the road.
@@ -3004,6 +3009,8 @@ function isAmbientCivilian(c) {
   return (c.role==='civilian'||c.role==='contract')&&!c.escaping&&!c.escaped&&!c.contractRun&&!(c.panicT>0)&&!c.down;
 }
 function stepCivilianLoiter(c,dt) {
+  if(c.contractShelter)return;
+  if(c.galleryTask&&isAmbientCivilian(c)&&!S.waveShot){glasshouse.officeRoutine(c,S.waveT);return}
   if(c.meeting&&isAmbientCivilian(c)&&!S.waveShot){
     stepMeeting(c,S.waveT);return;
   }
@@ -4214,21 +4221,42 @@ function startCombatPanic() {
 }
 
 // Contract targets seek cover only once the player fires. Escape attempts
-// happen 20 seconds after that shot, not after mission arrival.
+// happen 30 seconds after that shot, not after mission arrival.
 function shelterContract(ch,relocate=false){
-  ch.walk=null;ch.off=0;ch.pose=null;ch.socialPartner=null;ch.activity=null;ch.stairPatrol=null;ch.loiterGoal=null;
+  ch.ped=null;ch.meeting=null;ch.galleryTask=null;ch.walk=null;ch.off=0;ch.pose=null;ch.socialPartner=null;ch.activity=null;ch.stairPatrol=null;ch.loiterGoal=null;
   const start={x:ch.x,y:ch.y||0,z:ch.z};
   const allowed=p=>S.wave.location!=='avenue'||start.y>.55||(avenueWalkable(p)&&Math.sign(p.x)===Math.sign(start.x));
   const occupied=p=>(relocate&&Math.hypot(p.x-start.x,p.z-start.z)<1.8)||S.chars.some(c=>c!==ch&&!c.down&&Math.hypot(c.x-p.x,c.z-p.z)<.62&&Math.abs((c.y||0)-p.y)<.7);
-  const result=S.wave.location==='glasshouse'?{path:glasshouse.officePath(ch)}:shelterRoute(start,CAM_V,S.losBoxes||[],allowed,(a,b)=>sniperNavPath(S.wave.location,a,b),occupied);
+  const result=S.wave.watch?glasshouse.watchShelter(ch,occupied):S.wave.location==='glasshouse'?{path:glasshouse.officePath(ch)}:shelterRoute(start,CAM_V,S.losBoxes||[],allowed,(a,b)=>sniperNavPath(S.wave.location,a,b),occupied);
   const route=result?.path;
-  ch.contractShelter={move:route?pathMove(route,1):null,crouch:0,protected:!!route,beat:0};
+  // High kiosks require a lateral peek even when the actor stands upright.
+  if(result?.box&&route?.length){
+    const home=route.at(-1),boxes=S.losBoxes||[];
+    for(const sign of [-1,1]){
+      const p={...home,x:home.x+sign*(result.box.hw+.46)};
+      if(!allowed(p)||boxesBlockSegment(boxes,{...home,y:home.y+.5},{...p,y:p.y+.5}))continue;
+      if(!boxesBlockSegment(boxes,CAM_V,{...p,y:p.y+1.5})){result.peek=p;break}
+    }
+  }else if(!S.wave.watch&&S.wave.location==='glasshouse'&&route?.length&&route.at(-1).z===-13.05){
+    // Meridian has continuous party walls. Alternate jambs within this suite.
+    const center=Math.round(start.x/3.5)*3.5,side=ch.jambSide=-(ch.jambSide||1);
+    route.splice(1,route.length-1,{x:center+side*1.34,y:start.y,z:-11.94});
+    result.peek={x:center+side*.53};
+  }
+  ch.contractShelter={peek:result?.peek,home:route?.at(-1),move:route?pathMove(route,1):null,crouch:0,protected:!!route,beat:0};
   if(ch.contractShelter.move){const m=ch.contractShelter.move;m.dur=Math.max(.3,m.len/3.4);}
 }
 function stepContractShelter(ch,dt){
   const h=ch.contractShelter;if(!h||ch.contractRun)return;
-  if(h.move){const m=h.move;m.t+=dt;const dir=stepAlongPath(ch,m,clamp(m.t/m.dur,0,1));if(dir)ch.faceY=Math.atan2(dir.dx,dir.dz);if(m.t>=m.dur)h.move=null;}
-  else {h.beat=(h.beat||0)+dt;const peek=h.beat>1.1&&h.beat<2.1;h.crouch=clamp(h.crouch+(peek?-1:1)*dt*4.5,0,1);if(h.beat>3.2){shelterContract(ch,true);}}
+  if(h.move){const m=h.move;m.t+=dt;const dir=stepAlongPath(ch,m,clamp(m.t/m.dur,0,1));if(dir)ch.faceY=Math.atan2(dir.dx,dir.dz);if(m.t>=m.dur){h.move=null;h.crouch=1;}}
+  else {h.beat=(h.beat||0)+dt;const peek=h.beat>1.1&&h.beat<2.1;h.crouch=clamp(h.crouch+(peek?-1:1)*dt*4.5,0,1);
+    if(h.peek){
+      const reach=clamp(Math.min(h.beat-.89,2.54-h.beat)/.46,0,1);
+      ch.x=h.home.x+(h.peek.x-h.home.x)*reach;
+      ch.faceY=facePlayerY(ch);
+    }
+    if(h.beat>3.2)shelterContract(ch,true);
+  }
 }
 function startContractFlee(ch) {
   if (!ch || ch.role !== 'contract' || ch.down || ch.escaped || ch.contractRun) return false;
@@ -6611,12 +6639,14 @@ function resolveShot(){
       if(hit.partId){
         const launcher=ch.machineMesh.userData.launchers.find(p=>p.id===hit.partId);
         if(!launcher||launcher.hp<=0)continue;
+        ch.bossHit=true;
         const disabled=launcherDamage(launcher,hit.damage??1);
         S.hits++;hitAnyTarget=true;S.mark=1;S.markKind='good';spawnImpactFx(hit.point,'good');
         if(disabled){launcher.group.visible=false;spawnBlastFx(hit.point);sfxExplosion();S.score+=150;S.timeLeft=Math.min(S.timeMax*2,S.timeLeft+2);if(ch.machineLauncher===launcher){ch.machineAttack='gun';ch.machineLauncher=null;releaseAimSlot(ch);ch.aimWait=.7;ch.machineCycle=(ch.machineCycle||0)+1;}addPopup(sc.x,sc.y-14,'POD DISABLED +150 · +2s','good',1.2);}
         else addPopup(sc.x,sc.y-14,'LAUNCHER · '+launcher.hp+' HP','good',.8);
         continue;
       }
+      ch.bossHit=true;
       const before=ch.hp;ch.hp=Math.max(0,ch.hp-(hit.damage??(hit.head?2:1)));
       // A vehicle keeps its lock under automatic fire. Destroying the pod
       // cancels the wind-up, but never missiles already committed.
@@ -6639,6 +6669,7 @@ function resolveShot(){
     }
     // ---- armed targets: bullet passes through all of them ----
     if(S.wave.mode==='sniper'&&!S.sniperImpact&&!ch.car&&!ch.down)recordSniperImpact(ch,hit,shot);
+    if(S.wave.mode==='sniper'&&ch.role==='boss')ch.bossHit=true;
     if(ch.sniperLayers){
       const message=stripSniperLayer(ch,hit.head);
       if(message){
@@ -7074,6 +7105,9 @@ function bindEvents() {
     if (stageEl) stageEl.classList.add('touch-mode');
   };
   if (S.touchMode && stageEl) stageEl.classList.add('touch-mode');
+  let prevTouch,prevMouse;
+  stageEl.addEventListener('pointerleave',()=>{prevMouse=null});
+  document.addEventListener('pointerlockchange',()=>{prevMouse=null});
   const point = (e, forceTouch) => {
     const r = stageEl.getBoundingClientRect();
     const touch = forceTouch === true || isTouchPointer(e);
@@ -7086,8 +7120,13 @@ function bindEvents() {
         const k=clamp((r.height-y)/(.23*r.height),0,1);
         aim.y=clamp(y-offset*k,2,r.height-2);
       }
-      Object.assign(S.pointer,aim);
-    }else Object.assign(S.pointer,desktopAim(S.pointer,e,r,document.pointerLockElement===stageEl,S.zoom,ZOOM_DEFAULT,S.arcadeView));
+      Object.assign(S.pointer,dragAim(S.pointer,aim,prevTouch,r,zoomGain(S.zoom,ZOOM_DEFAULT,S.arcadeView)));
+      prevTouch=aim;
+    }else{
+      const locked=document.pointerLockElement===stageEl;
+      Object.assign(S.pointer,desktopAim(S.pointer,e,r,locked,S.zoom,ZOOM_DEFAULT,S.arcadeView,prevMouse));
+      prevMouse=locked?null:{x:e.clientX-r.left,y:e.clientY-r.top};
+    }
   };
   function pressTouch(id, pos) {
     if (S.phase !== 'playing') return;
@@ -7097,7 +7136,7 @@ function bindEvents() {
     }
     const action = touchPress(S.touchStick,id);
     if (action === 'aim') {
-      point(pos,true);
+      prevTouch=null;point(pos,true);
       ensureAudio();
       S.touchStick.active=true; S.peekingTouch=true;
       syncPeekButtons();
@@ -7408,7 +7447,7 @@ function renderTargets() {
     ui.contractLine.textContent=wave.airConvoy?'AIR INTERCEPT · CONVOY':wave.airSniper?'AIR INTERCEPT · RIFLE':wave.roadGunship?'TAIL GUNSHIP':wave.bossName;
     if(!wave.airSniper){
       const machine=S.chars.find(c=>c.mechanicalBoss&&!c.machineSlot);
-      if(machine&&!machine.down)ui.contractLine.textContent+=' · '+(battlePhase(machine)+1)+'/3 · '+machine.hp+' HP';
+      if(machine&&!machine.down&&(S.wave.mode!=='sniper'||machine.bossHit))ui.contractLine.textContent+=' · '+(battlePhase(machine)+1)+'/3 · '+machine.hp+' HP';
     }
     return;
   }
@@ -7586,10 +7625,10 @@ function updateTimeBar() {
       if (aliveSnipers) obj = (obj ? obj + ' \u00b7 ' : '') + `SNIPER \u00d7${aliveSnipers}`;
     }
     const chief=S.chars.find(c=>c.sniperChief&&!c.bossBattle&&!c.pendingRoof&&!c.down&&!c.escaped);
-    if(chief?.sniperLayers)obj+=(obj?' · ':'')+'SNIPER COMMANDER · ARMOUR '+chief.sniperLayers.body+'/2';
+    if(chief?.bossHit&&chief.sniperLayers)obj+=(obj?' · ':'')+'SNIPER COMMANDER · ARMOUR '+chief.sniperLayers.body+'/2';
     if (S.wave.bossBattle) {
       const boss = S.chars.find((c) => c.role === 'boss' && c.bossBattle && !c.down);
-      if (boss) {
+      if (boss&&(S.wave.mode!=='sniper'||boss.bossHit)) {
         if(boss.plate>0)obj='PLATE '+boss.plate+' · '+obj;
         if(boss.sniperLayers?.shared)obj+=' · ARMOUR '+boss.sniperLayers.body+'/2';
         else if(boss.sniperLayers)obj+=' · BODY '+boss.sniperLayers.body+' · HELMET '+boss.sniperLayers.helmet;
@@ -7687,7 +7726,7 @@ function update(dt) {
     S.pointer.x = S.cssW * 0.5 + Math.sin(t * 0.13) * S.cssW * 0.15;
     S.pointer.y = S.cssH * 0.58 + Math.cos(t * 0.1) * S.cssH * 0.055;
   } else if (S.phase === 'playing') {
-    const zoomSens = S.arcadeView ? 1 : clamp(ZOOM_DEFAULT / Math.max(0.1, S.zoom || ZOOM_DEFAULT), 0.70, 1.5);
+    const zoomSens = zoomGain(S.zoom,ZOOM_DEFAULT,S.arcadeView);
     const nudge = S.cssW * 0.3 * zoomSens * dt;
     if (S.keys.ArrowLeft) S.pointer.x -= nudge;
     if (S.keys.ArrowRight) S.pointer.x += nudge;
@@ -7837,7 +7876,7 @@ function update(dt) {
       wideCam.updateMatrixWorld(true);
     }
   }
-  positionPlayerCoverProp();
+  if(!S.playerCover?.userData.parapet)positionPlayerCoverProp();
   // Player cover: holding Space / peek leans the camera out from the real
   // foreground prop; releasing tucks back in and reloads if rounds were spent.
   const peekNow = playerPeeking();
@@ -7885,6 +7924,7 @@ function update(dt) {
     wideCam.rotateX(-Math.atan(2*margin*Math.tan(wideCam.fov*Math.PI/360)));
     wideCam.updateMatrixWorld(true);
   }
+  if(S.playerCover?.userData.parapet)positionPlayerCoverProp();
   // recoil spring + heat cooldown
   stepRecoil(S.recoil, dt);
   S.recoilHeat = Math.max(0, S.recoilHeat - dt * RECOIL.heatDecay);
@@ -8333,6 +8373,15 @@ function update(dt) {
       const crouchK = p.carGunner ? 0 : (p.hasCover && p.popCycle && p.coverState === 'cover' && !isPillarCover(p))
         ? clamp(p.coverK || 0, 0, 1) : 0;
       applyCoverCrouch(p,Math.max(crouchK,p.contractShelter?.crouch||0,p.holderId&&!p.escaping?p.hostageCrouch||0:0));
+      if(p.galleryTask?.desk&&p.pose==='sit'&&!S.waveShot){
+        const bones=p.rig.bones,t=S.waveT*p.galleryTask.rate+p.galleryTask.offset;
+        for(const side of ['l','r']){
+          const sign=side==='l'?1:-1;
+          const tap=Math.sin(t*.93)>-.45?.015*Math.sin(14*t+sign):0;
+          const palm=new THREE.Vector3(p.x+sign*.14,p.y+.948+tap,p.z-.49);
+          solveArm(bones['upperarm_'+side],bones['lowerarm_'+side],bones['hand_'+side],palm,new THREE.Vector3(sign,-1,.3));
+        }
+      }
       applyPeekPose(p);
       // Seated window shooters pivot around the real rear bench, not a
       // standing root beside the vehicle. The final hit volumes follow bones.
@@ -9112,6 +9161,7 @@ function drawFx() {
   if (S.wave && (S.wave.mode === 'vcop' || hasBossBar || hasRocketBars) && (S.phase === 'playing' || S.phase === 'paused' || S.phase === 'resolved')) {
     for (const ch of S.chars) {
       if (!ch.isTarget || ch.down || ch.escaped || ch.hidden || ch.role === 'contract') continue;
+      if(S.wave.mode==='sniper'&&(ch.role!=='boss'||!ch.bossHit||ch.pendingRoof||!(ch.rig?.root.visible||ch.machineMesh?.visible)))continue;
       if (!(ch.maxHp > 0)) continue;
       const rp = charHitXZ(ch);
       _v2.set(rp.x, (ch.y || 0) + ch.height + 0.34, rp.z).project(wideCam);

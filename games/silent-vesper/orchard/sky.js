@@ -136,31 +136,82 @@ export function skyline(scene){
 }
 
 // Through-car lift. Swap levels only while the two sets of doors are shut.
+import {fixture} from './finishes.js?v=stone1';
 export function cabin(scene,x,y,z,dir){
  const group=new T.Group();scene.add(group);group.position.set(x,y,z);group.rotation.y=dir<0?Math.PI:0;
- function panel(x,y,z,w,h,d,color){
-  const m=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshBasicMaterial({color}));
-  m.position.set(x,y,z);group.add(m);return m;
+ const geo=new T.BoxGeometry(),doors=[],displays=[];
+ const flat=color=>new T.MeshBasicMaterial({color});
+ const bronze=fixture(0xe3b47b,'steel'),wood=fixture(0x704c3e,'wood'),stone=fixture(0xf9eee1,'marble');
+ const shadow=flat(0x191b20),light=flat(0xffedc3),trim=flat(0xb39465);
+ function panel(x,y,z,w,h,d,mat,parent=group){
+  const m=new T.Mesh(geo,mat);m.scale.set(w,h,d);m.position.set(x,y,z);parent.add(m);return m;
  }
- const doors=[];
+ // Brushed lift leaves with soft strip reflections and etched sunburst.
+ const a=document.createElement('canvas');a.width=512;a.height=1024;
+ const g=a.getContext('2d'),grad=g.createLinearGradient(0,0,512,38);
+ ['#463e38','#998573','#e6d2b7','#907d6c','#60534c','#cdb99a','#726458'].forEach((v,i)=>grad.addColorStop(i/6,v));
+ g.fillStyle=grad;g.fillRect(0,0,512,1024);
+ for(let i=0;i<1024;i++){g.fillStyle=i%2?'#fff1dc12':'#22161011';g.fillRect((i*73)%295-230,i,490,1)}
+ g.strokeStyle='#fff2d682';g.lineWidth=1.4;
+ for(let j=0;j<19;j++){g.beginPath();g.ellipse(512,525,76+21*j,94+24*j,0,0,2*Math.PI);g.stroke()}
+ const map=new T.CanvasTexture(a);map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;
+ const leaf=new T.MeshBasicMaterial({map});
+ const mirrored=map.clone();mirrored.repeat.x=-1;mirrored.offset.x=1;
+ const otherLeaf=new T.MeshBasicMaterial({map:mirrored});
  for(const s of [-1,1]){
-  panel(s*1.67,1.56,0,.14,3.12,3.6,0x536071);
-  panel(s*1.56,1,0,.09,.07,3.6,0xbba277);
-  panel(s*.78,2.98,0,.23,.04,3.5,0xffefcf);
-  for(const side of [-1,1]){
-   const door=panel(side*.81,1.4,s*1.7,1.64,2.8,.09,side<0?0x455265:0x546174);
-   doors.push({door,side,s});
+  panel(s*1.67,1.56,0,.14,3.12,3.6,shadow);
+  for(let i=-2;i<=2;i++){
+   panel(s*1.59,1.53,.662*i,.05,2.81,.645,i===0?wood:stone);
+   panel(s*1.56,1.53,.662*i-.322,.016,2.81,.012,trim);
   }
+  for(const h of [.13,2.91])panel(s*1.56,h,0,.08,.07,3.5,bronze);
+  panel(s*1.48,1,0,.065,.066,3.08,bronze);
+  for(const k of [-1,1])panel(s*1.53,1,k*1.36,.12,.05,.045,bronze);
+  panel(s*.81,2.975,0,.18,.048,3.46,light);
+  for(const side of [-1,1]){
+   const door=new T.Group();group.add(door);door.position.z=s*1.7;
+   panel(side*2.49,1.48,s*1.83,1.77,2.96,.13,stone);
+   panel(side*1.66,1.48,s*1.91,.07,2.96,.04,bronze);
+   panel(0,1.4,0,1.61,2.8,.09,side>0?leaf:otherLeaf,door);
+   panel(-side*.8,1.4,0,.016,2.8,.095,shadow,door);
+   panel(0,.074,0,1.61,.119,.102,bronze,door);
+   doors.push({door,side,s});
+   panel(side*1.55,1.4,s*1.57,.15,2.8,.15,bronze);
+   panel(side*1.466,1.4,s*1.48,.023,2.77,.034,light);
+  }
+  panel(0,2.88,s*1.62,3.32,.32,.34,shadow);
+  panel(0,2.715,s*1.6,3.25,.02,.32,trim);
+  for(let i=0;i<4;i++)panel(0,.008,s*1.7+i*.032-.05,3.18,.015,.017,bronze);
+  const screen=document.createElement('canvas');screen.width=1024;screen.height=128;
+  const tex=new T.CanvasTexture(screen);tex.colorSpace=T.SRGBColorSpace;
+  const display=new T.Mesh(new T.PlaneGeometry(1.91,.239),new T.MeshBasicMaterial({map:tex}));
+  display.position.set(0,2.87,s*1.62-.176);display.rotation.y=Math.PI;group.add(display);
+  if(s===1){
+   const repeater=display.clone();repeater.scale.setScalar(.58);
+   doors.at(-1).door.add(repeater);
+   repeater.position.set(-.09,1.94,-.055);
+  }
+  displays.push({ctx:screen.getContext('2d'),tex});
  }
- panel(0,3.1,0,3.4,.2,3.6,0x202d3a);panel(0,-.04,0,3.4,.08,3.6,0x384557);
- panel(0,2.86,1.59,3.4,.34,.15,0x15242c);
- const lamps=Array.from({length:13},(_,i)=>panel((i-6)*.17,2.85,1.49,.115,.09,.02,0xffcb68));
+ panel(0,3.1,0,3.4,.2,3.6,shadow);
+ panel(0,2.99,0,1.32,.04,3.4,wood);
+ panel(0,-.055,0,3.4,.08,3.6,shadow);
+ for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)panel(i*1.055,-.01,j*1.08,1.05,.02,1.075,stone);
+ panel(-1.55,1.5,.96,.062,.8,.26,shadow);
+ for(let i=0;i<4;i++)panel(-1.514,1.27+i*.14,.96,.018,.077,.077,i===3?light:bronze);
+ let last='';
  return k=>{
-  for(const {door,s,side} of doors)door.position.x=side*(.81+1.61*T.MathUtils.clamp(s<0?( .45-k)*10:(k-.69)*10,0,1));
-  lamps.forEach((m,i)=>m.visible=i<=Math.floor((k-.4)*42));
+  for(const {door,s,side} of doors)door.position.x=side*(.81+1.61*T.MathUtils.clamp(s<0?(.45-k)*10:(k-.69)*10,0,1));
+  const level=k>=.69?'SKY':String(4+Math.floor(25*T.MathUtils.clamp((k-.4)/.29,0,1)));
+  if(last===level)return;last=level;
+  for(const {ctx,tex} of displays){
+   ctx.fillStyle='#141619';ctx.fillRect(0,0,1024,128);ctx.fillStyle='#ffdf9c';
+   ctx.font='50px sans-serif';ctx.fillText('I O N    /    S K Y',40,82);
+   ctx.font='bold 78px sans-serif';ctx.fillText((level==='SKY'?'':'↑  ')+level,720,93);
+   tex.needsUpdate=true;
+  }
  };
 }
-
 // Match the lift roof to SGWorld's ION roof datum. Replace both overlapping
 // shells through the chunk workers' landmark exclusion list for this mission.
 const params=new URLSearchParams(location.search);

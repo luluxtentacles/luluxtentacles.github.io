@@ -135,12 +135,22 @@ export function updateRelief(S,dt,spawnHeli,lead,fleetVehicle){
 }
 // Keep the pair between the two pavement streams. Both share one clock,
 // so pausing and resuming cannot desynchronise the conversation.
-export function meetBroker(chars){
+let last=-1;
+export function nextMeeting(){
+ const n=(last+1+Math.floor(Math.random()*(last<0?6:5)))%6;
+ last=n;
+ return {x:n%2?10.62:-10.62,z:[-8,-18,-29,-9,-19,-30][n],task:['talk','phone','look'][n%3]};
+}
+export function meetBroker(chars,plan={x:-10.62,z:-8,task:'talk'}){
  const broker=chars.find(c=>c.role==='contract');
- const guest=chars.find(c=>c.role==='civilian'&&c.x<0)||chars.find(c=>c.role==='civilian');
- if(!broker||!guest)return;
+ const guest=chars.find(c=>c.role==='civilian'&&c.x*plan.x>0)||chars.find(c=>c.role==='civilian');
+ if(!broker)return;
+ if(!guest||plan.task!=='talk'){
+  Object.assign(broker,{meeting:-1,plan,ped:null,walk:null,pose:'stand',off:0,lateral:0});
+  stepMeeting(broker,0);broker.rigYaw=broker.faceY;broker.homeX=broker.x;broker.homeZ=broker.z;return;
+ }
  for(const [c,side] of [[broker,-1],[guest,1]]){
-  Object.assign(c,{meeting:side,walk:null,pose:'stand',off:0,lateral:0,stairPatrol:null});
+  Object.assign(c,{meeting:side,plan,ped:null,walk:null,pose:'stand',off:0,lateral:0,stairPatrol:null});
   stepMeeting(c,0);c.rigYaw=c.faceY;c.homeX=c.x;c.homeZ=c.z;
  }
 }
@@ -148,8 +158,16 @@ export function stepMeeting(c,time){
  const s=c.meeting;
  const approach=Math.min(1,time/4),leave=Math.max(0,time-10);
  c.y=.15;
- c.x=-10.62+s*(.46+.13*smooth(leave));
- c.z=-8+s*(.55+5*(1-approach));
+ const {x,z,task}=c.plan;
+ if(task!=='talk'){
+  const t=time%24,wait=task==='phone'?6:2;
+  c.x=x;c.z=z-1.25*Math.max(0,Math.min(t-wait,12-wait,24-t));
+  c.activity=t<wait?task:t<12?null:t<12+wait?'look':null;
+  c.faceY=c.activity?-Math.sign(x)*1.1:t<12?Math.PI:0;
+  return;
+ }
+ c.x=x+s*(.46+.13*smooth(leave));
+ c.z=z+s*(.55+5*(1-approach));
  if(time<4){
   c.faceY=s<0?0:Math.PI;c.activity=null;
  }else if(time<10){
@@ -157,8 +175,8 @@ export function stepMeeting(c,time){
   c.activity=(time<7)===(s<0)?'talk':'pause';
  }else{
   // Leave in company, turning back within the visible pavement.
-  const d=leave*1.28%78;
-  c.z-=d<39?d:78-d;c.faceY=d<39?Math.PI:0;c.activity=null;
+  const span=53+z,d=leave*1.28%(2*span);
+  c.z-=d<span?d:2*span-d;c.faceY=d<span?Math.PI:0;c.activity=null;
  }
  if(c.ped)c.ped.pos=c.z-c.ped.a.z;
 }
