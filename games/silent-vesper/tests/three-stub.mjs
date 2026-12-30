@@ -11,3 +11,4 @@ export const MathUtils = {
   radToDeg: (r) => r * 180 / Math.PI,
 };
 export default { Vector3, MathUtils };
+export class MeshStandardMaterial { constructor(options){Object.assign(this,options)} }

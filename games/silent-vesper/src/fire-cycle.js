@@ -20,6 +20,7 @@ export function commanderHit(c,head){
 // A shared pool means a body hit can finish a boss after a helmet break.
 export function breakBossPlate(layers,head){
  if(!layers.body)return null;
+ if(head&&layers.body===1){layers.body=layers.helmet=0;return null;}
  layers.body=Math.max(0,layers.body-(head?2:1));
  if(!layers.body)layers.helmet=0;
  return layers.body?'ARMOUR · 1 LEFT':'ARMOUR BROKEN';

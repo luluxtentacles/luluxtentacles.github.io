@@ -4,11 +4,63 @@ const gallery=[
  {title:'Tong Building',look:[98,78,-8],spots:[[90,77,-8.3],[95,77,-8.3],[100,77,-8],[105,77,-8]]},
  {title:'Tang Plaza',look:[-108,25.8,-12],spots:[[-130,24.75,-11.5],[-115,24.75,-11.5],[-90,24.75,-12],[-80,24.75,-12]]}
 ];
-const road=[[-24,-32],[-43,-52]].map((stops,index)=>{
- const lanes=stops.map((z,i)=>({x:i?2.15:-2.15,z,delay:i*1.45}));
- return {title:'Orchard Road · '+(index+1)+' / 2',lanes,
-  spots:lanes.flatMap(({x,z})=>[[x-.59,0,z-2.72],[x+.59,0,z-2.72]])};
-});
+// Longitudinal distance follows the lane. Lucky Plaza's frontage runs along X.
+const motorStage=(title,stops,cross=false)=>{
+ const lanes=stops.map(([side,stop],i)=>({side,stop,delay:i*1.35,cross}));
+ return {title,lanes,look:cross?[0,1,13]:null,spots:lanes.flatMap(l=>[-1,1].map(s=>roadPoint(l,s*.58,-2.8)))};
+};
+function roadPoint(l,offset,forward){
+ return l.cross?[l.stop+forward,0,l.side+offset]:[l.side+offset,0,l.stop+forward];
+}
+const road=[motorStage('Orchard Road · 1 / 2',[[-3.6,-33],[3.6,-15],[0,-26]]),
+ motorStage('Orchard Road · 2 / 2',[[3.6,-42],[-3.6,-50],[0,-56]])];
+gallery.unshift(motorStage('Lucky Plaza · Roadside',[ [11,9],[15,0],[11,-10] ],true));
+function drive(S,r,stage,duration){
+ let done=true;
+ for(const [i,{car,box,lane}] of r.convoy.entries()){
+  const elapsed=r.t-lane.delay-(lane.cross?1.7:0);
+  if(elapsed<0){done=false;continue}
+  if(!car.visible){car.visible=true;S.losBoxes.push(box);(S.impactCovers??=[]).push(car)}
+  const t=Math.min(1,elapsed/duration),axis=lane.cross?'x':'z',old=box[axis];
+  car.position[axis]=box[axis]=lane.stop-(lane.stop+(lane.cross?64:102))*(1-t)**2;
+  for(const wheel of car.userData.wheels)wheel.spin.rotation.x-=(box[axis]-old)/wheel.radius;
+  if(t<1)done=false;
+  for(const c of r.crew.filter(c=>(c.slot>>1)===i)){
+   if(c.down||c.escaped||c.deployed)continue;
+   const side=c.slot%2?1:-1,exit=elapsed-duration-(c.slot%2)*.27;
+   c.pendingRoof=c.hidden=false;c.roofEntering=true;c.rig.root.visible=true;
+   if(exit<0){
+    const [x,y,z]=roadPoint(lane,.39*side,box[axis]-lane.stop+.42);
+    Object.assign(c,{passenger:true,pose:'sit',seatYaw:lane.cross?Math.PI/2:0,x,y,z});
+    done=false;continue;
+   }
+   if(c.passenger){c.passenger=false;c.pose=null;c.motionPos=null;c.aimT=c.aimAgain=3;}
+   // Outer passengers can leave the lane for a real kerbside emplacement.
+   const post=lane.cross?null:[[[ -6,0,-39],[5,0,-20]],[[7,0,-47],[-7,0,-55]]][r.index][i];
+   const alt=post&&Math.sign(lane.side)===side&&!S.chars.some(o=>o!==c&&!o.down&&!o.escaped&&Math.hypot(o.x-post[0],o.z-post[2])<1.25);
+   const dest=lane.cross?[lane.stop+side*1.65,0,lane.side-1.42]:alt?post:stage.spots[c.slot];
+   const [x,y,z]=dest;
+   const u=Math.min(1,exit/(lane.cross&&side>0?2.65:alt?Math.hypot(x-lane.side,z-lane.stop)/5+.4:1.32));
+   const out=smooth(u/.23);
+   let [dx,,dz]=roadPoint(lane,side*(.39+1.07*out),.42-3.22*smooth((u-.23)/.51));
+   if(lane.cross){
+    dx=lane.stop+.42-3.22*smooth((u-.23)/.32);
+    dz=lane.side+side*(.39+1.07*out);
+    if(side>0)dz-=2.88*smooth((u-.55)/.19);
+    if(side<0)dx=lane.stop+.42-2.07*smooth((u-.23)/.51);
+   }
+   const blend=smooth((u-(alt?.23:.74))/(alt?.77:.26));
+   c.x=dx+(x-dx)*blend;c.z=dz+(z-dz)*blend;c.y=y;
+   if(u<1){done=false;continue}
+   const [px,,pz]=roadPoint(lane,side*1.74,-2.8);
+   Object.assign(c,{carPost:true,hasCover:true,popCycle:true,coverX:x,coverY:y,coverZ:z,
+    peekSide:side,peekX:lane.cross?lane.stop+side*3.36:alt?x-side*1.5:px,peekZ:lane.cross?lane.side-.2:alt?z:pz,coverState:'cover',coverK:1,
+    popUp:false,hidden:true,popT:.58+c.slot*.19,coverStyle:alt?'barrier':'car',reactT:0,
+    roofEntering:false,deployed:true,aimWait:.65+c.slot*.24,faceY:Math.atan2(S.baseCam.x-x,S.baseCam.z-z)});
+  }
+ }
+ return done;
+}
 function promote(c){
  Object.assign(c,{role:'boss',sniperChief:true,name:'Sniper commander',weapon:'sniper_heavy',armor:2});
 }
@@ -35,7 +87,7 @@ export function reliefPlan(wave){
  const actors=[];
  for(const [j,stage] of stages.entries())stage.spots.forEach(([x,y,z],i)=>{
   const base=guards[(i+j)%guards.length],tag=10000+actors.length;
-  actors.push({...base,tag,id:'reserve-'+tag,role:stages===road?'enemy':'sniper',name:'Reinforcement',isTarget:true,
+  actors.push({...base,tag,id:'reserve-'+tag,role:stage.lanes?'enemy':'sniper',name:'Reinforcement',isTarget:true,
    x,y,z,homeX:x,homeZ:z,walk:null,off:0,lateral:0,hp:1,armor:0,armourClass:null,
    relief:j,slot:i,spotGroup:'reinforcement',faceY:0});
  });
@@ -61,44 +113,39 @@ export function updateRelief(S,dt,spawnHeli,lead,fleetVehicle){
   r.crew=S.chars.filter(c=>c.relief===r.index);
   const stage=r.stages[r.index];
   S.reliefTitle=stage.title;
-  S.roundCallout={text:r.street?'BACKUP':'ROOFTOP',kicker:r.street?'INCOMING':'SECTOR CLEAR',sub:stage.title+(r.index===r.stages.length-1&&(r.roofs||r.street)?' · SNIPER COMMANDER':''),t:0,life:1.65};
+  S.roundCallout={text:stage.lanes?'BACKUP':'ROOFTOP',kicker:r.street?'INCOMING':'SECTOR CLEAR',sub:stage.title+(r.index===r.stages.length-1&&(r.roofs||r.street)?' · SNIPER COMMANDER':''),t:0,life:1.65};
   S.timeLeft=Math.min(S.timeMax*2,S.timeLeft+18);
-  if(r.street){
+  if(stage.lanes){
    r.alert=0;
-   r.convoy=stage.lanes.map(({x,z,delay},i)=>{
+   r.convoy=stage.lanes.map((lane,i)=>{
     const car=fleetVehicle({},i?0x303835:0x384859,0);
-    car.rotation.y=Math.PI;car.position.set(x,.04,-102);car.visible=false;
-    S.crowdGroup.add(car);
-    const box={x,y:0,z:-102,hw:1.05,h:1.65,hd:2.3};
-    return {car,box,z,delay};
+    car.rotation.y=lane.cross?-Math.PI/2:Math.PI;car.visible=false;
+    const x=lane.cross?-64:lane.side,z=lane.cross?lane.side:-102;
+    car.position.set(x,.04,z);S.crowdGroup.add(car);
+    const box={fleet:true,x,y:0,z,hw:lane.cross?2.3:1.05,h:1.65,hd:lane.cross?1.05:2.3};
+    return {car,box,lane};
    });
   }
  }
- const stage=r.stages[r.index],duration=r.street?4.6:r.index===2?4.5:r.index===1?2.75:2.1;
+ const stage=r.stages[r.index],duration=stage.lanes?4.6:r.index===3?4.5:r.index===2?2.75:2.1;
  r.t+=dt;
  if(stage.look){
-  const k=smooth((r.t-.25)/(duration-.25));
+  const k=smooth((r.t-.25)/((stage.lanes?1.7:duration)-.25));
   slide(S.baseLook,r.look,stage.look,k);
   // Follow a constant angular sweep on the long turn between towers.
   const cam=S.baseCam,from=Math.atan2(r.look.x-cam.x,cam.z-r.look.z);
   const to=Math.atan2(stage.look[0]-cam.x,cam.z-stage.look[2]);
   S.baseLook.x=cam.x+(cam.z-S.baseLook.z)*Math.tan(from+(to-from)*k);
  }
- if(r.street){
-  for(const {car,box,z,delay} of r.convoy){
-   if(r.t<delay)continue;
-   if(!car.visible){car.visible=true;S.losBoxes.push(box);(S.impactCovers??=[]).push(car)}
-   const t=Math.min(1,(r.t-delay)/duration),prev=box.z;
-   car.position.z=box.z=z-(102+z)*(1-t)**2;
-   for(const wheel of car.userData.wheels)wheel.spin.rotation.x-=(box.z-prev)/wheel.radius;
-  }
+ if(stage.lanes){
+  if(drive(S,r,stage,duration)){r.running=false;S.sniperAwake=true;}
+  return;
  }
  if(r.t<duration)return;
  let complete=true;
  for(const c of r.crew){
   if(c.down||c.escaped||c.deployed)continue;
-  const lane=r.street?stage.lanes[c.slot>>1]:null;
-  const elapsed=r.t-duration-(lane?lane.delay+(c.slot%2)*.24:r.roofs?0:c.slot*.38);
+  const elapsed=r.t-duration-(r.roofs?0:c.slot*.38);
   if(elapsed<0){complete=false;continue}
   const [x,y,z]=stage.spots[c.slot];
   if(c.pendingRoof){
@@ -115,18 +162,8 @@ export function updateRelief(S,dt,spawnHeli,lead,fleetVehicle){
     spawnHeli(c);
    }
   }
-  const u=Math.min(1,elapsed/(r.street?.98:2.3));
-  if(r.street){
-   const side=Math.sign(x-lane.x);
-   // Move along the door, round the rear bumper, then tuck behind the SUV.
-   c.x=lane.x+side*(1.42-.83*smooth((u-.72)/.28));
-   c.z=lane.z+.32-3.04*smooth(u/.72);
-   if(u>=1)Object.assign(c,{carPost:true,hasCover:true,popCycle:true,coverX:x,coverY:y,coverZ:z,
-    peekSide:side,peekX:lane.x+side*1.72,peekZ:z,coverState:'cover',coverK:1,
-    popUp:false,hidden:true,popT:.58+c.slot*.19,coverStyle:'car',reactT:0});
-  }else{
-   c.y=y+9*(1-smooth(u));c.rappel.elapsed=elapsed;c.rappel.progress=u;c.rappel.landing=smooth((u-.79)/.21);
-  }
+  const u=Math.min(1,elapsed/2.3);
+  c.y=y+9*(1-smooth(u));c.rappel.elapsed=elapsed;c.rappel.progress=u;c.rappel.landing=smooth((u-.79)/.21);
   if(u<1){complete=false;continue}
   c.rappel=null;c.roofEntering=false;c.deployed=true;c.aimWait=.65+c.slot*.24;
   c.rig.root.rotation.z=0;

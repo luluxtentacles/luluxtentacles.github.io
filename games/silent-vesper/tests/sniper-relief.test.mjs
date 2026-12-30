@@ -19,28 +19,35 @@ for(const watch of ['street','gallery']){
   run(2);assert.equal(S.losBoxes.length,1);
   assert.equal(relief.convoy[0].car.rotation.y,Math.PI);
   const z=S.losBoxes[0].z;run(32);assert.ok(S.losBoxes[0].z>z);
-  assert.equal(S.losBoxes.length,2);run(150);
-  assert.deepEqual(S.losBoxes.map(b=>b.z),[-24,-32]);
-  assert.equal(reserves.length,8);
-  assert.ok(reserves.slice(0,4).every(c=>c.carPost&&c.hidden&&c.coverK===1&&c.coverZ<c.peekZ+.01));
+  assert.equal(S.losBoxes.length,2);
+  assert.ok(reserves[0].passenger&&!reserves[0].hidden&&reserves[0].rig.root.visible);
+  reserves[0].down=true;run(195);
+  assert.equal(S.losBoxes.length,3);
+  assert.equal(reserves.length,12);
+  assert.ok(!reserves[0].deployed);
+  assert.ok(reserves.slice(1,6).every(c=>c.carPost&&c.hidden&&c.coverK===1));
   run(140);assert.equal(relief.index,0);
-  for(const c of reserves.slice(0,4))c.down=true;
+  for(const c of reserves.slice(0,6))c.down=true;
   run(58);assert.equal(relief.index,0);
-  run(200);assert.equal(relief.index,1);
-  assert.deepEqual(S.losBoxes.map(b=>b.z),[-24,-32,-43,-52]);
-  assert.ok(reserves.every(c=>c.hasCover&&c.carPost&&Math.abs(c.peekX-c.coverX)>1));
+  run(230);assert.equal(relief.index,1);
+  assert.equal(S.losBoxes.length,6);
+  assert.ok(reserves.some(c=>c.coverStyle==='barrier'));
+  assert.ok(reserves.slice(1).every(c=>c.hasCover&&c.carPost&&Math.abs(c.peekX-c.coverX)>1));
  }else{
-  S.chars[0].down=true;run(25);assert.ok(reserves.every(c=>c.pendingRoof));
+  S.chars[0].down=true;run(80);
+  assert.ok(reserves[0].passenger&&reserves[0].rig.root.visible);
+  run(190);assert.equal(S.losBoxes.length,3);
+  for(const c of reserves.filter(c=>c.relief===0)){assert.ok(c.deployed);c.down=true}
   for(const [j,x] of [0,98,-108].entries()){
-   run(110);assert.equal(relief.index,j);assert.ok(Math.abs(S.baseLook.x-x)<1e-6);
-   for(const c of reserves.filter(c=>c.relief===j)){
+   run(110);assert.equal(relief.index,j+1);assert.ok(Math.abs(S.baseLook.x-x)<1e-6);
+   for(const c of reserves.filter(c=>c.relief===j+1)){
     assert.ok(c.deployed&&!c.rappel&&c.rig.root.visible);c.down=true;
    }
   }
  }
  assert.equal(reserves.at(-1).role,'boss');
  assert.equal(reserves.at(-1).weapon,'sniper_heavy');
- assert.equal(flights,0);assert.ok(reserves.every(c=>c.deployed&&!c.pendingRoof));
+ assert.equal(flights,0);assert.ok(reserves.every(c=>c.down||c.deployed&&!c.pendingRoof));
 }
 const wave={mode:'sniper',chars:[{...guard},{...guard,role:'sniper'}]};
 ensureSniperBoss(wave);ensureSniperBoss(wave);

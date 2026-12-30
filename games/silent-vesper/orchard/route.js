@@ -17,7 +17,7 @@ export const clearStory=watch?'The Orchard watch is complete.':driving?'Convoy s
 const mallTest=section==='ion'&&paramsFlight()==='mall';
 const preview=ion&&!mrtOnly&&new URLSearchParams(location.search).get('roof')==='1';
 const title=mallTest?'Orchard MRT → ION Art':flightCode==='TAIRROAD'?'Orchard · Convoy intercept':flightCode==='THELICHASE'?'Orchard · Air battle':trainTest?'NS21 Newton → NS22 Orchard':insertion?'Orchard 333 · Helicopter insertion':watch?name:driving?'Orchard · City pursuit':helix?'Helix Bridge → The Shoppes':bay?'Marina Bay · Roadblock':preview?'ION Sky · Meridian Tower':mrtOnly?'Orchard MRT':'Newton → ION Sky';
-const objective=mallTest?'Ascend from the platform through Food Opera to Level 4.':flightCode==='TAIRROAD'?'Intercept the convoy from the helicopter.':flightCode==='THELICHASE'?'Defend the helicopter and destroy the pursuing gunship.':trainTest?'Secure all three MRT cars.':insertion?'Clear the roof from the helicopter, land and fight down through the tower.':watch?goal:driving?'Pursue the armoured convoy on Route 106. Stop the roof gunner and escorts.':helix?'Cross the Helix, turn through the plaza and clear the atrium. Watch the shop entrances and protect civilians.':bay?'Push north along Bayfront Avenue and clear three roadblocks for the convoy. Protect the bystanders.':preview?'Identify the contract and protect the guests at Meridian Tower.':mrtOnly?'Descend from Orchard Xchange to the island platform.':'Board at Newton, clear three carriages and exit at Orchard. Fight through Food Opera to ION Art on Level 4 and take the lift to the rooftop.';
+const objective=mallTest?'Ascend from the platform through Food Opera to Level 4.':flightCode==='TAIRROAD'?'Intercept the convoy from the helicopter.':flightCode==='THELICHASE'?'Defend the helicopter and destroy the pursuing gunship.':trainTest?'Secure all three MRT cars.':insertion?'Clear the roof from the helicopter, land and fight down through the tower.':watch?goal:driving?'Pursue the armoured convoy on Route 106. Stop the roof gunner and escorts.':helix?'Cross the Helix, turn through the plaza and clear the atrium. Watch the shop entrances and protect civilians.':bay?'Push north along Bayfront Avenue and clear three roadblocks for the convoy. Protect the bystanders.':preview?'Identify the contract and protect the guests at Meridian Tower.':mrtOnly?'Descend from Orchard Xchange to the island platform.':'Board at Newton, clear three carriages and exit at Orchard. Fight through Food Opera to ION Art on Level 4 and choose the rooftop or car park.';
 if(ion){
  document.querySelector('.hud-contract-k').textContent='location';
  document.title='Silent Vesper · '+title;
@@ -33,7 +33,10 @@ export function contract(difficulty){
   const c=makeTestContract('TPLATFORM','a',difficulty);
   selectLeg(null);
   Object.assign(c.waves[0],{locationTitle:title,objective,objectiveShort:objective,objectives:[objective]});
-  return Object.assign(c,{title,place:title,storyIn:objective,storyOut:'ION Art secured.'});
+  const roof=other.contract(difficulty).waves[2];
+  Object.assign(roof,{skyLift:true,locationTitle:'ION Sky · Meridian Tower',stageAreaLabel:'Rooftop',vantage:{...roof.vantage,look:{x:0,y:48.5,z:-12},name:'ION Sky'}});
+  c.waves[0].ionExit=true;c.waves.push(roof);
+  return Object.assign(c,{title,place:title,storyIn:objective,storyOut:'ION Art secured.',routeLocations:c.waves.map(w=>w.location),routeVantageOrder:[0,2],routeTitles:c.waves.map(w=>w.locationTitle),routeVantages:c.waves.map(w=>w.vantage.name),modeOrder:['vcop','sniper'],modes:['vcop','sniper']});
  }
  if(flightCode){
   const c=makeTestContract(flightCode,'a',difficulty);
@@ -73,6 +76,7 @@ function connect(c,difficulty){
  selectLeg('ascent');
  const last=makeTestContract('TPLATFORM','a',difficulty).waves[0];
  selectLeg(null);
+ last.ionExit=true;
  const train=makeTestContract('TTRAIN','a',difficulty).waves[0];
 
  for(const [w,name,goal] of [[train,'North South Line','Clear three cars to Orchard'],[last,'Orchard MRT → ION','Reach ION Art on L4']]){
@@ -94,3 +98,11 @@ function connect(c,difficulty){
 }
 
 export {officeRoutine,watchShelter,parapet} from './watch.js?v=sv178';
+
+export {parkingDeck} from './sky.js?v=sv179';
+export function chooseGarage(c,index,difficulty){
+ const next=makeTestContract('TCHASEF','a',difficulty).waves;
+ for(const [i,w] of next.entries())Object.assign(w,{garageExit:i===0,sgFlight:'TCHASEF',locationTitle:'Orchard · City pursuit',stageAreaLabel:'City pursuit',objectiveShort:'Stop the convoy'});
+ c.waves.splice(index,Infinity,...next);
+ for(const [key,fn] of Object.entries({routeLocations:w=>w.location,routeTitles:w=>w.locationTitle,routeVantages:w=>w.vantage.name,modeOrder:w=>w.mode,modes:w=>w.mode,routeVantageOrder:()=>0}))c[key]=c.waves.map(fn);
+}

@@ -20,3 +20,12 @@ for(let i=0;i<72;i++){
  }
 }
 console.log('Scope input and broker routes passed');
+// A wheel crossing 3x must never resync to an offset hardware cursor.
+let cursor={x:350,y:150},raw={x:630,y:180};
+for(const zoom of [7,5,3.01,3,2.99,1.8,3,7]){
+ assert.deepEqual(dragAim(cursor,raw,raw,rect,zoomGain(zoom,3,false)),cursor);
+ const next={x:raw.x+2,y:raw.y};
+ const moved=dragAim(cursor,next,raw,rect,zoomGain(zoom,3,false));
+ assert.ok(moved.x>cursor.x&&moved.x<=cursor.x+3.34);
+ raw=next;cursor=moved;
+}

@@ -2,6 +2,15 @@
 
 These rules apply to every new area and every revision, including test scenes and transitions. They take precedence over the historical notes below. Pull the latest remote changes before editing. Preserve concurrent work and publish tested changes to GitHub for playtesting.
 
+## ION exits and vehicle encounters
+
+- After ION Art on L4, offer the roof and B3 car park before starting the lift. Preserve the campaign score and health. B3 leads down the steps, through the open passenger door and into the convoy pursuit.
+- Route incoming VCOP reserves along the next playable connector when feasible. Follow each landing and inclined segment in reverse, then use a clear approach to free cover. Keep the existing shop entries and simultaneous enemy limits.
+- Each motorised sniper wave uses three SGWorld vehicles. Seat the actual combatants while moving, allow shots through glass and never redeploy a dead passenger. Use nearby free barriers as well as the vehicles.
+- A sniper headshot penetrates one remaining armour point. At full two-point protection the first headshot strips the plate.
+- Keep scope movement relative across zoom changes, including crossing the default zoom. Stationary input cannot change aim. Keep arcade cursor placement independent.
+- Use the road curve for chase traffic. In pursuit the convoy shunts slower cars aside. In escape the driver changes lanes with the camera and cabin together.
+
 ## Sniper encounters and transitions
 
 - Only display a sniper boss health bar and armour count after a confirmed hit on that boss. Reset on each encounter. Never reveal ordinary enemies through this HUD.

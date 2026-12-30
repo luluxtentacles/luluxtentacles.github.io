@@ -200,14 +200,14 @@ export function cabin(scene,x,y,z,dir){
  panel(-1.55,1.5,.96,.062,.8,.26,shadow);
  for(let i=0;i<4;i++)panel(-1.514,1.27+i*.14,.96,.018,.077,.077,i===3?light:bronze);
  let last='';
- return k=>{
+ return (k,down=false)=>{
   for(const {door,s,side} of doors)door.position.x=side*(.81+1.61*T.MathUtils.clamp(s<0?(.45-k)*10:(k-.69)*10,0,1));
-  const level=k>=.69?'SKY':String(4+Math.floor(25*T.MathUtils.clamp((k-.4)/.29,0,1)));
+  const level=down?(k>=.69?"B3":String(4-Math.floor(7*T.MathUtils.clamp((k-.4)/.29,0,1)))):k>=.69?'SKY':String(4+Math.floor(25*T.MathUtils.clamp((k-.4)/.29,0,1)));
   if(last===level)return;last=level;
   for(const {ctx,tex} of displays){
    ctx.fillStyle='#141619';ctx.fillRect(0,0,1024,128);ctx.fillStyle='#ffdf9c';
-   ctx.font='50px sans-serif';ctx.fillText('I O N    /    S K Y',40,82);
-   ctx.font='bold 78px sans-serif';ctx.fillText((level==='SKY'?'':'↑  ')+level,720,93);
+   ctx.font='50px sans-serif';ctx.fillText(down?"I O N   /   P A R K":"I O N    /    S K Y",40,82);
+   ctx.font='bold 78px sans-serif';ctx.fillText((down?"↓  ":level==="SKY"?"":"↑  ")+level,720,93);
    tex.needsUpdate=true;
   }
  };
@@ -456,4 +456,55 @@ export function mountFlight(scene,wave){
  }
  scene.userData.renderOrchard=draw;
 
+}
+
+// Local metres measured from the through-lift. The short half-flight drops
+// from the lift landing to the parking deck and the open rear passenger door.
+export function parkingDeck(scene,car,fleetVehicle){
+ const root=new T.Group();scene.add(root);root.position.set(0,-60,0);
+ const concrete=fixture(0xb7babc,'wall'),floor=fixture(0x858b8f,'terrazzo'),steel=fixture(0xa2a8ae,'steel');
+ const paint=c=>new T.MeshBasicMaterial({color:c});
+ const white=paint(0xeee6ca),amber=paint(0xffb538),dark=paint(0x232f35),light=paint(0xeaffff);
+ const geo=new T.BoxGeometry();
+ function box(x,y,z,w,h,d,m){
+  const b=new T.Mesh(geo,m);b.scale.set(w,h,d);b.position.set(x,y,z);root.add(b);return b;
+ }
+ box(0,-1.66,10,38,.32,30,floor);box(0,3.34,10,38,.28,30,concrete);
+ box(0,.8,24,38,5,.3,concrete);box(0,-.75,1,5,1.5,3,concrete);
+ for(let i=0;i<10;i++){
+  box(0,-.15*i-.09,2.65+i*.32,3.6,.18,.32,concrete);
+  box(0,-.15*i+.005,2.79+i*.32,3.6,.01,.035,amber);
+ }
+ for(const s of [-1,1]){
+  box(s*1.72,.32,4.08,.065,.07,3.6,steel).rotation.x=.438;
+  for(let i=0;i<3;i++)box(s*1.72,.49-i*.7,2.58+i*1.52,.055,1.02,.055,steel);
+  box(s*18,.8,10,.25,5,30,concrete);
+  for(let i=0;i<5;i++){
+   box(s*7,-1.48,6+i*3,5.6,.025,.09,white);
+   box(s*3.45,2.83,5+i*4,2.6,.08,.26,light);
+  }
+ }
+ for(let i=-2;i<=2;i++)for(const z of [7,16,21]){
+  const x=i*7+3.5;
+  box(x,.85,z,.76,4.7,.76,concrete);
+  box(x,-.32,z,.78,.77,.78,amber);
+  box(x,-.8,z,.8,.18,.8,dark);
+ }
+ for(let i=0;i<5;i++)box(0,-1.47,13+i*2,.1,.02,1,white);
+ for(const x of [-2,-1.83,2])box(x,2.95,11,.1,.1,24,steel);
+ const cv=document.createElement('canvas');cv.width=1024;cv.height=192;
+ const ctx=cv.getContext('2d');ctx.fillStyle='#113542';ctx.fillRect(0,0,1024,192);
+ ctx.font='bold 88px sans-serif';ctx.fillStyle='#ffd27d';ctx.fillText('B3',40,126);
+ ctx.fillStyle='white';ctx.fillText('PICK UP    ↑',332,126);
+ const map=new T.CanvasTexture(cv);map.colorSpace=T.SRGBColorSpace;
+ const sign=new T.Mesh(new T.PlaneGeometry(4,.75),new T.MeshBasicMaterial({map}));
+ sign.rotation.y=Math.PI;sign.position.set(0,2.33,7);root.add(sign);
+ for(const [i,side] of [-1,1,-1,1].entries()){
+  const parked=fleetVehicle({},[0xb8b5b0,0x395267,0x9e4840,0x777b81][i],1);
+  parked.position.set(side*7,-1.49,7.5+3*i);parked.rotation.y=side*Math.PI/2;root.add(parked);
+ }
+ root.add(car);car.position.set(1.15,-1.5,10);car.rotation.y=Math.PI;
+ const doors=cabin(root,0,0,0,1);
+ const path=new T.CatmullRomCurve3([[0,1.62,0],[0,1.62,2.45],[0,.12,5.84],[-.47,.12,8.36],[-.43,.07,9.33],[.68,-.26,9.42]].map(p=>new T.Vector3(...p)));
+ return {root,doors,path};
 }

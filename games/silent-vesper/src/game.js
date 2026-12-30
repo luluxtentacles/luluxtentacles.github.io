@@ -1,9 +1,10 @@
-import {shotLimit,countShot,commanderHit,breakBossPlate,fitHelmet} from './fire-cycle.js?v=sv186';
+import {driveTraffic} from './road-traffic.js?v=sv189';
+import {shotLimit,countShot,commanderHit,breakBossPlate,fitHelmet} from './fire-cycle.js?v=sv189';
 import {ammoCover} from './ammo-cover.js?v=sv186';
 import {entryDepth,approaches,rearFirst,assignRearPosts} from './entry-path.js?v=sv184';
 import {fleetVehicle} from './sg-cars.js?v=drive1';
 import {dress} from './fabric.js?v=sv182';
-import {ensureSniperBoss,reliefPlan,updateRelief,meetBroker,stepMeeting,nextMeeting} from './sniper-relief.js?v=sv188';
+import {ensureSniperBoss,reliefPlan,updateRelief,meetBroker,stepMeeting,nextMeeting} from './sniper-relief.js?v=sv189';
 import {assignPedestrians,fadePedestrian,stepPedestrian,pavementEscape} from './pedestrians.js?v=sv178';
 import {stageOpeningCover,stepOpeningHold} from './opening-cover.js?v=sv133';
 import {rivals,rivalAction,warningRGB} from './battle.js?v=sv112';
@@ -15,7 +16,7 @@ import {firstRailObstruction,stopShortOf} from './rail-clearance.js?v=sv126';
 import {applyNightSky,NIGHT_SKY_BG} from './night-sky.js?v=sv162';
 import {createAreaTransition, destinationEntrance, destinationLocalPath, connectorSurfaceTexture, vcopSceneKey, trimDepartureAtGate, warmSharedStage} from './area-streaming.js?v=sv168';
 // Stage scenes remain isolated; don't scan thousands of meshes for unused offsets.
-import {desktopAim,dragAim,zoomGain} from './desktop-aim.js?v=sv188';
+import {desktopAim,dragAim,zoomGain} from './desktop-aim.js?v=sv189';
 import {loadVehicleArt} from './asset-models.js?v=sv124';
 import {barragePattern,makeRocket,stepRocket,rocketHit,damageRocket,launcherDamage,machineAttackPlan} from './rocket-projectiles.js?v=sv108';
 import {buildMachine,updateMachine,buildMachineArena,buildDoorGun} from './machine-art.js?v=sv124';
@@ -1156,6 +1157,7 @@ function stripSniperLayer(ch,head){
   }
   return message;
  }
+ if(head&&layers.body===1){layers.body=layers.helmet=0;return null;}
  if(!layers[key])return null;
  layers[key]--;
  if(head){
@@ -1588,7 +1590,7 @@ function* streamWave(contract, index, job = null) {
     .filter(([renderer,cam]) => renderer?.compileAsync && cam && dest !== scene);
   let compDone = 0;
   for (const [renderer,cam] of compJobs) {
-    while (S.phase !== 'resolved' && S.phase !== 'route' && S.phase !== 'rail' && S.phase !== 'loading') yield;
+    while (S.rail?.mode!=='garage' && S.phase !== 'resolved' && S.phase !== 'route' && S.phase !== 'rail' && S.phase !== 'loading') yield;
     yield;
     const cast = new THREE.Group();
     for (const rig of rigs) if (rig) cast.add(rig.root);
@@ -1698,8 +1700,8 @@ function pumpAreaStream(frameStarted) {
       // A small post-render budget, with only one atomic step if the frame is
       // already busy. Individual geometry builders cannot be preempted mid-call.
       // End-of-level pauses have no combat frame to protect; stream harder there.
-      const budget = S.phase === 'resolved' ? 30 : 12;
-      const end=Math.min(frameStarted+budget,performance.now()+1);
+      const budget = S.phase === 'resolved'||S.rail?.mode==='garage' ? 30 : 12;
+      const end=S.rail?.mode==='garage'?performance.now()+3:Math.min(frameStarted+budget,performance.now()+1);
       if (performance.now() < end) {
         try {
           let steps=0;
@@ -2123,7 +2125,7 @@ function positionPlayerCoverProp() {
     g.visible=!!S.wave&&['playing','resolved','paused'].includes(S.phase);
     const stop=S.rail?.parkedStop||(S.rail?.mode==='departure'&&S.rail.set?.carStop);
     const merge=S.rail?.parkedStop?1:stop?carStopProgress(S.rail.t/S.rail.dur).merge:0;
-    g.position.set(S.baseCam.x+(S.rail?.set?.boarding?pullAway(S.rail.t/S.rail.dur).offset:0)+(stop?(stop.park[0]-stop.start[0])*merge:0),0,S.baseCam.z+(stop?(stop.park[2]-stop.start[2])*merge:0));
+    g.position.set(S.baseCam.x+(S.driverLane||0)+(S.rail?.set?.boarding?pullAway(S.rail.t/S.rail.dur).offset:0)+(stop?(stop.park[0]-stop.start[0])*merge:0),0,S.baseCam.z+(stop?(stop.park[2]-stop.start[2])*merge:0));
     g.rotation.y=Math.PI+(stop?Math.sin(merge*Math.PI)*.15:0);
     for(const w of g.children[0].userData.wheels)w.spin.rotation.x=-(S.chaseElapsed||0)*26/.34;
     return;
@@ -2264,7 +2266,7 @@ function loadWave(wave, opts) {
   // Give the player a short, visible reorientation window at every new area.
   // The clock begins on the first free-play frames, not during the arrival rail.
   S.aimHandoff = 1.8;
-  S.nextEntryAt=0;S.roofReleaseT=0;S.lastChaseArrival=0;S.chasePhase=0;S.chasePhaseT=0;S.convoyRetreat=null;S.chaseElapsed=0;S.boardingTime=null;S.chaseLaunch=0;S.fleePlanAfter=0;S.navAfter=0;S.reserveCheckAfter=0;
+  S.nextEntryAt=0;S.roofReleaseT=0;S.lastChaseArrival=0;S.chasePhase=0;S.chasePhaseT=0;S.convoyRetreat=null;S.traffic=null;S.driverLane=0;S.chaseElapsed=0;S.boardingTime=null;S.chaseLaunch=0;S.fleePlanAfter=0;S.navAfter=0;S.reserveCheckAfter=0;
   S.waveShot = false;
   S.sniperAwake = false;S.roofReleaseT=0;
   S.roofLandingT = 0.9;
@@ -3103,7 +3105,7 @@ export function animateCharacterMotion(p, dt) {
     }
     return true;
   }
-  const moving = !p.carGunner && speed > 0.06 && speed < 16 && !p.down && !p.coverMotion && !(p.coverState === 'cover' && p.peekStyle);
+  const moving = !p.passenger && !p.carGunner && speed > 0.06 && speed < 16 && !p.down && !p.coverMotion && !(p.coverState === 'cover' && p.peekStyle);
   // Only cover-to-cover sprints strafe: the chest stays on the player while the
   // legs side-step. Patrol lane walkers and the boss's retreat run keep facing
   // their travel direction like a normal walk.
@@ -3550,7 +3552,19 @@ function releaseVcopReserve(ch) {
     const start={x:ch.x,y:ch.y,z:ch.z};
     const room=L.rooms?.[ch.roadGroup];
     let route;
-    if(ch.roofWave){
+    const link=L.ascent&&L.transitions?.[ch.roadGroup];
+    if(link?.kind==='escalator'&&link.entry.y>link.exit.y&&depth(link.exit)>depth(end)&&
+       !S.chars.some(o=>o!==ch&&o.vcopEntering&&o.entryKind==='escalator'&&o.roadGroup===ch.roadGroup)){
+      // Traverse the same incline as the player in reverse, then use floor navigation.
+      const low={...link.exit};
+      const descent=[link.entry,...link.via.slice().reverse(),low];
+      const path=planVcopVaultPath(L,low,end,extras);
+      if(path&&approaches([...descent,...path.slice(1)],depth)){
+        route=[...descent,...path.slice(1)];ch.entryKind='escalator';
+      }
+    }
+    if(route){ch.runFromY=route[0].y;}
+    else if(ch.roofWave){
       // Stay on the doorway centreline until clear of both concrete returns.
       const threshold={x:start.x,y:start.y,z:room.center.z-room.halfD+4.55};
       const path=planVcopVaultPath(L,threshold,end,extras);
@@ -5000,6 +5014,7 @@ function queueRoutePreloads() {
   S.routeContracts = {};
 }
 function updateRouteLoadingStatus() {
+  if(S.wave?.ionExit)return;
   if (S.phase !== 'route' || !ui.routeLine) return;
   const options = S.routeOptions || [];
   if (!options.length) return;
@@ -5024,6 +5039,7 @@ function updateRouteLoadingStatus() {
   }
 }
 function pumpRouteStream(frameStarted){
+  if(S.wave?.ionExit)return;
   const stage=S.pendingStage, options=S.routeOptions||[];
   if (!Number.isInteger(stage) || stage < 0 || stage >= STAGE_COUNT || !options.length) return;
   S.routeContracts ??= {};
@@ -5061,6 +5077,16 @@ function chooseRoute(route) {
   if (S.phase !== 'route') return;
   ensureAudio();
   if(!S.routeOptions?.includes(route))return;
+  if(S.wave?.ionExit){
+    const index=S.waveIdx+1;
+    if(route==='intercept'){
+      cancelRailPrep();streamJob=null;
+      releasePreparedOutside(S.contract,[]);
+      glasshouse.chooseGarage(S.contract,index,S.wave.difficulty||S.difficulty);
+    }
+    S.routeOptions=[];
+    startRail(index,{});updateHud();return;
+  }
   const job=S.routeContracts?.[route];
   if(!job?.done&&!testScenarioForSeed(S.seedStr)){
     S.routePending=route;
@@ -5107,6 +5133,21 @@ function advanceAfterResolve() {
     startRoundCallout();
     sfxBolt();
     return;
+  }
+  if(act==='wave'&&S.wave.ionExit){
+    ui.routeEyebrow.textContent='ION Orchard · Level 4 secured';
+    ui.routeTitle.textContent='Choose your exit';
+    ui.routeStory.textContent='The lift is ready.';
+    ui.routeLine.textContent='Select a destination';
+    S.routeOptions=['overwatch','intercept'];
+    for(const b of document.querySelectorAll('[data-entry-route]')){
+      const i=S.routeOptions.indexOf(b.dataset.entryRoute);
+      b.hidden=i<0;b.style.order=i;
+      if(i<0)continue;
+      b.querySelector('span').textContent=i?'↓ B3 · Car park':'↑ ION Sky · Roof';
+      b.querySelector('small').textContent=i?'Meet your driver and chase the convoy':'Take the rooftop sniper position';
+    }
+    setPhase('route');return;
   }
   if (act === 'wave') {
     queueNextEnvironment();
@@ -5171,6 +5212,7 @@ function* buildRailSteps(nextIdx, opts) {
   const toCam = new THREE.Vector3(nextWave.vantage.cam.x, nextWave.vantage.cam.y, nextWave.vantage.cam.z);
   const toLook = new THREE.Vector3(nextWave.vantage.look.x, nextWave.vantage.look.y, nextWave.vantage.look.z);
   if(nextWave.sgPickup&&!opts.intro)return {sgPickup:true,nextIdx,toCam,toLook};
+  if(nextWave.garageExit&&!opts.intro)return {garageExit:true,nextIdx,toCam,toLook};
   if(nextWave.skyLift&&!opts.intro)return {skyLift:true,nextIdx,toCam,toLook};
   if (opts.intro || nextWave.location==='glasshouse') return {intro:true, nextIdx, toCam, toLook, opts};
   const fromWave=opts.fromWave||S.wave,oldCam=CAM_V.clone(),oldLook=LOOK_V.clone();
@@ -5209,6 +5251,18 @@ function commitRailDescriptor(d) {
     const heli=buildInsertionHelicopter();scene.add(heli);
     S.rail={...d,t:0,dur:8,mode:'pickup',heli,start:CAM_V.clone(),dir:LOOK_V.clone().sub(CAM_V).normalize(),fade:0,title:'ION SKY',sub:'Roof pickup'};
     S.transition=0;setPhase('playing');sfxRail();return;
+  }
+  if(d.garageExit){
+    releasePeekInputs();clearEnemyTracers();
+    const car=createUrbanVehicle({color:0x304d61,variant:1,player:true,openSide:1});
+    const driver=createPersonRig(CAST[1],1.72,{armed:false});
+    if(driver)seatDriver(car,driver);
+    const deck=glasshouse.parkingDeck(scene,car,fleetVehicle);
+    S.rail={...d,deck,t:0,dur:11,mode:'garage',fade:0,start:CAM_V.clone(),doors:scene.userData.skyDoors,title:'B3 · CAR PARK',sub:'Meet your driver'};
+    S.transition=0;setPhase('playing');sfxRail();
+    streamJob={contract:S.contract,index:d.nextIdx,done:false,progress:0};
+    streamJob.work=streamWave(S.contract,d.nextIdx,streamJob);
+    return;
   }
   if(d.skyLift){
     releasePeekInputs();clearEnemyTracers();
@@ -5506,6 +5560,7 @@ function finishRail() {
     S.baseLook = { x: nextWave.vantage.look.x, y: nextWave.vantage.look.y, z: nextWave.vantage.look.z };
     CAM_V.set(S.baseCam.x, S.baseCam.y, S.baseCam.z);
     LOOK_V.set(S.baseLook.x, S.baseLook.y, S.baseLook.z);
+    if(S.wave?.mode==='chase'&&S.driverLane){CAM_V.x+=S.driverLane;LOOK_V.x+=S.driverLane;}
     if (wideCam) {
       wideCam.up.set(0, 1, 0);
       wideCam.position.copy(CAM_V);
@@ -6409,6 +6464,10 @@ function traceShot(shot) {
     const rc=new THREE.Raycaster(shotCam,shot.dir,.5,800);
     const impact=rc.intersectObjects(coverMeshes,true).find(h=>h.object.visible&&!(h.object.material?.transparent&&h.object.material.opacity<.3));
     if(impact)blockT=impact.distance;
+    if(S.wave.watch){
+      const wall=rayCastBoxes(S.losBoxes.filter(b=>!b.fleet),shotCam,shot.dir,800);
+      if(wall)blockT=Math.min(blockT,wall.t);
+    }
   }else{
     const blockHit=rayCastBoxes(S.losBoxes||[],shotCam,shot.dir,800);
     if(blockHit)blockT=blockHit.t;
@@ -7455,12 +7514,13 @@ function renderTargets() {
     ui.contractLine.innerHTML = '<span class="ttext">CAR CHASE &middot; DRIVERS / TYRES / BACKUP</span>';
     return;
   }
+  if(S.rail?.mode==="garage"){ui.contractLine.textContent="B3 · Meet your driver";return;}
   if(wave.arcadeLayout?.ion){
     ui.contractLine.textContent=wave.arcadeLayout.areas[S.road?.idx||0].name;
     return;
   }
   if(S.reliefTitle&&!S.relief.street){
-    ui.contractLine.textContent=S.reliefTitle+' · '+(S.relief.street?'SUV reinforcements':'Rooftop reinforcements');
+    ui.contractLine.textContent=S.reliefTitle+' · '+(S.relief.stages[S.relief.index]?.lanes?'SUV reinforcements':'Rooftop reinforcements');
     return;
   }
   const targets=(wave.targetsInfo||[]).filter(t=>t.contract);
@@ -7583,7 +7643,7 @@ function updateHud() {
       h += `<i class="rail-node ${cls}"></i>`;
     }
     const nw = S.rail ? c.waves[S.rail.nextIdx] : (S.waveIdx + 1 < waves ? c.waves[S.waveIdx + 1] : null);
-    const nextName = nw ? nw.vantage.name : 'mission clear';
+    const nextName = S.rail?.mode==="garage"?"B3 · Car park":w?.ionExit&&!S.rail?"choose lift exit":nw ? nw.vantage.name : 'mission clear';
     h += `<span class="rail-next">${S.rail ? '\u2192 ' + nextName : 'next ' + nextName}</span>`;
     ui.railStrip.innerHTML = h;
   }
@@ -7767,6 +7827,25 @@ function update(dt) {
         loadWave(S.contract.waves[r.nextIdx],{keepClock:false});
         S.rail=r;r.fade=0;camPos=r.toCam;yawDir=r.toLook.clone().sub(camPos).normalize();
       }
+    }else if(r.mode==='garage'){
+      const lift=Math.min(1,k/.56),walk=THREE.MathUtils.smoothstep(k,.435,.986);
+      const deck=r.deck;
+      if(lift<.54){
+        r.doors(lift,true);
+        camPos=r.start.clone().lerp(new THREE.Vector3(0,37.62,208.5),Math.min(1,lift/.345));
+        yawDir=new THREE.Vector3(0,0,1);
+      }else{
+        deck.doors(lift,true);
+        camPos=deck.path.getPointAt(walk).add(deck.root.position);
+        yawDir=new THREE.Vector3(0,-.36*Math.sin(Math.PI*Math.min(1,walk*1.5)),1);
+        yawDir.x=.88*THREE.MathUtils.smoothstep(walk,.64,.92)*(1-THREE.MathUtils.smoothstep(walk,.92,1));
+        if(k>=.97&&streamJob&&!streamJob.done)r.t=r.dur*.97;
+        if(k>=1){
+          S.waveIdx=r.nextIdx;loadWave(S.contract.waves[r.nextIdx],{keepClock:true});
+          S.rail=r;S.chaseLaunch=2.4;S.boardingTime=.8;
+          camPos=r.toCam.clone();yawDir=r.toLook.clone().sub(camPos);
+        }
+      }
     }else if(r.mode==='skyLift'){
       if(k>=.54&&!r.switched){
         S.waveIdx=r.nextIdx;loadWave(S.contract.waves[r.nextIdx],{keepClock:true});
@@ -7849,6 +7928,7 @@ function update(dt) {
       CAM_V.set(S.baseCam.x, S.baseCam.y, S.baseCam.z);
     }
     LOOK_V.set(S.baseLook.x, S.baseLook.y, S.baseLook.z);
+    if(S.wave?.mode==='chase'&&S.driverLane){CAM_V.x+=S.driverLane;LOOK_V.x+=S.driverLane;}
     if(['ifv','heliv'].includes(S.wave?.mechanicalEncounter)){
       const enemy=S.chars.find(c=>c.mechanicalBoss);
       const shift=enemy?.phaseBlend||0;
@@ -8059,7 +8139,7 @@ function update(dt) {
         S.boardingTime=rail?.set?.boarding?k:S.boardingTime+dt/6.5;
         if(S.boardingTime>=1.2)S.boardingTime=null;
       }
-      S.chaseElapsed=rail?.set?.carStop?.clock??((S.chaseElapsed||0)+dt*motion);if(scene)scene.userData.chaseClock=S.chaseElapsed;if(S.phase==='playing')stepChase(S,dt*motion);for(const u of worldRef?.updaters||[])u(dt*motion,S.chaseElapsed);
+      S.chaseElapsed=rail?.set?.carStop?.clock??((S.chaseElapsed||0)+dt*motion);if(scene)scene.userData.chaseClock=S.chaseElapsed;if(S.phase==='playing'){stepChase(S,dt*motion);driveTraffic(S,dt*motion,fleetVehicle,chaseRoadPose);}for(const u of worldRef?.updaters||[])u(dt*motion,S.chaseElapsed);
   }
   for (const p of S.chars) {
     if (p.flinch > 0) p.flinch = Math.max(0, p.flinch - dt * 5);
@@ -8385,10 +8465,10 @@ function update(dt) {
       applyPeekPose(p);
       // Seated window shooters pivot around the real rear bench, not a
       // standing root beside the vehicle. The final hit volumes follow bones.
-      if(p.carGunner&&!p.mountedGunner&&p.seatAnchor&&!p.detached){
+      if(p.passenger||p.carGunner&&!p.mountedGunner&&p.seatAnchor&&!p.detached){
         const root=p.rig.root,pelvis=p.rig.bones.pelvis;
         root.rotation.set(0,p.seatYaw,p.seatTilt||0,'YXZ');
-        if(pelvis){root.updateMatrixWorld(true);root.position.add(p.seatAnchor.clone().sub(pelvis.getWorldPosition(new THREE.Vector3())));root.updateMatrixWorld(true);}
+        if(pelvis){root.updateMatrixWorld(true);root.position.add((p.passenger?new THREE.Vector3(p.x,p.y+.81,p.z):p.seatAnchor.clone()).sub(pelvis.getWorldPosition(new THREE.Vector3())));root.updateMatrixWorld(true);}
       }
       if (p.rig.rifle) {
         if(p.mountedGunner)p.rig.rifle.visible=true;

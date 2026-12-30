@@ -24,13 +24,14 @@ rush.returning=true;
 assert.ok(!selectAimSlots(squad,ctx,.05).includes(rush));
 console.log('Fire limits, priority, return to cover and commander armour passed');
 const {breakBossPlate,fitHelmet}=await import('../src/fire-cycle.js');
-for(const hits of [[true],[false,false],[false,true]]){
+for(const hits of [[true],[false,false]]){
  const layers={body:2,helmet:1};
  for(const head of hits)assert.ok(breakBossPlate(layers,head));
  assert.equal(layers.body,0);assert.equal(layers.helmet,0);
  assert.equal(breakBossPlate(layers,false),null);
  assert.equal(breakBossPlate(layers,true),null);
 }
+assert.equal(breakBossPlate({body:1,helmet:1},true),null);
 const hat={name:'gear',material:{name:'sf003_helmet'}},hair={name:'Hair_crop',visible:false};
 const rig={root:{traverse:fn=>[hat,hair].forEach(fn)}};
 assert.equal(fitHelmet(rig,true),true);
