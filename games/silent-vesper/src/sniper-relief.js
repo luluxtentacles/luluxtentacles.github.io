@@ -1,11 +1,11 @@
-
-// Coordinates are in the active SGWorld frontage frame. The two parapets
-// belong to Lucky Plaza 172518492 and Tong Building 46515798 (block 4_4).
+// Native SGWorld roof heights sampled along visible parapets from the gallery.
 const gallery=[
- {title:'Lucky Plaza',cam:[0,35,47],look:[0,31.7,-11],spots:[[-11,30.6,-11],[0,30.6,-11],[11,30.6,-11]]},
- {title:'Tong Building',cam:[20,45,46],look:[100,78,-8.6],spots:[[91,77,-8.6],[100,77,-8.6],[109,77,-8.6]]}
+ {title:'Lucky Plaza',look:[0,31.7,-10],spots:[[-11,30.6,-10],[0,30.6,-10],[11,30.6,-10]]},
+ {title:'Tong Building',look:[98,78,-8],spots:[[90,77,-8.3],[95,77,-8.3],[100,77,-8],[105,77,-8]]},
+ {title:'Tang Plaza',look:[-108,25.8,-12],spots:[[-130,24.75,-11.5],[-115,24.75,-11.5],[-90,24.75,-12],[-80,24.75,-12]]}
 ];
-const road=[{title:'Orchard Road',cam:[1,10,46],look:[0,1,-28],spots:[[-3,0,-28],[3,0,-28]]}];
+const lanes=[{x:-2.15,z:-24,delay:0},{x:2.15,z:-32,delay:1.45}];
+const road=[{title:'Orchard Road',spots:lanes.flatMap(({x,z})=>[[x-1.84,0,z],[x+1.84,0,z]])}];
 export function reliefPlan(wave){
  if(wave.mode!=='sniper'||wave.airborne||wave.mechanicalEncounter||wave.sgFlight)return null;
  const guards=wave.chars.filter(c=>c.isTarget&&['sniper','enemy'].includes(c.role)&&!c.captor&&!c.rocketTrooper);
@@ -19,11 +19,11 @@ export function reliefPlan(wave){
  const actors=[];
  for(const [j,stage] of stages.entries())stage.spots.forEach(([x,y,z],i)=>{
   const base=guards[(i+j)%guards.length],tag=10000+actors.length;
-  actors.push({...base,tag,id:'reserve-'+tag,role:'sniper',name:'Reinforcement',isTarget:true,
+  actors.push({...base,tag,id:'reserve-'+tag,role:stages===road?'enemy':'sniper',name:'Reinforcement',isTarget:true,
    x,y,z,homeX:x,homeZ:z,walk:null,off:0,lateral:0,hp:1,armor:0,armourClass:null,
    relief:j,slot:i,spotGroup:'reinforcement',faceY:0});
  });
- return {actors,stages,index:-1,t:0,street:wave.watch==='street'};
+ return {actors,stages,index:-1,t:0,street:stages===road,roofs:stages===gallery};
 }
 const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
 function slide(out,from,to,k){
@@ -33,43 +33,64 @@ export function updateRelief(S,dt,spawnHeli,lead,fleetVehicle){
  const r=S.relief;
  if(!r||S.phase!=='playing'||S.rail)return;
  if(!r.running){
-  if(r.index+1>=r.stages.length||S.chars.some(c=>c.isTarget&&!c.down&&!c.escaped&&!c.pendingRoof))return;
+  if(r.index+1>=r.stages.length)return;
+  if(r.street){
+   if(!S.waveShot)return;
+   r.alert=(r.alert||0)+dt;
+   if(r.alert+1e-8<3)return;
+  }else if(S.chars.some(c=>c.isTarget&&!c.down&&!c.escaped&&!c.pendingRoof))return;
   r.index++;r.running=true;r.t=0;
-  r.cam={...S.baseCam};r.look={...S.baseLook};
+  r.look={...S.baseLook};
   r.crew=S.chars.filter(c=>c.relief===r.index);
   const stage=r.stages[r.index];
   S.reliefTitle=stage.title;
-  S.roundCallout={text:r.street?'BACKUP':'RELOCATE',kicker:'SECTOR CLEAR',sub:stage.title,t:0,life:1.65};
+  S.roundCallout={text:r.street?'BACKUP':'ROOFTOP',kicker:r.street?'INCOMING':'SECTOR CLEAR',sub:stage.title,t:0,life:1.65};
   S.timeLeft=Math.min(S.timeMax*2,S.timeLeft+18);
   if(r.street){
-   r.car=fleetVehicle({},0x384859,0);r.car.position.set(0,.04,-102);
-   S.crowdGroup.add(r.car);
-   r.box={x:0,y:0,z:-102,hw:1.05,h:1.65,hd:2.3};S.losBoxes.push(r.box);
+   r.convoy=lanes.map(({x,z,delay},i)=>{
+    const car=fleetVehicle({},i?0x303835:0x384859,0);
+    car.rotation.y=Math.PI;car.position.set(x,.04,-102);car.visible=false;
+    S.crowdGroup.add(car);
+    const box={x,y:0,z:-102,hw:1.05,h:1.65,hd:2.3};
+    return {car,box,z,delay};
+   });
   }
  }
- const stage=r.stages[r.index],duration=r.street?3.6:r.index===1?2.75:2.1;
+ const stage=r.stages[r.index],duration=r.street?4.6:r.index===2?4.5:r.index===1?2.75:2.1;
  r.t+=dt;
- const k=smooth((r.t-.35)/(duration-.35));
- if(stage.cam){
-  slide(S.baseCam,r.cam,stage.cam,k);slide(S.baseLook,r.look,stage.look,k);
-  S.baseCam.y+=Math.sin(k*Math.PI)*1.6;
+ if(stage.look){
+  const k=smooth((r.t-.25)/(duration-.25));
+  slide(S.baseLook,r.look,stage.look,k);
+  // Follow a constant angular sweep on the long turn between towers.
+  const cam=S.baseCam,from=Math.atan2(r.look.x-cam.x,cam.z-r.look.z);
+  const to=Math.atan2(stage.look[0]-cam.x,cam.z-stage.look[2]);
+  S.baseLook.x=cam.x+(cam.z-S.baseLook.z)*Math.tan(from+(to-from)*k);
  }
  if(r.street){
-  const t=Math.min(1,r.t/duration);
-  r.car.position.z=r.box.z=-28-74*(1-t)**2;
-  r.car.position.x=r.box.x=-1.65*(1-smooth((r.car.position.z+45)/16));
+  for(const {car,box,z,delay} of r.convoy){
+   if(r.t<delay)continue;
+   if(!car.visible){car.visible=true;S.losBoxes.push(box)}
+   const t=Math.min(1,(r.t-delay)/duration),prev=box.z;
+   car.position.z=box.z=z-(102+z)*(1-t)**2;
+   for(const wheel of car.userData.wheels)wheel.spin.rotation.x-=(box.z-prev)/wheel.radius;
+  }
  }
  if(r.t<duration)return;
  let complete=true;
  for(const c of r.crew){
   if(c.down||c.escaped||c.deployed)continue;
-  const elapsed=r.t-duration-c.slot*.38;
+  const lane=r.street?lanes[c.slot>>1]:null;
+  const elapsed=r.t-duration-(lane?lane.delay+(c.slot%2)*.24:r.roofs?0:c.slot*.38);
   if(elapsed<0){complete=false;continue}
   const [x,y,z]=stage.spots[c.slot];
   if(c.pendingRoof){
    c.pendingRoof=c.hidden=false;c.roofEntering=true;c.rig.root.visible=true;
    c.faceY=c.rigYaw=Math.atan2(S.baseCam.x-x,S.baseCam.z-z);
    c.aimSlot=false;c.aimWait=1;c.aimT=c.aimAgain=lead;
+   if(r.roofs){
+    c.y=y;c.roofEntering=false;c.deployed=true;c.aimWait=.9+c.slot*.24;
+    continue;
+   }
    if(!r.street){
     c.entryY=y+9;c.runDur=2.3;
     c.rappel={x:x+.24*Math.sin(c.faceY),z:z+.24*Math.cos(c.faceY),yaw:c.faceY,floor:y,start:c.entryY,duration:c.runDur,elapsed:0,progress:0,landing:0};
@@ -78,7 +99,7 @@ export function updateRelief(S,dt,spawnHeli,lead,fleetVehicle){
   }
   const u=Math.min(1,elapsed/(r.street?.98:2.3));
   if(r.street){
-   c.x=Math.sign(x)*(1.08+1.92*smooth(u));c.z=z+1.1*Math.sin(Math.PI*u);
+   c.x=lane.x+Math.sign(x-lane.x)*(1.08+.76*smooth(u));c.z=z+1.1*Math.sin(Math.PI*u);
   }else{
    c.y=y+9*(1-smooth(u));c.rappel.elapsed=elapsed;c.rappel.progress=u;c.rappel.landing=smooth((u-.79)/.21);
   }
@@ -87,4 +108,33 @@ export function updateRelief(S,dt,spawnHeli,lead,fleetVehicle){
   c.rig.root.rotation.z=0;
  }
  if(complete){r.running=false;S.sniperAwake=true;}
+}
+// Keep the pair between the two pavement streams. Both share one clock,
+// so pausing and resuming cannot desynchronise the conversation.
+export function meetBroker(chars){
+ const broker=chars.find(c=>c.role==='contract');
+ const guest=chars.find(c=>c.role==='civilian'&&c.x<0)||chars.find(c=>c.role==='civilian');
+ if(!broker||!guest)return;
+ for(const [c,side] of [[broker,-1],[guest,1]]){
+  Object.assign(c,{meeting:side,walk:null,pose:'stand',off:0,lateral:0,stairPatrol:null});
+  stepMeeting(c,0);c.rigYaw=c.faceY;c.homeX=c.x;c.homeZ=c.z;
+ }
+}
+export function stepMeeting(c,time){
+ const s=c.meeting;
+ const approach=Math.min(1,time/4),leave=Math.max(0,time-10);
+ c.y=.15;
+ c.x=-10.62+s*(.46+.13*smooth(leave));
+ c.z=-8+s*(.55+5*(1-approach));
+ if(time<4){
+  c.faceY=s<0?0:Math.PI;c.activity=null;
+ }else if(time<10){
+  c.faceY=Math.atan2(-s*.92,-s*1.1);
+  c.activity=(time<7)===(s<0)?'talk':'pause';
+ }else{
+  // Leave in company, turning back within the visible pavement.
+  const d=leave*1.28%78;
+  c.z-=d<39?d:78-d;c.faceY=d<39?Math.PI:0;c.activity=null;
+ }
+ if(c.ped)c.ped.pos=c.z-c.ped.a.z;
 }

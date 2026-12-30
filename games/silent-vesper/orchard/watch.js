@@ -1,12 +1,12 @@
 import * as T from 'three';
 import {fixture} from './finishes.js?v=stone1';
-import {fleetVehicle} from '../src/sg-cars.js?v=drive1';
+
 const query=new URLSearchParams(location.search);
 export const watch=query.get('section')==='ion'&&['street','gallery'].includes(query.get('flight'))?query.get('flight'):null;
 const street=watch==='street';
 export const name=street?'Orchard Road · Crosswalk':'Lucky Plaza · Gallery';
 export const goal=street?'Identify the Broker and clear the roadblock. Protect the pedestrians.':'Find the Director among the gallery staff and clear the raiders on all floors.';
-const streetSpots=[[-6,0,-6],[5,0,-20],[-3,0,-39],[7,0,-47],[-7,0,-55],[2,0,-60],[4,0,-9]];
+const streetSpots=[[-6,0,-6],[5,0,-20],[-6,0,-39],[7,0,-47],[-7,0,-55],[6,0,-60],[4,0,-9]];
 import {bay,pitch,floor,step,half,sill,head,frontage} from './plaza.js?v=sv180';
 export function prepare(c){
  const w=c.waves[street?0:1],cam=street?{x:0,y:12,z:53}:{x:0,y:20,z:48};
@@ -20,7 +20,7 @@ export function prepare(c){
  for(const a of w.chars){
   let x,y,z;
   if(street){
-   if(a.role==='contract')[x,y,z]=[-10.55,.15,-12];
+   if(a.role==='contract')[x,y,z]=[-10.6,.15,-14];
    else if(a.isTarget)[x,y,z]=streetSpots[enemy++];
    else {const i=guest++;x=(i%2?1:-1)*(9.6+(i%3)*.65);y=.15;z=-3-Math.floor(i/2)*4.3;}
   }else{
@@ -32,14 +32,10 @@ export function prepare(c){
   Object.assign(a,{x,y,z,homeX:x,homeZ:z,faceY:Math.atan2(cam.x-x,cam.z-z),place:street?'crosswalk':'gallery',spotGroup:street?'road':'window'});
   if(a.role==='civilian'){a.walk=null;a.off=0;a.lateral=0}
   if(street&&a.isTarget){
-   const broker=a.role==='contract';
-   a.walk='crossing-'+(broker?'broker':enemy);
    a.off=a.lateral=0;
-   // The overhead direction board projects across the left pavement.
-   // Give the Broker a clear near leg before returning past the board.
-   w.walkGroups[a.walk]=broker
-    ?{axis:'z',fixedX:x,pos:z,min:-16,max:-3,dir:1,speed:1.48}
-    :{axis:'x',fixedZ:z,pos:x,min:x-1.36,max:x+1.36,dir:x>0?-1:1,speed:1.05};
+   if(a.role==='contract'){a.walk=null;continue}
+   a.walk='crossing-'+enemy;
+   w.walkGroups[a.walk]={axis:'x',fixedZ:z,pos:x,min:x-1.36,max:x+1.36,dir:x>0?-1:1,speed:1.05};
   }else if(a.walk){
    Object.assign(w.walkGroups[a.walk],{axis:'x',fixedZ:z,min:x-.26,max:x+.26,pos:x});
    a.off=a.lateral=0;
@@ -66,12 +62,6 @@ export function buildWatch(scene){
   const map=new T.CanvasTexture(a);map.colorSpace=T.SRGBColorSpace;
   const mesh=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}));mesh.position.set(x,y,z);scene.add(mesh);
  }
- function vehicle(x,z,i){
-  const car=fleetVehicle({},[0x435862,0x933f36,0xd2b994,0x496378][i%4],i);
-  car.position.set(x,.04,z);car.rotation.y=i%2?Math.PI:0;scene.add(car);
-  box(x,.037,z,1.98,.015,4.53,0x373a3a);
-  boxes.push({x,y:0,z,hw:.93,h:1.05,hd:2.2});
- }
  if(street){
   for(const s of [-1,1]){
 
@@ -89,7 +79,7 @@ export function buildWatch(scene){
    for(let j=-2;j<=2;j++)box(x+j*.45,.48,z+1.31,.032,.88,.035,steel);
    box(x,.91,z+1.04,2.28,.08,.57,0xb0a383);
   }
-  vehicle(-2,-15,0);vehicle(4,-35,1);vehicle(-6,-27,3);vehicle(1,-52,2);
+
   sign('ORCHARD ROAD   →',-10,3.2,-16,5,.7,'#156958');
  }else{
   // Architecture belongs to the native shell. Only glass and movable

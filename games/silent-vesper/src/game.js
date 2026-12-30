@@ -1,6 +1,6 @@
 import {fleetVehicle} from './sg-cars.js?v=drive1';
 import {dress} from './fabric.js?v=sv182';
-import {reliefPlan,updateRelief} from './sniper-relief.js?v=sv182';
+import {reliefPlan,updateRelief,meetBroker,stepMeeting} from './sniper-relief.js?v=sv183';
 import {assignPedestrians,fadePedestrian,stepPedestrian,pavementEscape} from './pedestrians.js?v=sv178';
 import {stageOpeningCover,stepOpeningHold} from './opening-cover.js?v=sv133';
 import {rivals,rivalAction,warningRGB} from './battle.js?v=sv112';
@@ -2382,6 +2382,7 @@ function loadWave(wave, opts) {
     if (ch.role === 'contract') ch.aimT = 1e9;
   }
   assignPedestrians(wave,S.chars);
+  if(wave.watch==='street')meetBroker(S.chars);
   // Ground-clamp sniper actors to their platform: elevated spots keep their
   // balcony/window/bridge height, avenue sidewalk spots sit on the kerb plane,
   // and negative/undefined ground positions can never sink a rig into the road.
@@ -2400,7 +2401,7 @@ function loadWave(wave, opts) {
       }
     }
   }
-  if(areaMode==='sniper'&&wave.location==='avenue'){
+  if(areaMode==='sniper'&&!wave.watch&&wave.location==='avenue'){
     // A sidewalk pedestrian starts at the real access stairs, making upward
     // trips visible even in contracts with no civilian spawned on the bridge.
     const c=S.chars.find(c=>c.role==='civilian'&&!c.walk&&!(c.y>.55)&&c.pose!=='sit'&&!c.socialPartner);
@@ -3010,6 +3011,9 @@ function isAmbientCivilian(c) {
   return (c.role==='civilian'||c.role==='contract')&&!c.escaping&&!c.escaped&&!c.contractRun&&!(c.panicT>0)&&!c.down;
 }
 function stepCivilianLoiter(c,dt) {
+  if(c.meeting&&isAmbientCivilian(c)&&!S.waveShot){
+    stepMeeting(c,S.waveT);return;
+  }
   if(c.ped){
     if(isAmbientCivilian(c)&&S.phase==='playing'&&!c.fleeRequest)stepPedestrian(c,dt,S.chars);
     return;
@@ -7354,7 +7358,7 @@ function renderTargets() {
     ui.contractLine.textContent=wave.arcadeLayout.areas[S.road?.idx||0].name;
     return;
   }
-  if(S.reliefTitle){
+  if(S.reliefTitle&&!S.relief.street){
     ui.contractLine.textContent=S.reliefTitle+' · '+(S.relief.street?'SUV reinforcements':'Rooftop reinforcements');
     return;
   }
