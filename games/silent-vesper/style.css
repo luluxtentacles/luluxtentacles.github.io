@@ -851,3 +851,8 @@ header .rite { color: var(--dim); font-style: italic; margin: 0 0 1.3rem; max-wi
 .route-btn[hidden] { display: none !important; }
 
 .contract-entry{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem;flex:0 0 100%;}
+
+#boot-progress{width:min(22rem,80%);height:.55rem;accent-color:#73deca;display:block;margin:.65rem auto .2rem}
+#boot-progress[hidden]{display:none}
+.contract-entry .clue{display:inline-flex;align-items:center;gap:.38em}
+.contract-line .clue .swatch{display:inline-block;box-sizing:border-box;width:1.12em;height:1.12em;min-width:10px;min-height:10px;border:1px solid #eee9dc;border-radius:2px;box-shadow:0 0 0 1px #10131a;flex:none}

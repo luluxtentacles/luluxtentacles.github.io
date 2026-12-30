@@ -102,9 +102,9 @@ export function describeAppearance(cast) {
   const head=cast.hair58?[cast.hair58+" hair",cast.tint58||({brown:"#52362c",grey:"#aaa",blonde:"#d5b885",black:"#211e20",dark:"#272223"})[cast.baseHair]]:headHair[cast.rocketbox];
   if(cast.fullBody&&outfits[cast.rocketbox]){
     const [garmentName,colour]=outfits[cast.rocketbox];
-    const outfit=cast.field?cast.field+' uniform':garmentName;
+    const outfit=cast.field?cast.field+' uniform':cast.fabric||garmentName;
     const hair=cast.rocketbox==='Business_Male_07'?'bald':/^(Military_|Pilot_|Police_Male_04|Male_Adult_15)/.test(cast.rocketbox)?'':head?.[0]||'';
-    return {gender,hair,garment:outfit,hairHex:hair&&hair!=='bald'?head?.[1]:null,clothingHex:cast.fieldHex||colour,label:gender+' · '+[hair,outfit].filter(Boolean).join(', ')};
+    return {gender,hair,garment:outfit,hairHex:hair&&hair!=='bald'?head?.[1]:null,clothingHex:cast.fieldHex||cast.fabricHex||colour,label:gender+' · '+[hair,outfit].filter(Boolean).join(', ')};
   }
   if(head)return {gender,hair:head[0],hairHex:head[1],garment,clothingHex:look.clothingTint||cast.jacketHex,
     label:gender+' · '+head[0]+', '+cast.jacket+' '+garment};

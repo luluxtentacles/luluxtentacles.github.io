@@ -1,3 +1,6 @@
+import {fleetVehicle} from './sg-cars.js?v=drive1';
+import {dress} from './fabric.js?v=sv182';
+import {reliefPlan,updateRelief} from './sniper-relief.js?v=sv182';
 import {assignPedestrians,fadePedestrian,stepPedestrian,pavementEscape} from './pedestrians.js?v=sv178';
 import {stageOpeningCover,stepOpeningHold} from './opening-cover.js?v=sv133';
 import {rivals,rivalAction,warningRGB} from './battle.js?v=sv112';
@@ -30,11 +33,11 @@ import {
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, CONTRACT_LEAVE_TIME, enemyWeaponKind, enemyFireMode, clamp, hashSeed, randomSeed, rankForScore,
 } from './config.js?v=sv176';
 import { difficultyRules, normalizeDifficulty, routeChoices } from './difficulty.js?v=sv107';
-import { aimPriority, eligibleAim, selectAimSlots, releaseAimSlot, chaseAimSeconds, aimHandoffDelay, stepAimHandoff, recordAimHandoff, arcadeThreatVisual } from './aim-budget.js?v=sv133';
+import { aimPriority, eligibleAim, selectAimSlots, releaseAimSlot, chaseAimSeconds, aimHandoffDelay, stepAimHandoff, recordAimHandoff, arcadeThreatVisual } from './aim-budget.js?v=sv182';
 import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv176';
 import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=deck2';
 import { rushViews, rushInFrame, rushDestinations, rushArrived, addHitStagger, markProximity, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv107';
-import { rocketCommander, isRocketActor, rocketLockSeconds, chasePeekFuse } from './aim-budget.js?v=sv133';
+import { rocketCommander, isRocketActor, rocketLockSeconds, chasePeekFuse } from './aim-budget.js?v=sv182';
 import { buildDestinationArrival, buildDeparture, arrivalPose, buildInsertionHelicopter } from './destination-arrival.js?v=sv171';
 import { aerialPose } from './aerial-flight.js?v=sv108';
 import { avenueWalkable, avenueStairPath, bridgeEscape, onAvenueBridge, sniperNavPath, sniperExitPortals, sniperExitPath } from './sniper-nav.js?v=sv107';
@@ -1511,7 +1514,7 @@ const preparedRigs = new WeakMap();
 function makeWaveRig(ch) {
   if (ch.role === 'car' || ch.mechanicalBoss) return null;
   const armed = ['enemy','boss','subboss','sniper'].includes(ch.role);
-  return createPersonRig(ch.cast, ch.height, {armed, weapon:ch.weapon, armourClass:ch.armourClass});
+  return dress(createPersonRig(ch.cast, ch.height, {armed, weapon:ch.weapon, armourClass:ch.armourClass}),[S.seedStr,ch.cast?.id,ch.tag,ch.x,ch.z].join("|"));
 }
 function* streamWave(contract, index, job = null) {
   const wave = contract.waves[index], locId = wave.location || contract.location;
@@ -1640,8 +1643,10 @@ function pumpStagePreload(frameStarted) {
   const waves = job.contract?.waves?.length || 1;
   const pct = Math.round(Math.max(0, Math.min(1, job.progress || 0)) * 100);
   const area = Math.min(waves, Math.floor((job.progress || 0) * waves) + 1);
-  if (ui?.startBtn) ui.startBtn.textContent = `preparing ${pct}%`;
-  bootStatus(`Preparing chapter ${job.index + 1} · area ${area}/${waves} · ${pct}%`);
+  const shown=job.initial?85+Math.floor(.15*pct):pct;
+  const meter=document.getElementById('boot-progress');if(meter)meter.value=shown;
+  if(ui?.startBtn)ui.startBtn.textContent=(job.initial?'loading ':'preparing ')+shown+'%';
+  bootStatus(`Preparing chapter ${job.index + 1} · area ${area}/${waves}`);
   if (job.done) {
     prepareStageLayout(job.contract, job);
     try {
@@ -2320,7 +2325,9 @@ function loadWave(wave, opts) {
 
   const warmRigs = preparedRigs.get(wave);
   preparedRigs.delete(wave);
-  S.chars = wave.chars.map((ch,actorIndex) => {
+  S.relief=reliefPlan(wave);S.reliefTitle=null;
+  if(wave.watch&&scene.fog)scene.background=scene.fog.color.clone();
+  S.chars = wave.chars.concat(S.relief?.actors||[]).map((ch,actorIndex) => {
     const vest=false; // explosive runners retired; retain armed shotgun role
     const armed = ch.role === 'enemy' || ch.role === 'boss' || ch.role === 'subboss' || ch.role === 'sniper';
     const modelH = ch.height;
@@ -2367,7 +2374,7 @@ function loadWave(wave, opts) {
     if (car) { initChaseDurability(mapped); mapped.carMesh = buildChaseCar(mapped, S.crowdGroup, !!wave.sgFlight); syncChaseCar(mapped); }
     if(ch.mountedGunner||ch.rocketChaseBoss){mapped.maxHp=chaseDurability(true).commander;mapped.hp=mapped.maxHp;}
     if(ch.carGunner){mapped.hidden=true;if(mapped.rig)mapped.rig.root.visible=false;}
-    if(ch.roofReserve){mapped.pendingRoof=true;mapped.hidden=true;if(mapped.rig)mapped.rig.root.visible=false;}
+    if(ch.roofReserve||ch.relief!=null){mapped.pendingRoof=true;mapped.hidden=true;if(mapped.rig)mapped.rig.root.visible=false;}
     if (ch.chaseReserve) {mapped.pendingChase=true;mapped.hidden=true;if(mapped.rig)mapped.rig.root.visible=false;if(mapped.carMesh)mapped.carMesh.visible=false;}
     return mapped;
   });
@@ -7347,6 +7354,10 @@ function renderTargets() {
     ui.contractLine.textContent=wave.arcadeLayout.areas[S.road?.idx||0].name;
     return;
   }
+  if(S.reliefTitle){
+    ui.contractLine.textContent=S.reliefTitle+' · '+(S.relief.street?'SUV reinforcements':'Rooftop reinforcements');
+    return;
+  }
   const targets=(wave.targetsInfo||[]).filter(t=>t.contract);
   if(!targets.length){ui.contractLine.innerHTML='<span class="ttext dim">no contract this area &mdash; clear the zone</span>';return;}
   ui.contractLine.innerHTML=targets.map(t=>{
@@ -7354,7 +7365,11 @@ function renderTargets() {
     const title=ch?.escaped?'contract escaped':(!ch||ch.down)?'contract eliminated':t.name;
     // Imported missions can carry a label from before the rig was fitted.
     const appearance=describeAppearance(ch?.rig?.fittedCast || ch?.cast || t.cast);
-    return '<span class="contract-entry">'+(appearance.hairHex?`<i class="swatch" style="background:${appearance.hairHex}"></i>`:'')+`<i class="swatch" style="background:${appearance.clothingHex}"></i><span class="ttext">${title} &middot; ${appearance.label}</span><span class="tplace">${t.place}</span></span>`;
+    const chip=(hex,name)=>hex?`<i class="swatch" title="${name}" aria-label="${name}" style="background:${hex}"></i>`:'';
+    const clothes=appearance.label.slice(appearance.gender.length+3+(appearance.hair?appearance.hair.length+2:0));
+    return `<span class="contract-entry"><span class="ttext">${title} · ${appearance.gender}</span>
+      ${appearance.hair?`<span class="ttext clue">${chip(appearance.hairHex,'Hair colour')}${appearance.hair}</span>`:''}
+      <span class="ttext clue">${chip(appearance.clothingHex,'Clothing colour')}${clothes}</span><span class="tplace">${t.place}</span></span>`;
   }).join('');
 
 }
@@ -7613,6 +7628,9 @@ function update(dt) {
     S.pointer.y = clamp(S.pointer.y, 2, S.cssH - 2);
   }
 
+  const previousSector=S.reliefTitle;
+  updateRelief(S,dt,spawnVcopHeli,DANGER_LEAD,fleetVehicle);
+  if(previousSector!==S.reliefTitle)renderTargets();
   let roll = 0;
   if (S.rail) {
     const r = S.rail;
@@ -9379,6 +9397,7 @@ function frame(ts) {
 function bootStatus(message) {
   const el = document.getElementById('boot-status');
   if (el) el.textContent = message;
+  if(!message){const meter=document.getElementById('boot-progress');if(meter)meter.hidden=true}
 }
 function showBootFailure(message, err) {
   console.error(message, err);
@@ -9392,10 +9411,12 @@ function showBootFailure(message, err) {
     button.onclick = () => location.reload();
   }
 }
-function startSelectedStage(index) {
+function startSelectedStage(index,initial=false) {
   setPhase('loading');
   ui.startBtn.disabled = true;
-  ui.startBtn.textContent = 'preparing 0%';
+  const progress=document.getElementById('boot-progress');
+  if(progress){progress.hidden=false;progress.value=initial?85:0}
+  ui.startBtn.textContent=initial?'loading 85%':'preparing 0%';
   bootStatus('Preparing the stage and its areas…');
   cancelSharedStage();
   streamJob = null;
@@ -9415,7 +9436,7 @@ function startSelectedStage(index) {
     } catch (err) { showBootFailure('Could not prepare this area.', err); }
     return;
   }
-  stagePreload = { index: stageIndex, contract, done: false, progress: 0, work: null };
+  stagePreload = { initial,index: stageIndex, contract, done: false, progress: 0, work: null };
 }
 let glasshouse = null;
 async function init() {
@@ -9597,7 +9618,17 @@ async function init() {
     composerW = null; composerL = null; renderPassW = null; renderPassL = null; bloomW = null; bloomL = null;
   }
 
-  if (document.body.dataset.mission === 'glasshouse') glasshouse = await import('./glasshouse.js?v=2');
+  const mission=document.body.dataset.mission==='glasshouse';
+  const instant=autoPlay||mission;
+  const progress=document.getElementById('boot-progress');
+  window.stopBootCount?.();
+  const loading=(value,text)=>{
+    if(progress){progress.hidden=false;progress.value=value}
+    ui.startBtn.textContent='loading '+Math.floor(value)+'%';
+    bootStatus(text);
+  };
+  loading(8,'Loading cast and equipment…');
+  const missionReady=mission?import('./glasshouse.js?v=2').then(m=>{glasshouse=m}):Promise.resolve();
   WORLD_SCENES = {};
   VCOP_SCENES = {};
   CHASE_SCENE = null; CHASE_SCENES={};
@@ -9608,9 +9639,8 @@ async function init() {
   bindEvents();
   resize();
 
-  syncStageSelect(S.seedStr, startAt);
   ui.startBtn.disabled = true;
-  ui.startBtn.textContent = 'loading the cast...';
+
   updateOverlay();
 
   if (ui.stageSelect) {
@@ -9629,22 +9659,24 @@ async function init() {
     await Promise.race([
       loadModels((done, total) => {
         if (!loadingCast) return;
-        ui.startBtn.textContent = 'loading ' + done + '/' + total;
-        bootStatus('Loading characters and equipment: ' + done + ' of ' + total);
+        loading(8+70*done/total,done===total?'Finishing environment…':'Cast and equipment · '+done+' / '+total);
       }),
       new Promise((_, reject) => { watchdog = setTimeout(() => reject(new Error('Asset loading timed out; check your connection')), 120000); }),
     ]);
-    await environmentArtReady;
+    loading(78,'Finishing environment…');
+    await Promise.all([environmentArtReady,missionReady]);
+    syncStageSelect(S.seedStr,startAt);
+    loading(instant?85:100,'Ready');
     S.ready = true;
     S.waveIdx = 0;
-    setPhase('intro');
-    ui.startBtn.disabled = false;
-    ui.startBtn.textContent = 'begin the watch';
-    bootStatus('');
+    if(!instant){
+      setPhase('intro');ui.startBtn.disabled=false;
+      ui.startBtn.textContent='begin the watch';bootStatus('');
+    }
     // The modular pursuit car requires no additional download.
     void loadChaseModel();
     requestAnimationFrame(frame);
-    if (autoPlay || glasshouse) startSelectedStage(startAt);
+    if (instant) startSelectedStage(startAt,true);
   } catch (err) {
     showBootFailure('Could not load the cast.', err);
   } finally {

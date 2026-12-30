@@ -12,8 +12,9 @@ for(const [mode,min,max] of [['chase',2,4],['vcop',1,2],['sniper',0,0]]){
   assert.equal(recordAimHandoff(max,mode,()=>0),max,'multiple completed shots cannot shorten the wait');
   const a=Array.from({length:6},(_,i)=>({id:i,isTarget:true,role:'enemy',sceneReady:true,roadGroup:0,aimT:4}));
   const ctx={mode,difficulty:'normal',dangerLead:6,awake:true,section:0};
-  assert.equal(selectAimSlots(a,ctx,.1).length,3);
-  const prev=a.slice(0,3);releaseAimSlot(prev[0]);prev[0].aimWait=5;
+  const cap=mode==='sniper'?2:3;
+  assert.equal(selectAimSlots(a,ctx,.1).length,cap);
+  const prev=a.slice(0,cap);releaseAimSlot(prev[0]);prev[0].aimWait=5;
   let wait=recordAimHandoff(0,mode,()=>.5);
   if(wait>0){
     while(wait>0){
@@ -25,7 +26,7 @@ for(const [mode,min,max] of [['chase',2,4],['vcop',1,2],['sniper',0,0]]){
   }
   a.push({id:'boss',isTarget:true,role:'boss',sceneReady:true,roadGroup:0,aimT:4});
   const resumed=selectAimSlots(a,{...ctx,handoffWait:wait},.05);
-  assert.equal(resumed.length,3);assert.ok(resumed.some(c=>c.role==='boss'));
+  assert.equal(resumed.length,cap);assert.ok(resumed.some(c=>c.role==='boss'));
 }
 let rayChecks=0,legs=0;
 const geometryKinds=new Set(),routeShapes=new Set();

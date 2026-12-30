@@ -13,8 +13,8 @@ for(const [difficulty,rule] of Object.entries(DIFFICULTIES)){
     const shotgun=actor('shotgun',{shotgunner:true,rushClose:true});
     const pending=actor('pending',{pendingChase:true});
     actors.push(shotgun,pending);
-    // Sniper sections keep a floor of three simultaneous aim slots.
-    const maxAim=mode==='sniper'?Math.max(3,rule.maxAim):rule.maxAim;
+    // Easy and Normal sniper sections have at most two simultaneous aim slots.
+    const maxAim=mode==='sniper'&&difficulty==='normal'?2:rule.maxAim;
     let selected=selectAimSlots(actors,ctx,.1);
     assert.equal(selected.length,maxAim);
     actors.push(boss);
