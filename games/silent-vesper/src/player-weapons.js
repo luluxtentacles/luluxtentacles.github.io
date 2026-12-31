@@ -2,8 +2,8 @@
 export const PLAYER_WEAPONS = {
   pistol: {label:'Pistol', interval:0, damage:1},
   // SMG fires 2-damage rounds; projectileDamage doubles that to 4 on headshots.
-  smg: {label:'SMG', interval:1/6, damage:2, recoil:.25, special:true},
-  shotgun: {label:'Shotgun', interval:.5, damage:.5, pellets:10, special:true},
+  smg: {label:'SMG', interval:1/12, damage:2, recoil:.25, special:true},
+  shotgun: {label:'Shotgun', interval:.25, damage:.5, pellets:10, special:true},
   rifle: {label:'Rifle', interval:0, damage:1},
   machinegun:{label:'Door gun',interval:.105,damage:1,recoil:.19,mounted:true}
 };

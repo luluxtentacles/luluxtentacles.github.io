@@ -3,6 +3,9 @@
 These rules apply to every new area and every revision, including test scenes and transitions. They take precedence over the historical notes below. Pull the latest remote changes before editing. Preserve concurrent work and publish tested changes to GitHub for playtesting.
 
 ## ION exits and vehicle encounters
+- The roof route continues through rooftop sniping, helicopter gun duty and insertion. The B3 pursuit leads to Orchard Crosswalk, helicopter pickup and insertion. Switch distant locations under a black fade.
+- Check rotated vehicle footprints on every chase frame, including the player and convoy. Keep boarding doors closed during pursuit.
+- VCOP soldiers lose one base HP (minimum one) and receive two silver armour points. Headshots bypass armour. Keep one recurring commander throughout the ION climb. Breaking five armour triggers a scoring-only retreat until the final lift fight with ten armour and twenty HP.
 
 - After ION Art on L4, offer the roof and B3 car park before starting the lift. Preserve the campaign score and health. B3 leads down the steps, through the open passenger door and into the convoy pursuit.
 - Route incoming VCOP reserves along the next playable connector when feasible. Follow each landing and inclined segment in reverse, then use a clear approach to free cover. Keep the existing shop entries and simultaneous enemy limits.

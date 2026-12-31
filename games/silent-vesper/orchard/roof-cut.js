@@ -41,6 +41,9 @@ export function cutAccess(mesh){
   }
  }
  if(out.length===index.length&&!extra[0].length)return;
+ // Crosswalk may already have uploaded this block. Release the old GPU
+ // buffers before growing the attributes for the new roof edges.
+ g.dispose?.();
  attrs.forEach((attr,n)=>{
   const next=new attr.array.constructor(attr.array.length+extra[n].length);
   next.set(attr.array);next.set(extra[n],attr.array.length);

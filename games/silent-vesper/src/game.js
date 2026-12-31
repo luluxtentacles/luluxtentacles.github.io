@@ -1,4 +1,5 @@
-import {driveTraffic} from './road-traffic.js?v=sv189';
+import {stageCommander,fitVcopProtection,strikeVcop} from './ion-command.js?v=sv190';
+import {driveTraffic} from './road-traffic.js?v=sv190';
 import {shotLimit,countShot,commanderHit,breakBossPlate,fitHelmet} from './fire-cycle.js?v=sv189';
 import {ammoCover} from './ammo-cover.js?v=sv186';
 import {entryDepth,approaches,rearFirst,assignRearPosts} from './entry-path.js?v=sv184';
@@ -46,7 +47,7 @@ import { buildDestinationArrival, buildDeparture, arrivalPose, buildInsertionHel
 import { aerialPose } from './aerial-flight.js?v=sv108';
 import { avenueWalkable, avenueStairPath, bridgeEscape, onAvenueBridge, sniperNavPath, sniperExitPortals, sniperExitPath } from './sniper-nav.js?v=sv107';
 import {railHeading,sampleHeading,railProgress,railTravelDuration,carStopProgress,pullAway} from './rail-motion.js?v=sv108';
-import { PLAYER_WEAPONS, ammoDrop, pelletPattern, weaponForArea, canSwitchWeapon, ammoRewardKey, projectileDamage } from './player-weapons.js?v=sv107';
+import { PLAYER_WEAPONS, ammoDrop, pelletPattern, weaponForArea, canSwitchWeapon, ammoRewardKey, projectileDamage } from './player-weapons.js?v=sv190';
 import { reportSamples, reportWav } from './player-report.js?v=sv107';
 import { touchAimPoint, touchPress, touchRelease, touchOffset, TOUCH_OFFSET_DEFAULT } from './touch-controls.js?v=sv107';
 import { solveArm, poseRappelGrip, poseHostageGrip } from './weapons.js?v=sv108';
@@ -57,7 +58,7 @@ import { detectQualityTier, qualityCaps } from './quality-tier.js?v=sv176';
 import { buildLocationSteps } from './world-builders.js?v=sv176';
 import { buildVcopStageSteps } from './vcop-stage.js?v=sv176';
 import { buildChaseStageSteps, chaseRoadPose } from './chase-stage.js?v=sv170';
-import { createUrbanVehicle } from './vehicle-art.js?v=sv162';
+import { createUrbanVehicle } from './vehicle-art.js?v=sv190';
 import { chaseDurability, initChaseDurability, damageChaseHealth, canRetreatConvoy, CONVOY_PHASES } from './chase-damage.js?v=sv107';
 import { seatDriver, loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart, beginConvoyRetreat } from './chase.js?v=sv170';
 import {streetSightScreens} from './vcop-connectors.js?v=sv107';
@@ -623,7 +624,7 @@ function bossRoutePoints(fromX, fromY, fromZ, toX, toY, toZ) {
 // Hits during the run or while hidden do not start a second chained shift.
 function beginBossCoverShift(ch) {
   if(ch.openingHidden)return false;
-  if (!ch || ch.role !== 'boss' || !(ch.bossBattle||ch.rpgBoss) || ch.down || ch.escaped || ch.bossRetreating) return false;
+  if (!ch || ch.role !== 'boss' || !(ch.bossBattle||ch.rpgBoss||ch.ionBoss) || ch.down || ch.escaped || ch.bossRetreating) return false;
   if (ch.bossMove || (ch.bossNavAfter||0)>S.clock) return false;
   if (!(ch.coverState === 'exposed' || (ch.coverState === 'cover' && ch.popUp && !ch.hidden))) return false;
   const covers = Array.isArray(ch.bossCovers) ? ch.bossCovers : null;
@@ -1473,6 +1474,13 @@ function ensureWorldScene(locId){
   do{step=work.next();}while(!step.done);return step.value;
 }
 function* ensureWorldSceneSteps(locId) {
+  if(locId==='crossway'){
+    if(!WORLD_SCENES.crossway){
+      const scene=new THREE.Scene();
+      WORLD_SCENES.crossway={scene,...glasshouse.buildCrossway(scene)};
+    }
+    return WORLD_SCENES.crossway;
+  }
   const id = (locId==='glasshouse' && glasshouse) || LOCATIONS[locId] ? locId : 'avenue';
   if (!WORLD_SCENES[id]) {
     const sc = new THREE.Scene();
@@ -1546,7 +1554,7 @@ function* streamWave(contract, index, job = null) {
   } else if(wave.mode==='chase'){
     entry=yield* ensureChaseSceneSteps(!!wave.forwardChase,true);
   } else if(!wave.mechanicalEncounter){
-    entry=yield* ensureWorldSceneSteps(locId);
+    entry=yield* ensureWorldSceneSteps(wave.crossway?'crossway':locId);
   } else {
     yield;
     entry = prepareWaveEntry(contract, index);
@@ -1661,7 +1669,7 @@ function pumpStagePreload(frameStarted) {
   const waves = job.contract?.waves?.length || 1;
   const pct = Math.round(Math.max(0, Math.min(1, job.progress || 0)) * 100);
   const area = Math.min(waves, Math.floor((job.progress || 0) * waves) + 1);
-  const shown=job.initial?85+Math.floor(.15*pct):pct;
+  const shown=Math.min(98,job.initial?85+Math.floor(.13*pct):Math.floor(.98*pct));
   const meter=document.getElementById('boot-progress');if(meter)meter.value=shown;
   if(ui?.startBtn)ui.startBtn.textContent=(job.initial?'loading ':'preparing ')+shown+'%';
   bootStatus(`Preparing chapter ${job.index + 1} · area ${area}/${waves}`);
@@ -1669,8 +1677,9 @@ function pumpStagePreload(frameStarted) {
     prepareStageLayout(job.contract, job);
     try {
       beginRun(S.seedStr, job.index, job.contract);
-      if (ui?.startBtn) { ui.startBtn.disabled = false; ui.startBtn.textContent = 'begin the watch'; }
-      bootStatus('');
+      const resume=S.phase;
+      setPhase('loading');bootStatus('Warming the gameplay camera…');
+      S.warmup={resume,frames:0};
     } catch (err) { showBootFailure('Could not prepare this area.', err); }
   }
 }
@@ -1756,8 +1765,9 @@ function applyLocation(locId, wave) {
   scopeCam.position.copy(CAM_V);
   scopeCam.lookAt(LOOK_V);
   scopeCam.updateMatrixWorld(true);
-  const entry = machineEntry || (chaseMode ? CHASE_SCENE : ((S.arcadeView || wave?.missionLayout) ? VCOP_SCENES[locId] : ensureWorldScene(locId)));
+  const entry = machineEntry || (chaseMode ? CHASE_SCENE : ((S.arcadeView || wave?.missionLayout) ? VCOP_SCENES[locId] : ensureWorldScene(wave?.crossway?'crossway':locId)));
   scene = entry.scene;
+  if(wave?.crossway)glasshouse.bindCrossway(scene);
   if(wave?.sgFlight)glasshouse.mountFlight(scene,wave);
   else prepareEnvironmentSky(scene,wave,locId);
   worldRef = { decor: entry.decor, updaters: entry.updaters || [] };
@@ -1967,7 +1977,7 @@ function buildPlayerCoverGroup(cfg,forwardChase=false) {
   if(cfg.kind==='car'){
     // Player occupies the rear passenger seat. The cabin is never faded;
     // the camera physically leans past the open side window.
-    const vehicle=createUrbanVehicle({color:0x304d61,variant:1,player:true,openSide:forwardChase?1:-1});
+    const vehicle=createUrbanVehicle({color:0x304d61,variant:1,player:true,openSide:0});
     vehicle.position.set(.54,0,forwardChase?.62:-.62);vehicle.rotation.y=forwardChase?Math.PI:0;
     const driver=createPersonRig(CAST[1],1.72,{armed:false});
     if(driver)seatDriver(vehicle,driver);
@@ -2439,8 +2449,12 @@ function loadWave(wave, opts) {
     for (const ch of S.chars) {
       if (!ch.isTarget || ch.mechanicalBoss || ch.role === 'contract' || (ch.role === 'boss' && ch.bossBattle)) continue;
       const hp = ch.vest?2:ch.shotgunner ? SHOTGUN_RUSHER_HP : ch.rocketTrooper ? ROCKET_TROOPER_HP : ch.role === 'boss' || ch.role === 'subboss' ? 5 : (ch.maxHp??ch.hp??3);
-      ch.maxHp = hp;
-      ch.hp = hp;
+      if(ch.rpgBoss){ch.maxHp=ch.hp=hp;continue}
+      fitVcopProtection(ch,hp);
+      if(ch.ionBoss){
+        ch.bossCovers=vcopBossPhaseCoverSet(wave,ch.arcadeScene).filter(v=>!wave.arcadeLayout.enemySpots.some(o=>o.shared&&o.x===v.x&&o.z===v.z));
+        ch.bossShootTime=VCOP_BOSS_AIM;ch.bossCoverIdx=0;
+      }
     }
     for (const ch of aimTargets) {
       ch.aimT = VCOP_SHOOT_TIME;
@@ -3806,7 +3820,7 @@ function stepAreaMode(dt) {
         if(!elevatedVcopGuard(ch)&&Math.random()<.38){ch.aimWait=.9+Math.random()*1.5;duckIntoCover(ch,ch.aimWait);continue;}
       }
     }
-    if (ch.role === 'boss' && ch.bossBattle && (ch.bossWaitingClear || ch.bossRetreating)) continue;
+    if (ch.ionBoss&&ch.bossRetreating||ch.role === 'boss' && ch.bossBattle && (ch.bossWaitingClear || ch.bossRetreating)) continue;
     if(ch.pendingRoof||ch.roofEntering||ch.staggerT>0&&ch.vaultPhase==null)continue;
     if(!preparing&&vcop&&ch.role==='boss'&&ch.bossBattle&&!ch.hidden&&!ch.bossMove&&ch.popUp&&!enemySeesPlayer(ch)){ch.blockedBossT=(ch.blockedBossT||0)+dt;if(ch.blockedBossT>1){beginBossCoverShift(ch);ch.blockedBossT=0;}}else if(!ch.rpgBoss)ch.blockedBossT=0;
     if(ch.shotgunner&&!ch.vcopEntering&&!ch.returning){if(!preparing&&!ch.down&&!ch.escaped&&ch.sceneReady&&ch.roadGroup===roadIdx)stepShotgunRusher(ch,dt);continue;}
@@ -4150,7 +4164,7 @@ function vcopFleePlan(c, gx, gz, lay) {
 }
 function sniperFleePlan(c, gx, gz) {
   if(c.ped?.street)return pavementEscape(c,gz);
-  if(S.wave?.location==='glasshouse'&&c.z<0)return {path:glasshouse.officePath(c,true),mode:'door'};
+  if(S.wave?.location==='glasshouse'&&c.z<0)return {path:(S.wave.crossway?glasshouse.crossEscape:glasshouse.officePath)(c,true),mode:'door'};
   const locId=S.wave?.location,loc=LOCATIONS[locId]||{},portals=sniperExitPortals(locId,loc.routes||[]);
   const stairs=(c.y||0)>.55?bridgeEscape(locId,c):null;
   if(stairs){c.stairPatrol=null;const last=stairs.at(-1),rest=sniperExitPath(last,portals,gx,gz);return {path:rest.length?stairs.concat(rest.slice(1)):stairs,mode:rest.length?'door':'platform'};}
@@ -4241,7 +4255,7 @@ function shelterContract(ch,relocate=false){
   const start={x:ch.x,y:ch.y||0,z:ch.z};
   const allowed=p=>S.wave.location!=='avenue'||start.y>.55||(avenueWalkable(p)&&Math.sign(p.x)===Math.sign(start.x));
   const occupied=p=>(relocate&&Math.hypot(p.x-start.x,p.z-start.z)<1.8)||S.chars.some(c=>c!==ch&&!c.down&&Math.hypot(c.x-p.x,c.z-p.z)<.62&&Math.abs((c.y||0)-p.y)<.7);
-  const result=S.wave.watch?glasshouse.watchShelter(ch,occupied):S.wave.location==='glasshouse'?{path:glasshouse.officePath(ch)}:shelterRoute(start,CAM_V,S.losBoxes||[],allowed,(a,b)=>sniperNavPath(S.wave.location,a,b),occupied);
+  const result=S.wave.watch?(S.wave.crossway?glasshouse.crossShelter:glasshouse.watchShelter)(ch,occupied):S.wave.location==='glasshouse'?{path:glasshouse.officePath(ch)}:shelterRoute(start,CAM_V,S.losBoxes||[],allowed,(a,b)=>sniperNavPath(S.wave.location,a,b),occupied);
   const route=result?.path;
   // High kiosks require a lateral peek even when the actor stands upright.
   if(result?.box&&route?.length){
@@ -4477,6 +4491,17 @@ function holdVcopBossForRoom(ch, left) {
 // A defeated VCOP boss falls back to the next rail section instead of dying.
 // The road transition starts only once the current room is cleared; the boss
 // runs ahead while the camera follows, and the next phase arms on arrival.
+function withdrawCommander(ch){
+  const L=S.wave.arcadeLayout,t=L.transitions[ch.roadGroup];
+  const start={x:ch.x,y:ch.y||0,z:ch.z};
+  const path=planVcopVaultPath(L,start,t.exit,vcopNavExtras())||planVcopPath(L,start,t.exit,[])||[start,t.exit];
+  const route=[...path,...(t.via||[]),t.entry];
+  ch.bossRetreatMove=pathMove(route,1);
+  ch.bossRetreatMove.dur=ch.bossRetreatMove.len/6;
+  releaseAimSlot(ch);
+  Object.assign(ch,{bossRetreating:true,bossMove:null,coverMotion:null,hidden:false,popUp:true,
+    coverK:0,coverState:'run',inDanger:false,aimWait:1e6,reactT:0,runT:0});
+}
 function startVcopBossRetreat(ch) {
   const r = S.road;
   const w = S.wave;
@@ -5081,8 +5106,8 @@ function chooseRoute(route) {
     const index=S.waveIdx+1;
     if(route==='intercept'){
       cancelRailPrep();streamJob=null;
-      releasePreparedOutside(S.contract,[]);
       glasshouse.chooseGarage(S.contract,index,S.wave.difficulty||S.difficulty);
+      stagePreload=null;releasePreparedOutside(S.contract,[]);
     }
     S.routeOptions=[];
     startRail(index,{});updateHud();return;
@@ -5163,7 +5188,7 @@ function advanceAfterResolve() {
     // Never rebuild the entire rail synchronously in the click handler. A
     // failed/unsupported prebuild takes a short fade into the already-streamed
     // destination instead of freezing the main thread.
-    if(S.contract.waves[nextIdx]?.sgPickup||S.contract.waves[nextIdx]?.skyLift)startRail(nextIdx,{});
+    if(S.contract.waves[nextIdx]?.cinematic||S.contract.waves[nextIdx]?.sgPickup||S.contract.waves[nextIdx]?.skyLift)startRail(nextIdx,{});
     else commitSafeRailFallback(nextIdx);
     return;
   }
@@ -5211,7 +5236,8 @@ function* buildRailSteps(nextIdx, opts) {
   if (!nextWave) return null;
   const toCam = new THREE.Vector3(nextWave.vantage.cam.x, nextWave.vantage.cam.y, nextWave.vantage.cam.z);
   const toLook = new THREE.Vector3(nextWave.vantage.look.x, nextWave.vantage.look.y, nextWave.vantage.look.z);
-  if(nextWave.sgPickup&&!opts.intro)return {sgPickup:true,nextIdx,toCam,toLook};
+  if(nextWave.cinematic&&!opts.intro)return {cinematic:nextWave.cinematic,nextIdx,toCam,toLook};
+  if(nextWave.sgPickup&&!opts.intro)return {sgPickup:true,crossPickup:nextWave.crossPickup,nextIdx,toCam,toLook};
   if(nextWave.garageExit&&!opts.intro)return {garageExit:true,nextIdx,toCam,toLook};
   if(nextWave.skyLift&&!opts.intro)return {skyLift:true,nextIdx,toCam,toLook};
   if (opts.intro || nextWave.location==='glasshouse') return {intro:true, nextIdx, toCam, toLook, opts};
@@ -5246,10 +5272,15 @@ function* buildRailSteps(nextIdx, opts) {
 // Apply a prepared rail descriptor. The heavy geometry already exists, so the
 // commit frame swaps state only — no stall at the click.
 function commitRailDescriptor(d) {
+  if(d.cinematic){
+    releasePeekInputs();clearEnemyTracers();
+    S.rail={...d,t:0,dur:3.6,mode:'cut',start:CAM_V.clone(),dir:LOOK_V.clone().sub(CAM_V).normalize(),fade:0};
+    S.transition=0;setPhase('playing');sfxRail();return;
+  }
   if(d.sgPickup){
     releasePeekInputs();clearEnemyTracers();
     const heli=buildInsertionHelicopter();scene.add(heli);
-    S.rail={...d,t:0,dur:8,mode:'pickup',heli,start:CAM_V.clone(),dir:LOOK_V.clone().sub(CAM_V).normalize(),fade:0,title:'ION SKY',sub:'Roof pickup'};
+    S.rail={...d,t:0,dur:8,mode:'pickup',heli,start:CAM_V.clone(),dir:LOOK_V.clone().sub(CAM_V).normalize(),fade:0,title:d.crossPickup?'ORCHARD CROSSWALK':'ION SKY',sub:'Roof pickup'};
     S.transition=0;setPhase('playing');sfxRail();return;
   }
   if(d.garageExit){
@@ -6888,7 +6919,16 @@ function resolveShot(){
       S.comboHits = (S.comboId === ch.id && S.comboT > 0) ? S.comboHits + 1 : 1;
       S.comboId = ch.id;
       S.comboT = 2.6;
-      ch.hp = hp - (hit.damage??1);
+      if(ch.armorMax){
+        const impact=strikeVcop(ch,hit.damage??1,hit.head);
+        if(impact==='withdraw'||impact==='retreat'){
+          const pts=impact==='withdraw'?150:10;
+          hitAnyTarget=true;S.hits++;S.score+=pts;S.mark=1;
+          addPopup(sc.x,sc.y-16,(pts===150?'FALLING BACK +':'RETREAT +')+pts,'good',.85);
+          if(impact==='withdraw')withdrawCommander(ch);
+          continue;
+        }
+      }else ch.hp = hp - (hit.damage??1);
       ch.kick = 1;
       ch.flinch = 1;
       ch.flinchSide = (S.comboHits % 2 === 0) ? 1 : -1;
@@ -7698,7 +7738,7 @@ function updateTimeBar() {
       }
     }
     if (S.wave.mode && S.wave.mode !== 'sniper') {
-      const rival=S.chars.find(c=>c.rival&&!c.down);
+      const rival=S.chars.find(c=>c.rival&&!c.ionBoss&&!c.down);
       const hint = S.wave.airConvoy||S.wave.airSniper||S.wave.roadGunship?S.wave.objectiveShort:rival?S.wave.bossName+' · '+rivals.find(r=>r.style===rival.rival).tell:S.wave.mountedGun?(S.wave.airborne.reverse?'AIR ESCAPE':'AIR PURSUIT')+' · HOLD FIRE · RELOAD IN COVER':S.wave.mechanicalEncounter?'TAP EDGES TO MOVE · CYAN ×2 · BREAK RED PODS':`VIRTUA COP \u00b7 section ${(S.road ? S.road.idx : 0) + 1}/${S.road ? S.road.stops.length : 3} \u00b7 crosshair \u00b7 close calls x1.5`;
       obj = obj ? hint + ' \u00b7 ' + obj : hint;
     }
@@ -7805,11 +7845,22 @@ function update(dt) {
     r.t += dt;
     const k = clamp(r.t / r.dur, 0, 1);
     let camPos, yawDir;
-    if(r.mode==='pickup'){
+    if(r.mode==='cut'){
+      const street=r.cinematic==='crossway';
+      r.fade=THREE.MathUtils.smoothstep(k,.19,.44)*(1-THREE.MathUtils.smoothstep(k,.58,.87));
+      if(k>=.5&&!r.switched){
+        S.waveIdx=r.nextIdx;loadWave(S.contract.waves[r.nextIdx],{keepClock:false});
+        S.rail=r;r.switched=true;
+      }
+      camPos=(r.switched?r.toCam:r.start).clone();
+      yawDir=r.switched?r.toLook.clone().sub(r.toCam):r.dir;
+      if(street&&r.switched)camPos.y-=1.3*(1-THREE.MathUtils.smoothstep(k,.5,1));
+    }else if(r.mode==='pickup'){
       const ease=(a,b)=>THREE.MathUtils.smoothstep(k,a,b);
       const land=ease(0,.46),board=ease(.44,.73),lift=ease(.74,1);
       const h=r.heli;
       h.position.set(-7+(1-land)*22,66.04+13*(1-land)+28*lift,144-16*(1-land)-21*lift);
+      if(r.crossPickup)h.position.set(-5+(1-land)*17,10.4+12*(1-land)+25*lift,44-16*(1-land)-16*lift);
       h.rotation.z=.08*Math.sin(land*Math.PI);h.rotation.x=-.12*lift;
       if(h.userData.rotor)h.userData.rotor.rotation.y+=dt*34;
       if(h.userData.tailRotor)h.userData.tailRotor.rotation.x+=dt*49;
@@ -7821,11 +7872,14 @@ function update(dt) {
       camPos=r.start.clone().lerp(seat,board);
       const face=h.position.clone().add(new THREE.Vector3(0,1.45,0)).sub(camPos).normalize();
       yawDir=r.dir.clone().lerp(face,ease(0,.23)).lerp(new THREE.Vector3(-1,-.16,0),ease(.54,.72)).normalize();
-      r.fade=ease(.94,1);
-      if(k>=1){
+      r.fade=ease(.79,.875)*(1-ease(.91,1));
+      if(k>=.89&&!r.switched){
         h.removeFromParent();S.waveIdx=r.nextIdx;
         loadWave(S.contract.waves[r.nextIdx],{keepClock:false});
-        S.rail=r;r.fade=0;camPos=r.toCam;yawDir=r.toLook.clone().sub(camPos).normalize();
+        S.rail=r;r.switched=true;
+      }
+      if(r.switched){
+        camPos=r.toCam.clone();yawDir=r.toLook.clone().sub(camPos).normalize();
       }
     }else if(r.mode==='garage'){
       const lift=Math.min(1,k/.56),walk=THREE.MathUtils.smoothstep(k,.435,.986);
@@ -7836,6 +7890,7 @@ function update(dt) {
         yawDir=new THREE.Vector3(0,0,1);
       }else{
         deck.doors(lift,true);
+        if(deck.car.userData.openDoor)deck.car.userData.openDoor.rotation.y=1.12*(1-THREE.MathUtils.smoothstep(walk,.97,1));
         camPos=deck.path.getPointAt(walk).add(deck.root.position);
         yawDir=new THREE.Vector3(0,-.36*Math.sin(Math.PI*Math.min(1,walk*1.5)),1);
         yawDir.x=.88*THREE.MathUtils.smoothstep(walk,.64,.92)*(1-THREE.MathUtils.smoothstep(walk,.92,1));
@@ -8198,6 +8253,7 @@ function update(dt) {
         const last = rm.pts[rm.pts.length - 1];
         p.x = last.x; p.y = last.y || 0; p.z = last.z;
         p.bossRetreatMove = null;
+        if(p.ionBoss){p.escaped=true;p.rig.root.visible=false;queueVcopReserveRelease(p.roadGroup);continue;}
         if (p.role === 'boss' && p.bossBattle && p.bossRetreating) {
           p.coverState = 'cover'; p.popUp = false; p.coverK = 1;
           p.y = Number.isFinite(p.coverY) ? p.coverY : (p.y || 0);
@@ -8643,6 +8699,14 @@ function update(dt) {
       }else{
         if(ch.rpgBoss){ch.aimT=ch.aimAgain=rocketLockSeconds(ch,'sniper');ch.aimWait=.35;if(shotFired&&ch.hasCover&&!beginBossCoverShift(ch))duckIntoCover(ch,.4);}
         else if(ch.mechanicalBoss){if(shotFired)ch.machineCycle=(ch.machineCycle||0)+1;ch.aimT=ch.aimAgain=ch.bossShootTime;ch.aimWait=ch.machineEncounter==='pursuit'?.55:.85;}
+        else if(ch.ionBoss){
+          resetVcopAim(ch,true);
+          if(shotFired){
+            ch.salvos++;
+            if(ch.rival==='pair'&&ch.salvos%2)ch.aimWait=.22;
+            else if(!beginBossCoverShift(ch))duckIntoCover(ch,.8);
+          }
+        }
         else if(ch.role==='boss'&&ch.bossBattle){
           resetBossAim(ch);
           if(shotFired&&ch.rival){
@@ -9266,6 +9330,11 @@ function drawFx() {
       g.fillRect(x0, y0, barW, barH);
       g.fillStyle = frac > 0.34 ? '#ffd166' : '#ff5a6a';
       g.fillRect(x0, y0, Math.max(frac > 0 ? 1 : 0, Math.round(barW * frac)), barH);
+      if(ch.armorMax&&ch.armor>0){
+        g.fillStyle='#c2ced9';g.fillRect(x0,y0,Math.ceil(barW*ch.armor/ch.armorMax),barH-1);
+        g.fillStyle='#556576';for(let j=1;j<ch.armor;j++)g.fillRect(x0+Math.floor(j*barW/ch.armorMax),y0,1,barH-1);
+      }
+      if(ch.ionBoss){g.font='bold 11px monospace';g.textAlign='center';g.fillStyle='#fff';g.fillText('COMMANDER',sx,y0-4);}
       g.fillStyle = 'rgba(255,255,255,0.55)';
       g.fillRect(x0, y0, Math.round(barW * frac), 1);
     }
@@ -9577,7 +9646,20 @@ function frame(ts) {
   lastTs = ts;
   // Do not compile and redraw a full 3-D preview behind the start menu.
   if (S.phase === 'loading') {
-    pumpStagePreload(performance.now());
+    if(S.warmup){
+      const warm=S.warmup;
+      try{
+        render();
+        const meter=document.getElementById('boot-progress');
+        if(meter)meter.value=99;
+        if(++warm.frames>=3){
+          rendererW.getContext().finish();
+          if(meter)meter.value=100;
+          S.warmup=null;lastTs=0;setPhase(warm.resume);
+          ui.startBtn.disabled=false;ui.startBtn.textContent='begin the watch';bootStatus('');
+        }
+      }catch(e){showBootFailure('Could not prepare the gameplay view.',e);return}
+    }else pumpStagePreload(performance.now());
     requestAnimationFrame(frame);
     return;
   }
@@ -9631,6 +9713,7 @@ function startSelectedStage(index,initial=false) {
   const contract = glasshouse ? glasshouse.contract(S.difficulty) : testScenarioForSeed(S.seedStr)
     ? makeTestContract(S.seedStr, 'a', S.difficulty)
     : makeStageContract(S.seed, stageIndex, 'a', S.difficulty);
+  for(const w of contract.waves)stageCommander(w);
   if (contract.gallery) {
     try {
       beginRun(S.seedStr, stageIndex, contract);

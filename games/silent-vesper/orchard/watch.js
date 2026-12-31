@@ -2,7 +2,7 @@ import * as T from 'three';
 import {fixture} from './finishes.js?v=stone1';
 
 const query=new URLSearchParams(location.search);
-export const watch=query.get('section')==='ion'&&['street','gallery'].includes(query.get('flight'))?query.get('flight'):null;
+export const watch=import.meta.url.includes('crossway=1')?'street':query.get('section')==='ion'&&['street','gallery'].includes(query.get('flight'))?query.get('flight'):null;
 const street=watch==='street';
 export const name=street?'Orchard Road · Crosswalk':'Lucky Plaza · Gallery';
 export const goal=street?'Identify the Broker and clear the roadblock. Protect the pedestrians.':'Find the Director among the gallery staff and clear the raiders on all floors.';

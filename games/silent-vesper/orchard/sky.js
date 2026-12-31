@@ -1,4 +1,4 @@
-import {cutAccess} from './roof-cut.js?v=sv184';
+import {cutAccess} from './roof-cut.js?v=sv190';
 import {frontage,cutPlaza} from './plaza.js?v=sv178';
 import {watch,buildWatch} from './watch.js?v=sv178';
 import * as T from 'three';
@@ -506,5 +506,22 @@ export function parkingDeck(scene,car,fleetVehicle){
  root.add(car);car.position.set(1.15,-1.5,10);car.rotation.y=Math.PI;
  const doors=cabin(root,0,0,0,1);
  const path=new T.CatmullRomCurve3([[0,1.62,0],[0,1.62,2.45],[0,.12,5.84],[-.47,.12,8.36],[-.43,.07,9.33],[.68,-.26,9.42]].map(p=>new T.Vector3(...p)));
- return {root,doors,path};
+ return {root,doors,path,car};
+}
+
+// Mount the road frame only after the driver has stopped using SGWorld.
+export function bindCrossway(scene){
+ if(scene.userData.crossway)return;
+ const pts=window.__open.world.edges[3851].pts;
+ const anchor=new T.Vector3().fromArray(pts);
+ const along=new T.Vector3().fromArray(pts,pts.length-3).sub(anchor).normalize();
+ const q=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),Math.atan2(-along.x,-along.z));
+ scene.userData.renderOrchard=nativeView(anchor.addScaledVector(along,81),q);
+ scene.userData.crossway=true;
+}
+export function crossScene(scene,build){
+ scene.fog=new T.FogExp2(0xc6dce5,.0023);
+ scene.add(new T.HemisphereLight(0xfff6df,0x8a9fbe,1.85));
+ const sun=new T.DirectionalLight(0xffefd3,2.1);sun.position.set(-40,85,34);scene.add(sun);
+ return build(scene);
 }

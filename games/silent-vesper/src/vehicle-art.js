@@ -36,7 +36,7 @@ function imagePanel(kind,baseColor=0xffffff){
  detailedMats.set(kind,m);return m;
 }
 export function createUrbanVehicle({color=0x45657a,variant=0,player=false,kind,frontOpen=false,openSide=0}={}){
- const profile=player?VEHICLE_PROFILES[0]:(VEHICLE_PROFILES.find(p=>p.kind===kind)||VEHICLE_PROFILES[((variant%5)+5)%5]);
+ const profile=player?{...VEHICLE_PROFILES[0],height:1.55,belt:.97,width:.954,track:.799}:(VEHICLE_PROFILES.find(p=>p.kind===kind)||VEHICLE_PROFILES[((variant%5)+5)%5]);
  // The imported taxi is an exterior shell: it has no usable cabin or back
  // seats. The player therefore keeps the authored procedural interior, which
  // has the rear bench, front-seat backs, door cards and the open side doorway.
@@ -92,8 +92,8 @@ export function createUrbanVehicle({color=0x45657a,variant=0,player=false,kind,f
    box(root,.19,.12,.23,side*(width+.09),belt+.15,-.65,paint);
    box(root,.027,.08,.18,side*(width+.18),belt+.15,-.65,chrome);
    box(root,.44,.13,.075,side*.57,belt-.14,nose+.05,white);
-   box(root,.46,.13,.07,side*.56,belt-.13,tail-.06,red);
-   box(root,.035,.09,.24,side*(width-.045),belt-.16,tail-.20,red);
+   if(!player)box(root,.46,.13,.07,side*.56,belt-.13,tail-.06,red);
+   if(!player)box(root,.035,.09,.24,side*(width-.045),belt-.16,tail-.20,red);
  }
  if(doorOpenSide){
    // Rear side door swung outward at the rear passenger seat. The lower body
@@ -132,7 +132,25 @@ export function createUrbanVehicle({color=0x45657a,variant=0,player=false,kind,f
 
  }
  panel(root,[[-x,y+.04,front],[x,y+.04,front],[roofX,h-.09,rf],[-roofX,h-.09,rf]],glass);
- if(!player)panel(root,[[x,y+.04,back],[-x,y+.04,back],[-roofX,h-.09,rb],[roofX,h-.09,rb]],glass);
+ if(player){
+  const smoked=rawGlass.clone();smoked.color.setHex(0x173447);smoked.opacity=.38;
+  panel(root,[[x,y,back],[-x,y,back],[-roofX,h-.062,rb],[roofX,h-.062,rb]],smoked);
+  upholstery(root,1.73,.44,.29,0,.60,tail-.131,paint,0,.115);
+  upholstery(root,1.79,.17,.29,0,.382,tail-.112,dark);
+  upholstery(root,1.64,.135,.12,0,.742,tail-.031,black);
+  box(root,1.44,.013,.012,0,.832,tail-.051,chrome);
+  for(const side of [-1,1]){
+   for(const j of [0,1])box(root,.47,.021,.015,side*.537,.72+j*.05,tail+.032,red);
+   upholstery(root,.112,.055,.15,side*.64,.306,tail-.023,chrome);
+   beam(root,[side*roofX,h-.052,rf],[side*roofX,h-.052,rb],.08,.08,paint);
+   beam(root,[side*roofX,h-.097,rf],[side*roofX,h-.097,rb],.026,.046,chrome);
+   for(const [a,b] of (side===doorOpenSide?[[front,doorZ0]]:[[front,back]])){
+    hull(root,[[a,.095,y-.109,y+.01],[b,.095,y-.109,y+.01]],paint).position.x=side*(width-.095);
+    box(root,.021,.023,b-a,side*(width-.014),y+.007,(a+b)/2,chrome);
+   }
+   panel(root,[[side*x,y,front],[side*roofX,h-.09,rf],[side*roofX,h-.09,.04],[side*x,y,.04]],smoked);
+  }
+ }else panel(root,[[x,y+.04,back],[-x,y+.04,back],[-roofX,h-.09,rb],[roofX,h-.09,rb]],glass);
  if(military){
   // Flat protective bumper, substantial wheel arches and rear spare tyre.
   box(root,1.95,.19,.22,0,.50,nose-.04,dark);
@@ -159,25 +177,30 @@ export function createUrbanVehicle({color=0x45657a,variant=0,player=false,kind,f
  const cabinStart=root.children.length;
  // Seats and door cards remain real geometry when the player leans out.
  box(root,1.55,.10,2.23,0,.52,.12,black);
- const rearCushion=box(root,1.40,.16,.60,0,.69,.65,leather);rearCushion.name='rear-bench-cushion';
+ const rearCushion=(player?upholstery:box)(root,1.40,.16,.60,0,.69,.65,leather);rearCushion.name='rear-bench-cushion';
  box(root,1.12,.022,.48,0,.782,.63,fabric);
- const rear=box(root,1.4,.48,.18,0,.97,1.02,leather);rear.name='rear-bench-back';rear.rotation.x=-.12;
+ const rear=(player?upholstery:box)(root,1.4,.48,.18,0,.97,1.02,leather);rear.name='rear-bench-back';rear.rotation.x=-.12;
  root.userData.rearSeat={cushion:rearCushion,backrest:rear};
  for(const s of [-1,1]){
+  if(!player){
   box(root,.61,.17,.58,s*.40,.70,-.42,leather);box(root,.42,.024,.43,s*.40,.795,-.44,fabric);
   const backrest=box(root,.58,.54,.16,s*.40,.97,-.13,leather);backrest.rotation.x=-.16;
   const insert=box(root,.41,.43,.026,s*.40,.97,-.218,fabric);insert.rotation.x=-.16;
   box(root,.29,.18,.14,s*.40,Math.min(1.29,cabHeight-.20),-.10,leather);
-  box(root,.10,.29,1.8,s*.75,.74,.22,leather);
+  }
+  if(s===doorOpenSide)box(root,.10,.29,.8,s*.75,.74,-.42,leather);
+  else box(root,.10,.29,1.8,s*.75,.74,.22,leather);
   // Genuine artwork on each inward-facing door card; physical handle,
   // pocket, brushed trim and speaker remain separate geometry.
   for(const zz of [-.41,.63]){
+   if(s===doorOpenSide&&zz>0)continue;
    const xx=s*.694;
    panel(root,[[xx,.60,zz-.40],[xx,.90,zz-.40],[xx,.90,zz+.40],[xx,.60,zz+.40]],imagePanel('doortrim',0x45494d));
    box(root,.068,.045,.22,s*.675,.873,zz+.12,chrome);
    box(root,.065,.075,.45,s*.67,.70,zz,leather);
    box(root,.045,.14,.19,s*.69,.63,zz-.21,dark);
   }
+  if(s===doorOpenSide)continue;
   box(root,.05,.033,.92,s*.68,belt-.025,.61,chrome);
   box(root,.075,.07,.55,s*.70,.91,.58,trim);
   box(root,.055,.04,.15,s*.69,.98,.38,chrome);
@@ -196,6 +219,7 @@ export function createUrbanVehicle({color=0x45657a,variant=0,player=false,kind,f
    box(root,.075,.04,.075,s*.33,.80,.78,red);
  }
  if(!player&&belt>.95){const dy=belt-.88;for(const obj of root.children.slice(cabinStart)){if(obj.position.y<cabHeight-.18)obj.position.y+=dy;}}
+ if(player)touringCabin(root,leather,chrome,dark,trim);
  // Independent steering pivots, spinning hubs, rubber tyres and spokes.
  for(const sx of [-1,1])for(const z of [-axle,axle]){
   const pivot=new THREE.Group();pivot.position.set(sx*track,radius,z);root.add(pivot);
@@ -227,4 +251,57 @@ export function mountConvoyGun(vehicle){
  for(const s of [-1,1])box(mount,.14,.09,.18,s*.22,-.055,-.19,grip);
  const muzzle=new THREE.Object3D();muzzle.position.set(0,.035,1.22);mount.add(muzzle);
  return {mount,muzzle};
+}
+// Cut-and-sewn upholstery. Keep all dimensions in cabin metres so that the
+// same seat anchors can be used at the car park and during pursuit.
+function upholstery(root,w,h,d,x,y,z,material,angle=0,r=.052){
+ const geo=new THREE.BoxGeometry(w,h,d,8,8,6),attr=geo.attributes.position;
+ const radius=Math.min(w*.45,h*.45,d*.45,r),q=new THREE.Vector3(),p=new THREE.Vector3();
+ const hi=new THREE.Vector3(w/2-radius,h/2-radius,d/2-radius),lo=hi.clone().negate();
+ for(let i=0;i<attr.count;i++){
+  p.fromBufferAttribute(attr,i);q.copy(p).clamp(lo,hi);
+  p.sub(q).normalize().multiplyScalar(radius).add(q);
+  attr.setXYZ(i,p.x,p.y,p.z);
+ }
+ geo.computeVertexNormals();
+ const o=new THREE.Mesh(geo,material);o.position.set(x,y,z);o.rotation.x=angle;root.add(o);return o;
+}
+function touringCabin(root,leather,chrome,dark,trim){
+ const cv=document.createElement('canvas');cv.width=cv.height=256;
+ const c=cv.getContext('2d');
+ c.fillStyle='#43464c';c.fillRect(0,0,256,256);
+ for(let j=0;j<256;j+=5)for(let i=0;i<256;i+=5){
+  c.fillStyle='#595e64';c.fillRect(i,j+1,2,2);c.fillStyle='#161b20';c.fillRect(i,j,2,2);
+ }
+ c.strokeStyle='#baa791';c.setLineDash([4,3]);c.lineWidth=1.5;
+ for(let x of [7,12,244,249]){c.beginPath();c.moveTo(x,0);c.lineTo(x,256);c.stroke()}
+ const map=new THREE.CanvasTexture(cv);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;
+ const cloth=new THREE.MeshStandardMaterial({map,roughness:.85});
+ const saddle=mat(0x754c39,.65,.025);
+ for(const sign of [-1,1]){
+  const x=sign*.4;
+  upholstery(root,.56,.16,.56,x,.70,-.42,leather);
+  upholstery(root,.39,.055,.49,x,.78,-.43,cloth);
+  upholstery(root,.54,.55,.14,x,.975,-.13,leather,-.15);
+  upholstery(root,.39,.44,.075,x,.981,-.072,cloth,-.15);
+  upholstery(root,.35,.27,.043,x,.917,-.029,leather,-.16);
+  for(const s of [-1,1]){
+   upholstery(root,.094,.48,.217,x+.228*s,.974,-.164,saddle,-.15);
+   box(root,.019,.13,.019,x+s*.084,1.256,-.083,chrome);
+  }
+  upholstery(root,.284,.158,.158,x,1.334,-.095,cloth,-.12);
+  upholstery(root,.265,.137,.135,x,1.275,1.04,cloth,-.16);
+  for(const k of [-1,1])upholstery(root,.059,.07,.42,x+k*.185,.79,-.4,saddle);
+ }
+ upholstery(root,.236,.105,.41,0,.822,.03,leather);
+ for(const s of [-1,1]){
+  box(root,.095,.081,.025,s*.054,.737,.244,trim);
+  for(let j=0;j<4;j++)box(root,.082,.008,.012,s*.054,.708+j*.018,.262,dark);
+ }
+ const plate=document.createElement('canvas');plate.width=512;plate.height=112;
+ const ctx=plate.getContext('2d');ctx.fillStyle='#e8be5b';ctx.fillRect(0,0,512,112);
+ ctx.fillStyle='#151a20';ctx.font='bold 90px monospace';ctx.textAlign='center';ctx.fillText('SV  0190',256,88);
+ const tag=new THREE.CanvasTexture(plate);tag.colorSpace=THREE.SRGBColorSpace;
+ const m=new THREE.Mesh(new THREE.PlaneGeometry(.476,.11),new THREE.MeshBasicMaterial({map:tag}));
+ m.position.set(0,.52,root.userData.bounds.hd+.046);root.add(m);
 }
