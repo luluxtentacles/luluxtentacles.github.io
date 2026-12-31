@@ -9,7 +9,7 @@ test('ION roof turns keep the Meridian eye and activate one team at a time',()=>
  const relief=reliefPlan(wave);
  const S={wave,relief,baseCam:{...cam},baseLook:{x:0,y:48.5,z:-12},phase:'playing',timeLeft:30,timeMax:90,
   chars:relief.actors.map(c=>({...c,pendingRoof:true,rig:{root:{}}}))};
- for(const [j,size] of [3,4,4].entries()){
+ for(const [j,size] of [5,6].entries()){
   for(let i=0;i<100;i++){
    updateRelief(S,.05,null,1);
    assert.ok(S.chars.filter(c=>c.pendingRoof).every(c=>!c.rig.root.visible));
@@ -20,6 +20,7 @@ test('ION roof turns keep the Meridian eye and activate one team at a time',()=>
   assert.ok(Math.abs(S.baseLook.x-relief.stages[j].look[0])<1e-5);
   const team=S.chars.filter(c=>!c.down&&!c.pendingRoof);
   assert.equal(team.length,size);
+  assert.ok(team.every(c=>Math.hypot(c.x-cam.x,c.y-cam.y,c.z-cam.z)>200));
   for(const c of team){
    assert.ok(c.hasCover&&c.hidden&&c.coverK===1&&!c.popUp);
    assert.ok(Math.hypot(c.peekX-c.coverX,c.peekZ-c.coverZ)>1.3);

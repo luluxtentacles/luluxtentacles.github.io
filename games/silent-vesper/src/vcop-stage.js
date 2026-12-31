@@ -657,7 +657,7 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
           // Leaves retract into the jambs as the camera enters the lobby.
           const leaves=[];
           for(const side of [-1,1]){
-            const leaf=addBox(g,1.15,2.76,.12,side*.58,fy+1.38,-hd-3.36,chromeMat);
+            const leaf=addBox(g,layout.sgFlight?1.18:1.15,2.76,.12,side*.58,fy+1.38,-hd-3.36,chromeMat);
             leaves.push({leaf,side});
             addBox(g,doorHalf-1.02,H,.21,side*(doorHalf+1.32)/2,fy+H/2,-hd-3.53,wm);
             addBox(g,.08,2.8,.15,side*1.15,fy+1.4,-hd-3.21,doorGlow);
@@ -1087,7 +1087,7 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
         }
       }
       if (tr.enclosed ?? indoors) {
-        const wallH = (layout.sgFlight&&idx===0?2.92:H + 0.4) + dy, wallMid = lo + wallH / 2 - 0.1;
+        const wallH = (layout.sgFlight&&idx===0?3.18:H + 0.4) + dy, wallMid = lo + wallH / 2 - 0.1;
         const wm = roomWallMats[idx % roomWallMats.length];
         for (const s of [-1, 1]) {
           if (axisX) {
@@ -1147,7 +1147,7 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
       } else {
         
         armFloor(tr.corner, tr.entry, yCorner, y1, hw, mat);
-        const cut = hw + .18, out=tr.dirOut, inn=tr.dirIn, C=tr.corner;
+        const cut = hw + (layout.sgFlight?.04:.18), out=tr.dirOut, inn=tr.dirIn, C=tr.corner;
         const pre={x:C.x-out.x*cut,z:C.z-out.z*cut}, post={x:C.x+inn.x*cut,z:C.z+inn.z*cut};
         if(layout.sgFlight&&i===0){
           armFloor(tr.exit,pre,y0,y1,hw,mat);
@@ -1165,6 +1165,25 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
         addBox(scene, hw * 2 + 0.28, 0.2, hw * 2 + 0.28, tr.corner.x, yCorner - 0.115, tr.corner.z, mat);
         if (tr.enclosed ?? indoors) {
           addBox(scene, hw * 2 + 0.6, 0.2, hw * 2 + 0.6, tr.corner.x, Math.max(y0, y1) + (layout.sgFlight&&i===0?3:H+.05), tr.corner.z, ceilMat);
+        }
+      }
+      if(layout.sgFlight&&tr.enclosed){
+        // Close the upper void where a tall descending stair shaft meets
+        // the lower office ceiling. Leave the full floor-to-ceiling opening.
+        const wall=roomWallMats[i+1],top=y0+(i===0?3:H+.05);
+        const bottom=y1+H,span=hw*2+.64;
+        const cap=(x,z,w,d)=>addBox(scene,w,top-bottom+.14,d,x,(top+bottom)/2,z,wall);
+        if(top>bottom){
+          const axisX=Math.abs(tr.dirIn.x)>.5;
+          cap(tr.entry.x,tr.entry.z,axisX?.24:span,axisX?span:.24);
+          if(!tr.straight){
+            const C=tr.corner;
+            // Continue the wall and soffit over the short leg after the bend.
+            const len=Math.abs(tr.entry.x-C.x)-hw;
+            for(const side of [-1,1])cap(tr.entry.x-tr.dirIn.x*len/2,C.z+side*(hw+.15),len+.24,.24);
+            addBox(scene,len+.45,.2,span,tr.entry.x-tr.dirIn.x*len/2,top,C.z,ceilMat);
+            addBox(scene,.30,top-yCorner,.30,C.x-tr.dirIn.x*(hw+.12),(top+yCorner)/2,C.z-tr.dirOut.z*(hw+.12),wall);
+          }
         }
       }
       const inn = tr.dirIn || { x: 0, z: -1 };
@@ -1575,6 +1594,11 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
   function addBarrier(c) {
     const band = indoors ? new THREE.MeshBasicMaterial({ color: pick(), toneMapped: false }) : null;
     const g = buildTemporaryBarrier(band);
+    if(c.insertionWall){
+      const bounds=new THREE.Box3().setFromObject(g);
+      g.scale.y=c.wallHeight/(bounds.max.y-bounds.min.y);
+      for(const mesh of g.children)mesh.position.y-=bounds.min.y;
+    }
     g.position.set(c.x, c.y || 0, c.z); g.rotation.y = c.rot || 0; scene.add(g);
   }
   function addDumpster(c) {

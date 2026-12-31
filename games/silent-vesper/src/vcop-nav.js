@@ -51,7 +51,7 @@ export function vcopObstacleBoxes(layout, extra) {
     if (!Number.isFinite(c.x) || !Number.isFinite(c.z)) continue;
     const wing=wingBox(c);if(wing)out.push(wing);
     const hb = halfBox(c.kind);
-    out.push({ x: c.x, z: c.z, rot: c.rot || 0, hw: hb.hw, hd: hb.hd, y:c.y||0, vaultTop:VAULT_TOP[c.kind] });
+    out.push({ x: c.x, z: c.z, rot: c.rot || 0, hw: hb.hw, hd: hb.hd, y:c.y||0, vaultTop:c.wallHeight??VAULT_TOP[c.kind] });
   }
   for (const e of extra || []) {
     if (!e || !Number.isFinite(e.x) || !Number.isFinite(e.z)) continue;

@@ -760,7 +760,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
 export function makeRoofOperation(seed,stageIndex,difficulty='normal'){
   const roofTheme=stageIndex%2?'harbour':'communications',locId='skyline';
   const layout=generateVcopLayout({seed,stageIndex,waveIndex:7,style:'rooms',rooftop:true,roofTheme,locId,minCovers:8});
-  const flight=rooftopFlight(layout),initial=aerialPose(flight,0),room=layout.rooms[0];
+  const room=layout.rooms[0];
   const rng=mulberry32((seed^0x4189d32f^Math.imul(stageIndex+1,97))>>>0);
   const def={...STAGES[0],title:roofTheme==='harbour'?'Harbour relay insertion':'Glassline tower insertion',location:locId};
   // Keep a clear lane from the stairs to the landing pad. Pair both sets
@@ -773,6 +773,7 @@ export function makeRoofOperation(seed,stageIndex,difficulty='normal'){
   const landing=layout.scenes[0];
   Object.assign(landing.cam,roofPoint(0,room.halfD-0.85));
   Object.assign(landing.look,roofPoint(0,-1.8));
+  const flight=rooftopFlight(layout),initial=aerialPose(flight,0);
   const bays=[[-4.2,-2.5],[4.2,-2.5],[-1.65,-1.7],[1.65,-1.7],[-4.0,0.1],[4.0,0.1],[-2.0,2.1],[2.0,2.1]];
   const props=layout.covers.filter(s=>s.scene===0);
   layout.enemySpots.filter(s=>s.scene===0).forEach((spot,i)=>{
@@ -781,16 +782,36 @@ export function makeRoofOperation(seed,stageIndex,difficulty='normal'){
     Object.assign(cv,{...cover,rot:room.yaw,kind:'crates'});
     Object.assign(spot,{...enemy,peekX:enemy.x,peekZ:enemy.z,peekSide:-Math.sign(x),group:cv.group,faceY:Math.atan2(landing.cam.x-enemy.x,landing.cam.z-enemy.z)});
   });
+  // Pair each defender with the room's actual prop on the line from the camera.
+  // Use one anchor for initial placement, reserve destinations and return moves.
+  for(const [i,scene] of layout.scenes.entries()){
+    const covers=layout.covers.filter(c=>c.scene===i);
+    const spots=layout.enemySpots.filter(p=>p.scene===i);
+    spots.forEach((p,j)=>{
+      const c=covers[j];if(!c)return;
+      const column=c.kind==='pillar'||c.kind==='foundation';
+      if(!column){c.kind='barrier';c.group='vc-barrier';c.insertionWall=true;c.wallHeight=i===0?1.34:1.28;}
+      const dx=c.x-scene.cam.x,dz=c.z-scene.cam.z,d=Math.hypot(dx,dz)||1;
+      const back=column?1.04:.84,x=c.x+back*dx/d,z=c.z+back*dz/d;
+      if(!column)c.rot=Math.atan2(-dx,-dz);
+      Object.assign(p,{x,z,peekX:x,peekZ:z,faceY:Math.atan2(-dx,-dz),group:c.group});
+    });
+  }
   layout.spots=layout.enemySpots.concat(layout.civSpots);
   const roofSpots=layout.enemySpots.filter(s=>s.scene===0).map(s=>({...s,place:'on the rooftop'}));
   // Additional marked standing areas, away from the helipad and existing
   // cover footprints, for high difficulty. Same XZ coordinates as the roof.
   const c=Math.cos(room.yaw),ss=Math.sin(room.yaw),fy=room.floorY;
-  for(const x of [-2.6,2.6])roofSpots.push({x,z:1.35,y:fy,id:'pad-'+x,group:'pad',place:'helipad',scene:0,faceY:0});
+  for(const x of [-5.4,5.4]){
+    const wall=roofPoint(x,2.7),rot=Math.atan2(landing.cam.x-wall.x,landing.cam.z-wall.z);
+    layout.covers.push({...wall,scene:0,y:fy,rot,kind:'barrier',group:'vc-barrier',insertionWall:true,wallHeight:1.34});
+    roofSpots.push({x:wall.x-.84*Math.sin(rot),z:wall.z-.84*Math.cos(rot),y:fy,id:'pad-'+x,
+      group:'vc-barrier',place:'helipad flank',scene:0,faceY:rot});
+  }
   const airLoc={...LOCATIONS.skyline,spots:roofSpots,pairs:[],routes:[],title:def.title};
   const airVp={name:'the circling helicopter',...initial,spots:roofSpots.map(s=>s.id),armedSpots:roofSpots.map(s=>s.id),pairs:[],routes:[],labels:{},floorY:fy};
   const air=makeWave(def,airLoc,locId,stageIndex,7,{gunmen:3,sniper:1,boss:false,hostage:false,contract:false,bomb:false,civilians:0,scenario:'airstrike',time:170},rng,airVp,'sniper',difficulty);
-  const candidates=roofSpots.slice(0,layout.enemySpots.filter(s=>s.scene===0).length);
+  const candidates=roofSpots.slice(0,Math.max(5,layout.enemySpots.filter(s=>s.scene===0).length));
   const safe=p=>Math.abs((p.x-room.center.x)*c-(p.z-room.center.z)*ss)>2.7||(p.x-room.center.x)*ss+(p.z-room.center.z)*c>-room.halfD+4.2;
   // Prefer covers outside the stairwell; preserve all five backup actors.
   const reserve=[...shuffle(candidates.filter(safe),rng),...shuffle(candidates.filter(p=>!safe(p)),rng)].slice(0,5);
@@ -1304,7 +1325,19 @@ function highwayDuel(w,type,difficulty){
   w.airborne={kind:'convoy',center:{x:0,y:1,z:-6}};
   w.vantage.cam={x:5,y:13,z:29};w.vantage.look={...w.airborne.center};
   w.modeLabel='AIR INTERCEPT';w.time=200;
-  w.objectiveShort='Helicopter assault · destroy the rocket convoy and intercept every green salvo';
+  w.objectiveShort='Destroy the gun trucks and intercept the rocket convoy';
+  // Keep the rocket commander as the sole phase owner. Give one escort
+  // in each formation its own turret, crew and ordinary vehicle health.
+  const equipped=new Set();
+  for(const truck of w.chars.filter(c=>c.car&&!c.bossVehicle)){
+   if(equipped.has(truck.chasePhaseGroup))continue;
+   const gunner=w.chars.find(g=>g.carOwner===truck.id&&g.carGunner&&!g.rocketTrooper);
+   if(!gunner)continue;
+   equipped.add(truck.chasePhaseGroup);
+   Object.assign(truck,{gunTruck:true,vehicleKind:'pickup',name:'Machine gun truck'});
+   Object.assign(gunner,{mountedGunner:true,role:'enemy',sniper:false,weapon:'rifle_carbine',
+    aimAgain:4.2,name:'Truck gunner',place:'on the gun truck'});
+  }
   w.chars.forEach(c=>{if(c.car)c.chaseZ-=6;});
  }else{
   const flight=makeMachineWave('heliv',difficulty),boss=flight.chars[0];

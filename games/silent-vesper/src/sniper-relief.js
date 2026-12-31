@@ -76,15 +76,14 @@ export function ensureSniperBoss(w){
 }
 // SGWorld roof heights relative to the 152 m Meridian origin.
 export const ionRoofs=[
- {title:'ION upper terrace',look:[-35,61,119],spots:[[-39,60,125],[-35,60,118],[-30,60,111]]},
- {title:'East terrace',look:[88,-54,-66],spots:[[76,-55,-66],[82,-55,-65],[89,-55,-64],[96,-55,-62]]},
- {title:'Southeast tower',look:[206,-53.96,101],spots:[[202,-54.96,93],[207,-54.96,98],[201,-54.96,103],[208,-54.96,108]]}
+ {title:'East terrace',look:[87,-54,-66],spots:[[76,-55,-66],[81,-55,-65],[86,-55,-64],[91,-55,-63],[96,-55,-62]]},
+ {title:'Southeast tower',look:[205,-53.96,101],spots:[[202,-54.96,92],[205,-54.96,95],[203,-54.96,99],[206,-54.96,102],[204,-54.96,106],[209,-54.96,109]]}
 ];
 // Anchor the wall on the surveyed spot, with the crouched rig just inland.
 // Shift sideways for a clear shot even from below a tall roofline.
 export function roofPost(c,cam){
  const dx=cam.x-c.x,dz=cam.z-c.z,d=Math.hypot(dx,dz)||1;
- const nx=dx/d,nz=dz/d,side=c.slot%2?-1:1;
+ const nx=dx/d,nz=dz/d,side=c.y<0?1:c.slot%2?-1:1;
  const x=c.x-nx*.64,z=c.z-nz*.64;
  return {x,z,peekX:x+side*nz*1.42,peekZ:z-side*nx*1.42,
   yaw:Math.atan2(nx,nz),height:1.34+Math.max(0,(cam.y-c.y)/d)*.7};

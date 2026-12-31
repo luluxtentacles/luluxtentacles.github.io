@@ -4,10 +4,13 @@ These rules apply to every new area and every revision, including test scenes an
 
 ## ION exits and vehicle encounters
 - Fly toward Orchard 333 before starting the airborne fight. Keep the roof stair turn level with the office floor and route the commander through the same landing. Use ten armour per commander appearance, then ten armour and twenty HP in the final room.
-- Pan between roof teams without a results screen. Hold the player position across the three native roofs.
+- Pan between roof teams without a results screen. Hold the player position across the two distant roofs.
+- After the hotel, put five snipers on the east terrace and six on the southeast tower. Skip the close ION terrace.
+- Use one mounted machine gun escort in each helicopter convoy formation. Only the rocket commander controls phase progression. Player SMG cadence is 9 rounds per second (540 RPM).
+- Seal stair and landing wall returns up to the ceiling. Align insertion hiding positions behind the physical barricade or column from the corresponding camera and keep the doorway open.
 - Hide future roof teams through the entire turn. Place textured temporary barricades on the surveyed roofs and have each team start crouched behind them, peek and return to the same cover after firing. In Gallery, clear the three-car backup before panning to Lucky Plaza, Tong Building and Tang Plaza in sequence.
 - Randomise rear pursuit or forward chase once per B3 departure. Reserve a clear adjacent lane for each merge, stagger civilian traffic and keep the driver clear of slower vehicles.
-- Keep the Meridian camera on ION Sky for the entire rooftop encounter. Use the adjacent 212 m, 97 m and 97.04 m SGWorld roofs in the same coordinate frame. Preserve negative local heights. Lucky Plaza, Tong Building and Tang Plaza belong to the Gallery camera only.
+- Keep the Meridian camera on ION Sky for the entire rooftop encounter. Use the 97 m and 97.04 m SGWorld roofs in the same coordinate frame. Preserve negative local heights. Lucky Plaza, Tong Building and Tang Plaza belong to the Gallery camera only.
 - During helicopter approach, move the door with the aircraft. Keep the original SGWorld fleet paint shader when fading traffic.
 - The player uses the SGWorld sedan and its original texture atlas. Hinge its own rear panel for boarding, roll down the side windows and fit seats inside the shell. Preserve the same model during the chase.
 - End the vehicle death timer independently of skeletal animation. Check the actual clear-screen input gate on both chase routes. Bring escort vehicles in from outside the camera and recycle traffic only off screen.

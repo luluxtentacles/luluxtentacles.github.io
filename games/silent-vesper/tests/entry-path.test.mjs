@@ -26,3 +26,27 @@ for(const diff of ['easy','normal','hard','insane']){
  }
 }
 console.log('Entry direction, rear posts and landing paths passed');
+
+for(const diff of ['easy','normal','hard','insane']){
+ const [air,landing]=makeTestContract('TROOF','a',diff).waves;
+ const L=landing.arcadeLayout;
+ for(const spot of L.enemySpots){
+  const eye=L.scenes[spot.scene].cam;
+  const dx=eye.x-spot.x,dz=eye.z-spot.z;
+  assert.ok(L.covers.some(c=>c.scene===spot.scene&&c.group===spot.group&&
+    Math.hypot(c.x-spot.x,c.z-spot.z)<1.1&&
+    (c.x-spot.x)*dx+(c.z-spot.z)*dz>0&&
+    Math.abs((c.x-spot.x)*dz-(c.z-spot.z)*dx)<.001));
+ }
+ for(const c of air.chars.filter(c=>c.isTarget&&!c.roofReserve)){
+  assert.ok(L.covers.some(p=>!p.scene&&Math.hypot(p.x-c.x,p.z-c.z)<1.1));
+ }
+ const convoy=makeTestContract('TAIRROAD','a',diff).waves[0];
+ const trucks=convoy.chars.filter(c=>c.gunTruck);
+ assert.equal(convoy.chars.filter(c=>c.rocketChaseBoss).length,1);
+ assert.deepEqual(trucks.map(c=>c.chasePhaseGroup),[0,1,2]);
+ for(const t of trucks){
+  assert.ok(!t.bossVehicle);
+  assert.ok(convoy.chars.some(c=>c.mountedGunner&&c.carOwner===t.id));
+ }
+}

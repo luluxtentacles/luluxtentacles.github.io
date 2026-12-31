@@ -5,7 +5,7 @@ import {ammoCover} from './ammo-cover.js?v=sv186';
 import {alertDefender,reverseConnector,entryDepth,approaches,rearFirst,assignRearPosts} from './entry-path.js?v=sv191';
 import {fleetVehicle} from './sg-cars.js?v=sv192';
 import {dress} from './fabric.js?v=sv182';
-import {ensureSniperBoss,roofPost,reliefPlan,updateRelief,meetBroker,stepMeeting,nextMeeting} from './sniper-relief.js?v=sv195';
+import {ensureSniperBoss,roofPost,reliefPlan,updateRelief,meetBroker,stepMeeting,nextMeeting} from './sniper-relief.js?v=sv196';
 import {assignPedestrians,fadePedestrian,stepPedestrian,pavementEscape} from './pedestrians.js?v=sv178';
 import {stageOpeningCover,stepOpeningHold} from './opening-cover.js?v=sv133';
 import {rivals,rivalAction,warningRGB} from './battle.js?v=sv112';
@@ -47,7 +47,7 @@ import { buildDestinationArrival, buildDeparture, arrivalPose, buildInsertionHel
 import { aerialPose } from './aerial-flight.js?v=sv108';
 import { avenueWalkable, avenueStairPath, bridgeEscape, onAvenueBridge, sniperNavPath, sniperExitPortals, sniperExitPath } from './sniper-nav.js?v=sv107';
 import {railHeading,sampleHeading,railProgress,railTravelDuration,carStopProgress,pullAway} from './rail-motion.js?v=sv108';
-import { PLAYER_WEAPONS, ammoDrop, pelletPattern, weaponForArea, canSwitchWeapon, ammoRewardKey, projectileDamage } from './player-weapons.js?v=sv190';
+import { PLAYER_WEAPONS, ammoDrop, pelletPattern, weaponForArea, canSwitchWeapon, ammoRewardKey, projectileDamage } from './player-weapons.js?v=sv196';
 import { reportSamples, reportWav } from './player-report.js?v=sv107';
 import { touchAimPoint, touchPress, touchRelease, touchOffset, TOUCH_OFFSET_DEFAULT } from './touch-controls.js?v=sv107';
 import { solveArm, poseRappelGrip, poseHostageGrip } from './weapons.js?v=sv108';
@@ -60,7 +60,7 @@ import { buildVcopStageSteps } from './vcop-stage.js?v=sv176';
 import { buildChaseStageSteps, chaseRoadPose } from './chase-stage.js?v=sv170';
 import { createUrbanVehicle } from './vehicle-art.js?v=sv192';
 import { chaseDurability, initChaseDurability, damageChaseHealth, canRetreatConvoy, CONVOY_PHASES } from './chase-damage.js?v=sv191';
-import { seatDriver, loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart, beginConvoyRetreat } from './chase.js?v=sv193';
+import { seatDriver, loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart, beginConvoyRetreat } from './chase.js?v=sv196';
 import {streetSightScreens} from './vcop-connectors.js?v=sv107';
 import { wingBox, planVcopPath, planVcopVaultPath, planVcopRailPath, vcopFloorAt, vcopLocalToWorld, vcopObstacleBoxes, vcopPointBlocked } from './vcop-nav.js?v=sv150';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -415,6 +415,9 @@ function peekScreenCost(ch, x, z) {
 }
 
 export function chooseCoverPeek(ch) {
+  if(S.wave?.linkedRoof&&ch.coverGroup==='vc-barrier'){
+    ch.peekX=ch.coverX;ch.peekZ=ch.coverZ;ch.peekK=0;ch.peekLeanTarget=0;ch.peekStyle='high';return;
+  }
   if(ch.carPost||ch.roofPost){ch.peekK=0;ch.peekLeanTarget=0;ch.peekStyle='low';return;}
   if(ch.upperPost)return postPeek(ch);
   const cx = Number.isFinite(ch.coverX) ? ch.coverX : ch.x;
@@ -2744,7 +2747,7 @@ function loadWave(wave, opts) {
     for (const c of (wave.arcadeLayout || wave.missionLayout).covers) {
       if (!Number.isFinite(c.x) || !Number.isFinite(c.z)) continue;
       const wing=wingBox(c);if(wing)losBoxes.push(wing);
-      losBoxes.push({ x: c.x, y: c.y || 0, z: c.z, rot: c.rot || 0, ...(VCOP_COVER_BOX[c.kind] || VCOP_COVER_BOX.crates) });
+      losBoxes.push({ x: c.x, y: c.y || 0, z: c.z, rot: c.rot || 0, ...(c.insertionWall?{hw:1.1,hd:.31,h:c.wallHeight}:VCOP_COVER_BOX[c.kind] || VCOP_COVER_BOX.crates) });
     }
   }
   if(areaMode==='vcop')for(const post of scene.userData.upperPosts||[])if(post)losBoxes.push(...post.boxes);
@@ -4081,7 +4084,7 @@ function beginCoverMove(ch, vcop, roadIdx) {
         setCoverMeta(ch);return;
       }}
     }
-    if(arcLayout.ion){duckIntoCover(ch,.45);return;}
+    if(arcLayout.ion||S.wave.roofLanding&&seesPlayerFrom({x:ch.coverX,y:ch.coverY+1.6,z:ch.coverZ})){duckIntoCover(ch,.45);return;}
     // No unoccupied cover with a clear firing angle: run into a clear aisle.
     // This is deliberately a last resort, so an enemy cannot soft-lock the
     // encounter by repeatedly choosing a parking car that masks their body.
