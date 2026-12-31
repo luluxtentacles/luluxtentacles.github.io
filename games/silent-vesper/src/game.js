@@ -3,9 +3,9 @@ import {driveTraffic} from './road-traffic.js?v=sv194';
 import {shotLimit,countShot,commanderHit,breakBossPlate,fitHelmet} from './fire-cycle.js?v=sv193';
 import {ammoCover} from './ammo-cover.js?v=sv186';
 import {alertDefender,reverseConnector,entryDepth,approaches,rearFirst,assignRearPosts} from './entry-path.js?v=sv191';
-import {fleetVehicle} from './sg-cars.js?v=sv192';
+import {fleetVehicle} from './sg-cars.js?v=sv198';
 import {dress} from './fabric.js?v=sv182';
-import {ensureSniperBoss,roofPost,reliefPlan,updateRelief,meetBroker,stepMeeting,nextMeeting} from './sniper-relief.js?v=sv197';
+import {ensureSniperBoss,roofPost,reliefPlan,updateRelief,meetBroker,stepMeeting,nextMeeting} from './sniper-relief.js?v=sv198';
 import {assignPedestrians,fadePedestrian,stepPedestrian,pavementEscape} from './pedestrians.js?v=sv178';
 import {stageOpeningCover,stepOpeningHold} from './opening-cover.js?v=sv133';
 import {rivals,rivalAction,warningRGB} from './battle.js?v=sv112';
@@ -418,7 +418,12 @@ export function chooseCoverPeek(ch) {
   if(S.wave?.linkedRoof&&ch.coverGroup==='vc-barrier'){
     ch.peekX=ch.coverX;ch.peekZ=ch.coverZ;ch.peekK=0;ch.peekLeanTarget=0;ch.peekStyle='high';return;
   }
-  if(ch.carPost||ch.roofPost){ch.peekK=0;ch.peekLeanTarget=0;ch.peekStyle='low';return;}
+  if(ch.roofPost){
+    ch.peekK=0;ch.peekStyle=ch.roofPost.tall?'lean':'high';
+    ch.peekLeanTarget=ch.roofPost.tall?ch.roofPost.side*.5:0;
+    return;
+  }
+  if(ch.carPost){ch.peekK=0;ch.peekLeanTarget=0;ch.peekStyle='low';return;}
   if(ch.upperPost)return postPeek(ch);
   const cx = Number.isFinite(ch.coverX) ? ch.coverX : ch.x;
   const cz = Number.isFinite(ch.coverZ) ? ch.coverZ : ch.z;
@@ -2667,14 +2672,19 @@ function loadWave(wave, opts) {
     for(const ch of S.chars){
       if(!ch.surveyedRoof)continue;
       const post=ch.roofPost=roofPost(ch,wave.vantage.cam);
-      const wall=ammoCover(1.84,(firstKind+ch.slot+ch.relief)%3);
+      const tier=ammoCover(post.width,(firstKind+ch.slot+ch.relief)%3);
+      const wall=new THREE.Group();wall.add(tier);
+      if(post.tall){
+        const upper=tier.clone(),box=new THREE.Box3().setFromObject(tier);
+        upper.position.y=box.max.y-box.min.y-.018;wall.add(upper);
+      }
       const bounds=new THREE.Box3().setFromObject(wall);
       wall.scale.y=post.height/(bounds.max.y-bounds.min.y);
       wall.rotation.y=post.yaw;
       wall.position.set(ch.x,ch.y-bounds.min.y*wall.scale.y,ch.z);
       S.crowdGroup.add(wall);
       S.impactCovers.push(wall);
-      losBoxes.push({x:ch.x,y:ch.y,z:ch.z,rot:post.yaw,hw:.92,hd:.31,h:post.height});
+      losBoxes.push({x:ch.x,y:ch.y,z:ch.z,rot:post.yaw,hw:post.width/2,hd:.31,h:post.height});
     }
     // Boss battleground: place a cover piece at every cover the boss can hop to.
     for (const ch of aimTargets) {
@@ -3185,7 +3195,7 @@ export function animateCharacterMotion(p, dt) {
   return moving;
 }
 export function isPillarCover(ch) {
-  return !!(ch && (ch.coverGroup === 'vc-pillar' || ch.coverGroup === 'vc-foundation' || ch.coverTop >= 1.7));
+  return !!(ch && (ch.coverGroup === 'vc-pillar' || ch.coverGroup === 'vc-foundation' || ch.roofPost?.tall || ch.coverTop >= 1.7));
 }
 function peekHeld() { return !!(S.peekKey || S.peekHold || (S.touchStick && S.touchStick.active)); }
 function playerPeeking() {

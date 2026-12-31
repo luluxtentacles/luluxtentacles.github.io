@@ -49,6 +49,15 @@ export function fleetVehicle(ch,color,variant){
  function panel(x,y,z,w,h,d,mat=steel){
   const mesh=new T.Mesh(new T.BoxGeometry(w,h,d),mat);mesh.position.set(x,y,z);root.add(mesh);return mesh;
  }
+ // The native chassis has a downward-facing skin but no cabin-facing cap.
+ // Leave the moving player door and its existing carpeted floor intact.
+ if(!ch.player){
+  const liner=new T.MeshStandardMaterial({color:0x24282b,roughness:.93});
+  const pan=panel(0,sp.sill+.101,0,sp.W-.15,.095,sp.wb-.56,liner);
+  pan.name='Cabin floor';
+  panel(0,sp.sill+.10,0,sp.W-.61,.085,sp.L-.66,liner);
+  for(const end of [-1,1])panel(0,(belt+sp.sill)/2,end*(sp.wb-.63)/2,sp.W-.15,belt-sp.sill-.12,.075,liner);
+ }
  for(const side of [-1,1]){
   if(!ch.player)panel(.39*side,belt-.045,.04,.48,.51,.13).rotation.x=.13;
   if(!ch.player)panel(.39*side,belt+.26,.09,.25,.19,.12);

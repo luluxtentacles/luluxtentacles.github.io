@@ -21,10 +21,13 @@ test('ION roof turns keep the Meridian eye and activate one team at a time',()=>
   assert.ok(Math.abs(S.baseLook.x-relief.stages[j].look[0])<1e-5);
   const team=S.chars.filter(c=>!c.down&&!c.pendingRoof);
   assert.equal(team.length,size);
+  assert.equal(team.filter(c=>c.roofPost.tall).length,3);
   assert.ok(team.every(c=>Math.hypot(c.x-cam.x,c.y-cam.y,c.z-cam.z)>200));
   for(const c of team){
    assert.ok(c.hasCover&&c.hidden&&c.coverK===1&&!c.popUp);
-   assert.ok(Math.hypot(c.peekX-c.coverX,c.peekZ-c.coverZ)>1.3);
+   const step=Math.hypot(c.peekX-c.coverX,c.peekZ-c.coverZ);
+   if(c.roofPost.tall)assert.ok(c.coverTop>2&&step>.39&&step<.45);
+   else assert.ok(c.coverTop<1.65&&step===0);
   }
   assert.equal(team.filter(c=>c.sniperChief).length,1);
   team.forEach(c=>c.down=true);

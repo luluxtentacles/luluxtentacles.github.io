@@ -84,8 +84,11 @@ export function roofPost(c,cam){
  const dx=cam.x-c.x,dz=cam.z-c.z,d=Math.hypot(dx,dz)||1;
  const nx=dx/d,nz=dz/d,side=c.y<0?1:c.slot%2?-1:1;
  const x=c.x-nx*.64,z=c.z-nz*.64;
- return {x,z,peekX:x+side*nz*1.42,peekZ:z-side*nx*1.42,
-  yaw:Math.atan2(nx,nz),height:1.34+Math.max(0,(cam.y-c.y)/d)*.7};
+ // Match the edge nearest the eye ray, including shots up from the gallery.
+ const slope=(cam.y-c.y-1.4)/d,tall=(c.slot+c.relief)%2===1;
+ const rise=slope*(slope>0?.38:.94),step=tall?side*.41:0;
+ return {x,z,tall,side,width:tall?1.04:1.84,peekX:x+nz*step,peekZ:z-nx*step,
+  yaw:Math.atan2(nx,nz),height:tall?2.06+Math.max(0,rise):1.36+rise};
 }
 export function reliefPlan(wave){
  if(wave.mode!=='sniper'||wave.airborne||wave.mechanicalEncounter||wave.sgFlight)return null;
@@ -176,7 +179,7 @@ export function updateRelief(S,dt,spawnHeli,lead,fleetVehicle){
    if(r.roofs){
     const post=c.roofPost||roofPost(c,S.baseCam);
     Object.assign(c,{x:post.x,y,z:post.z,coverX:post.x,coverY:y,coverZ:post.z,
-     peekX:post.peekX,peekZ:post.peekZ,roofPost:post,coverStyle:'barrier',hasCover:true,
+     peekX:post.peekX,peekZ:post.peekZ,roofPost:post,coverStyle:'barrier',coverTop:post.height,hasCover:true,
      popCycle:true,coverState:'cover',coverK:1,popUp:false,hidden:true,reactT:0,
      popT:.35+c.slot*.37,roofEntering:false,deployed:true,aimWait:.9+c.slot*.24});
     continue;
