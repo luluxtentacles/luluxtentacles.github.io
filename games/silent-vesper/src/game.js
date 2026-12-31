@@ -5,7 +5,7 @@ import {ammoCover} from './ammo-cover.js?v=sv186';
 import {alertDefender,reverseConnector,entryDepth,approaches,rearFirst,assignRearPosts} from './entry-path.js?v=sv191';
 import {fleetVehicle} from './sg-cars.js?v=sv192';
 import {dress} from './fabric.js?v=sv182';
-import {ensureSniperBoss,reliefPlan,updateRelief,meetBroker,stepMeeting,nextMeeting} from './sniper-relief.js?v=sv194';
+import {ensureSniperBoss,roofPost,reliefPlan,updateRelief,meetBroker,stepMeeting,nextMeeting} from './sniper-relief.js?v=sv195';
 import {assignPedestrians,fadePedestrian,stepPedestrian,pavementEscape} from './pedestrians.js?v=sv178';
 import {stageOpeningCover,stepOpeningHold} from './opening-cover.js?v=sv133';
 import {rivals,rivalAction,warningRGB} from './battle.js?v=sv112';
@@ -415,7 +415,7 @@ function peekScreenCost(ch, x, z) {
 }
 
 export function chooseCoverPeek(ch) {
-  if(ch.carPost){ch.peekK=0;ch.peekLeanTarget=0;ch.peekStyle='low';return;}
+  if(ch.carPost||ch.roofPost){ch.peekK=0;ch.peekLeanTarget=0;ch.peekStyle='low';return;}
   if(ch.upperPost)return postPeek(ch);
   const cx = Number.isFinite(ch.coverX) ? ch.coverX : ch.x;
   const cz = Number.isFinite(ch.coverZ) ? ch.coverZ : ch.z;
@@ -1571,7 +1571,7 @@ function* streamWave(contract, index, job = null) {
   prog.scene = 1; bump();
   const rigs = [];
   ensureSniperBoss(wave);
-  const castToWarm=(wave.chars||[]).concat(wave.ionSweep?reliefPlan(wave)?.actors||[]:[]);
+  const castToWarm=(wave.chars||[]).concat((wave.ionSweep||wave.watch==='gallery')?reliefPlan(wave)?.actors||[]:[]);
   const charTotal = castToWarm.length;
   for (const ch of castToWarm) {
     yield;
@@ -2656,6 +2656,21 @@ function loadWave(wave, opts) {
           setAnim(ch.rig, 'Idle');
         }
       }
+    }
+    // Barricades stay in the world while the camera turns. Future crews
+    // remain hidden until their own turn has finished.
+    const firstKind=Math.floor(Math.random()*3);
+    for(const ch of S.chars){
+      if(!ch.surveyedRoof)continue;
+      const post=ch.roofPost=roofPost(ch,wave.vantage.cam);
+      const wall=ammoCover(1.84,(firstKind+ch.slot+ch.relief)%3);
+      const bounds=new THREE.Box3().setFromObject(wall);
+      wall.scale.y=post.height/(bounds.max.y-bounds.min.y);
+      wall.rotation.y=post.yaw;
+      wall.position.set(ch.x,ch.y-bounds.min.y*wall.scale.y,ch.z);
+      S.crowdGroup.add(wall);
+      S.impactCovers.push(wall);
+      losBoxes.push({x:ch.x,y:ch.y,z:ch.z,rot:post.yaw,hw:.92,hd:.31,h:post.height});
     }
     // Boss battleground: place a cover piece at every cover the boss can hop to.
     for (const ch of aimTargets) {
@@ -3957,7 +3972,7 @@ function stepAreaMode(dt) {
       }
       continue;
     }
-    if(!ch.carPost&&cycleLimit(ch)&&ch.popUp&&enemySeesPlayer(ch))continue;
+    if(!ch.carPost&&!ch.roofPost&&cycleLimit(ch)&&ch.popUp&&enemySeesPlayer(ch))continue;
     const habit=sniperHabit(ch);
     if (ch.coverState === 'exposed') {
       ch.popUp = true;
@@ -4025,7 +4040,7 @@ export function startCoverRun(ch, x, y, z, speed, localOnly=false) {
 }
 
 function beginCoverMove(ch, vcop, roadIdx) {
-  if(ch.carPost){ch.reactT=0;if(ch.popUp&&!ch.coverMotion)duckIntoCover(ch,.85);return;}
+  if(ch.carPost||ch.roofPost){ch.reactT=0;if(ch.popUp&&!ch.coverMotion)duckIntoCover(ch,.85);return;}
   if(ch.openingHidden)return;
   if(vcop&&S.waveT-(ch.coverSwitchT??-20)<6){duckIntoCover(ch,.45);return;}
   if(ch.upperPost){
@@ -8390,12 +8405,6 @@ function update(dt) {
       if (p.rig && p.rig.rifle) p.rig.rifle.visible = false;
       continue;
     }
-    if(p.pendingRoof&&S.wave.ionSweep&&p.relief!=null&&p.rig){
-      p.rig.root.visible=true;
-      p.rig.root.position.set(p.x,p.y,p.z);
-      p.rig.root.rotation.y=Math.atan2(S.baseCam.x-p.x,S.baseCam.z-p.z);
-      continue;
-    }
     if (p.escaped || p.pendingChase || p.pendingRoof || (p.shotgunner&&!p.sceneReady&&!p.vcopEntering)) {if(p.rig)p.rig.root.visible=false;continue;}
     if(p.role==='contract'&&!p.down&&p.contractShelter)stepContractShelter(p,dt);
     if (p.role === 'contract' && p.contractRun && !p.down) {
@@ -8803,7 +8812,7 @@ function update(dt) {
           }
         }
       }
-      if(shotFired&&ch.carPost)duckIntoCover(ch,.8+Math.random()*.5);
+      if(shotFired&&(ch.carPost||ch.roofPost))duckIntoCover(ch,.8+Math.random()*.5);
       else if(shotFired)firedRound(ch);
       if(ch.shotgunner&&shotFired&&!ch.returning){ch.warningSpan=ch.aimT;continue;}
       releaseAimSlot(ch);
@@ -9268,10 +9277,6 @@ function drawFx() {
       g.font=Math.min(14,w*.029)+'px system-ui, sans-serif';g.fillStyle='#b3c6cd';g.fillText(r.sub,w/2,h*.965);
     }
     return;
-  }
-  if(S.relief?.roofs&&S.relief.fade>0){
-    g.fillStyle='rgba(4,8,15,'+S.relief.fade+')';g.fillRect(0,0,w,h);
-    if(S.relief.fade>=1)return;
   }
   if(S.road?.moving&&S.road.obstructed){const k=clamp(S.road.t/S.road.dur,0,1);g.fillStyle='rgba(5,9,16,'+Math.min(1,Math.sin(k*Math.PI)*1.8)+')';g.fillRect(0,0,w,h);return;}
   const ap = aimPoint();

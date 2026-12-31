@@ -39,9 +39,12 @@ for(const watch of ['street','gallery']){
   run(190);assert.equal(S.losBoxes.length,3);
   for(const c of reserves.filter(c=>c.relief===0)){assert.ok(c.deployed);c.down=true}
   for(const [j,x] of [0,98,-108].entries()){
-   run(110);assert.equal(relief.index,j+1);assert.ok(Math.abs(S.baseLook.x-x)<1e-6);
+   run(110);assert.equal(relief.index,j+1);
+   assert.equal(S.reliefTitle,['Lucky Plaza','Tong Building','Tang Plaza'][j]);
+   assert.ok(!relief.fade);
+   assert.ok(reserves.filter(c=>c.relief>j+1).every(c=>c.pendingRoof&&!c.rig.root.visible));assert.ok(Math.abs(S.baseLook.x-x)<1e-6);
    for(const c of reserves.filter(c=>c.relief===j+1)){
-    assert.ok(c.deployed&&!c.rappel&&c.rig.root.visible);c.down=true;
+    assert.ok(c.deployed&&!c.rappel&&c.rig.root.visible&&c.hasCover&&c.hidden&&c.roofPost);c.down=true;
    }
   }
  }

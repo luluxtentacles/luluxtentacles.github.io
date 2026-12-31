@@ -10,12 +10,20 @@ test('ION roof turns keep the Meridian eye and activate one team at a time',()=>
  const S={wave,relief,baseCam:{...cam},baseLook:{x:0,y:48.5,z:-12},phase:'playing',timeLeft:30,timeMax:90,
   chars:relief.actors.map(c=>({...c,pendingRoof:true,rig:{root:{}}}))};
  for(const [j,size] of [3,4,4].entries()){
-  for(let i=0;i<100;i++)updateRelief(S,.05,null,1);
+  for(let i=0;i<100;i++){
+   updateRelief(S,.05,null,1);
+   assert.ok(S.chars.filter(c=>c.pendingRoof).every(c=>!c.rig.root.visible));
+   if(relief.running)assert.ok(relief.crew.every(c=>c.pendingRoof));
+  }
   assert.deepEqual(S.baseCam,cam);
   assert.equal(relief.index,j);
   assert.ok(Math.abs(S.baseLook.x-relief.stages[j].look[0])<1e-5);
   const team=S.chars.filter(c=>!c.down&&!c.pendingRoof);
   assert.equal(team.length,size);
+  for(const c of team){
+   assert.ok(c.hasCover&&c.hidden&&c.coverK===1&&!c.popUp);
+   assert.ok(Math.hypot(c.peekX-c.coverX,c.peekZ-c.coverZ)>1.3);
+  }
   assert.equal(team.filter(c=>c.sniperChief).length,1);
   team.forEach(c=>c.down=true);
  }

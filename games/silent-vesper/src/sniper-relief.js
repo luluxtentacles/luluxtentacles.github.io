@@ -80,6 +80,15 @@ export const ionRoofs=[
  {title:'East terrace',look:[88,-54,-66],spots:[[76,-55,-66],[82,-55,-65],[89,-55,-64],[96,-55,-62]]},
  {title:'Southeast tower',look:[206,-53.96,101],spots:[[202,-54.96,93],[207,-54.96,98],[201,-54.96,103],[208,-54.96,108]]}
 ];
+// Anchor the wall on the surveyed spot, with the crouched rig just inland.
+// Shift sideways for a clear shot even from below a tall roofline.
+export function roofPost(c,cam){
+ const dx=cam.x-c.x,dz=cam.z-c.z,d=Math.hypot(dx,dz)||1;
+ const nx=dx/d,nz=dz/d,side=c.slot%2?-1:1;
+ const x=c.x-nx*.64,z=c.z-nz*.64;
+ return {x,z,peekX:x+side*nz*1.42,peekZ:z-side*nx*1.42,
+  yaw:Math.atan2(nx,nz),height:1.34+Math.max(0,(cam.y-c.y)/d)*.7};
+}
 export function reliefPlan(wave){
  if(wave.mode!=='sniper'||wave.airborne||wave.mechanicalEncounter||wave.sgFlight)return null;
  const guards=wave.chars.filter(c=>c.isTarget&&['sniper','enemy'].includes(c.role)&&!c.captor&&!c.rocketTrooper);
@@ -93,10 +102,10 @@ export function reliefPlan(wave){
  const actors=[];
  for(const [j,stage] of stages.entries())stage.spots.forEach(([x,y,z],i)=>{
   const base=guards[(i+j)%guards.length],tag=10000+actors.length;
-  if(wave.ionSweep){
+  if(!stage.lanes&&(wave.ionSweep||stages===gallery)){
    actors.push({...base,id:'roof-'+tag,surveyedRoof:true,tag,x,y,z,homeX:x,homeZ:z,peekX:x,peekZ:z,walk:null,pose:'stand',
     name:'Rooftop sniper',role:'sniper',sniper:true,weapon:'sniper_marksman',bossBattle:false,
-    hp:1,armor:0,relief:j,slot:i,faceY:Math.atan2(wave.vantage.cam.x-x,wave.vantage.cam.z-z)});
+    hp:1,armor:0,relief:j,slot:i,faceY:Math.atan2((wave.vantage?.cam.x??0)-x,(wave.vantage?.cam.z??44)-z)});
    return;
   }
   actors.push({...base,tag,id:'reserve-'+tag,role:stage.lanes?'enemy':'sniper',name:'Reinforcement',isTarget:true,
@@ -113,7 +122,7 @@ function slide(out,from,to,k){
 }
 export function updateRelief(S,dt,spawnHeli,lead,fleetVehicle){
  const r=S.relief;
- if(r?.fade&&!r.running)r.fade=Math.max(0,r.fade-dt*2.8);
+ 
  if(!r||S.phase!=='playing'||S.rail)return;
  if(!r.running){
   if(r.index+1>=r.stages.length)return;
@@ -155,13 +164,6 @@ export function updateRelief(S,dt,spawnHeli,lead,fleetVehicle){
   if(drive(S,r,stage,duration)){r.running=false;S.sniperAwake=true;}
   return;
  }
- if(S.wave?.ionSweep){
-  for(const c of r.crew)if(c.pendingRoof){
-   c.pendingRoof=c.hidden=false;c.rig.root.visible=true;
-   c.faceY=c.rigYaw=Math.atan2(S.baseCam.x-c.x,S.baseCam.z-c.z);
-   c.deployed=true;c.aimSlot=false;c.aimWait=duration+1+c.slot*.25;c.aimT=c.aimAgain=lead;
-  }
- }else if(r.roofs)r.fade=smooth((r.t-duration+.46)/.32);
  if(r.t<duration)return;
  let complete=true;
  for(const c of r.crew){
@@ -174,7 +176,11 @@ export function updateRelief(S,dt,spawnHeli,lead,fleetVehicle){
    c.faceY=c.rigYaw=Math.atan2(S.baseCam.x-x,S.baseCam.z-z);
    c.aimSlot=false;c.aimWait=1;c.aimT=c.aimAgain=lead;
    if(r.roofs){
-    c.y=y;c.roofEntering=false;c.deployed=true;c.aimWait=.9+c.slot*.24;
+    const post=c.roofPost||roofPost(c,S.baseCam);
+    Object.assign(c,{x:post.x,y,z:post.z,coverX:post.x,coverY:y,coverZ:post.z,
+     peekX:post.peekX,peekZ:post.peekZ,roofPost:post,coverStyle:'barrier',hasCover:true,
+     popCycle:true,coverState:'cover',coverK:1,popUp:false,hidden:true,reactT:0,
+     popT:.35+c.slot*.37,roofEntering:false,deployed:true,aimWait:.9+c.slot*.24});
     continue;
    }
    if(!r.street){
