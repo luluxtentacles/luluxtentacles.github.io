@@ -1138,17 +1138,21 @@ export function* buildVcopStageSteps(scene, locId, layout = VCOP_LAYOUT) {
       yOff = 0;
       const y0 = tr.y0 || 0, y1 = tr.y1 || 0;
       const totalSpan = Math.max(0.001, (tr.armA || 0) + (tr.armB || 0));
-      const yCorner = y0 + (y1 - y0) * ((tr.armA || 0) / totalSpan);
+      const yCorner = layout.sgFlight&&i===0 ? y1 : y0 + (y1 - y0) * ((tr.armA || 0) / totalSpan);
       const hw = tr.halfW || (indoors ? 2.15 : 2.6);
       const mat = tr.enclosed ? roomFloorMats[i % roomFloorMats.length] : trFloorMat(i);
       if (tr.straight) {
         armFloor(tr.exit, tr.entry, y0, y1, hw, mat);
         armShell(tr.exit, tr.entry, y0, y1, hw, tr, i);
       } else {
-        armFloor(tr.exit, tr.corner, y0, yCorner, hw, mat);
+        
         armFloor(tr.corner, tr.entry, yCorner, y1, hw, mat);
         const cut = hw + .18, out=tr.dirOut, inn=tr.dirIn, C=tr.corner;
         const pre={x:C.x-out.x*cut,z:C.z-out.z*cut}, post={x:C.x+inn.x*cut,z:C.z+inn.z*cut};
+        if(layout.sgFlight&&i===0){
+          armFloor(tr.exit,pre,y0,y1,hw,mat);
+          armFloor(pre,C,y1,y1,hw,mat);
+        }else armFloor(tr.exit,C,y0,yCorner,hw,mat);
         armShell(tr.exit,pre,y0,yCorner,hw,tr,i);
         armShell(post,tr.entry,yCorner,y1,hw,tr,i);
         const wall=roomWallMats[i%roomWallMats.length], h=layout.sgFlight&&i===0?y0+3-yCorner:(tr.enclosed??indoors)?H:4.2;

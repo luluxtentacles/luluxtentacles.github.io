@@ -1,11 +1,11 @@
-import {stageCommander,fitVcopProtection,strikeVcop} from './ion-command.js?v=sv192';
-import {driveTraffic} from './road-traffic.js?v=sv192';
-import {shotLimit,countShot,commanderHit,breakBossPlate,fitHelmet} from './fire-cycle.js?v=sv191';
+import {stageCommander,fitVcopProtection,strikeVcop} from './ion-command.js?v=sv193';
+import {driveTraffic} from './road-traffic.js?v=sv193';
+import {shotLimit,countShot,commanderHit,breakBossPlate,fitHelmet} from './fire-cycle.js?v=sv193';
 import {ammoCover} from './ammo-cover.js?v=sv186';
 import {alertDefender,reverseConnector,entryDepth,approaches,rearFirst,assignRearPosts} from './entry-path.js?v=sv191';
 import {fleetVehicle} from './sg-cars.js?v=sv192';
 import {dress} from './fabric.js?v=sv182';
-import {ensureSniperBoss,reliefPlan,updateRelief,meetBroker,stepMeeting,nextMeeting} from './sniper-relief.js?v=sv192';
+import {ensureSniperBoss,reliefPlan,updateRelief,meetBroker,stepMeeting,nextMeeting} from './sniper-relief.js?v=sv193';
 import {assignPedestrians,fadePedestrian,stepPedestrian,pavementEscape} from './pedestrians.js?v=sv178';
 import {stageOpeningCover,stepOpeningHold} from './opening-cover.js?v=sv133';
 import {rivals,rivalAction,warningRGB} from './battle.js?v=sv112';
@@ -60,7 +60,7 @@ import { buildVcopStageSteps } from './vcop-stage.js?v=sv176';
 import { buildChaseStageSteps, chaseRoadPose } from './chase-stage.js?v=sv170';
 import { createUrbanVehicle } from './vehicle-art.js?v=sv192';
 import { chaseDurability, initChaseDurability, damageChaseHealth, canRetreatConvoy, CONVOY_PHASES } from './chase-damage.js?v=sv191';
-import { seatDriver, loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart, beginConvoyRetreat } from './chase.js?v=sv192';
+import { seatDriver, loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart, beginConvoyRetreat } from './chase.js?v=sv193';
 import {streetSightScreens} from './vcop-connectors.js?v=sv107';
 import { wingBox, planVcopPath, planVcopVaultPath, planVcopRailPath, vcopFloorAt, vcopLocalToWorld, vcopObstacleBoxes, vcopPointBlocked } from './vcop-nav.js?v=sv150';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -1577,8 +1577,9 @@ function* streamWave(contract, index, job = null) {
   prog.scene = 1; bump();
   const rigs = [];
   ensureSniperBoss(wave);
-  const charTotal = (wave.chars || []).length;
-  for (const ch of wave.chars || []) {
+  const castToWarm=(wave.chars||[]).concat(wave.roofSector?reliefPlan(wave)?.actors||[]:[]);
+  const charTotal = castToWarm.length;
+  for (const ch of castToWarm) {
     yield;
     rigs.push(makeWaveRig(ch));
     prog.rigs = rigs.length / Math.max(1, charTotal); bump();
@@ -2292,7 +2293,7 @@ function loadWave(wave, opts) {
   // Give the player a short, visible reorientation window at every new area.
   // The clock begins on the first free-play frames, not during the arrival rail.
   S.aimHandoff = 1.8;
-  S.nextEntryAt=0;S.roofReleaseT=0;S.lastChaseArrival=0;S.chasePhase=0;S.chasePhaseT=0;S.convoyRetreat=null;S.traffic=null;S.driverLane=0;S.chaseElapsed=0;S.boardingTime=null;S.chaseLaunch=0;S.fleePlanAfter=0;S.navAfter=0;S.reserveCheckAfter=0;
+  S.nextEntryAt=0;S.roofReleaseT=0;S.lastChaseArrival=0;S.chasePhase=0;S.chasePhaseT=0;S.convoyRetreat=null;S.traffic=null;S.dodge=null;S.driverGoal=S.driverLane=0;S.chaseElapsed=0;S.boardingTime=null;S.chaseLaunch=0;S.fleePlanAfter=0;S.navAfter=0;S.reserveCheckAfter=0;
   S.waveShot = false;
   S.sniperAwake = false;S.roofReleaseT=0;
   S.roofLandingT = 0.9;
@@ -4524,11 +4525,17 @@ function holdVcopBossForRoom(ch, left) {
 // A defeated VCOP boss falls back to the next rail section instead of dying.
 // The road transition starts only once the current room is cleared; the boss
 // runs ahead while the camera follows, and the next phase arms on arrival.
+function insertionSteps(t){
+  const corner=t.corner,cut=t.halfW+.18;
+  return [{...t.exit,y:t.y0},{x:corner.x,z:corner.z+cut,y:t.y1},{...corner,y:t.y1},{...t.entry,y:t.y1}];
+}
 function withdrawCommander(ch){
   const L=S.wave.arcadeLayout,t=L.transitions[ch.roadGroup];
   const start={x:ch.x,y:ch.y||0,z:ch.z};
-  const path=planVcopVaultPath(L,start,t.exit,vcopNavExtras())||planVcopPath(L,start,t.exit,[])||[start,t.exit];
-  const route=[...path,...(t.via||[]),t.entry];
+  const exit={...t.exit,y:t.exit.y??t.y0};
+  const path=planVcopVaultPath(L,start,exit,vcopNavExtras())||planVcopPath(L,start,exit,[])||[start,exit];
+  const route=S.wave.roofLanding&&ch.roadGroup===0?
+    [...path.slice(0,-1),...insertionSteps(t)]:[...path,...(t.via||[]),{...t.entry,y:t.entry.y??t.y1}];
   if(Math.hypot(route[0].x-start.x,route[0].z-start.z)>.01)route.unshift(start);
   ch.bossRetreatMove=pathMove(route,1);
   ch.bossRetreatMove.dur=ch.bossRetreatMove.len/6;
@@ -4691,7 +4698,11 @@ function beginRoadMove(r, next, opts) {
     const layout = S.wave && S.wave.arcadeLayout;
     const nav = layout && planVcopRailPath(layout,
       {x:from.x,y:tr.y0||0,z:from.z},{x:to.x,y:tr.y1||0,z:to.z},tr,vcopNavExtras(),true);
-    if(layout?.ascent&&r.idx===5&&next===6){
+    if(S.wave.roofLanding&&r.idx===0&&tr.corner){
+      const approach=planVcopRailPath(layout,{x:from.x,y:tr.y0,z:from.z},{x:0,y:tr.y0,z:-4.5},null,vcopNavExtras(),true);
+      for(const p of [...(approach||[]).slice(1,-1),{x:0,y:tr.y0,z:-4.5},...insertionSteps(tr)])
+        pts.push(new THREE.Vector3(p.x,p.y+eye0,p.z));
+    }else if(layout?.ascent&&r.idx===5&&next===6){
       // Cross L2, ride exactly one flight, then face the L3 defenders.
       // Stay in the centre lane instead of routing back over a neighbouring belt.
       for(const p of [{x:19.5,y:25.62,z:152.5},{x:7.5,y:31.62,z:152.5}])pts.push(new THREE.Vector3(p.x,p.y,p.z));
@@ -5340,6 +5351,7 @@ function commitRailDescriptor(d) {
     S.waveIdx=d.nextIdx;
     loadWave(S.contract.waves[d.nextIdx],{keepClock:d.opts.keepClock!==false});
     S.rail={mode:'intro',t:0,dur:.85,nextIdx:d.nextIdx,toCam:d.toCam,toLook:d.toLook,swapped:true,fade:0};
+    startApproach(S.rail);
     S.transition=0;setPhase('playing');updateHud();
     return;
   }
@@ -5606,6 +5618,12 @@ function beginArrival(nextIdx,opts,fromWave,oldCam,oldLook,toCam,toLook,fastHand
   setPhase('playing');sfxRail();updateHud();
 }
 
+function startApproach(r){
+  if(S.wave?.sgFlight!=='TROOF'||!S.wave.airborne)return false;
+  S.waveT=0;
+  S.rail={mode:'flyIn',nextIdx:r.nextIdx,t:0,dur:5.6,fade:1,title:'INSERTION',sub:'Rooftop approach'};
+  return true;
+}
 function finishRail() {
   const r = S.rail;
   if (!r) return;
@@ -6299,6 +6317,9 @@ function finishWaveIfClear() {
     if (S.road && (S.road.moving || S.road.idx < S.road.stops.length - 1)) return false;
     if (S.wave.bomb && !S.bombDone) return false;
   }
+  if(S.contract.waves[S.waveIdx+1]?.roofSector){
+    startRail(S.waveIdx+1,{});return true;
+  }
   const train=scene.userData.trainMotion;
   if(train&&train.phase!=='stopped'){
     train.stop();
@@ -6559,7 +6580,7 @@ function traceShot(shot) {
     hits.sort((a, b) => a.s - b.s);
   }
   // A penetration shot on one floor must never clear a later landing.
-  if(S.wave.arcadeLayout?.ascent&&S.road)hits=hits.filter(h=>!h.p.isTarget||h.p.roadGroup===S.road.idx);
+  if((S.wave.arcadeLayout?.ascent||S.wave.roofLanding)&&S.road)hits=hits.filter(h=>!h.p.isTarget||h.p.roadGroup===S.road.idx);
   hits=hits.filter(h=>!h.p.roofSheltered&&(!h.partId||h.p.machineMesh?.userData.launchers.some(l=>l.id===h.partId&&l.hp>0)));
   // Incoming rockets and flight support are shootable even though they are not
   // part of the mission's mandatory actor count.
@@ -7893,12 +7914,28 @@ function update(dt) {
     r.t += dt;
     const k = clamp(r.t / r.dur, 0, 1);
     let camPos, yawDir;
-    if(r.mode==='cut'){
+    if(r.mode==='flyIn'){
+      const p=aerialPose(S.wave.airborne,0),u=(1-k)**2;
+      camPos=new THREE.Vector3(p.cam.x+43*u,p.cam.y+23*u,p.cam.z+61*u);
+      yawDir=new THREE.Vector3(p.look.x,p.look.y,p.look.z).sub(camPos).normalize();
+      roll=.045*Math.sin(k*Math.PI);r.fade=1-THREE.MathUtils.smoothstep(k,0,.14);
+      S.waveT=0;
+    }else if(r.mode==='cut'&&r.cinematic==='sector'){
+      // Match angular velocity across the Meridian to SGWorld coordinate change.
+      if(k>=.5&&!r.switched){
+        S.waveIdx=r.nextIdx;loadWave(S.contract.waves[r.nextIdx],{keepClock:true});
+        S.rail=r;r.switched=true;
+      }
+      camPos=(r.switched?r.toCam:r.start).clone();
+      yawDir=r.switched?r.toLook.clone().sub(camPos).normalize():r.dir.clone();
+      yawDir.applyAxisAngle(new THREE.Vector3(0,1,0),1.7*((r.switched?1:0)-k*k*(3-2*k)));
+    }else if(r.mode==='cut'){
       const street=r.cinematic==='crossway';
       r.fade=THREE.MathUtils.smoothstep(k,.19,.44)*(1-THREE.MathUtils.smoothstep(k,.58,.87));
       if(k>=.5&&!r.switched){
         S.waveIdx=r.nextIdx;loadWave(S.contract.waves[r.nextIdx],{keepClock:false});
         S.rail=r;r.switched=true;
+        if(startApproach(r))return;
       }
       camPos=(r.switched?r.toCam:r.start).clone();
       yawDir=r.switched?r.toLook.clone().sub(r.toCam):r.dir;
@@ -7926,6 +7963,7 @@ function update(dt) {
         h.removeFromParent();S.waveIdx=r.nextIdx;
         loadWave(S.contract.waves[r.nextIdx],{keepClock:false});
         S.rail=r;r.switched=true;
+        if(startApproach(r))return;
       }
       if(r.switched){
         camPos=r.toCam.clone();yawDir=r.toLook.clone().sub(camPos).normalize();

@@ -78,7 +78,7 @@ export function reliefPlan(wave){
  if(wave.mode!=='sniper'||wave.airborne||wave.mechanicalEncounter||wave.sgFlight)return null;
  const guards=wave.chars.filter(c=>c.isTarget&&['sniper','enemy'].includes(c.role)&&!c.captor&&!c.rocketTrooper);
  if(!guards.length)return null;
- let stages=wave.watch==='street'?road:wave.watch==='gallery'?gallery:null;
+ let stages=wave.roofSector?gallery.filter(s=>!s.lanes).slice(1):wave.watch==='street'?road:wave.watch==='gallery'?gallery:null;
  if(!stages&&['avenue','rooftop','bridge','docks','skyline'].includes(wave.location)){
   const spots=guards.filter(c=>!c.walk&&c.z<wave.vantage.cam.z-6).slice(0,2).map(c=>[c.x,c.y||0,c.z]);
   if(spots.length)stages=[{title:'Air support',spots}];
@@ -91,8 +91,9 @@ export function reliefPlan(wave){
    x,y,z,homeX:x,homeZ:z,walk:null,off:0,lateral:0,hp:1,armor:0,armourClass:null,
    relief:j,slot:i,spotGroup:'reinforcement',faceY:0});
  });
+ if(wave.roofSector)for(const [j,s] of stages.entries())promote(actors.filter(c=>c.relief===j).at(-1));
  if(stages===gallery||stages===road)promote(actors.at(-1));
- return {actors,stages,index:-1,t:0,street:stages===road,roofs:stages===gallery};
+ return {actors,stages,index:-1,t:0,street:stages===road,roofs:!!wave.roofSector||stages===gallery};
 }
 const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
 function slide(out,from,to,k){
@@ -142,7 +143,13 @@ export function updateRelief(S,dt,spawnHeli,lead,fleetVehicle){
   if(drive(S,r,stage,duration)){r.running=false;S.sniperAwake=true;}
   return;
  }
- if(r.roofs)r.fade=smooth((r.t-duration+.46)/.32);
+ if(S.wave?.roofSector){
+  for(const c of r.crew)if(c.pendingRoof){
+   c.pendingRoof=c.hidden=false;c.rig.root.visible=true;
+   c.faceY=c.rigYaw=Math.atan2(S.baseCam.x-c.x,S.baseCam.z-c.z);
+   c.deployed=true;c.aimSlot=false;c.aimWait=duration+1+c.slot*.25;c.aimT=c.aimAgain=lead;
+  }
+ }else if(r.roofs)r.fade=smooth((r.t-duration+.46)/.32);
  if(r.t<duration)return;
  let complete=true;
  for(const c of r.crew){

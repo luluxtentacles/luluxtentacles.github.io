@@ -31,3 +31,17 @@ test('all ION tactics use fitted weapon IDs',()=>{
   assert.equal(w.chars[0].weapon,id);
  }
 });
+
+test('rear pursuit maintains headway through recycling and driver evades traffic',()=>{
+ const S={wave:{mode:'chase',forwardChase:false},chars:[],driverLane:0,baseCam:{z:24},crowdGroup:{add(){}}};
+ const make=()=>({userData:{bounds:{hw:1,hd:2.3},wheels:[]},rotation:{},position:{set(x,y,z){Object.assign(this,{x,y,z})}}});
+ let max=0;
+ for(let i=0;i<1800;i++){
+  S.chaseElapsed=i/30;
+  driveTraffic(S,1/30,make,(z,t,x)=>({x:x*.76,z,yaw:0}),p=>p.z<20);
+  const positions=S.traffic.map(c=>c.z).sort((a,b)=>a-b);
+  for(let j=1;j<positions.length;j++)assert.ok(positions[j]-positions[j-1]>23.99);
+  max=Math.max(max,Math.abs(S.driverLane));
+ }
+ assert.ok(max>3);
+});

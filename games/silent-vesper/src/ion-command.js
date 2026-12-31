@@ -2,7 +2,7 @@
 // Each appearance owns a regular floor slot so the next floor stays dormant.
 export function stageCommander(w,rng=Math.random){
  const L=w.arcadeLayout;
- if(!L?.ascent||w.chars.some(c=>c.ionBoss))return;
+ if(!L?.ascent&&!(w.roofLanding&&L?.sgFlight)||w.chars.some(c=>c.ionBoss))return;
  const style=['marksman','flank','pair'][Math.floor(rng()*3)];
  let cast;
  for(let i=0;i<L.scenes.length;i++){
@@ -13,11 +13,11 @@ export function stageCommander(w,rng=Math.random){
   cast??=pick.cast;
   const final=i===L.scenes.length-1;
   Object.assign(pick,{cast,role:'boss',ionBoss:true,final,rival:style,walk:null,sniper:style==='marksman',
-   weapon:style==='marksman'?'sniper_heavy':style==='pair'?'pistol_service':'rifle_carbine',name:'ION commander',salvos:0});
+   weapon:style==='marksman'?'sniper_heavy':style==='pair'?'pistol_service':'rifle_carbine',name:w.roofLanding?'Tower commander':'ION commander',salvos:0});
  }
 }
 export function fitVcopProtection(ch,hp){
- const armor=ch.ionBoss?(ch.final?10:5):2;
+ const armor=ch.ionBoss?10:2;
  ch.hp=ch.maxHp=ch.ionBoss?20:Math.max(1,hp-1);
  ch.armor=ch.armorMax=armor;
 }

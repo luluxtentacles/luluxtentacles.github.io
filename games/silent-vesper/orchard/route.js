@@ -18,11 +18,11 @@ const flightCode=section==='ion'&&new URLSearchParams(location.search).get('camp
 const insertion=section==='ion'&&paramsFlight()==='insert'&&new URLSearchParams(location.search).get('campaign')!=='1';
 function paramsFlight(){return new URLSearchParams(location.search).get('flight')}
 const driving=section==='ion'&&new URLSearchParams(location.search).get('flight')==='drive';
-export const clearStory=watch?'The Orchard watch is complete.':driving?'Convoy stopped. Orchard corridor secure.':helix?'The Shoppes are secure.':bay?'The evacuation convoy can pass.':mrtOnly?'Orchard MRT is clear.':ion?'Orchard 333 secured. Extraction complete.':null;
+export const clearStory=watch?'The Orchard watch is complete.':driving?'Orchard corridor secure.':helix?'The Shoppes are secure.':bay?'The evacuation convoy can pass.':mrtOnly?'Orchard MRT is clear.':ion?'Orchard 333 secured. Extraction complete.':null;
 const mallTest=section==='ion'&&paramsFlight()==='mall';
 const preview=ion&&!mrtOnly&&new URLSearchParams(location.search).get('roof')==='1';
 const title=mallTest?'Orchard MRT → ION Art':flightCode==='TAIRROAD'?'Orchard · Convoy intercept':flightCode==='THELICHASE'?'Orchard · Air battle':trainTest?'NS21 Newton → NS22 Orchard':insertion?'Orchard 333 · Helicopter insertion':watch?name:driving?'Orchard · City pursuit':helix?'Helix Bridge → The Shoppes':bay?'Marina Bay · Roadblock':preview?'ION Sky · Meridian Tower':mrtOnly?'Orchard MRT':'Silent Vesper · Singapore';
-const objective=mallTest?'Ascend from the platform through Food Opera to Level 4.':flightCode==='TAIRROAD'?'Intercept the convoy from the helicopter.':flightCode==='THELICHASE'?'Defend the helicopter and destroy the pursuing gunship.':trainTest?'Secure all three MRT cars.':insertion?'Clear the roof from the helicopter, land and fight down through the tower.':watch?goal:driving?'Pursue the armoured convoy on Route 106. Stop the roof gunner and escorts.':helix?'Cross the Helix, turn through the plaza and clear the atrium. Watch the shop entrances and protect civilians.':bay?'Push north along Bayfront Avenue and clear three roadblocks for the convoy. Protect the bystanders.':preview?'Identify the contract and protect the guests at Meridian Tower.':mrtOnly?'Descend from Orchard Xchange to the island platform.':'Board at Newton, clear three carriages and exit at Orchard. Fight through Food Opera to ION Art on Level 4 and choose the rooftop or car park.';
+const objective=mallTest?'Ascend from the platform through Food Opera to Level 4.':flightCode==='TAIRROAD'?'Intercept the convoy from the helicopter.':flightCode==='THELICHASE'?'Defend the helicopter and destroy the pursuing gunship.':trainTest?'Secure all three MRT cars.':insertion?'Clear the roof from the helicopter, land and fight down through the tower.':watch?goal:driving?'Engage the convoy on Route 106. Watch for a pursuit from behind.':helix?'Cross the Helix, turn through the plaza and clear the atrium. Watch the shop entrances and protect civilians.':bay?'Push north along Bayfront Avenue and clear three roadblocks for the convoy. Protect the bystanders.':preview?'Identify the contract and protect the guests at Meridian Tower.':mrtOnly?'Descend from Orchard Xchange to the island platform.':'Board at Newton, clear three carriages and exit at Orchard. Fight through Food Opera to ION Art on Level 4 and choose the rooftop or car park.';
 if(ion){
  document.querySelector('.hud-contract-k').textContent='location';
  document.title='Silent Vesper · '+title;
@@ -72,8 +72,9 @@ export function contract(difficulty){
   return Object.assign(c,{testMode:false,title,place:title,storyIn:objective,storyOut:'Tower secured.'});
  }
  if(driving){
-  const c=makeTestContract('TCHASEF','a',difficulty);
-  for(const w of c.waves)Object.assign(w,{sgFlight:'TCHASEF',stageAreaLabel:'City pursuit',locationTitle:title,objective,objectiveShort:'Stop the convoy',objectives:[objective],note:objective});
+  const direction=pursuit(),c=makeTestContract(direction,'a',difficulty);
+  const objective=direction==='TCHASER'?'Lose the pursuing vehicles on Route 106.':'Intercept the convoy on Route 106.';
+  for(const w of c.waves)Object.assign(w,{sgFlight:direction,stageAreaLabel:'City pursuit',locationTitle:title,objective,objectiveShort:direction==='TCHASER'?'Escape pursuit':'Stop the convoy',objectives:[objective],note:objective});
   return Object.assign(c,{testMode:false,title,place:title,storyIn:objective,storyOut:clearStory});
  }
  selectLeg(mrtOnly?'station':'newton');
@@ -110,9 +111,13 @@ function connect(c,difficulty){
 export {officeRoutine,watchShelter,parapet} from './watch.js?v=sv178';
 
 export {parkingDeck} from './sky.js?v=sv179';
+function pursuit(){
+ const choice=new URLSearchParams(location.search).get('pursuit');
+ return (choice==='escape'||choice!=='chase'&&Math.random()<.5)?'TCHASER':'TCHASEF';
+}
 export function chooseGarage(c,index,difficulty){
- const next=makeTestContract('TCHASEF','a',difficulty).waves;
- for(const [i,w] of next.entries())Object.assign(w,{garageExit:i===0,sgFlight:'TCHASEF',locationTitle:'Orchard · City pursuit',stageAreaLabel:'City pursuit',objectiveShort:'Stop the convoy'});
+ const direction=pursuit(),next=makeTestContract(direction,'a',difficulty).waves;
+ for(const [i,w] of next.entries())Object.assign(w,{garageExit:i===0,sgFlight:direction,locationTitle:'Orchard · City pursuit',stageAreaLabel:'City pursuit',objectiveShort:direction==='TCHASER'?'Escape pursuit':'Stop the convoy'});
  const street=cross.prepare(other.contract(difficulty)).waves[0];
  Object.assign(street,{crossway:true,cinematic:'crossway'});
  const finale=flightWaves('TROOF',difficulty);
@@ -134,7 +139,7 @@ function flightWaves(code,difficulty){
  return waves;
 }
 
-import {gallery} from '../src/sniper-relief.js?v=sv192';
+import {gallery} from '../src/sniper-relief.js?v=sv193';
 export {bindRoofSector} from './sky.js?v=sv179';
 export const buildRoofSector=scene=>crossScene(scene,()=>({decor:[],updaters:[]}));
 
@@ -142,7 +147,7 @@ export const buildRoofSector=scene=>crossScene(scene,()=>({decor:[],updaters:[]}
 function roofSectors(source){
  const guards=source.chars.filter(c=>c.isTarget&&!c.captor&&!c.rocketTrooper&&['enemy','sniper','boss','subboss'].includes(c.role));
  if(!guards.length)return [];
- return gallery.filter(s=>!s.lanes).map(({title,spots,look},j)=>{
+ return gallery.filter(s=>!s.lanes).slice(0,1).map(({title,spots,look},j)=>{
   const chars=spots.map(([x,y,z],i)=>{
    const chief=i===spots.length-1;
    return {...guards[(i+j)%guards.length],id:'sky-'+j+'-'+i,tag:15000+j*10+i,

@@ -100,6 +100,12 @@ export function stepChase(S, dt, inView=()=>false) {
   const reserve=S.chars.find(c=>c.car&&!c.down&&c.pendingChase&&c.chasePhaseGroup===phase&&S.chars.filter(g=>g.carOwner===c.id).every(g=>rocketCanEnter(S.chars,g)));
   if(S.boardingTime==null&&reserve&&(active<2||S.chasePhaseT>=reserve.chaseDelay)&&(!S.lastChaseArrival||elapsed-S.lastChaseArrival>2.0)){
     // Check the actual bend and projected car volume before releasing the crew.
+    if(!S.wave.airborne){
+      const desired=reserve.chaseLane;
+      const available=[desired,-5,5,0].find(x=>!S.chars.some(o=>o.car&&!o.down&&!o.pendingChase&&!o.escaped&&
+        Math.abs(o.chaseZ-reserve.chaseZ)<9&&[o.chaseLane,o.change?.to].some(v=>Math.abs(x-v)<3.4)));
+      if(available!=null)reserve.chaseLane=available;
+    }
     const lane=(Math.sign(reserve.chaseLane)||1)*5.6;
     const road=S.wave.sgFlight&&window.sgLane?window.sgLane:chaseRoadPose;
     const start=S.wave.airConvoy?48:(S.baseCam?.z??24)+12;
@@ -141,11 +147,30 @@ export function stepChase(S, dt, inView=()=>false) {
       merge=1-u*u*(3-2*u);
       if(k>=1)ch.arrivalT=null;
     }
-    ch.roadParamZ=z;ch.roadLane=clamp((ch.chaseLane||0)+sway,-7.2,7.2);
+    // Reserve the whole merge corridor so two cars cannot exchange lanes through one another.
+    let lane=ch.chaseLane||0,steer=0;
+    if(!S.wave.airborne&&!merge&&!ch.chaseRetreating){
+      ch.nextMerge??=t+2+Math.random()*3;
+      if(t>=ch.nextMerge){
+        ch.nextMerge=t+4+Math.random()*4;
+        const open=[-5,0,5].filter(x=>Math.abs(x-lane)>2&&Math.abs(x-lane)<7&&
+          !S.chars.some(o=>o!==ch&&o.car&&!o.down&&!o.pendingChase&&!o.escaped&&
+            Math.abs((o.roadParamZ??o.chaseZ)-z)<9&&
+            [o.roadLane,o.change?.to,o.chaseLane].some(v=>v>=Math.min(x,lane)-3.4&&v<=Math.max(x,lane)+3.4)));
+        if(open.length)ch.change={start:t,to:open[Math.floor(Math.random()*open.length)]};
+      }
+      if(ch.change){
+        const k=Math.min(1,(t-ch.change.start)/2.1);
+        steer=(S.wave.forwardChase?-1:1)*(ch.change.to-lane)*.023*Math.sin(k*Math.PI);
+        lane+=(ch.change.to-lane)*k*k*(3-2*k);
+        if(k===1){ch.chaseLane=lane;ch.change=null;}
+      }
+    }
+    ch.roadParamZ=z;ch.roadLane=clamp(lane+sway*.35,-7.2,7.2);
     if(merge)ch.roadLane+=(ch.mergeLane-ch.roadLane)*merge;
     const pose=S.wave.sgFlight&&window.sgLane?window.sgLane(z,elapsed,ch.roadLane):chaseRoadPose(z,elapsed,ch.roadLane,!!S.wave.forwardChase),yaw=pose.yaw;
     ch.x=pose.x;
-    ch.z=pose.z;ch.y=(Number.isFinite(ch.baseY)?ch.baseY:0)+(pose.y||0);ch.faceY=(S.wave.forwardChase?0:Math.PI)+yaw+Math.cos(t*.65)*.045;
+    ch.z=pose.z;ch.y=(Number.isFinite(ch.baseY)?ch.baseY:0)+(pose.y||0);ch.faceY=(S.wave.forwardChase?0:Math.PI)+yaw+steer+Math.cos(t*.65)*.025;
     syncChaseCar(ch);
     if(ch.carMesh)for(const w of ch.carMesh.userData.wheels){w.spin.rotation.x-=(S.wave.forwardChase?1:-1)*dt*26/w.radius;if(w.front)w.pivot.rotation.y=yaw*.4;}
   }

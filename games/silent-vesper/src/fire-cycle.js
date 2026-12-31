@@ -18,11 +18,11 @@ export function commanderHit(c,head,damage=head?2:1){
  return true;
 }
 
-// A shared pool means a body hit can finish a boss after a helmet break.
+// Headshots bypass the sniper commander’s two body plates.
 export function breakBossPlate(layers,head){
  if(!layers.body)return null;
- if(head&&layers.body===1){layers.body=layers.helmet=0;return null;}
- layers.body=Math.max(0,layers.body-(head?2:1));
+ if(head){layers.body=layers.helmet=0;return null;}
+ layers.body=Math.max(0,layers.body-1);
  if(!layers.body)layers.helmet=0;
  return layers.body?'ARMOUR · 1 LEFT':'ARMOUR BROKEN';
 }

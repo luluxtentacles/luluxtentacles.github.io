@@ -385,7 +385,8 @@ if(params.get('section')==='ion'){
 }
 
 // Use one moving reference frame for the camera and all convoy vehicles.
-function convoyFrame(world,originZ){
+function convoyFrame(world,originZ,reverse){
+ const heading=d=>yaw(d)+(reverse?Math.PI:0);
  const route=world.routes.find(r=>String(r.id)==='106');
  const points=[],ds=[];let len=0;
  route.pathEdges.forEach((id,index)=>{
@@ -408,13 +409,13 @@ function convoyFrame(world,originZ){
  // Keep the chase inside the authored road even with bonus time.
  const meter=t=>180+Math.min(17*t,(len-310)*.78)+(len-310)*.22*Math.tanh(Math.max(0,17*t-(len-310)*.78)/((len-310)*.22));
  window.sgLane=(z,t,lane)=>{
-  const s=meter(t),d=s+originZ-z,a=yaw(d);
-  const v=at(d).sub(at(s)).add(new T.Vector3(lane*.76,0,0).applyAxisAngle(axis,a)).applyAxisAngle(axis,-yaw(s));
-  return {x:v.x,z:v.z+originZ,y:v.y,yaw:Math.atan2(Math.sin(a-yaw(s)),Math.cos(a-yaw(s)))};
+  const s=meter(t),d=s+(reverse?-1:1)*(originZ-z),a=heading(d);
+  const v=at(d).sub(at(s)).add(new T.Vector3(lane*.76,0,0).applyAxisAngle(axis,a)).applyAxisAngle(axis,-heading(s));
+  return {x:v.x,z:v.z+originZ,y:v.y,yaw:Math.atan2(Math.sin(a-heading(s)),Math.cos(a-heading(s)))};
  };
  // Rotate around the player's seat, not the world origin 24 m ahead.
  return t=>{
-  const s=meter(t),angle=yaw(s);
+  const s=meter(t),angle=heading(s);
   const base=at(s).sub(new T.Vector3(0,0,originZ).applyAxisAngle(axis,angle));
   return {base,angle};
  };
@@ -425,10 +426,10 @@ export function mountFlight(scene,wave){
  scene.userData.airMounted=true;
  scene.getObjectByName('night-sky')?.removeFromParent();
  const {camera,renderer,world}=window.__open;
- const convoy=wave.airConvoy||wave.sgFlight==='TCHASEF',insert=wave.sgFlight==='TROOF';
+ const convoy=wave.airConvoy||['TCHASEF','TCHASER'].includes(wave.sgFlight),insert=wave.sgFlight==='TROOF';
  if(!insert)for(const child of scene.children)if(!child.isLight)child.visible=false;
  scene.fog=null;
- const frame=convoy?convoyFrame(world,wave.sgFlight==='TCHASEF'?wave.vantage.cam.z:0):null;
+ const frame=convoy?convoyFrame(world,wave.airConvoy?0:wave.vantage.cam.z,wave.sgFlight==='TCHASER'):null;
 
  // Orchard 333, roof at 90 m. The slab rests directly on the native roof.
  const seat=new T.Vector3(-1762,90.2,-1005);

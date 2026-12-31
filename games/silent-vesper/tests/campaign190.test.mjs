@@ -16,7 +16,7 @@ test('VCOP head damage depletes plates and retreat preserves points opportunitie
  const [first,last]=wave.chars;
  for(const c of wave.chars)fitVcopProtection(c,3);
  assert.equal(first.cast,last.cast);
- assert.equal(strikeVcop(first,5,false),'withdraw');
+ assert.equal(strikeVcop(first,10,false),'withdraw');
  first.bossRetreating=true;
  assert.equal(strikeVcop(first,5,true),'retreat');
  assert.equal(first.hp,20);

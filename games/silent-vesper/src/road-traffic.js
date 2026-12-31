@@ -62,7 +62,7 @@ export function clearTraffic(pose,obstacles){
 // Recycle only while outside the view. The helicopter can see much farther
 // down the road than the rear seat, so use its actual projection.
 export function driveTraffic(S,dt,fleetVehicle,chaseRoadPose,inView=()=>false){
- if(S.wave.mode!=='chase'||(S.wave.airborne&&!S.wave.airConvoy)||S.wave.airSniper||S.rail||!S.crowdGroup)return;
+ if(S.wave.mode!=='chase'||(S.wave.airborne&&!S.wave.airConvoy)||S.wave.airSniper||S.rail&&dt>0||!S.crowdGroup)return;
  const air=S.wave.airConvoy,forward=air||S.wave.forwardChase,t=S.chaseElapsed;
  const road=S.wave.sgFlight&&window.sgLane?window.sgLane:chaseRoadPose;
  const seat=air?0:S.baseCam.z;
@@ -71,45 +71,69 @@ export function driveTraffic(S,dt,fleetVehicle,chaseRoadPose,inView=()=>false){
   S.traffic=colors.map((color,i)=>{
    const car=fleetVehicle({},color,i+1);
    car.visible=false;S.crowdGroup.add(car);
-   return {car,z:seat+(forward?-1:1)*(24+i*17),lane:[-4.8,0,4.8][i%3],speed:9+i%4};
+   const paint=new Map();
+   car.traverse?.(o=>{
+    if(!o.isMesh)return;
+    const own=m=>{
+     if(!paint.has(m)){
+      const copy=m.clone();copy.alphaHash=true;
+      paint.set(m,copy);
+     }
+     return paint.get(m);
+    };
+    o.material=Array.isArray(o.material)?o.material.map(own):own(o.material);
+   });
+   return {car,paint,z:seat+32-i*24,lane:[-4.8,0,4.8][i%3],speed:11};
   });
  }
  const cars=S.chars.filter(c=>c.car&&!c.pendingChase&&c.carMesh?.visible).map(c=>{
   const g=c.carMesh,b=g.userData.bounds;
   return {x:g.position.x,z:g.position.z,yaw:g.rotation.y,w:b?.hw||1.07,d:b?.hd||2.48};
  });
- if(!air)cars.push({x:S.driverLane||0,z:seat+(forward?-.62:.62),w:1.12,d:2.44,yaw:0});
+ const sign=forward?1:-1;
+ // Cars maintain their headway even while a collision pushes the rendered body sideways.
+ if(!air){
+  const ahead=S.traffic.find(c=>!c.hit&&(seat-c.z)*sign>5&&(seat-c.z)*sign<30&&Math.abs(c.lane*.76-S.driverLane)<2.75);
+  if(ahead&&S.dodge!==ahead){
+   S.dodge=ahead;
+   S.driverGoal=S.driverLane>1?0:S.driverLane< -1?0:(Math.random()<.5?3.6:-3.6);
+  }
+  S.driverLane=(S.driverLane||0)+Math.max(-dt*3,Math.min(dt*3,(S.driverGoal||0)-(S.driverLane||0)));
+  cars.push({x:S.driverLane,z:seat+(forward?-.62:.62),w:1.12,d:2.44,yaw:0});
+ }
  for(const [i,actor] of S.traffic.entries()){
   const {car}=actor;
-  let a;
-  if(i===0&&!air){
-   // Never wrap a visible wreck to a new point on the same screen.
-   const cycle=Math.floor(t/7);
-   if(actor.cycle!=null&&actor.cycle!==cycle){
-    if(car.visible&&inView(car.position)){
-     car.position.z+=dt*(forward?16:-16);
-     continue;
-    }
-    car.visible=false;
+  actor.z+=sign*actor.speed*dt;
+  const depth=(actor.z-seat)*sign;
+  if(depth>(forward?36:132)){
+   const next=actor.z-sign*168;
+   if(!car.visible||!inView(car.position)){
+    actor.z=next;actor.hit=null;car.visible=false;
+    actor.lane=[-4.8,0,4.8][(i+Math.floor(t/15))%3];
    }
-   a=trafficPose(t,forward,seat,actor,S.chars);
-   if(!car.visible&&forward&&inView(road(a.z,t,a.lane,forward)))continue;
-   S.driverLane=a.driver;
-  }else{
-   const sign=actor.overtake?-1:forward?1:-1;
-   actor.z+=dt*sign*actor.speed;
-   if((actor.z-seat)*sign>55&&!inView(car.position)){
-    // Alternate slower traffic with overtaking cars entering behind the player.
-    actor.overtake=!actor.overtake;
-    actor.z=actor.overtake?seat+68:seat-sign*145;
-    if(actor.overtake)actor.lane=i%2?-4.8:4.8;
-    car.visible=false;
-   }
-   a={z:actor.z,lane:actor.lane,yaw:0};
+  }
+  if(!actor.hit){
+   const ram=S.chars.find(c=>c.car&&!c.down&&!c.pendingChase&&!c.escaped&&
+     Math.abs(c.roadLane-actor.lane)<3.2&&Math.abs(c.roadParamZ-actor.z)<5.5);
+   if(ram)actor.hit={t,dir:Math.sign(actor.lane-ram.roadLane)||Math.sign(actor.lane)||1,ram};
+  }
+  const h=actor.hit,u=h?ease((t-h.t)/1.15):0;
+  const a={lane:actor.lane+(h?h.dir*9-actor.lane:0)*u,z:actor.z,yaw:h?-sign*h.dir*.42*Math.sin(Math.PI*u):0};
+  if(h){
+   const held=u<.7&&!h.ram.down&&Math.abs(a.lane-h.ram.roadLane)<3.5;
+   const setback=held?sign*(a.z-h.ram.roadParamZ)+5.1:0;
+   h.offset=Math.max(0,setback,(h.offset||0)-dt*6);
+   a.z-=sign*h.offset;
   }
   const pos=road(a.z,t,a.lane,forward),b=car.userData.bounds;
   const result=clearTraffic({...pos,w:b.hw,d:b.hd,yaw:pos.yaw+a.yaw},cars);
-  if(!car.visible&&inView(result))continue;
+  // The far road can stay in the frustum indefinitely on a straight.
+  // Dissolve at the horizon before recycling, keeping each vehicle's own materials.
+  const gap=seat-actor.z;
+  const opacity=ease((128-gap)/24)*ease((gap+35)/10);
+  for(const [source,m] of actor.paint)m.opacity=source.opacity*opacity;
+  if(!opacity){car.visible=false;continue;}
+  if(!car.visible&&gap<96&&inView(result))continue;
   car.visible=true;cars.push(result);
   car.position.set(result.x,pos.y||0,result.z);car.rotation.y=result.yaw+(forward?0:Math.PI);
   for(const wheel of car.userData.wheels)wheel.spin.rotation.x+=(forward?-1:1)*dt*15/wheel.radius;
