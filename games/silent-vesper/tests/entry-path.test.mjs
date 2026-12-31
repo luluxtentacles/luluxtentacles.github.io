@@ -41,12 +41,17 @@ for(const diff of ['easy','normal','hard','insane']){
  for(const c of air.chars.filter(c=>c.isTarget&&!c.roofReserve)){
   assert.ok(L.covers.some(p=>!p.scene&&Math.hypot(p.x-c.x,p.z-c.z)<1.1));
  }
- const convoy=makeTestContract('TAIRROAD','a',diff).waves[0];
- const trucks=convoy.chars.filter(c=>c.gunTruck);
- assert.equal(convoy.chars.filter(c=>c.rocketChaseBoss).length,1);
- assert.deepEqual(trucks.map(c=>c.chasePhaseGroup),[0,1,2]);
- for(const t of trucks){
-  assert.ok(!t.bossVehicle);
-  assert.ok(convoy.chars.some(c=>c.mountedGunner&&c.carOwner===t.id));
+ for(const rocket of [true,false]){
+  const old=Math.random;
+  let convoy;
+  try{Math.random=()=>rocket?.2:.8;convoy=makeTestContract('TAIRROAD','a',diff).waves[0];}
+  finally{Math.random=old;}
+  const bosses=convoy.chars.filter(c=>c.bossVehicle);
+  const commanders=convoy.chars.filter(c=>c.rocketChaseBoss||c.mountedGunner);
+  assert.equal(bosses.length,1);
+  assert.equal(commanders.length,1);
+  assert.equal(commanders[0].carOwner,bosses[0].id);
+  assert.equal(commanders[0].rocketChaseBoss,rocket);
+  assert.ok(!convoy.chars.some(c=>c.rocketTrooper));
  }
 }

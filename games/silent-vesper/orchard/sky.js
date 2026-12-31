@@ -119,15 +119,16 @@ export function skyline(scene){
  for(let x=-12;x<=12;x++)box(x,78,-13,.24,4.4,.54,slate);
  box(0,80.4,-18,27,.55,13,stone);
  box(-16,65.8,149.4,32,.66,17.2,0x808c95);
+ const padZ=scene.userData.padZ=149.4;
  const ring=new T.Mesh(new T.RingGeometry(4.85,5.05,72),new T.MeshBasicMaterial({color:0xf4d378}));
- ring.rotation.x=-Math.PI/2;ring.position.set(-7,66.15,144);scene.add(ring);
- for(const x of [-8.2,-5.8])box(x,66.15,144,.43,.025,3.9,0xe9e6cc);
- box(-7,66.15,144,2.4,.025,.48,0xe9e6cc);
+ ring.rotation.x=-Math.PI/2;ring.position.set(-7,66.15,padZ);scene.add(ring);
+ for(const x of [-8.2,-5.8])box(x,66.15,padZ,.43,.025,3.9,0xe9e6cc);
+ box(-7,66.15,padZ,2.4,.025,.48,0xe9e6cc);
  const c=document.createElement('canvas');c.width=c.height=128;
  const ctx=c.getContext('2d'),rad=ctx.createRadialGradient(64,64,0,64,64,64);
  rad.addColorStop(0,'#121820');rad.addColorStop(1,'#12182000');ctx.fillStyle=rad;ctx.fillRect(0,0,128,128);
  const shade=new T.Mesh(new T.PlaneGeometry(5,9),new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true,opacity:0,depthWrite:false}));
- shade.rotation.x=-Math.PI/2;shade.position.set(-7,66.18,144);shade.raycast=()=>{};scene.add(shade);scene.userData.padShade=shade;
+ shade.rotation.x=-Math.PI/2;shade.position.set(-7,66.18,padZ);shade.raycast=()=>{};scene.add(shade);scene.userData.padShade=shade;
  // The near-camera parapet is already part of the player's cover.
  // Leave the right-hand sightline clear when looking along the roof edge.
  for(const x of [-31,-1])box(x,66.6,149.5,.45,1,17,stone);

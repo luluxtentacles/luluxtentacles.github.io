@@ -661,7 +661,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
   // One seeded trooper per ground encounter; helicopter airstrike waves keep
   // the rocket commander as their only launcher.
   const rocketPool=chars.filter(c=>c.role==='enemy'&&c.isTarget&&!c.captor&&!c.shotgunner&&!c.mountedGunner);
-  if(areaMode!=='vcop'&&rocketPool.length&&wcfg.scenario!=='airstrike'&&(!isChase||!chars.some(c=>c.rocketChaseBoss))){
+  if(areaMode!=='vcop'&&rocketPool.length&&wcfg.scenario!=='airstrike'&&(!isChase||(!vp.airConvoy&&!chars.some(c=>c.rocketChaseBoss)))){
     const snipers=areaMode==='sniper'?rocketPool.filter(c=>c.weapon==='rifle_tactical'):[];
     const reserves=rocketPool.filter(c=>!c.chaseReserve);
     const base=snipers.length?snipers:reserves.length?reserves:rocketPool;
@@ -1146,7 +1146,7 @@ const TEST_SCENARIOS = {
   TMEET:{label:'Test: contract meeting',mode:'sniper',locId:'avenue',contract:true,contractStyle:'meeting'},
   TDUAL:{label:'Test: two contracts',mode:'sniper',locId:'avenue',contract:true,contractStyle:'dual'},
   TROOF:{label:'Test: helicopter insertion and tower descent',mode:'sniper',locId:'skyline',roof:true},
-  TAIRROAD:{label:'Test: helicopter over convoy',mode:'chase',locId:'avenue',forward:true,rockets:true,duel:'air'},
+  TAIRROAD:{label:'Test: helicopter over convoy',mode:'chase',locId:'avenue',forward:true,duel:'air'},
   TCARSKY:{label:'Test: gunship on our tail',mode:'chase',locId:'avenue',forward:false,duel:'road'},
   TPAIR:{label:'Test: Double Six',mode:'vcop',style:'rooms',locId:'tower',boss:true,rival:1},
   TGUARD:{label:'Test: Ironwall',mode:'vcop',style:'street',locId:'avenue',boss:true,rival:2},
@@ -1217,7 +1217,7 @@ export function makeTestContract(seedStr, route, difficulty = 'normal') {
   let vp;
   let wcfg;
   if(mode==='chase'){
-    vp={name:sc.forward?'the convoy pursuit':'the pursuit road',forwardChase:!!sc.forward,rocketCommander:sc.rockets,cam:{...CHASE_CAM},look:{...CHASE_LOOK},spots:[],armedSpots:[],civSpots:[],pairs:[],routes:[],labels:{},floorY:0};
+    vp={name:sc.forward?'the convoy pursuit':'the pursuit road',forwardChase:!!sc.forward,airConvoy:sc.duel==='air',rocketCommander:sc.duel==='air'?Math.random()<.5:sc.rockets,cam:{...CHASE_CAM},look:{...CHASE_LOOK},spots:[],armedSpots:[],civSpots:[],pairs:[],routes:[],labels:{},floorY:0};
     wcfg={gunmen:0,boss:false,civilians:0,scenario:'chase',time:120,weather:'clear'};
   }else if (mode === 'vcop') {
     const arc = sc.train?metroLine(seed):generateVcopLayout({
@@ -1325,19 +1325,8 @@ function highwayDuel(w,type,difficulty){
   w.airborne={kind:'convoy',center:{x:0,y:1,z:-6}};
   w.vantage.cam={x:5,y:13,z:29};w.vantage.look={...w.airborne.center};
   w.modeLabel='AIR INTERCEPT';w.time=200;
-  w.objectiveShort='Destroy the gun trucks and intercept the rocket convoy';
-  // Keep the rocket commander as the sole phase owner. Give one escort
-  // in each formation its own turret, crew and ordinary vehicle health.
-  const equipped=new Set();
-  for(const truck of w.chars.filter(c=>c.car&&!c.bossVehicle)){
-   if(equipped.has(truck.chasePhaseGroup))continue;
-   const gunner=w.chars.find(g=>g.carOwner===truck.id&&g.carGunner&&!g.rocketTrooper);
-   if(!gunner)continue;
-   equipped.add(truck.chasePhaseGroup);
-   Object.assign(truck,{gunTruck:true,vehicleKind:'pickup',name:'Machine gun truck'});
-   Object.assign(gunner,{mountedGunner:true,role:'enemy',sniper:false,weapon:'rifle_carbine',
-    aimAgain:4.2,name:'Truck gunner',place:'on the gun truck'});
-  }
+  const rocket=w.chars.some(c=>c.rocketChaseBoss);
+  w.objectiveShort='Intercept the '+(rocket?'rocket':'machine gun')+' commander across three phases';
   w.chars.forEach(c=>{if(c.car)c.chaseZ-=6;});
  }else{
   const flight=makeMachineWave('heliv',difficulty),boss=flight.chars[0];

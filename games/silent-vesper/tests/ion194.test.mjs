@@ -9,7 +9,8 @@ test('ION roof turns keep the Meridian eye and activate one team at a time',()=>
  const relief=reliefPlan(wave);
  const S={wave,relief,baseCam:{...cam},baseLook:{x:0,y:48.5,z:-12},phase:'playing',timeLeft:30,timeMax:90,
   chars:relief.actors.map(c=>({...c,pendingRoof:true,rig:{root:{}}}))};
- for(const [j,size] of [5,6].entries()){
+ assert.deepEqual(relief.stages.map(s=>s.title),['Southeast tower']);
+ for(const [j,size] of [6].entries()){
   for(let i=0;i<100;i++){
    updateRelief(S,.05,null,1);
    assert.ok(S.chars.filter(c=>c.pendingRoof).every(c=>!c.rig.root.visible));

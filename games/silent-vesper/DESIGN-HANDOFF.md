@@ -4,9 +4,9 @@ These rules apply to every new area and every revision, including test scenes an
 
 ## ION exits and vehicle encounters
 - Fly toward Orchard 333 before starting the airborne fight. Keep the roof stair turn level with the office floor and route the commander through the same landing. Use ten armour per commander appearance, then ten armour and twenty HP in the final room.
-- Pan between roof teams without a results screen. Hold the player position across the two distant roofs.
-- After the hotel, put five snipers on the east terrace and six on the southeast tower. Skip the close ION terrace.
-- Use one mounted machine gun escort in each helicopter convoy formation. Only the rocket commander controls phase progression. Player SMG cadence is 9 rounds per second (540 RPM).
+- Keep the camera on ION and pan directly from the hotel to the six-person Southeast tower team. Keep both terraces out of the encounter. Centre the pickup ring, markings, shadow and landing on the same deck depth.
+- Pick one commander per helicopter convoy, equally likely to have a machine gun or rockets. Keep the same truck and commander through two retreats. Allow destruction in phase three. Player SMG cadence is 9 rounds per second (540 RPM).
+- At pillars and full-height cover keep the lower body sheltered. Ease the torso around the edge and back, with hit volumes following the bones.
 - Seal stair and landing wall returns up to the ceiling. Align insertion hiding positions behind the physical barricade or column from the corresponding camera and keep the doorway open.
 - Hide future roof teams through the entire turn. Place textured temporary barricades on the surveyed roofs and have each team start crouched behind them, peek and return to the same cover after firing. In Gallery, clear the three-car backup before panning to Lucky Plaza, Tong Building and Tang Plaza in sequence.
 - Randomise rear pursuit or forward chase once per B3 departure. Reserve a clear adjacent lane for each merge, stagger civilian traffic and keep the driver clear of slower vehicles.

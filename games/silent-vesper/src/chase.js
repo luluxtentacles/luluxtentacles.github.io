@@ -41,8 +41,8 @@ export function seatDriver(vehicle,driver){
 export function buildChaseCar(ch,parent,sg=false){
  const colors=[0x285d70,0x6e3339,0x74674b,0x46555b,0x35374d,0x56665c,0x626975,0x392f41];
  const i=Number.parseInt(String(ch.id||'0').replace(/[^0-9]/g,''))||0;
- const g=sg?fleetVehicle(ch.gunTruck?{...ch,bossVehicle:true}:ch,colors[i%colors.length],i):createUrbanVehicle({color:colors[i%colors.length],variant:i,kind:ch.vehicleKind,frontOpen:!!ch.rocketBossVehicle});
- if(ch.gunTruck||ch.bossVehicle&&!ch.rocketBossVehicle)g.userData.mountedGun=mountConvoyGun(g);
+ const g=sg?fleetVehicle(ch,colors[i%colors.length],i):createUrbanVehicle({color:colors[i%colors.length],variant:i,kind:ch.vehicleKind,frontOpen:!!ch.rocketBossVehicle});
+ if(ch.bossVehicle&&!ch.rocketBossVehicle)g.userData.mountedGun=mountConvoyGun(g);
  if(sg&&g.userData.mountedGun)armourMount(g.userData.mountedGun);
  const driver=createPersonRig(ch.cast,1.72,{armed:false});
  if(driver)seatDriver(g,driver);

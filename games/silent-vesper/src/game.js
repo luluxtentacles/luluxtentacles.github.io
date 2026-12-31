@@ -5,7 +5,7 @@ import {ammoCover} from './ammo-cover.js?v=sv186';
 import {alertDefender,reverseConnector,entryDepth,approaches,rearFirst,assignRearPosts} from './entry-path.js?v=sv191';
 import {fleetVehicle} from './sg-cars.js?v=sv192';
 import {dress} from './fabric.js?v=sv182';
-import {ensureSniperBoss,roofPost,reliefPlan,updateRelief,meetBroker,stepMeeting,nextMeeting} from './sniper-relief.js?v=sv196';
+import {ensureSniperBoss,roofPost,reliefPlan,updateRelief,meetBroker,stepMeeting,nextMeeting} from './sniper-relief.js?v=sv197';
 import {assignPedestrians,fadePedestrian,stepPedestrian,pavementEscape} from './pedestrians.js?v=sv178';
 import {stageOpeningCover,stepOpeningHold} from './opening-cover.js?v=sv133';
 import {rivals,rivalAction,warningRGB} from './battle.js?v=sv112';
@@ -47,7 +47,7 @@ import { buildDestinationArrival, buildDeparture, arrivalPose, buildInsertionHel
 import { aerialPose } from './aerial-flight.js?v=sv108';
 import { avenueWalkable, avenueStairPath, bridgeEscape, onAvenueBridge, sniperNavPath, sniperExitPortals, sniperExitPath } from './sniper-nav.js?v=sv107';
 import {railHeading,sampleHeading,railProgress,railTravelDuration,carStopProgress,pullAway} from './rail-motion.js?v=sv108';
-import { PLAYER_WEAPONS, ammoDrop, pelletPattern, weaponForArea, canSwitchWeapon, ammoRewardKey, projectileDamage } from './player-weapons.js?v=sv196';
+import { PLAYER_WEAPONS, ammoDrop, pelletPattern, weaponForArea, canSwitchWeapon, ammoRewardKey, projectileDamage } from './player-weapons.js?v=sv197';
 import { reportSamples, reportWav } from './player-report.js?v=sv107';
 import { touchAimPoint, touchPress, touchRelease, touchOffset, TOUCH_OFFSET_DEFAULT } from './touch-controls.js?v=sv107';
 import { solveArm, poseRappelGrip, poseHostageGrip } from './weapons.js?v=sv108';
@@ -60,7 +60,7 @@ import { buildVcopStageSteps } from './vcop-stage.js?v=sv176';
 import { buildChaseStageSteps, chaseRoadPose } from './chase-stage.js?v=sv170';
 import { createUrbanVehicle } from './vehicle-art.js?v=sv192';
 import { chaseDurability, initChaseDurability, damageChaseHealth, canRetreatConvoy, CONVOY_PHASES } from './chase-damage.js?v=sv191';
-import { seatDriver, loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart, beginConvoyRetreat } from './chase.js?v=sv196';
+import { seatDriver, loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart, beginConvoyRetreat } from './chase.js?v=sv197';
 import {streetSightScreens} from './vcop-connectors.js?v=sv107';
 import { wingBox, planVcopPath, planVcopVaultPath, planVcopRailPath, vcopFloorAt, vcopLocalToWorld, vcopObstacleBoxes, vcopPointBlocked } from './vcop-nav.js?v=sv150';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -293,7 +293,7 @@ export function applyPeekPose(p) {
   if(!b||!b.spine_01)return;
   restorePeekPose(rig);
   if(p.coverState!=='cover'||!p.peekStyle)return;
-  const lean=clamp(p.coverLean||0,-.25,.25);
+  const lean=clamp(p.coverLean||0,-.54,.54);
   if(Math.abs(lean)>1e-4){
     const base=b.spine_01.quaternion.clone();
     const axis=new THREE.Vector3(0,0,1).applyQuaternion(rig.root.getWorldQuaternion(new THREE.Quaternion())).normalize();
@@ -431,19 +431,20 @@ export function chooseCoverPeek(ch) {
   const add = (side, style, bias, wider=false) => {
     // Edge peeks move the hips only a little; the spine bends around the
     // remaining distance. Feet and most of the legs stay behind the prop.
-    const off = style === 'lean' ? (tall ? (wider ? 1.06 : 0.88) : Math.min(wider?.68:.43,coverPeekSide(ch)*(wider?.52:.31))) : 0;
+    const off = style === 'lean' ? (tall ? (wider ? .43 : .33) : Math.min(wider?.68:.43,coverPeekSide(ch)*(wider?.52:.31))) : 0;
     const x = cx + rx * side * off, z = cz + rz * side * off;
     const layout = S.wave && (S.wave.arcadeLayout||S.wave.missionLayout);
     if (layout && side) {
       const f = vcopFloorAt(layout,x,z,0.2);
       if (!f || Math.abs(f.y-(ch.coverY||0))>0.3) return;
     }
-    // Gentle distributed lean (applyPeekPose bends the spine); the pillar hip
-    // step is wider so the head clears the edge without a giant roll.
-    const lean = style === 'lean' ? side * 0.23 : 0;
+    // Gentle distributed lean (applyPeekPose bends the spine); the sightline
+    // follows the head while the hips stay inside the pillar silhouette.
+    const lean = style === 'lean' ? side * (tall ? (wider?.53:.47) : .23) : 0;
     const k = tall ? 0 : style === 'lean' ? 0.37 : style === 'high' ? 0.10 : 0.42;
-    const cost=peekScreenCost(ch,x+rx*lean*0.35,z+rz*lean*0.35)+bias;
-    const eye={x:x+rx*lean*.35,y:(ch.coverY||ch.y||0)+(ch.height||1.8)*(.91-.24*k),z:z+rz*lean*.35};
+    const reach=tall?Math.sin(lean)*(ch.height||1.8)*.43:lean*.35;
+    const cost=peekScreenCost(ch,x+rx*reach,z+rz*reach)+bias;
+    const eye={x:x+rx*reach,y:(ch.coverY||ch.y||0)+(ch.height||1.8)*(.91-.24*k),z:z+rz*reach};
     const clear=seesPlayerFrom(eye,combatView()?.position);
     candidates.push({side,x,z,cost,style,k,lean,clear});
   };
@@ -473,7 +474,7 @@ export function chooseCoverPeek(ch) {
 export function beginCoverTransition(ch,x,z,targetK,lean=0) {
   const distance=Math.hypot(x-ch.x,z-ch.z);
   const ducking=!ch.popUp;
-  const duration=Math.max(ducking?0.11:0.19, distance/(ducking?7.8:4.8));
+  const duration=isPillarCover(ch)?(ducking?.38:.52):Math.max(ducking?0.11:0.19, distance/(ducking?7.8:4.8));
   ch.coverMotion={x0:ch.x,z0:ch.z,x1:x,z1:z,
     k0:clamp(ch.coverK||0,0,1),k1:targetK,
     l0:ch.coverLean||0,l1:lean,elapsed:0,duration,
@@ -3184,7 +3185,7 @@ export function animateCharacterMotion(p, dt) {
   return moving;
 }
 export function isPillarCover(ch) {
-  return !!(ch && (ch.coverGroup === 'vc-pillar' || ch.coverGroup === 'vc-foundation'));
+  return !!(ch && (ch.coverGroup === 'vc-pillar' || ch.coverGroup === 'vc-foundation' || ch.coverTop >= 1.7));
 }
 function peekHeld() { return !!(S.peekKey || S.peekHold || (S.touchStick && S.touchStick.active)); }
 function playerPeeking() {
@@ -7936,7 +7937,7 @@ function update(dt) {
       const ease=(a,b)=>THREE.MathUtils.smoothstep(k,a,b);
       const land=ease(0,.46),board=ease(.44,.73),lift=ease(.74,1);
       const h=r.heli;
-      h.position.set(-7+(1-land)*22,66.04+13*(1-land)+28*lift,144-16*(1-land)-21*lift);
+      h.position.set(-7+(1-land)*22,66.04+13*(1-land)+28*lift,(scene.userData.padZ??149.4)-16*(1-land)-21*lift);
       if(r.crossPickup)h.position.set(-5+(1-land)*17,10.4+12*(1-land)+25*lift,44-16*(1-land)-16*lift);
       h.rotation.z=.08*Math.sin(land*Math.PI);h.rotation.x=-.12*lift;
       if(h.userData.rotor)h.userData.rotor.rotation.y+=dt*34;

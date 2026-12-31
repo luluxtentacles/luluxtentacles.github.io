@@ -76,7 +76,6 @@ export function ensureSniperBoss(w){
 }
 // SGWorld roof heights relative to the 152 m Meridian origin.
 export const ionRoofs=[
- {title:'East terrace',look:[87,-54,-66],spots:[[76,-55,-66],[81,-55,-65],[86,-55,-64],[91,-55,-63],[96,-55,-62]]},
  {title:'Southeast tower',look:[205,-53.96,101],spots:[[202,-54.96,92],[205,-54.96,95],[203,-54.96,99],[206,-54.96,102],[204,-54.96,106],[209,-54.96,109]]}
 ];
 // Anchor the wall on the surveyed spot, with the crouched rig just inland.
