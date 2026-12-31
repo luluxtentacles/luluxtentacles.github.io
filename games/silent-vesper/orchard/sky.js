@@ -72,6 +72,7 @@ export function suites(scene){
 // Fictional Orchard skyline. Suite bands match the actor and glass hit grids.
 export function skyline(scene){
  scene.userData.renderOrchard=roofView;
+ scene.background=new T.Color(0xc6dce5);
  scene.fog=new T.FogExp2(0xc6dce5,.0023);
  scene.userData.suiteBoxes=[];
  const rooms=watch?null:suites(scene);if(rooms){rooms.rotation.y=Math.PI;rooms.position.set(-120.25,0,340);}
@@ -117,7 +118,7 @@ export function skyline(scene){
  box(0,78,-19,22,4,11,trim);
  for(let x=-12;x<=12;x++)box(x,78,-13,.24,4.4,.54,slate);
  box(0,80.4,-18,27,.55,13,stone);
- box(-16,65.8,148,32,.66,20,0x808c95);
+ box(-16,65.8,149.4,32,.66,17.2,0x808c95);
  const ring=new T.Mesh(new T.RingGeometry(4.85,5.05,72),new T.MeshBasicMaterial({color:0xf4d378}));
  ring.rotation.x=-Math.PI/2;ring.position.set(-7,66.15,144);scene.add(ring);
  for(const x of [-8.2,-5.8])box(x,66.15,144,.43,.025,3.9,0xe9e6cc);
@@ -127,9 +128,9 @@ export function skyline(scene){
  rad.addColorStop(0,'#121820');rad.addColorStop(1,'#12182000');ctx.fillStyle=rad;ctx.fillRect(0,0,128,128);
  const shade=new T.Mesh(new T.PlaneGeometry(5,9),new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true,opacity:0,depthWrite:false}));
  shade.rotation.x=-Math.PI/2;shade.position.set(-7,66.18,144);shade.raycast=()=>{};scene.add(shade);scene.userData.padShade=shade;
- box(-16,66.39,138,32,.55,.48,slate);
- for(let i=-31;i<0;i+=2)box(i,66.7,138,1.98,.11,.58,trim);
- for(const x of [-31,-1])box(x,66.6,148,.45,1,20,stone);
+ // The near-camera parapet is already part of the player's cover.
+ // Leave the right-hand sightline clear when looking along the roof edge.
+ for(const x of [-31,-1])box(x,66.6,149.5,.45,1,17,stone);
  const batch=new T.InstancedMesh(geo,new T.MeshLambertMaterial(),parts.length);
  parts.forEach(([m,c],i)=>{batch.setMatrixAt(i,m);batch.setColorAt(i,new T.Color(c))});
  scene.add(batch);return {decor:[],updaters:[]};
@@ -230,9 +231,10 @@ if(params.get('section')==='ion'){
   function build(b){
    const wall=material(0x385269,W.CURT,{cw:1.9,ch:3.5,a:.85,b:.1}),trim=material(0xb9c3c7,W.METAL);
    b.at(0,0,yaw,()=>{
-    b.box(0,63.5,0,36,127,17,wall);
+    // SGWorld boxes take a base elevation. End below the occupied suite floors.
+    b.box(0,0,0,36,127,17,wall);
     for(let i=0;i<=36;i++)b.box(0,1+i*3.5,0,36.5,.24,17.5,trim);
-    for(const side of [-1,1])b.box(side*17,63.5,0,2,127,18,trim);
+    for(const side of [-1,1])b.box(side*17,0,0,2,127,18,trim);
     b.box(0,9,0,39,18,29,wall);
    });
   }
@@ -249,11 +251,6 @@ if(params.get('section')==='ion'){
  fly.dispose();renderer.setPixelRatio(1);renderer.setSize(1152,648,false);
  streetParent=window.__open.stream.group.parent;
  g.crowd.mesh.visible=g.fleet.mesh.visible=false;
- // Reproject the same SGWorld frame through the two Vesper cameras.
- // The distant plane is behind every interactive object and never raycast.
- const frame=document.createElement('canvas');frame.width=1152;frame.height=648;
- const ctx=frame.getContext('2d'),bg=new T.CanvasTexture(frame);
- bg.colorSpace=T.SRGBColorSpace;bg.anisotropy=4;
  const anchor=new T.Vector3(-2396,152,-1279);
  if(watch==='gallery'){
   rot.setFromAxisAngle(new T.Vector3(0,1,0),frontage.yaw);
@@ -342,6 +339,8 @@ if(params.get('section')==='ion'){
    m.customProgramCacheKey=()=>key+'-vesper178';
   }
   return (scene,cam)=>{
+   frameRoot.quaternion.copy(rot).invert();
+   frameRoot.position.copy(anchor).negate().applyQuaternion(frameRoot.quaternion);
    if(frameRoot.parent!==scene)scene.add(frameRoot);
    if(world.parent!==frameRoot)frameRoot.add(world);
    camera.position.copy(cam.position).applyQuaternion(rot).add(anchor);
@@ -357,31 +356,9 @@ if(params.get('section')==='ion'){
    }
   };
  };
- if(watch){roofView=nativeView(anchor,rot);
- }else{
- const back=new T.Mesh(new T.PlaneGeometry(),new T.MeshBasicMaterial({map:bg,fog:false,toneMapped:false,depthWrite:false}));
- back.renderOrder=-10000;back.raycast=()=>{};back.userData.sightIgnore=true;
- let next=0,aspect=0,fov=0;
- const base=new T.Vector3(),orient=new T.Quaternion();
- roofView=(scene,cam)=>{
-  if(back.parent!==scene){scene.add(back);next=0}
-  const now=performance.now();
-  if(now<next&&aspect===cam.aspect&&cam.fov<=fov-2&&orient.angleTo(cam.quaternion)<.04&&base.distanceTo(cam.position)<2)return;
-  base.copy(cam.position);orient.copy(cam.quaternion);
-  camera.position.copy(base);if(!watch)camera.position.z+=18;
-  camera.position.applyQuaternion(rot).add(anchor);
-  camera.quaternion.copy(rot).multiply(orient);
-  fov=cam.fov+8;aspect=cam.aspect;
-  camera.fov=fov;camera.aspect=aspect;camera.zoom=cam.zoom;camera.updateProjectionMatrix();
-  window.drawBay(1/30);
-  ctx.drawImage(view,0,0,frame.width,frame.height);bg.needsUpdate=true;
-  const dist=480,h=2*dist*Math.tan(fov*Math.PI/360)/cam.zoom;
-  back.scale.set(h*aspect,h,1);back.quaternion.copy(orient);
-  back.position.set(0,0,-dist).applyQuaternion(orient).add(base);
-  const stats=window.__open.stream.stats;
-  next=now+(stats.queue||stats.inflight?450:12000);
- }
- };
+ // One shared depth buffer for the roof, its occupants and both cameras.
+ if(!watch)anchor.add(new T.Vector3(0,0,18).applyQuaternion(rot));
+ roofView=nativeView(anchor,rot);
 }
 
 // Use one moving reference frame for the camera and all convoy vehicles.
@@ -441,6 +418,17 @@ export function mountFlight(scene,wave){
   scene.userData.renderOrchard=nativeView(base,rotation.setFromAxisAngle(axis,1.07),true);
   return;
  }
+ if(frame&&!wave.airConvoy){
+  const origin=new T.Vector3(),renderStreet=nativeView(origin,rotation);
+  scene.background=new T.Color(0xc6dce5);
+  scene.fog=new T.FogExp2(0xc6dce5,.0035);
+  scene.userData.renderOrchard=(sc,cam,t)=>{
+   const pose=frame(t);
+   origin.copy(pose.base);rotation.setFromAxisAngle(axis,pose.angle);
+   renderStreet(sc,cam);
+  };
+  return;
+ }
  const map=new T.CanvasTexture(renderer.domElement);
  map.colorSpace=T.SRGBColorSpace;map.generateMipmaps=false;map.minFilter=T.LinearFilter;
  let last=performance.now();
@@ -459,6 +447,7 @@ export function mountFlight(scene,wave){
   sc.background=map;map.needsUpdate=true;
  }
  scene.userData.renderOrchard=draw;
+
 
 }
 
@@ -530,10 +519,3 @@ export function crossScene(scene,build){
  return build(scene);
 }
 
-// The same Lucky Plaza camera frame and SGWorld blocks used by Gallery.
-export function bindRoofSector(scene){
- if(scene.userData.renderOrchard)return;
- const q=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),frontage.yaw);
- const origin=new T.Vector3(frontage.x,0,frontage.z).sub(new T.Vector3(0,0,frontage.lip).applyQuaternion(q));
- scene.userData.renderOrchard=nativeView(origin,q);
-}

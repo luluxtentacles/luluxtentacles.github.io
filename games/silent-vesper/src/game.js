@@ -1,11 +1,11 @@
 import {stageCommander,fitVcopProtection,strikeVcop} from './ion-command.js?v=sv193';
-import {driveTraffic} from './road-traffic.js?v=sv193';
+import {driveTraffic} from './road-traffic.js?v=sv194';
 import {shotLimit,countShot,commanderHit,breakBossPlate,fitHelmet} from './fire-cycle.js?v=sv193';
 import {ammoCover} from './ammo-cover.js?v=sv186';
 import {alertDefender,reverseConnector,entryDepth,approaches,rearFirst,assignRearPosts} from './entry-path.js?v=sv191';
 import {fleetVehicle} from './sg-cars.js?v=sv192';
 import {dress} from './fabric.js?v=sv182';
-import {ensureSniperBoss,reliefPlan,updateRelief,meetBroker,stepMeeting,nextMeeting} from './sniper-relief.js?v=sv193';
+import {ensureSniperBoss,reliefPlan,updateRelief,meetBroker,stepMeeting,nextMeeting} from './sniper-relief.js?v=sv194';
 import {assignPedestrians,fadePedestrian,stepPedestrian,pavementEscape} from './pedestrians.js?v=sv178';
 import {stageOpeningCover,stepOpeningHold} from './opening-cover.js?v=sv133';
 import {rivals,rivalAction,warningRGB} from './battle.js?v=sv112';
@@ -1482,13 +1482,7 @@ function ensureWorldScene(locId){
   do{step=work.next();}while(!step.done);return step.value;
 }
 function* ensureWorldSceneSteps(locId) {
-  if(locId==='roofSector'){
-    if(!WORLD_SCENES.roofSector){
-      const scene=new THREE.Scene();
-      WORLD_SCENES.roofSector={scene,...glasshouse.buildRoofSector(scene)};
-    }
-    return WORLD_SCENES.roofSector;
-  }
+
   if(locId==='crossway'){
     if(!WORLD_SCENES.crossway){
       const scene=new THREE.Scene();
@@ -1546,7 +1540,7 @@ function prepareWaveEntry(contract, index) {
   if (wave.missionLayout || (!wave.airSniper && (wave.mode === 'vcop' || wave.arcade || wave.vantage?.arcade))) {
     return ensureVcopScene(locId, wave.missionLayout || wave.arcadeLayout || VCOP_LAYOUT, wave, true, index);
   }
-  return ensureWorldScene(wave.roofSector?'roofSector':wave.crossway?'crossway':locId);
+  return ensureWorldScene(wave.crossway?'crossway':locId);
 }
 // One next-wave job; never force a large idle callback into a combat frame.
 let streamJob = null;
@@ -1569,7 +1563,7 @@ function* streamWave(contract, index, job = null) {
   } else if(wave.mode==='chase'){
     entry=yield* ensureChaseSceneSteps(!!wave.forwardChase,true);
   } else if(!wave.mechanicalEncounter){
-    entry=yield* ensureWorldSceneSteps(wave.roofSector?'roofSector':wave.crossway?'crossway':locId);
+    entry=yield* ensureWorldSceneSteps(wave.crossway?'crossway':locId);
   } else {
     yield;
     entry = prepareWaveEntry(contract, index);
@@ -1577,7 +1571,7 @@ function* streamWave(contract, index, job = null) {
   prog.scene = 1; bump();
   const rigs = [];
   ensureSniperBoss(wave);
-  const castToWarm=(wave.chars||[]).concat(wave.roofSector?reliefPlan(wave)?.actors||[]:[]);
+  const castToWarm=(wave.chars||[]).concat(wave.ionSweep?reliefPlan(wave)?.actors||[]:[]);
   const charTotal = castToWarm.length;
   for (const ch of castToWarm) {
     yield;
@@ -1781,9 +1775,9 @@ function applyLocation(locId, wave) {
   scopeCam.position.copy(CAM_V);
   scopeCam.lookAt(LOOK_V);
   scopeCam.updateMatrixWorld(true);
-  const entry = machineEntry || (chaseMode ? CHASE_SCENE : ((S.arcadeView || wave?.missionLayout) ? VCOP_SCENES[locId] : ensureWorldScene(wave?.roofSector?'roofSector':wave?.crossway?'crossway':locId)));
+  const entry = machineEntry || (chaseMode ? CHASE_SCENE : ((S.arcadeView || wave?.missionLayout) ? VCOP_SCENES[locId] : ensureWorldScene(wave?.crossway?'crossway':locId)));
   scene = entry.scene;
-  if(wave?.roofSector)glasshouse.bindRoofSector(scene);
+
   if(wave?.crossway)glasshouse.bindCrossway(scene);
   if(wave?.sgFlight)glasshouse.mountFlight(scene,wave);
   else prepareEnvironmentSky(scene,wave,locId);
@@ -2123,8 +2117,8 @@ function setupPlayerCover(wave, areaMode) {
   if (areaMode === 'vcop' && !wave.mechanicalEncounter && bindVcopPlayerCover(S.road ? S.road.idx : 0)) return;
   if (areaMode === 'chase') S.peekSide = 1;
   S.peekKind = cfg.cameraKind || 'barricade';
-  S.playerCoverLabel = (wave.roofSector||wave.watch==='gallery')?'roof parapet':cfg.label;
-  S.playerCover = (wave.roofSector||wave.watch==='gallery')?glasshouse.parapet():buildPlayerCoverGroup(cfg,!!wave.forwardChase);
+  S.playerCoverLabel = (wave.ionSweep||wave.watch==='gallery')?'roof parapet':cfg.label;
+  S.playerCover = (wave.ionSweep||wave.watch==='gallery')?glasshouse.parapet():buildPlayerCoverGroup(cfg,!!wave.forwardChase);
   prepareCoverFade(S.playerCover);
   S.playerCover.visible = false;
   if (S.crowdGroup) S.crowdGroup.add(S.playerCover);
@@ -2174,7 +2168,7 @@ function positionPlayerCoverProp() {
     g.position.set(0,-1.2*.90*Math.tan(wideCam.fov*Math.PI/360),-1.2).applyQuaternion(g.quaternion).add(wideCam.position);
     return;
   }
-  if ((parked && !on) || (S.wave?.location==='glasshouse' && S.baseCam && S.baseLook)) {
+  if (S.rail?.mode!=='flyIn'&&((parked && !on) || (S.wave?.location==='glasshouse' && S.baseCam && S.baseLook))) {
     const ax = S.baseLook.x - S.baseCam.x, az = S.baseLook.z - S.baseCam.z, al = Math.hypot(ax, az) || 1;
     g.position.set(S.baseCam.x, S.wave?.mode === 'chase' ? 0 : S.baseCam.y - 1.62, S.baseCam.z);
     g.rotation.y = Math.atan2(ax / al, az / al);
@@ -2409,7 +2403,7 @@ function loadWave(wave, opts) {
     for (const ch of S.chars) {
       if (!ch.rig || ch.role === 'car'||ch.mechanicalBoss) continue;
       const y0 = Number.isFinite(ch.y) ? ch.y : 0;
-      if (ch.place === 'elevated' || y0 > 0.25) continue;
+      if (ch.surveyedRoof || ch.place === 'elevated' || y0 > 0.25) continue;
       const floor = locId === 'avenue' && Math.abs(ch.x) >= 6.5 && Math.abs(ch.x) <= 11.1 ? 0.06 : 0;
       if (y0 < floor - 0.005) {
         ch.y = floor;
@@ -2623,10 +2617,6 @@ function loadWave(wave, opts) {
     let coverIdx = 0;
     for (const ch of aimTargets) {
       if (ch.captor||ch.pendingRoof||ch.mechanicalBoss) continue;
-      if(wave.roofSector){
-        ch.hasCover=false;ch.popCycle=false;ch.popUp=true;ch.aimWait=1.4+Math.random();
-        ch.hidden=false;ch.coverK=0;ch.coverState='exposed';continue;
-      }
       if (ch.role === 'boss' && ch.bossBattle) {
         initBossCoverMeta(ch);
         continue;
@@ -5284,7 +5274,7 @@ function* buildRailSteps(nextIdx, opts) {
   const toCam = new THREE.Vector3(nextWave.vantage.cam.x, nextWave.vantage.cam.y, nextWave.vantage.cam.z);
   const toLook = new THREE.Vector3(nextWave.vantage.look.x, nextWave.vantage.look.y, nextWave.vantage.look.z);
   if(nextWave.cinematic&&!opts.intro)return {cinematic:nextWave.cinematic,nextIdx,toCam,toLook};
-  if(nextWave.sgPickup&&!opts.intro)return {sgPickup:true,crossPickup:nextWave.crossPickup,skyPickup:S.wave.roofSector,nextIdx,toCam,toLook};
+  if(nextWave.sgPickup&&!opts.intro)return {sgPickup:true,crossPickup:nextWave.crossPickup,nextIdx,toCam,toLook};
   if(nextWave.garageExit&&!opts.intro)return {garageExit:true,nextIdx,toCam,toLook};
   if(nextWave.skyLift&&!opts.intro)return {skyLift:true,nextIdx,toCam,toLook};
   if (opts.intro || nextWave.location==='glasshouse') return {intro:true, nextIdx, toCam, toLook, opts};
@@ -6316,9 +6306,6 @@ function finishWaveIfClear() {
     // above is authoritative; never require a kill for an actor that has left.
     if (S.road && (S.road.moving || S.road.idx < S.road.stops.length - 1)) return false;
     if (S.wave.bomb && !S.bombDone) return false;
-  }
-  if(S.contract.waves[S.waveIdx+1]?.roofSector){
-    startRail(S.waveIdx+1,{});return true;
   }
   const train=scene.userData.trainMotion;
   if(train&&train.phase!=='stopped'){
@@ -7622,10 +7609,6 @@ function renderTargets() {
     ui.contractLine.textContent=S.reliefTitle+' · '+(S.relief.stages[S.relief.index]?.lanes?'SUV reinforcements':'Rooftop reinforcements');
     return;
   }
-  if(wave.roofSector){
-    ui.contractLine.textContent=wave.vantage.name+' · '+wave.locationTitle+' · '+wave.chars.length+' snipers';
-    return;
-  }
   const targets=(wave.targetsInfo||[]).filter(t=>t.contract);
   if(!targets.length){ui.contractLine.innerHTML='<span class="ttext dim">no contract this area &mdash; clear the zone</span>';return;}
   ui.contractLine.innerHTML=targets.map(t=>{
@@ -7920,15 +7903,6 @@ function update(dt) {
       yawDir=new THREE.Vector3(p.look.x,p.look.y,p.look.z).sub(camPos).normalize();
       roll=.045*Math.sin(k*Math.PI);r.fade=1-THREE.MathUtils.smoothstep(k,0,.14);
       S.waveT=0;
-    }else if(r.mode==='cut'&&r.cinematic==='sector'){
-      // Match angular velocity across the Meridian to SGWorld coordinate change.
-      if(k>=.5&&!r.switched){
-        S.waveIdx=r.nextIdx;loadWave(S.contract.waves[r.nextIdx],{keepClock:true});
-        S.rail=r;r.switched=true;
-      }
-      camPos=(r.switched?r.toCam:r.start).clone();
-      yawDir=r.switched?r.toLook.clone().sub(camPos).normalize():r.dir.clone();
-      yawDir.applyAxisAngle(new THREE.Vector3(0,1,0),1.7*((r.switched?1:0)-k*k*(3-2*k)));
     }else if(r.mode==='cut'){
       const street=r.cinematic==='crossway';
       r.fade=THREE.MathUtils.smoothstep(k,.19,.44)*(1-THREE.MathUtils.smoothstep(k,.58,.87));
@@ -7946,7 +7920,6 @@ function update(dt) {
       const h=r.heli;
       h.position.set(-7+(1-land)*22,66.04+13*(1-land)+28*lift,144-16*(1-land)-21*lift);
       if(r.crossPickup)h.position.set(-5+(1-land)*17,10.4+12*(1-land)+25*lift,44-16*(1-land)-16*lift);
-      if(r.skyPickup)h.position.set(-5+(1-land)*17,18.4+12*(1-land)+25*lift,38-16*(1-land)-16*lift);
       h.rotation.z=.08*Math.sin(land*Math.PI);h.rotation.x=-.12*lift;
       if(h.userData.rotor)h.userData.rotor.rotation.y+=dt*34;
       if(h.userData.tailRotor)h.userData.tailRotor.rotation.x+=dt*49;
@@ -8287,7 +8260,7 @@ function update(dt) {
     if (p.flinch > 0) p.flinch = Math.max(0, p.flinch - dt * 5);
     p.staggerT=Math.max(0,(p.staggerT||0)-dt);
     if(!p.down)for(const {o,i} of p.rig?.hitExpressions||[])o.morphTargetInfluences[i]=clamp(Math.max(p.flinch||0,p.staggerT>0?.48:0),0,1);
-    if ((p.y || 0) < 0) p.y = 0;
+    if ((p.y || 0) < 0 && !p.surveyedRoof) p.y = 0;
     if(p.mechanicalBoss){updateMachine(p,S.wave,S.waveT||0,dt,CAM_V);continue;}
     if (p.car) {
       if(p.pendingChase)continue;
@@ -8415,6 +8388,12 @@ function update(dt) {
       }
       if (p.rig && !p.deathFrozen) {restorePeekPose(p.rig);if(p.rig.animName!=='Death')setAnim(p.rig,'Death');if(p.dying)p.rig.mixer.update(dt);}
       if (p.rig && p.rig.rifle) p.rig.rifle.visible = false;
+      continue;
+    }
+    if(p.pendingRoof&&S.wave.ionSweep&&p.relief!=null&&p.rig){
+      p.rig.root.visible=true;
+      p.rig.root.position.set(p.x,p.y,p.z);
+      p.rig.root.rotation.y=Math.atan2(S.baseCam.x-p.x,S.baseCam.z-p.z);
       continue;
     }
     if (p.escaped || p.pendingChase || p.pendingRoof || (p.shotgunner&&!p.sceneReady&&!p.vcopEntering)) {if(p.rig)p.rig.root.visible=false;continue;}

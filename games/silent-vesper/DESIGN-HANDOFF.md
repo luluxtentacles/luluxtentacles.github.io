@@ -6,7 +6,8 @@ These rules apply to every new area and every revision, including test scenes an
 - Fly toward Orchard 333 before starting the airborne fight. Keep the roof stair turn level with the office floor and route the commander through the same landing. Use ten armour per commander appearance, then ten armour and twenty HP in the final room.
 - Pan between roof teams without a results screen. Hold the player position across the three native roofs.
 - Randomise rear pursuit or forward chase once per B3 departure. Reserve a clear adjacent lane for each merge, stagger civilian traffic and keep the driver clear of slower vehicles.
-- After Meridian, clear three surveyed SGWorld rooftops in order. Lucky Plaza has three snipers, Tong Building four and Tang Plaza four, including one commander per roof. Place each team before revealing the sector. Keep the same camera origin across these three rooftops.
+- Keep the Meridian camera on ION Sky for the entire rooftop encounter. Use the adjacent 212 m, 97 m and 97.04 m SGWorld roofs in the same coordinate frame. Preserve negative local heights. Lucky Plaza, Tong Building and Tang Plaza belong to the Gallery camera only.
+- During helicopter approach, move the door with the aircraft. Keep the original SGWorld fleet paint shader when fading traffic.
 - The player uses the SGWorld sedan and its original texture atlas. Hinge its own rear panel for boarding, roll down the side windows and fit seats inside the shell. Preserve the same model during the chase.
 - End the vehicle death timer independently of skeletal animation. Check the actual clear-screen input gate on both chase routes. Bring escort vehicles in from outside the camera and recycle traffic only off screen.
 - Only equip valid weapon template IDs. Finish the boss retreat path before resetting the next area, with no simultaneous cover slide.

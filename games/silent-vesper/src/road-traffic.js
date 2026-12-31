@@ -74,14 +74,12 @@ export function driveTraffic(S,dt,fleetVehicle,chaseRoadPose,inView=()=>false){
    const paint=new Map();
    car.traverse?.(o=>{
     if(!o.isMesh)return;
-    const own=m=>{
-     if(!paint.has(m)){
-      const copy=m.clone();copy.alphaHash=true;
-      paint.set(m,copy);
-     }
-     return paint.get(m);
-    };
-    o.material=Array.isArray(o.material)?o.material.map(own):own(o.material);
+    // Each fleetVehicle already owns its paint. Cloning discards the SG
+    // decal shader and interprets transparent atlas texels as missing bodywork.
+    for(const m of [o.material].flat()){
+     if(!paint.has(m))paint.set(m,m.opacity);
+     if(!m.transparent)m.alphaHash=true;
+    }
    });
    return {car,paint,z:seat+32-i*24,lane:[-4.8,0,4.8][i%3],speed:11};
   });
@@ -131,7 +129,7 @@ export function driveTraffic(S,dt,fleetVehicle,chaseRoadPose,inView=()=>false){
   // Dissolve at the horizon before recycling, keeping each vehicle's own materials.
   const gap=seat-actor.z;
   const opacity=ease((128-gap)/24)*ease((gap+35)/10);
-  for(const [source,m] of actor.paint)m.opacity=source.opacity*opacity;
+  for(const [m,base] of actor.paint)m.opacity=base*opacity;
   if(!opacity){car.visible=false;continue;}
   if(!car.visible&&gap<96&&inView(result))continue;
   car.visible=true;cars.push(result);
