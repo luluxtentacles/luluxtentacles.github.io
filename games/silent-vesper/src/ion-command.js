@@ -23,7 +23,7 @@ export function fitVcopProtection(ch,hp){
 }
 export function strikeVcop(ch,damage,head){
  if(ch.bossRetreating)return 'retreat';
- const absorbed=head?0:Math.min(ch.armor||0,damage);
+ const absorbed=Math.min(ch.armor||0,damage);
  ch.armor-=absorbed;
  ch.hp=Math.max(0,ch.hp-damage+absorbed);
  if(ch.ionBoss&&!ch.final&&(ch.armor<=0||ch.hp<=0))return 'withdraw';

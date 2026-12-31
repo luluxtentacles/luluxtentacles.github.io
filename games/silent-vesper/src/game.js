@@ -1,8 +1,8 @@
-import {stageCommander,fitVcopProtection,strikeVcop} from './ion-command.js?v=sv190';
+import {stageCommander,fitVcopProtection,strikeVcop} from './ion-command.js?v=sv191';
 import {driveTraffic} from './road-traffic.js?v=sv190';
-import {shotLimit,countShot,commanderHit,breakBossPlate,fitHelmet} from './fire-cycle.js?v=sv189';
+import {shotLimit,countShot,commanderHit,breakBossPlate,fitHelmet} from './fire-cycle.js?v=sv191';
 import {ammoCover} from './ammo-cover.js?v=sv186';
-import {entryDepth,approaches,rearFirst,assignRearPosts} from './entry-path.js?v=sv184';
+import {alertDefender,reverseConnector,entryDepth,approaches,rearFirst,assignRearPosts} from './entry-path.js?v=sv191';
 import {fleetVehicle} from './sg-cars.js?v=drive1';
 import {dress} from './fabric.js?v=sv182';
 import {ensureSniperBoss,reliefPlan,updateRelief,meetBroker,stepMeeting,nextMeeting} from './sniper-relief.js?v=sv189';
@@ -10,7 +10,7 @@ import {assignPedestrians,fadePedestrian,stepPedestrian,pavementEscape} from './
 import {stageOpeningCover,stepOpeningHold} from './opening-cover.js?v=sv133';
 import {rivals,rivalAction,warningRGB} from './battle.js?v=sv112';
 import {battlePhase} from './mechanical-encounters.js?v=sv108';
-import {crewLimit,roofShell,outsideAccess,nextActivity,phaseGuard} from './continuity.js?v=sv124';
+import {crewLimit,roofShell,outsideAccess,nextActivity,phaseGuard} from './continuity.js?v=sv191';
 import {restoreStairwellVolume} from './stairwell.js?v=sv168';
 import {roundTransferPath, transferKind} from './mission-transit.js?v=sv124';
 import {firstRailObstruction,stopShortOf} from './rail-clearance.js?v=sv126';
@@ -59,7 +59,7 @@ import { buildLocationSteps } from './world-builders.js?v=sv176';
 import { buildVcopStageSteps } from './vcop-stage.js?v=sv176';
 import { buildChaseStageSteps, chaseRoadPose } from './chase-stage.js?v=sv170';
 import { createUrbanVehicle } from './vehicle-art.js?v=sv190';
-import { chaseDurability, initChaseDurability, damageChaseHealth, canRetreatConvoy, CONVOY_PHASES } from './chase-damage.js?v=sv107';
+import { chaseDurability, initChaseDurability, damageChaseHealth, canRetreatConvoy, CONVOY_PHASES } from './chase-damage.js?v=sv191';
 import { seatDriver, loadChaseModel, buildChaseCar, syncChaseCar, stepChase, damageChasePart, beginConvoyRetreat } from './chase.js?v=sv170';
 import {streetSightScreens} from './vcop-connectors.js?v=sv107';
 import { wingBox, planVcopPath, planVcopVaultPath, planVcopRailPath, vcopFloorAt, vcopLocalToWorld, vcopObstacleBoxes, vcopPointBlocked } from './vcop-nav.js?v=sv150';
@@ -2563,12 +2563,25 @@ function loadWave(wave, opts) {
         const fixed=aimTargets.filter(c=>c.roadGroup===crew[0].roadGroup&&!crew.includes(c)&&!c.vest).length;
         const shortHold=wave.arcadeLayout.bay&&!wave.arcadeLayout.scenes[crew[0].roadGroup].advance;
         const landing=wave.roofLanding&&crew[0].roadGroup===0;
-        const startAt = wave.arcadeLayout.nsLine?crew.filter(c=>c.z>wave.arcadeLayout.rooms[groupIndex].center.z-3).length:landing?0:shortHold ? Math.max(0,Math.min(3-fixed,crew.length-1)) : wave.arcadeLayout.ion ? Math.max(0,Math.min(4-fixed,crew.length-3)) : Math.min(crew.length,Math.max(0,4-fixed-(wave.bossBattle&&!crew.some(c=>c.role==='boss')&&crew[0].roadGroup>0?1:0)),2+Math.floor(Math.random()*3));
+        let startAt = wave.arcadeLayout.nsLine?crew.filter(c=>c.z>wave.arcadeLayout.rooms[groupIndex].center.z-3).length:landing?0:shortHold ? Math.max(0,Math.min(3-fixed,crew.length-1)) : wave.arcadeLayout.ion ? Math.max(0,Math.min(4-fixed,crew.length-3)) : Math.min(crew.length,Math.max(0,4-fixed-(wave.bossBattle&&!crew.some(c=>c.role==='boss')&&crew[0].roadGroup>0?1:0)),2+Math.floor(Math.random()*3));
+        const connected=!!wave.arcadeLayout.transitions?.[groupIndex]?.entry&&!landing;
+        if(connected&&!stagedMrt(wave.arcadeLayout,groupIndex))startAt=Math.min(startAt,Math.max(1,crew.length-2));
         stageTeam(crew,scene.userData.upperPosts?.[crew[0].roadGroup],startAt,view);
+        if(connected&&wave.arcadeLayout.nsLine){
+          // Keep posts that cannot be reached from the gangway occupied from the start.
+          const L=wave.arcadeLayout,stop=L.scenes[groupIndex].advance;
+          const depth=entryDepth(stop.cam,stop.look),gate=reverseConnector(L,groupIndex,1).at(-1);
+          const rear=crew.slice(startAt),extra=vcopNavExtras();
+          const reachable=new Set(rear.filter(c=>approaches(planVcopVaultPath(L,gate,c,extra),depth)));
+          rear.sort((a,b)=>Number(reachable.has(a))-Number(reachable.has(b)));
+          crew.splice(startAt,rear.length,...rear);
+        }
         let activeIdx = 0;
         crew.forEach((ch, i) => {
           ch.roofWave=!!landing;
-          ch.rearHold = stagedMrt(wave.arcadeLayout,groupIndex) && i>=startAt;
+          const staged=stagedMrt(wave.arcadeLayout,groupIndex);
+          const hiddenCount=connected?Math.min(2,Math.max(0,crew.length-startAt-1)):0;
+          ch.rearHold = staged && i>=startAt && i<crew.length-hiddenCount;
           ch.vcopReserve = !ch.rearHold && i >= startAt;
           ch.vcopReserveOrder = ch.vcopReserve ? i - startAt + 1 : 0;
           ch.vcopReleased = false;
@@ -3566,15 +3579,14 @@ function releaseVcopReserve(ch) {
     const start={x:ch.x,y:ch.y,z:ch.z};
     const room=L.rooms?.[ch.roadGroup];
     let route;
-    const link=L.ascent&&L.transitions?.[ch.roadGroup];
-    if(link?.kind==='escalator'&&link.entry.y>link.exit.y&&depth(link.exit)>depth(end)&&
-       !S.chars.some(o=>o!==ch&&o.vcopEntering&&o.entryKind==='escalator'&&o.roadGroup===ch.roadGroup)){
-      // Traverse the same incline as the player in reverse, then use floor navigation.
-      const low={...link.exit};
-      const descent=[link.entry,...link.via.slice().reverse(),low];
-      const path=planVcopVaultPath(L,low,end,extras);
-      if(path&&approaches([...descent,...path.slice(1)],depth)){
-        route=[...descent,...path.slice(1)];ch.entryKind='escalator';
+    const link=L.transitions?.[ch.roadGroup];
+    const incoming=!ch.roofWave&&reverseConnector(L,ch.roadGroup,ch.vcopReserveOrder);
+    if(incoming&&depth(incoming.at(-1))>=depth(end)-.08){
+      const path=planVcopVaultPath(L,incoming.at(-1),end,extras);
+      const candidate=path&&[...incoming,...path.slice(1)];
+      // The initial sidestep is behind the train bulkhead.
+      if(candidate&&approaches(L.nsLine?candidate.slice(1):candidate,depth)){
+        route=candidate;ch.entryKind=link.kind==='escalator'?'escalator':'connector';
       }
     }
     if(route){ch.runFromY=route[0].y;}
@@ -3590,7 +3602,7 @@ function releaseVcopReserve(ch) {
         route=[start,gate,...path.slice(1)];
       }
     }else{
-      const origins=L.train?[start]:[start,...[room?.portal?.inside,room?.exitInside].filter(Boolean).map(p=>({...p,y:room.floorY}))];
+      const origins=L.nsLine?[]:L.train?[start]:[start,...[room?.portal?.inside,room?.exitInside].filter(Boolean).map(p=>({...p,y:room.floorY}))];
       for(const a of origins){
         if(depth(a)<depth(end)-.08)continue;
         const path=planVcopVaultPath(L,a,end,extras);
@@ -4739,7 +4751,7 @@ function advanceOrchard(r,L,dt){
     const living=S.chars.filter(c=>c.isTarget&&c.roadGroup===i&&!c.down&&!c.escaped);
     if(!living.length||S.rockets?.some(c=>!c.down))return;
     if(stagedMrt(L,i)){
-      if(living.some(c=>!c.rearHold))return;
+      if(living.some(c=>!c.rearHold&&(!c.vcopReserve||c.vcopReleased)))return;
     }else if(living.some(c=>!c.vcopReserve||c.vcopReleased||c.vcopEntering||c.sceneReady||c.rig?.root.visible))return;
     r.push={time:0,side:(i%2?1:-1)*(L.ascent?-1:1)};
     releasePeekInputs();
@@ -6776,7 +6788,7 @@ function resolveShot(){
     // aiming; every hit cancels the shot, resets aim and forces a cover shift.
     // Headshots deal 2 damage.
     if(ch.rpgBoss){
-      if(commanderHit(ch,hit.head)){
+      if(commanderHit(ch,hit.head,hit.damage)){
         S.hits++;S.streak++;hitAnyTarget=true;penetrateCount++;ch.flinch=1;ch.kick=1;S.mark=1;S.markKind='good';
         spawnImpactFx(hit.point,'armor');
         addPopup(sc.x,sc.y-14,ch.commanderArmor?'COMMANDER ARMOUR · '+ch.commanderArmor:'ARMOUR BROKEN · FINISH HIM','good',1);
@@ -6787,10 +6799,12 @@ function resolveShot(){
     const bossCh = !!(ch.role === 'boss' && ch.bossBattle&&!rocketCommander(ch));
     if (bossCh && !ch.sniperLayers) {
       if (ch.bossRetreating) continue;
-      if(ch.plate>0&&!hit.head){
-        ch.plate=Math.max(0,ch.plate-(hit.damage??1));
-        spawnImpactFx(hit.point,'armor');hitAnyTarget=true;S.hits++;
-        addPopup(sc.x,sc.y-14,ch.plate?'PLATE '+ch.plate:'PLATE BROKEN','good',.7);continue;
+      if(ch.plate>0){
+        const damage=hit.damage??(hit.head?2:1);
+        hit.damage=Math.max(0,damage-ch.plate);
+        ch.plate=Math.max(0,ch.plate-damage);
+        if(!hit.damage){spawnImpactFx(hit.point,'armor');hitAnyTarget=true;S.hits++;
+        addPopup(sc.x,sc.y-14,ch.plate?'PLATE '+ch.plate:'PLATE BROKEN','good',.7);continue;}
       }
       const modeNow = S.wave && S.wave.mode === 'vcop' ? 'vcop' : 'sniper';
       const dmg = hit.damage ?? (hit.head ? (ch.bossHeadshotDamage || 2) : 1);
@@ -6879,10 +6893,9 @@ function resolveShot(){
       updateHud();continue;
     }
     if (ch.car) {
-      const wheel = hit.zone === 'wheel';
-      const driver = hit.zone === 'driver';
+      const wheel = !ch.bossVehicle && hit.zone === 'wheel';
+      const driver = !ch.bossVehicle && hit.zone === 'driver';
       const part=damageChaseHealth(ch,hit);
-      if(part.immune){spawnImpactFx(hit.point,'armor');addPopup(sc.x,sc.y-14,driver?'ARMOURED CAB':'REINFORCED TYRE','bad',.8);continue;}
       if(part.partBroken&&(wheel||driver))damageChasePart(ch,hit);
       ch.kick = 1; ch.flinch = 1; ch.inDanger = false;
       S.mark = 1; S.markKind = 'good';
@@ -6939,7 +6952,8 @@ function resolveShot(){
         S.hits++;
         S.streak++;
         spawnImpactFx(hit.point, 'good');
-        const coverBreak = !ch.shotgunner && takeCoverFromFire(ch, ch.rocketChaseBoss?null:VCOP_HIT_COVER_CHANCE);
+        const wake=alertDefender(ch,S.road);
+        const coverBreak = !wake && !ch.shotgunner && takeCoverFromFire(ch, ch.rocketChaseBoss?null:VCOP_HIT_COVER_CHANCE);
         if (!coverBreak&&!rocketCommander(ch)) {
           // All VCOP raiders use the 0.1s stagger timer shave.
           addPopup(sc.x, Math.max(26, sc.y - 36), 'STAGGERED', 'bad', 0.9);

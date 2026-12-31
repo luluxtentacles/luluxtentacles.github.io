@@ -1,4 +1,4 @@
-import {chaseDurability} from './chase-damage.js?v=sv107';
+import {chaseDurability} from './chase-damage.js?v=sv191';
 // Shared timing and geometry for the playable portions of a district.
 export function roofShell(layout){
  if(!layout?.rooftop||layout.roofExtraction)return [];
@@ -21,7 +21,7 @@ export function nextActivity(c,random=Math.random){
  return {action:bag[Math.floor(random()*bag.length)],duration:1.3+random()*3.6};
 }
 export function phaseGuard(car,phase,zone,damage){
- if(!car?.bossVehicle||phase>=2||car.chaseRetreating||zone==='wheel'||zone==='driver')return null;
+ if(!car?.bossVehicle||phase>=2||car.chaseRetreating)return null;
  // The two shields absorb hits before they can reach the crew or engine.
  const key=zone==='commander'?'commander':'body',hp=chaseDurability(true);
  if(car.guard?.phase!==phase)car.guard={phase,body:hp.body,commander:hp.commander};

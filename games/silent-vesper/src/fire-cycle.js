@@ -10,9 +10,10 @@ export function countShot(c,limit){
  c.rounds=(c.rounds||0)+1;
  return c.rounds>=limit;
 }
-export function commanderHit(c,head){
+export function commanderHit(c,head,damage=head?2:1){
  if(!c.commanderArmor)return false;
- c.commanderArmor=Math.max(0,c.commanderArmor-(head?2:1));
+ if(damage>c.commanderArmor){c.commanderArmor=0;c.hp=0;return false;}
+ c.commanderArmor=Math.max(0,c.commanderArmor-damage);
  c.hp=c.commanderArmor+1;
  return true;
 }

@@ -17,8 +17,7 @@ export function damageChaseHealth(car,hit){
  if(!Number.isFinite(car.carHp))car.carHp=hp.body;
  if(!Number.isFinite(car.driverHp))car.driverHp=hp.driver;
  if(!car.wheelHp)car.wheelHp=[WHEEL_HP,WHEEL_HP,WHEEL_HP,WHEEL_HP];
- if(hit.zone==='wheel'){
-   if(car.bossVehicle)return {wrecked:false,partBroken:false,remaining:WHEEL_HP,max:WHEEL_HP,immune:true};
+ if(!car.bossVehicle&&hit.zone==='wheel'){
    const i=Number.isInteger(hit.wheelIndex)?hit.wheelIndex:-1;
    if(i<0||i>=car.wheelHp.length)return {wrecked:false,partBroken:false,remaining:null};
    car.wheelHp[i]=Math.max(0,car.wheelHp[i]-damage);
@@ -26,8 +25,7 @@ export function damageChaseHealth(car,hit){
    if(partBroken)car.carHp=0;
    return {wrecked:car.carHp<=0,partBroken,remaining:car.wheelHp[i],max:WHEEL_HP};
  }
- if(hit.zone==='driver'){
-   if(car.bossVehicle)return {wrecked:false,partBroken:false,remaining:car.driverHp,max:hp.driver,immune:true};
+ if(!car.bossVehicle&&hit.zone==='driver'){
    car.driverHp=Math.max(0,car.driverHp-damage);
    const partBroken=car.driverHp===0;if(partBroken)car.carHp=0;
    return {wrecked:car.carHp<=0,partBroken,remaining:car.driverHp,max:car.driverMaxHp||hp.driver};

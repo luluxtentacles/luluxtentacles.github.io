@@ -41,7 +41,7 @@ export function contract(difficulty){
   const roof=other.contract(difficulty).waves[2];
   Object.assign(roof,{skyLift:true,locationTitle:'ION Sky · Meridian Tower',stageAreaLabel:'Rooftop',vantage:{...roof.vantage,look:{x:0,y:48.5,z:-12},name:'ION Sky'}});
   c.waves[0].ionExit=true;
-  const air=flightWaves('THELICHASE',difficulty),finale=flightWaves('TROOF',difficulty);
+  const air=flightWaves('TAIRROAD',difficulty),finale=flightWaves('TROOF',difficulty);
   air[0].sgPickup=true;finale[0].cinematic='insertion';
   c.waves.push(roof,...air,...finale);
   return Object.assign(c,{title,place:title,storyIn:objective,storyOut:'ION Art secured.',routeLocations:c.waves.map(w=>w.location),routeVantageOrder:c.waves.map(w=>w===roof?2:0),routeTitles:c.waves.map(w=>w.locationTitle),routeVantages:c.waves.map(w=>w.vantage.name),modeOrder:c.waves.map(w=>w.mode),modes:c.waves.map(w=>w.mode)});
@@ -92,7 +92,7 @@ function connect(c,difficulty){
  }
  const roof=other.contract(difficulty).waves[2];
  Object.assign(roof,{skyLift:true,locationTitle:'ION Sky · Meridian Tower',stageAreaLabel:'Rooftop',vantage:{...roof.vantage,look:{x:0,y:48.5,z:-12},name:'ION Sky'}});
- const air=flightWaves('THELICHASE',difficulty);
+ const air=flightWaves('TAIRROAD',difficulty);
  air[0].sgPickup=true;
  const finale=flightWaves('TROOF',difficulty);
  finale[0].cinematic='insertion';
@@ -118,7 +118,7 @@ export function chooseGarage(c,index,difficulty){
 function flightWaves(code,difficulty){
  const waves=makeTestContract(code,'a',difficulty).waves;
  for(const [i,w] of waves.entries()){
-  const label=code==='THELICHASE'?'Helicopter gunship':i?'Office breach':'Rooftop insertion';
+  const label=code==='TAIRROAD'?'Helicopter convoy chase':code==='THELICHASE'?'Helicopter gunship':i?'Office breach':'Rooftop insertion';
   Object.assign(w,{sgFlight:code,sgPickup:false,locationTitle:label,stageAreaLabel:label});
   for(const l of [w.missionLayout,w.arcadeLayout])if(l)l.sgFlight=true;
  }
