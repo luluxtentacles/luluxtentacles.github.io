@@ -13,7 +13,7 @@ export function stageCommander(w,rng=Math.random){
   cast??=pick.cast;
   const final=i===L.scenes.length-1;
   Object.assign(pick,{cast,role:'boss',ionBoss:true,final,rival:style,walk:null,sniper:style==='marksman',
-   weapon:style==='marksman'?'sniper_heavy':style==='pair'?'pistol':'rifle',name:'ION commander',salvos:0});
+   weapon:style==='marksman'?'sniper_heavy':style==='pair'?'pistol_service':'rifle_carbine',name:'ION commander',salvos:0});
  }
 }
 export function fitVcopProtection(ch,hp){

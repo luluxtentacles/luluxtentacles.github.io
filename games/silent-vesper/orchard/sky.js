@@ -215,7 +215,7 @@ export function cabin(scene,x,y,z,dir){
 // Match the lift roof to SGWorld's ION roof datum. Replace both overlapping
 // shells through the chunk workers' landmark exclusion list for this mission.
 const params=new URLSearchParams(location.search);
-let roofView,nativeView;
+let roofView,nativeView,streetParent;
 if(params.get('section')==='ion'){
  // Frame the road from its directed SGWorld centreline, in metres.
 
@@ -247,6 +247,7 @@ if(params.get('section')==='ion'){
  }
  const {fly,g,camera,renderer}=window.__open;
  fly.dispose();renderer.setPixelRatio(1);renderer.setSize(1152,648,false);
+ streetParent=window.__open.stream.group.parent;
  g.crowd.mesh.visible=g.fleet.mesh.visible=false;
  // Reproject the same SGWorld frame through the two Vesper cameras.
  // The distant plane is behind every interactive object and never raycast.
@@ -342,6 +343,7 @@ if(params.get('section')==='ion'){
   }
   return (scene,cam)=>{
    if(frameRoot.parent!==scene)scene.add(frameRoot);
+   if(world.parent!==frameRoot)frameRoot.add(world);
    camera.position.copy(cam.position).applyQuaternion(rot).add(anchor);
    camera.quaternion.copy(rot).multiply(cam.quaternion);
    camera.updateMatrixWorld();camera.getWorldDirection(dir);
@@ -418,6 +420,7 @@ function convoyFrame(world,originZ){
  };
 }
 export function mountFlight(scene,wave){
+ if(wave.sgFlight!=='TROOF'&&streetParent)streetParent.add(window.__open.stream.group);
  if(scene.userData.airMounted)return;
  scene.userData.airMounted=true;
  scene.getObjectByName('night-sky')?.removeFromParent();
@@ -524,4 +527,12 @@ export function crossScene(scene,build){
  scene.add(new T.HemisphereLight(0xfff6df,0x8a9fbe,1.85));
  const sun=new T.DirectionalLight(0xffefd3,2.1);sun.position.set(-40,85,34);scene.add(sun);
  return build(scene);
+}
+
+// The same Lucky Plaza camera frame and SGWorld blocks used by Gallery.
+export function bindRoofSector(scene){
+ if(scene.userData.renderOrchard)return;
+ const q=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),frontage.yaw);
+ const origin=new T.Vector3(frontage.x,0,frontage.z).sub(new T.Vector3(0,0,frontage.lip).applyQuaternion(q));
+ scene.userData.renderOrchard=nativeView(origin,q);
 }

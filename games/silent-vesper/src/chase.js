@@ -91,7 +91,7 @@ function arriveConvoyPhase(S,car){
  S.convoyRetreat=null;
  S.banner={text:'CONVOY PHASE '+(S.chasePhase+1)+' / '+CONVOY_PHASES,sub:(car.rocketBossVehicle?'Rocket':'Gunner')+' commander regrouping '+(S.wave.forwardChase?'ahead':'behind us'),t:0,life:2.2,kind:'bad'};
 }
-export function stepChase(S, dt) {
+export function stepChase(S, dt, inView=()=>false) {
   if (!S || !S.wave || S.wave.mode !== 'chase' || !S.chars) return;
   const elapsed=S.chaseElapsed??S.waveT??0;
   S.chasePhaseT=(S.chasePhaseT||0)+dt;
@@ -99,9 +99,16 @@ export function stepChase(S, dt) {
   const active=S.chars.filter(c=>c.car&&!c.down&&!c.pendingChase&&!c.chaseRetreating).length;
   const reserve=S.chars.find(c=>c.car&&!c.down&&c.pendingChase&&c.chasePhaseGroup===phase&&S.chars.filter(g=>g.carOwner===c.id).every(g=>rocketCanEnter(S.chars,g)));
   if(S.boardingTime==null&&reserve&&(active<2||S.chasePhaseT>=reserve.chaseDelay)&&(!S.lastChaseArrival||elapsed-S.lastChaseArrival>2.0)){
+    // Check the actual bend and projected car volume before releasing the crew.
+    const lane=(Math.sign(reserve.chaseLane)||1)*5.6;
+    const road=S.wave.sgFlight&&window.sgLane?window.sgLane:chaseRoadPose;
+    const start=S.wave.airConvoy?48:(S.baseCam?.z??24)+12;
+    if(!inView(road(start,elapsed,lane,forward))){
     S.lastChaseArrival=elapsed;reserve.pendingChase=false;reserve.hidden=false;reserve.carMesh.visible=true;
     reserve.arrivalT=0;reserve.chaseT=0;
-    for(const g of S.chars)if(g.carOwner===reserve.id){g.pendingChase=false;g.hidden=true;g.gunCycleT=0;}
+    reserve.mergeLane=lane;
+    for(const g of S.chars)if(g.carOwner===reserve.id){g.pendingChase=false;g.hidden=true;g.gunCycleT=0;g.aimWait=3;}
+    }
   }
   if(S.convoyRetreat){
     const r=S.convoyRetreat;r.t+=dt;
@@ -123,8 +130,19 @@ export function stepChase(S, dt) {
       ch.returnTime+=dt;
       if(ch.returnTime>3.4)ch.returnTime=null;
     }
-    if(ch.arrivalT!=null&&!ch.chaseRetreating){ch.arrivalT+=dt;z-=Math.max(0,1-ch.arrivalT/3.0)**2*31;}
+    let merge=0;
+    if(ch.arrivalT!=null&&!ch.chaseRetreating){
+      ch.arrivalT+=dt;
+      const k=Math.min(1,ch.arrivalT/4.6);
+      // Approach from behind the camera in the passing lane, then merge.
+      const start=(S.wave.airConvoy?48:(S.baseCam?.z??24)+12);
+      z+=(start-z)*(1-k)**2;
+      const u=clamp((k-.38)/.62,0,1);
+      merge=1-u*u*(3-2*u);
+      if(k>=1)ch.arrivalT=null;
+    }
     ch.roadParamZ=z;ch.roadLane=clamp((ch.chaseLane||0)+sway,-7.2,7.2);
+    if(merge)ch.roadLane+=(ch.mergeLane-ch.roadLane)*merge;
     const pose=S.wave.sgFlight&&window.sgLane?window.sgLane(z,elapsed,ch.roadLane):chaseRoadPose(z,elapsed,ch.roadLane,!!S.wave.forwardChase),yaw=pose.yaw;
     ch.x=pose.x;
     ch.z=pose.z;ch.y=(Number.isFinite(ch.baseY)?ch.baseY:0)+(pose.y||0);ch.faceY=(S.wave.forwardChase?0:Math.PI)+yaw+Math.cos(t*.65)*.045;

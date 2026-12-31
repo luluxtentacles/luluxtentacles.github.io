@@ -5,6 +5,7 @@ export class Vector3 {
   set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }
   copy(v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; }
   clone() { return new Vector3(this.x, this.y, this.z); }
+  normalize() { const n = Math.hypot(this.x,this.y,this.z) || 1; return this.set(this.x/n,this.y/n,this.z/n); }
 }
 export const MathUtils = {
   degToRad: (d) => d * Math.PI / 180,

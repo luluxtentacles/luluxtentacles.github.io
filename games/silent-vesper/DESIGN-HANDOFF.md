@@ -3,6 +3,10 @@
 These rules apply to every new area and every revision, including test scenes and transitions. They take precedence over the historical notes below. Pull the latest remote changes before editing. Preserve concurrent work and publish tested changes to GitHub for playtesting.
 
 ## ION exits and vehicle encounters
+- After Meridian, clear three surveyed SGWorld rooftops in order. Lucky Plaza has three snipers, Tong Building four and Tang Plaza four, including one commander per roof. Place each team before revealing the sector. Keep the same camera origin across these three rooftops.
+- The player uses the SGWorld sedan and its original texture atlas. Hinge its own rear panel for boarding, roll down the side windows and fit seats inside the shell. Preserve the same model during the chase.
+- End the vehicle death timer independently of skeletal animation. Check the actual clear-screen input gate on both chase routes. Bring escort vehicles in from outside the camera and recycle traffic only off screen.
+- Only equip valid weapon template IDs. Finish the boss retreat path before resetting the next area, with no simultaneous cover slide.
 - The roof route continues through rooftop sniping, helicopter convoy pursuit and insertion. The B3 pursuit leads to Orchard Crosswalk, helicopter pickup and insertion. Switch distant locations under a black fade.
 - Check rotated vehicle footprints on every chase frame, including the player and convoy. Keep boarding doors closed during pursuit.
 - Boss cab and tyre hits drain the same phase and hull pool as body shots. Regular vehicles retain separate components.

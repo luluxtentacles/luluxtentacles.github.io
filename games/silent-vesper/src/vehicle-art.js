@@ -1,3 +1,4 @@
+import {playerShell} from './sg-cars.js?v=sv192';
 // Original modular urban vehicles, sized in metres. -Z is the front.
 import * as THREE from 'three';
 import {tileMaterial} from './scene-art.js?v=sv107';
@@ -36,11 +37,9 @@ function imagePanel(kind,baseColor=0xffffff){
  detailedMats.set(kind,m);return m;
 }
 export function createUrbanVehicle({color=0x45657a,variant=0,player=false,kind,frontOpen=false,openSide=0}={}){
- const profile=player?{...VEHICLE_PROFILES[0],height:1.55,belt:.97,width:.954,track:.799}:(VEHICLE_PROFILES.find(p=>p.kind===kind)||VEHICLE_PROFILES[((variant%5)+5)%5]);
- // The imported taxi is an exterior shell: it has no usable cabin or back
- // seats. The player therefore keeps the authored procedural interior, which
- // has the rear bench, front-seat backs, door cards and the open side doorway.
- const loaded=!player&&profile.kind==='sedan'&&vehicleMesh('city-taxi',color,true);
+ if(player)return playerSedan(color,openSide);
+ const profile=(VEHICLE_PROFILES.find(p=>p.kind===kind)||VEHICLE_PROFILES[((variant%5)+5)%5]);
+ const loaded=profile.kind==='sedan'&&vehicleMesh('city-taxi',color,true);
  if(loaded){
   // The taxi is rotated 180 degrees during import. The wheel is at
   // (+.37,.92,-.147) and the front backrest starts at z=.55.
@@ -49,19 +48,17 @@ export function createUrbanVehicle({color=0x45657a,variant=0,player=false,kind,f
   const wheel=loaded.getObjectByName('steering_wheel');
   if(wheel){wheel.position.z-=.17;wheel.position.y+=.06;}
   loaded.userData.kind=profile.kind;loaded.userData.profile={...profile,height:1.5};loaded.userData.bounds={hw:.86,hd:2.35,lo:.22,hi:.99,cabin:{hw:.76,z0:-.85,z1:1.45,lo:.92,hi:1.54}};
-  if(frontOpen||player)for(const name of ['glass_front_L','glass_front_R']){const o=loaded.getObjectByName(name);if(o)o.visible=false;}
+  if(frontOpen)for(const name of ['glass_front_L','glass_front_R']){const o=loaded.getObjectByName(name);if(o)o.visible=false;}
   return loaded;
  }
  const {length,width,height:cabHeight,radius,track,wheelbase:wb,belt,clearance}=profile;
- const doorOpenSide=player&&Math.abs(Number(openSide))>.5?Math.sign(Number(openSide)):0;
- const doorZ0=.18,doorZ1=1.08;
  const military=profile.kind==='military-jeep',pickup=profile.kind==='pickup',suv=military||profile.kind==='suv'||profile.kind==='hatchback';
  const root=new THREE.Group(),paint=tileMaterial(mat(military?0x475344:color,military?.77:.38,military?.20:.48),military?'painted':'carpaint',1);
  const trim=tileMaterial(rawTrim,'steel',1),rubber=tileMaterial(rawRubber,'rubber',2),dark=tileMaterial(rawDark,'plastic',2),chrome=tileMaterial(rawChrome,'steel',1),black=tileMaterial(rawBlack,'plastic',1),leather=tileMaterial(rawLeather,'leather',1),fabric=tileMaterial(rawFabric,'fabric',2),dashMat=tileMaterial(rawDash,'plastic',1);
  const glass=rawGlass;
  const nose=-length/2,tail=length/2,axle=wb*.5;
  root.userData.kind=profile.kind;root.userData.profile=profile;
- root.userData.openSide=doorOpenSide;
+ root.userData.openSide=0;
  root.userData.wheels=[];
  root.userData.bounds={hw:width,hd:length*.5,lo:clearance,hi:belt};
  // A narrower chassis between the wheels, hood/trunk and rounded shoulder.
@@ -78,8 +75,6 @@ export function createUrbanVehicle({color=0x45657a,variant=0,player=false,kind,f
      const a=samples[i],b=samples[i+1];
      const lower=z=>{const d=Math.min(Math.abs(z-axle),Math.abs(z+axle)),r=radius+.07;return d<r?radius+Math.sqrt(r*r-d*d):clearance+.08;};
      const xx=z=>side*(width-.09*Math.pow(Math.abs(z)/(length*.5),5));
-     const mid=(a+b)*.5;
-     if(side===doorOpenSide&&mid>doorZ0&&mid<doorZ1)continue;
      const v=[[xx(a),lower(a),a],[xx(b),lower(b),b],[xx(b),belt-.085,b],[xx(a),belt-.085,a]];
      if(side>0)v.reverse();const off=stripPos.length/3;stripPos.push(...v.flat());for(const q of v)stripUV.push((q[2]-nose)/length,(q[1]-clearance)/(belt-clearance));stripIndex.push(off,off+1,off+2,off,off+2,off+3);
    }
@@ -92,25 +87,8 @@ export function createUrbanVehicle({color=0x45657a,variant=0,player=false,kind,f
    box(root,.19,.12,.23,side*(width+.09),belt+.15,-.65,paint);
    box(root,.027,.08,.18,side*(width+.18),belt+.15,-.65,chrome);
    box(root,.44,.13,.075,side*.57,belt-.14,nose+.05,white);
-   if(!player)box(root,.46,.13,.07,side*.56,belt-.13,tail-.06,red);
-   if(!player)box(root,.035,.09,.24,side*(width-.045),belt-.16,tail-.20,red);
- }
- if(doorOpenSide){
-   // Rear side door swung outward at the rear passenger seat. The lower body
-   // strip is cut away above so the doorway is real geometry, not a decal.
-   const dSide=doorOpenSide,dLen=doorZ1-doorZ0,dY0=clearance+.08,dY1=belt-.085,dH=dY1-dY0;
-   const dg=new THREE.Group();dg.name='open-side-door';
-   dg.position.set(dSide*(width-.02),0,doorZ0);dg.rotation.y=dSide*1.12;
-   box(dg,.055,dH+.02,dLen,0,(dY0+dY1)/2,dLen/2,paint);
-   box(dg,.07,.045,dLen,0,dY1+.02,dLen/2,trim);
-   box(dg,.065,.06,dLen*.9,0,dY0+.08,dLen/2,dark);
-   box(dg,.035,.05,.2,0,dY1-.08,dLen*.72,chrome);
-   box(dg,.018,.3,dLen*.55,-dSide*.038,dY0+.22,dLen*.5,leather);
-   const topY=cabHeight-.085,fh=Math.max(.08,topY-dY1-.06);
-   box(dg,.055,fh,.06,0,dY1+.04+fh/2,.045,paint);
-   box(dg,.055,fh,.06,0,dY1+.04+fh/2,dLen-.045,paint);
-   box(dg,.06,.055,dLen,0,topY,dLen/2,paint);
-   root.add(dg);root.userData.openDoor=dg;
+   box(root,.46,.13,.07,side*.56,belt-.13,tail-.06,red);
+   box(root,.035,.09,.24,side*(width-.045),belt-.16,tail-.20,red);
  }
  for(const z of [nose+.01,tail-.01])box(root,1.48,.15,.10,0,.38,z,dark);
  box(root,.86,.20,.045,0,belt-.28,nose-.015,black);
@@ -127,30 +105,12 @@ export function createUrbanVehicle({color=0x45657a,variant=0,player=false,kind,f
   beam(root,[side*x,y,back],[side*roofX,h-.04,rb],.13,.16,paint);
   beam(root,[side*x,y,.10],[side*roofX,h-.04,.10],.085,.075,dark);
   box(root,.075,.044,back-front,side*x,y+.018,(back+front)/2,trim);
-  if(!player&&!(frontOpen&&side===1))panel(root,[[side*x,y+.04,front],[side*roofX,h-.09,rf],[side*roofX,h-.09,.04],[side*x,y+.04,.04]],glass);
+  if(!(frontOpen&&side===1))panel(root,[[side*x,y+.04,front],[side*roofX,h-.09,rf],[side*roofX,h-.09,.04],[side*x,y+.04,.04]],glass);
   // Rear passenger windows are open for the pursuit crew.
 
  }
  panel(root,[[-x,y+.04,front],[x,y+.04,front],[roofX,h-.09,rf],[-roofX,h-.09,rf]],glass);
- if(player){
-  const smoked=rawGlass.clone();smoked.color.setHex(0x173447);smoked.opacity=.38;
-  panel(root,[[x,y,back],[-x,y,back],[-roofX,h-.062,rb],[roofX,h-.062,rb]],smoked);
-  upholstery(root,1.73,.44,.29,0,.60,tail-.131,paint,0,.115);
-  upholstery(root,1.79,.17,.29,0,.382,tail-.112,dark);
-  upholstery(root,1.64,.135,.12,0,.742,tail-.031,black);
-  box(root,1.44,.013,.012,0,.832,tail-.051,chrome);
-  for(const side of [-1,1]){
-   for(const j of [0,1])box(root,.47,.021,.015,side*.537,.72+j*.05,tail+.032,red);
-   upholstery(root,.112,.055,.15,side*.64,.306,tail-.023,chrome);
-   beam(root,[side*roofX,h-.052,rf],[side*roofX,h-.052,rb],.08,.08,paint);
-   beam(root,[side*roofX,h-.097,rf],[side*roofX,h-.097,rb],.026,.046,chrome);
-   for(const [a,b] of (side===doorOpenSide?[[front,doorZ0]]:[[front,back]])){
-    hull(root,[[a,.095,y-.109,y+.01],[b,.095,y-.109,y+.01]],paint).position.x=side*(width-.095);
-    box(root,.021,.023,b-a,side*(width-.014),y+.007,(a+b)/2,chrome);
-   }
-   panel(root,[[side*x,y,front],[side*roofX,h-.09,rf],[side*roofX,h-.09,.04],[side*x,y,.04]],smoked);
-  }
- }else panel(root,[[x,y+.04,back],[-x,y+.04,back],[-roofX,h-.09,rb],[roofX,h-.09,rb]],glass);
+ panel(root,[[x,y+.04,back],[-x,y+.04,back],[-roofX,h-.09,rb],[roofX,h-.09,rb]],glass);
  if(military){
   // Flat protective bumper, substantial wheel arches and rear spare tyre.
   box(root,1.95,.19,.22,0,.50,nose-.04,dark);
@@ -177,30 +137,25 @@ export function createUrbanVehicle({color=0x45657a,variant=0,player=false,kind,f
  const cabinStart=root.children.length;
  // Seats and door cards remain real geometry when the player leans out.
  box(root,1.55,.10,2.23,0,.52,.12,black);
- const rearCushion=(player?upholstery:box)(root,1.40,.16,.60,0,.69,.65,leather);rearCushion.name='rear-bench-cushion';
+ const rearCushion=box(root,1.40,.16,.60,0,.69,.65,leather);rearCushion.name='rear-bench-cushion';
  box(root,1.12,.022,.48,0,.782,.63,fabric);
- const rear=(player?upholstery:box)(root,1.4,.48,.18,0,.97,1.02,leather);rear.name='rear-bench-back';rear.rotation.x=-.12;
+ const rear=box(root,1.4,.48,.18,0,.97,1.02,leather);rear.name='rear-bench-back';rear.rotation.x=-.12;
  root.userData.rearSeat={cushion:rearCushion,backrest:rear};
  for(const s of [-1,1]){
-  if(!player){
   box(root,.61,.17,.58,s*.40,.70,-.42,leather);box(root,.42,.024,.43,s*.40,.795,-.44,fabric);
   const backrest=box(root,.58,.54,.16,s*.40,.97,-.13,leather);backrest.rotation.x=-.16;
   const insert=box(root,.41,.43,.026,s*.40,.97,-.218,fabric);insert.rotation.x=-.16;
   box(root,.29,.18,.14,s*.40,Math.min(1.29,cabHeight-.20),-.10,leather);
-  }
-  if(s===doorOpenSide)box(root,.10,.29,.8,s*.75,.74,-.42,leather);
-  else box(root,.10,.29,1.8,s*.75,.74,.22,leather);
+  box(root,.10,.29,1.8,s*.75,.74,.22,leather);
   // Genuine artwork on each inward-facing door card; physical handle,
   // pocket, brushed trim and speaker remain separate geometry.
   for(const zz of [-.41,.63]){
-   if(s===doorOpenSide&&zz>0)continue;
    const xx=s*.694;
    panel(root,[[xx,.60,zz-.40],[xx,.90,zz-.40],[xx,.90,zz+.40],[xx,.60,zz+.40]],imagePanel('doortrim',0x45494d));
    box(root,.068,.045,.22,s*.675,.873,zz+.12,chrome);
    box(root,.065,.075,.45,s*.67,.70,zz,leather);
    box(root,.045,.14,.19,s*.69,.63,zz-.21,dark);
   }
-  if(s===doorOpenSide)continue;
   box(root,.05,.033,.92,s*.68,belt-.025,.61,chrome);
   box(root,.075,.07,.55,s*.70,.91,.58,trim);
   box(root,.055,.04,.15,s*.69,.98,.38,chrome);
@@ -218,8 +173,7 @@ export function createUrbanVehicle({color=0x45657a,variant=0,player=false,kind,f
    beam(root,[s*.70,belt+.18,.05],[s*.35,.75,.86],.047,.026,black);
    box(root,.075,.04,.075,s*.33,.80,.78,red);
  }
- if(!player&&belt>.95){const dy=belt-.88;for(const obj of root.children.slice(cabinStart)){if(obj.position.y<cabHeight-.18)obj.position.y+=dy;}}
- if(player)touringCabin(root,leather,chrome,dark,trim);
+ if(belt>.95){const dy=belt-.88;for(const obj of root.children.slice(cabinStart)){if(obj.position.y<cabHeight-.18)obj.position.y+=dy;}}
  // Independent steering pivots, spinning hubs, rubber tyres and spokes.
  for(const sx of [-1,1])for(const z of [-axle,axle]){
   const pivot=new THREE.Group();pivot.position.set(sx*track,radius,z);root.add(pivot);
@@ -232,7 +186,7 @@ export function createUrbanVehicle({color=0x45657a,variant=0,player=false,kind,f
   }
   root.userData.wheels.push({pivot,spin,tyre,side:sx,front:z<0,damaged:false,radius});
  }
- const raise=!player&&belt>.95?belt-.88:0;
+ const raise=belt>.95?belt-.88:0;
  root.userData.driverHip=new THREE.Vector3(-.4,.88+raise,-.365);
  root.userData.driverSeat=new THREE.Vector3(-.39,cabHeight-.15,-.48);
  root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
@@ -298,10 +252,37 @@ function touringCabin(root,leather,chrome,dark,trim){
   box(root,.095,.081,.025,s*.054,.737,.244,trim);
   for(let j=0;j<4;j++)box(root,.082,.008,.012,s*.054,.708+j*.018,.262,dark);
  }
- const plate=document.createElement('canvas');plate.width=512;plate.height=112;
- const ctx=plate.getContext('2d');ctx.fillStyle='#e8be5b';ctx.fillRect(0,0,512,112);
- ctx.fillStyle='#151a20';ctx.font='bold 90px monospace';ctx.textAlign='center';ctx.fillText('SV  0190',256,88);
- const tag=new THREE.CanvasTexture(plate);tag.colorSpace=THREE.SRGBColorSpace;
- const m=new THREE.Mesh(new THREE.PlaneGeometry(.476,.11),new THREE.MeshBasicMaterial({map:tag}));
- m.position.set(0,.52,root.userData.bounds.hd+.046);root.add(m);
+}
+
+function playerSedan(color,openSide){
+ const side=Math.sign(openSide)||1;
+ const root=playerShell(color,side),door=root.userData.openDoor;
+ const leather=tileMaterial(rawLeather,'leather',1),trim=tileMaterial(rawTrim,'steel',1);
+ const dark=tileMaterial(rawDark,'plastic',2),chrome=tileMaterial(rawChrome,'steel',1);
+ const cabin=new THREE.Group();
+ root.add(cabin);
+ cabin.position.y=-.065;
+ touringCabin(cabin,leather,chrome,dark,trim);
+ const cushion=upholstery(cabin,1.42,.15,.54,0,.69,.68,leather);
+ const backrest=upholstery(cabin,1.43,.5,.15,0,.965,1.028,leather,-.13);
+ root.userData.rearSeat={cushion,backrest};
+ root.userData.openSide=openSide;
+ box(root,1.61,.09,2.31,0,.337,.08,dark);
+ upholstery(root,1.56,.27,.46,0,.798,-.97,dark);
+ upholstery(root,.28,.24,.96,0,.49,-.25,dark);
+ const wheel=new THREE.Mesh(new THREE.TorusGeometry(.146,.018,8,32),leather);
+ wheel.name="steering_wheel";
+ wheel.position.set(-.39,.96,-.669);wheel.rotation.x=-.27;root.add(wheel);
+ for(const sign of [-1,1]){
+  upholstery(root,.086,.55,1,sign*.797,.625,-.31,leather);
+  box(root,.038,.41,.064,sign*.695,1.16,.217,trim);
+  const group=sign===side?door:root;
+  const dx=sign===side?door.position.x:0,dz=sign===side?door.position.z:0;
+  upholstery(group,.1,.57,.825,sign*.791-dx,.622,.626-dz,leather);
+  panel(group,[[sign*.737-dx,.46,.23-dz],[sign*.737-dx,.89,.23-dz],[sign*.737-dx,.89,1.02-dz],[sign*.737-dx,.46,1.02-dz]],imagePanel('doortrim',0x45494d));
+  upholstery(group,.138,.066,.43,sign*.713-dx,.675,.64-dz,dark);
+  box(group,.042,.034,.139,sign*.721-dx,.81,.44-dz,chrome);
+ }
+ door.rotation.y=openSide?side*1.12:0;
+ return root;
 }

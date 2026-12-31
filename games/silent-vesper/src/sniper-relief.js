@@ -1,5 +1,5 @@
 // Native SGWorld roof heights sampled along visible parapets from the gallery.
-const gallery=[
+export const gallery=[
  {title:'Lucky Plaza',look:[0,31.7,-10],spots:[[-11,30.6,-10],[0,30.6,-10],[11,30.6,-10]]},
  {title:'Tong Building',look:[98,78,-8],spots:[[90,77,-8.3],[95,77,-8.3],[100,77,-8],[105,77,-8]]},
  {title:'Tang Plaza',look:[-108,25.8,-12],spots:[[-130,24.75,-11.5],[-115,24.75,-11.5],[-90,24.75,-12],[-80,24.75,-12]]}
@@ -100,6 +100,7 @@ function slide(out,from,to,k){
 }
 export function updateRelief(S,dt,spawnHeli,lead,fleetVehicle){
  const r=S.relief;
+ if(r?.fade&&!r.running)r.fade=Math.max(0,r.fade-dt*2.8);
  if(!r||S.phase!=='playing'||S.rail)return;
  if(!r.running){
   if(r.index+1>=r.stages.length)return;
@@ -141,6 +142,7 @@ export function updateRelief(S,dt,spawnHeli,lead,fleetVehicle){
   if(drive(S,r,stage,duration)){r.running=false;S.sniperAwake=true;}
   return;
  }
+ if(r.roofs)r.fade=smooth((r.t-duration+.46)/.32);
  if(r.t<duration)return;
  let complete=true;
  for(const c of r.crew){

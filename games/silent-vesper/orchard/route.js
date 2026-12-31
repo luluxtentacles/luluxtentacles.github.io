@@ -43,12 +43,18 @@ export function contract(difficulty){
   c.waves[0].ionExit=true;
   const air=flightWaves('TAIRROAD',difficulty),finale=flightWaves('TROOF',difficulty);
   air[0].sgPickup=true;finale[0].cinematic='insertion';
-  c.waves.push(roof,...air,...finale);
+  c.waves.push(roof,...roofSectors(roof),...air,...finale);
   return Object.assign(c,{title,place:title,storyIn:objective,storyOut:'ION Art secured.',routeLocations:c.waves.map(w=>w.location),routeVantageOrder:c.waves.map(w=>w===roof?2:0),routeTitles:c.waves.map(w=>w.locationTitle),routeVantages:c.waves.map(w=>w.vantage.name),modeOrder:c.waves.map(w=>w.mode),modes:c.waves.map(w=>w.mode)});
  }
  if(flightCode){
   const c=makeTestContract(flightCode,'a',difficulty);
   for(const w of c.waves)Object.assign(w,{sgFlight:flightCode,sgPickup:false,stageAreaLabel:title,locationTitle:title,objective,objectives:[objective],note:objective});
+  if(flightCode==='TAIRROAD'){
+   const finale=flightWaves('TROOF',difficulty);
+   finale[0].cinematic='insertion';
+   c.waves.push(...finale);
+   indexWaves(c);
+  }
   return Object.assign(c,{testMode:false,title,place:title,storyIn:objective,storyOut:'Airspace secured.'});
  }
  if(trainTest){
@@ -96,7 +102,7 @@ function connect(c,difficulty){
  air[0].sgPickup=true;
  const finale=flightWaves('TROOF',difficulty);
  finale[0].cinematic='insertion';
- const waves=preview?[roof,...air,...finale]:[first,train,last,roof,...air,...finale];
+ const waves=preview?[roof,...roofSectors(roof),...air,...finale]:[first,train,last,roof,...roofSectors(roof),...air,...finale];
  if(preview){roof.skyLift=false;c.location=roof.location;c.rangeMin=roof.rangeMin;c.rangeMax=roof.rangeMax}
  Object.assign(c,{waves,routeVantageOrder:waves.map(w=>w===roof?2:0),routeLocations:waves.map(w=>w.location),routeTitles:waves.map(w=>w.locationTitle),routeVantages:waves.map(w=>w.vantage.name),modeOrder:waves.map(w=>w.mode),modes:waves.map(w=>w.mode)});
 }
@@ -112,6 +118,9 @@ export function chooseGarage(c,index,difficulty){
  const finale=flightWaves('TROOF',difficulty);
  finale[0].sgPickup=true;finale[0].crossPickup=true;
  c.waves.splice(index,Infinity,...next,street,...finale);
+ indexWaves(c);
+}
+function indexWaves(c){
  for(const [key,fn] of Object.entries({routeLocations:w=>w.location,routeTitles:w=>w.locationTitle,routeVantages:w=>w.vantage.name,modeOrder:w=>w.mode,modes:w=>w.mode,routeVantageOrder:()=>0}))c[key]=c.waves.map(fn);
 }
 
@@ -123,4 +132,28 @@ function flightWaves(code,difficulty){
   for(const l of [w.missionLayout,w.arcadeLayout])if(l)l.sgFlight=true;
  }
  return waves;
+}
+
+import {gallery} from '../src/sniper-relief.js?v=sv192';
+export {bindRoofSector} from './sky.js?v=sv179';
+export const buildRoofSector=scene=>crossScene(scene,()=>({decor:[],updaters:[]}));
+
+// Use the surveyed roof posts, with each squad in place before its reveal.
+function roofSectors(source){
+ const guards=source.chars.filter(c=>c.isTarget&&!c.captor&&!c.rocketTrooper&&['enemy','sniper','boss','subboss'].includes(c.role));
+ if(!guards.length)return [];
+ return gallery.filter(s=>!s.lanes).map(({title,spots,look},j)=>{
+  const chars=spots.map(([x,y,z],i)=>{
+   const chief=i===spots.length-1;
+   return {...guards[(i+j)%guards.length],id:'sky-'+j+'-'+i,tag:15000+j*10+i,
+    x,y,z,homeX:x,homeZ:z,peekX:x,peekZ:z,walk:null,pose:'stand',faceY:Math.atan2(-x,44-z),
+    role:chief?'boss':'sniper',weapon:chief?'sniper_heavy':'sniper_marksman',sniper:true,
+    armor:chief?2:0,hp:1,sniperChief:chief,bossBattle:false,name:chief?'Sniper commander':'Rooftop sniper'};
+  });
+  const objective='Clear the '+title+' roof';
+  return {...source,chars,skyLift:false,roofSector:true,watch:'skyline',cinematic:'sector',
+   locationTitle:title,stageAreaLabel:title,objective,objectiveShort:objective,objectives:[objective],
+   note:objective,targets:chars.map((_,i)=>i),targetsInfo:chars.map(c=>({name:c.name,sniper:true,place:title})),
+   walkGroups:{},vantage:{...source.vantage,name:'Roof '+(j+2)+' / 4',cam:{x:0,y:20,z:44},look:{x:look[0],y:look[1],z:look[2]}}};
+ });
 }
