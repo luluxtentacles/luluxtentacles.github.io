@@ -1,3 +1,4 @@
+import {sweep} from './districts.js?v=sv199';
 import {cutAccess} from './roof-cut.js?v=sv190';
 import {frontage,cutPlaza} from './plaza.js?v=sv178';
 import {watch,buildWatch} from './watch.js?v=sv178';
@@ -75,9 +76,10 @@ export function skyline(scene){
  scene.background=new T.Color(0xc6dce5);
  scene.fog=new T.FogExp2(0xc6dce5,.0023);
  scene.userData.suiteBoxes=[];
- const rooms=watch?null:suites(scene);if(rooms){rooms.rotation.y=Math.PI;rooms.position.set(-120.25,0,340);}
+ const rooms=watch||sweep?null:suites(scene);if(rooms){rooms.rotation.y=Math.PI;rooms.position.set(-120.25,0,340);}
  scene.add(new T.HemisphereLight(0xfff6df,0x8a9fbe,1.85));
  const sun=new T.DirectionalLight(0xffefd3,2.1);sun.position.set(-40,85,34);scene.add(sun);
+ if(sweep)return {decor:[],updaters:[]};
  if(watch)return buildWatch(scene);
  const b=new T.Object3D(),parts=[],geo=new T.BoxGeometry();
  function box(x,y,z,w,h,d,color){
@@ -358,7 +360,8 @@ if(params.get('section')==='ion'){
   };
  };
  // One shared depth buffer for the roof, its occupants and both cameras.
- if(!watch)anchor.add(new T.Vector3(0,0,18).applyQuaternion(rot));
+ if(sweep){anchor.set(...sweep.origin);rot.setFromAxisAngle(new T.Vector3(0,1,0),-Math.PI/2)}
+ else if(!watch)anchor.add(new T.Vector3(0,0,18).applyQuaternion(rot));
  roofView=nativeView(anchor,rot);
 }
 

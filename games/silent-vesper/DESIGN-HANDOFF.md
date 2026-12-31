@@ -2,6 +2,10 @@
 
 These rules apply to every new area and every revision, including test scenes and transitions. They take precedence over the historical notes below. Pull the latest remote changes before editing. Preserve concurrent work and publish tested changes to GitHub for playtesting.
 
+## Singapore side missions
+
+Use the Singapore map menu for the standalone routes. Clarke Quay, Chinatown and Esplanade follow SGWorld edges 2674, 2130 and 2423. Each has three stages of three holds. Keep the centre lane passable and use double stacks for lean positions. River Watch and Chinatown Heights each have a fixed eye, three surveyed roofs and one final commander. Check both the rendered scope and native geometry for obstructions after changes to the streamed meshes.
+
 ## ION exits and vehicle encounters
 - Fly toward Orchard 333 before starting the airborne fight. Keep the roof stair turn level with the office floor and route the commander through the same landing. Use ten armour per commander appearance, then ten armour and twenty HP in the final room.
 - Keep the camera on ION and pan directly from the hotel to the six-person Southeast tower team. Keep both terraces out of the encounter. Centre the pickup ring, markings, shadow and landing on the same deck depth.

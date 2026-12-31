@@ -92,9 +92,9 @@ export function roofPost(c,cam){
 }
 export function reliefPlan(wave){
  if(wave.mode!=='sniper'||wave.airborne||wave.mechanicalEncounter||wave.sgFlight)return null;
- const guards=wave.chars.filter(c=>c.isTarget&&['sniper','enemy'].includes(c.role)&&!c.captor&&!c.rocketTrooper);
+ const guards=wave.sweepCast||wave.chars.filter(c=>c.isTarget&&['sniper','enemy'].includes(c.role)&&!c.captor&&!c.rocketTrooper);
  if(!guards.length)return null;
- let stages=wave.ionSweep?ionRoofs:wave.watch==='street'?road:wave.watch==='gallery'?gallery:null;
+ let stages=wave.ionSweep?(wave.sweep||ionRoofs):wave.watch==='street'?road:wave.watch==='gallery'?gallery:null;
  if(!stages&&['avenue','rooftop','bridge','docks','skyline'].includes(wave.location)){
   const spots=guards.filter(c=>!c.walk&&c.z<wave.vantage.cam.z-6).slice(0,2).map(c=>[c.x,c.y||0,c.z]);
   if(spots.length)stages=[{title:'Air support',spots}];
@@ -113,7 +113,8 @@ export function reliefPlan(wave){
    x,y,z,homeX:x,homeZ:z,walk:null,off:0,lateral:0,hp:1,armor:0,armourClass:null,
    relief:j,slot:i,spotGroup:'reinforcement',faceY:0});
  });
- if(wave.ionSweep)for(const [j,s] of stages.entries())promote(actors.filter(c=>c.relief===j).at(-1));
+ if(wave.sweep)promote(actors.at(-1));
+ else if(wave.ionSweep)for(const [j,s] of stages.entries())promote(actors.filter(c=>c.relief===j).at(-1));
  if(stages===gallery||stages===road)promote(actors.at(-1));
  return {actors,stages,index:-1,t:0,street:stages===road,roofs:!!wave.ionSweep||stages===gallery};
 }
@@ -137,7 +138,7 @@ export function updateRelief(S,dt,spawnHeli,lead,fleetVehicle){
   r.crew=S.chars.filter(c=>c.relief===r.index);
   const stage=r.stages[r.index];
   S.reliefTitle=stage.title;
-  S.roundCallout={text:stage.lanes?'BACKUP':'ROOFTOP',kicker:r.street?'INCOMING':'SECTOR CLEAR',sub:stage.title+(r.index===r.stages.length-1&&(r.roofs||r.street)?' · SNIPER COMMANDER':''),t:0,life:1.65};
+  S.roundCallout={text:stage.lanes?'BACKUP':'ROOFTOP',kicker:r.street?'INCOMING':S.wave?.sweep&&r.index===0?'FIRST CONTACT':'SECTOR CLEAR',sub:stage.title+(r.index===r.stages.length-1&&(r.roofs||r.street)?' · SNIPER COMMANDER':''),t:0,life:1.65};
   S.timeLeft=Math.min(S.timeMax*2,S.timeLeft+18);
   if(stage.lanes){
    r.alert=0;
@@ -196,7 +197,7 @@ export function updateRelief(S,dt,spawnHeli,lead,fleetVehicle){
   c.rappel=null;c.roofEntering=false;c.deployed=true;c.aimWait=.65+c.slot*.24;
   c.rig.root.rotation.z=0;
  }
- if(complete){r.running=false;S.sniperAwake=true;}
+ if(complete){if(S.wave?.sweep)S.waveShot=true;r.running=false;S.sniperAwake=true;}
 }
 // Keep the pair between the two pavement streams. Both share one clock,
 // so pausing and resuming cannot desynchronise the conversation.

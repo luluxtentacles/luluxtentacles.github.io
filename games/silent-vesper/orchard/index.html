@@ -10,7 +10,7 @@
 #view,#boot{position:fixed;inset:0;width:100%;height:100%;touch-action:none}#view{cursor:grab}#boot{display:grid;place-content:center;text-align:center;background:radial-gradient(ellipse at center,#234753,#0b1925);font:15px monospace}
 #boot b{font:600 32px Georgia;margin-bottom:16px;color:#ffda99}
 nav,footer,#travel{background:#081720ed;border:1px solid #d3e5eb38;box-shadow:0 5px 22px #0003;border-radius:10px;position:fixed;left:max(14px,env(safe-area-inset-left));backdrop-filter:blur(9px)}
-nav{top:max(14px,env(safe-area-inset-top));width:min(334px,calc(100% - 28px));padding:13px}
+nav{max-height:calc(100dvh - 74px);overflow:auto;top:max(14px,env(safe-area-inset-top));width:min(334px,calc(100% - 28px));padding:13px}
 header,section,footer{display:flex;align-items:center;gap:7px}header{justify-content:space-between;color:#ebc58b;font:bold 12px monospace;letter-spacing:1.4px}
 section{margin-top:10px}a{color:inherit;text-decoration:none}select,button,section a{font:600 13px system-ui;color:inherit;background:#203743;border:1px solid #fff2;padding:8px;border-radius:6px;cursor:pointer;text-align:center}
 select,section a{flex:1;min-width:0}select{text-align:left}button:hover,section a:hover{background:#365767}a:hover{text-decoration:underline}
@@ -27,6 +27,10 @@ footer a{text-decoration:underline}#travel{left:50%;top:50%;transform:translate(
 <nav aria-label="Singapore">
 <header>VESPER / SINGAPORE <button id="fold" aria-label="Toggle controls" aria-expanded="true">−</button></header>
 <section><select id="places" aria-label="Travel to district" disabled></select><button disabled id="street">Street</button><select id="quality" aria-label="Graphics quality" style="flex:.61"><option value="">Auto</option><option value="low">Low</option><option value="mid">Mid</option><option value="high">High</option></select></section>
+<section style="color:#87eed7">Street VCOP</section>
+<section><a href="../mission.html?section=bay&amp;route=quay">Clarke Quay</a><a href="../mission.html?section=bay&amp;route=chinatown">Chinatown</a><a href="../mission.html?section=bay&amp;route=esplanade">Esplanade</a></section>
+<section style="color:#efc98e">Rooftop sniper</section>
+<section><a href="../mission.html?section=ion&amp;roof=1&amp;sweep=river">River Watch</a><a href="../mission.html?section=ion&amp;roof=1&amp;sweep=point">Chinatown Heights</a></section>
 <section><a href="../mission.html?section=bay&amp;route=helix" style="background:#87eed7;color:#202b34">Helix Bridge → MBS</a></section>
 <section><a href="../mission.html?section=bay" style="background:#efc98e;color:#202b34">Marina Bay · Outdoor VCOP</a></section>
 <section><a id="play" href="../mission.html?section=ion">Newton → ION</a><a href="../mission.html?section=hotel">Hotel</a><a href="../mission.html?section=ion&amp;roof=1">Rooftop</a></section>

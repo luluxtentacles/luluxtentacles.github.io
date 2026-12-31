@@ -5,7 +5,7 @@ import {ammoCover} from './ammo-cover.js?v=sv186';
 import {alertDefender,reverseConnector,entryDepth,approaches,rearFirst,assignRearPosts} from './entry-path.js?v=sv191';
 import {fleetVehicle} from './sg-cars.js?v=sv198';
 import {dress} from './fabric.js?v=sv182';
-import {ensureSniperBoss,roofPost,reliefPlan,updateRelief,meetBroker,stepMeeting,nextMeeting} from './sniper-relief.js?v=sv198';
+import {ensureSniperBoss,roofPost,reliefPlan,updateRelief,meetBroker,stepMeeting,nextMeeting} from './sniper-relief.js?v=sv199';
 import {assignPedestrians,fadePedestrian,stepPedestrian,pavementEscape} from './pedestrians.js?v=sv178';
 import {stageOpeningCover,stepOpeningHold} from './opening-cover.js?v=sv133';
 import {rivals,rivalAction,warningRGB} from './battle.js?v=sv112';
@@ -1123,6 +1123,12 @@ function syncScopeCamera() {
   scopeCam.updateMatrixWorld(true);
 }
 
+// The local zero plane is the observation deck. The active roof can be
+// over 100 metres below it, so use its centre for empty-sky HUD readings.
+function sweepDepth(){
+  const spot=S.relief?.stages[S.relief.index]?.look;
+  return spot?Math.hypot(spot[0]-CAM_V.x,spot[1]-CAM_V.y,spot[2]-CAM_V.z):null;
+}
 function computeRange() {
   let best = null;
   for (const p of S.chars) {
@@ -1135,6 +1141,7 @@ function computeRange() {
     if (_v.length() < ph * 0.53 && (!best || s < best.s)) best = { s, range: Math.hypot(dx, dy, dz) };
   }
   if (best) return best.range;
+  if(S.wave?.sweep)return sweepDepth();
   if (S.dir.y < -0.02) {
     const sg = groundImpactDistance(CAM_V, S.dir);
     if (sg && sg < 180) return sg;
@@ -1154,6 +1161,7 @@ function aimDepth() {
     if (_v.length() < ph * 0.61 && (!best || s < best.s)) best = { s };
   }
   if (best) return best.s;
+  if(S.wave?.sweep)return sweepDepth()??40;
   if (S.dir.y < -0.02) {
     const sg = groundImpactDistance(CAM_V, S.dir);
     if (sg && sg < 130) return sg;
@@ -3349,6 +3357,7 @@ function safePost(L,i,p){
  return forward>=4.5&&Math.hypot(p.x-eye.x,p.z-eye.z)>=5;
 }
 function orchardStage(L,i){
+ if(L.street)return L.street.stages[Math.floor(i/3)]+' · '+(i%3+1)+' / 3';
  if(L.helix)return ['Helix','Plaza','Shoppes'][Math.floor(i/3)]+' · '+(i%3+1)+' / 3';
  if(L.bay)return 'Bay '+(1+Math.floor(i/3))+' / 3 · Area '+(i%3+1)+' / 3';
  if(L.newton)return 'Newton   '+(i+1)+' / 3';
@@ -6686,7 +6695,7 @@ function resolveShot(){
       if (!(S.wave && S.wave.mode === 'sniper')) panicCiviliansAt(ptP ? ptP.x : CAM_V.x + shot.dir.x * 14, ptP ? ptP.z : CAM_V.z + shot.dir.z * 14, 9.5);
     }
     const ap = aimPoint();
-    if (shot.dir.y < -0.01) {
+    if (shot.dir.y < -0.01 && !S.wave?.sweep) {
       const sg = groundImpactDistance(CAM_V, shot.dir);
       if (sg) {
         const pt = bulletAt(CAM_V, shot.dir, shot.right, sg, S.wind);
