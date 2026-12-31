@@ -172,6 +172,7 @@ code {
   width: 100%;
   height: 100%;
   writing-mode: vertical-rl;
+  text-orientation: upright;
   font-family: Georgia, "Iowan Old Style", "Palatino Linotype", "Book Antiqua", "Songti SC", SimSun, serif;
   font-size: clamp(15px, 1.75vw, 20px);
   line-height: 1.9;
@@ -190,6 +191,8 @@ code {
   background-clip: content-box;
   scrollbar-width: thin;
 }
+
+.board.sideways { text-orientation: mixed; }
 
 .board .nm {
   font-style: normal;

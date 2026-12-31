@@ -64,7 +64,13 @@
   // ---------- measuring: canvas measureText on the note's own font ----------
 
   var mctx = null;
+  // letters upright: every glyph stands in its own em box, so a run's length
+  // down the column is its character count and nothing else. sideways: the run
+  // lies along the column at its natural horizontal advance, so canvas measureText.
+  var upright = true;
+
   function measure(str) {
+    if (upright) return str.length;
     if (!mctx) mctx = document.createElement('canvas').getContext('2d');
     var cs = getComputedStyle(board);
     mctx.font = (parseFloat(cs.fontSize) * 0.56) + 'px ' + cs.fontFamily;
@@ -314,10 +320,10 @@
 
   // ---------- the saved page ----------
 
-  var EXPORT_CSS =
-    'html,body{margin:0;background:#f2ead7;color:#221c14;font-family:Georgia,"Iowan Old Style","Palatino Linotype","Songti SC",SimSun,serif;}' +
+  function exportCss() {
+    return 'html,body{margin:0;background:#f2ead7;color:#221c14;font-family:Georgia,"Iowan Old Style","Palatino Linotype","Songti SC",SimSun,serif;}' +
     'body{margin:0;padding:24px;box-sizing:border-box;}' +
-    '.sheet{writing-mode:vertical-rl;width:min(100%,960px);margin:0 auto;height:min(80vh,660px);font-size:19px;line-height:1.9;padding:1.3em 1.5em;border:1px solid #cbbd9f;border-radius:4px;background:#f8f1e1;overflow-x:auto;' +
+    '.sheet{writing-mode:vertical-rl;text-orientation:' + (upright ? 'upright' : 'mixed') + ';width:min(100%,960px);margin:0 auto;height:min(80vh,660px);font-size:19px;line-height:1.9;padding:1.3em 1.5em;border:1px solid #cbbd9f;border-radius:4px;background:#f8f1e1;overflow-x:auto;' +
     'background-image:repeating-linear-gradient(to left,transparent 0,transparent calc(1.9em - 1px),rgba(120,96,60,.24) calc(1.9em - 1px),rgba(120,96,60,.24) 1.9em);background-origin:content-box;background-clip:content-box;box-sizing:border-box;}' +
     '.nm{font-style:normal;color:#a23a24;}' +
     '.n1{font-size:.56em;line-height:1.15;color:#4c5344;}' +
