@@ -39,7 +39,15 @@ export function fieldCover(type,w=2,h=6.5){
   if(!parts.has(k))parts.set(k,[]);parts.get(k).push(o.matrix.clone());
  }
  const steel=0x383e3c;
- if(type==='column'){
+ if(type==='roadblock'){
+  add('stone',0,.13,0,w,.26,.62);
+  add('stone',0,.34,0,w,.18,.45);
+  add('stone',0,.65,0,w,.5,.25);
+  for(const side of [-1,1]){
+   for(let i=0;i<8;i++)add(i%2?0xee5426:0xfff4d5,(i-3.5)*w/8,.71,side*.133,w/8,.28,.022);
+   add(steel,side*w*.32,.925,0,.105,.05,.08);
+  }
+ }else if(type==='column'){
   add('stone',0,h/2,0,1.06,h,1.06);
   for(const y of [.12,h-.12])add(0x645446,0,y,0,1.14,.24,1.14);
   for(const y of [.28,1.12,h-.29])add(0xb69861,0,y,0,1.09,.045,1.09);

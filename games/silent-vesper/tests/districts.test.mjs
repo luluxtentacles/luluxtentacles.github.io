@@ -17,6 +17,7 @@ for(const [key,b] of Object.entries(streets))test(key+' street turns, cover and 
  assert.equal(L.transitions.filter(t=>!t.straight).length,2);
  assert.equal(L.civSpots.length,18);
  for(const [i,s] of f.entries()){
+  assert.ok(!(L.scenes[i].upper?.roof&&L.scenes[i].drop));
   const end=s.at(0,s.span);
   if(i<8){
    const p=f[i+1].at(0,0);
@@ -90,16 +91,19 @@ test('River contract and hostage variants stay on their own floors until activat
  const cam={x:0,y:1.75,z:0},guest={height:1.72,cast:{id:1}};
  for(const contract of [0,1,2])for(const holder of [0,1])for(const low of [true,false]){
   const wave={mode:'sniper',ionSweep:true,vantage:{cam},chars:[],sweep:sweep.stages,
-    sweepCast:[{isTarget:true,role:'enemy'}],riverEvent:{contract,holder,low,guest,client:guest}};
+    sweepCast:[{isTarget:true,role:'enemy'}],riverEvent:{holder,low,guest,origin:sweep.origin,
+     people:sweep.stages[0].candidates.flat().filter(b=>!sweep.stages[0].openings.includes(b)).slice(contract,contract+7).map(bay=>({bay,person:guest}))}};
   const relief=reliefPlan(wave);
   const chars=relief.actors.map(a=>({...a,pendingRoof:true,rig:{root:{visible:false}}}));
   const state={chars,wave,relief,baseCam:cam,baseLook:{x:0,y:0,z:-80},phase:'playing',timeLeft:120,timeMax:145};
   for(let j=0;j<3;j++){
    for(let i=0;i<70;i++)updateRelief(state,.05,null,1);
    const active=chars.filter(c=>!c.pendingRoof&&!c.down);
-   assert.equal(active.length,j===2?4:3);
-   assert.ok(active.every(c=>c.y===sweep.stages[j].spots[c.slot][1]));
-   assert.equal(active.some(c=>c.terraceMark&&c.slot===contract),j===1);
+   assert.equal(active.length,j===0?10:j===2?4:3);
+   assert.ok(active.every(c=>c.y===(c.officeGuest?c.opening.y-sweep.origin[1]:sweep.stages[j].spots[c.slot][1])));
+   assert.equal(active.filter(c=>c.role==='contract'&&c.opening).length,j===0?1:0);
+   assert.equal(active.filter(c=>c.role==='civilian').length,j===0?6:0);
+   if(j===1)assert.ok(active.every(c=>c.role==='sniper'&&!c.hasCover));
    if(j===2){
     const captive=active.find(c=>c.suiteGuest),guard=active.find(c=>c.captor);
     assert.equal(guard.slot,holder);

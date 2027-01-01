@@ -1,4 +1,4 @@
-import {scanScene,visibleSample,encounterFov} from './peek-scan.js?v=sv203';
+import {scanScene,visibleSample,encounterFov} from './peek-scan.js?v=sv204';
 import {stageCommander,fitVcopProtection,strikeVcop} from './ion-command.js?v=sv193';
 import {driveTraffic} from './road-traffic.js?v=sv194';
 import {shotLimit,countShot,commanderHit,breakBossPlate,fitHelmet} from './fire-cycle.js?v=sv193';
@@ -6,7 +6,7 @@ import {ammoCover} from './ammo-cover.js?v=sv186';
 import {alertDefender,reverseConnector,entryDepth,approaches,rearFirst,assignRearPosts} from './entry-path.js?v=sv191';
 import {fleetVehicle} from './sg-cars.js?v=sv198';
 import {dress} from './fabric.js?v=sv182';
-import {ensureSniperBoss,roofPost,reliefPlan,updateRelief,meetBroker,stepMeeting,nextMeeting} from './sniper-relief.js?v=sv203';
+import {ensureSniperBoss,roofPost,reliefPlan,updateRelief,meetBroker,stepMeeting,nextMeeting} from './sniper-relief.js?v=sv204';
 import {assignPedestrians,fadePedestrian,stepPedestrian,pavementEscape} from './pedestrians.js?v=sv200';
 import {stageOpeningCover,stepOpeningHold} from './opening-cover.js?v=sv133';
 import {rivals,rivalAction,warningRGB} from './battle.js?v=sv112';
@@ -525,7 +525,7 @@ export function popFromCover(ch) {
 }
 
 export function duckIntoCover(ch, baseDelay) {
-  if(ch.openingHidden)return;
+  if(ch.openingHidden||ch.surveyedRoof&&!ch.hasCover)return;
   if(elevatedVcopGuard(ch) && !ch.hidden && S.clock < (ch.upperExposeUntil ?? -Infinity)) { ch.popT=Math.max(ch.popT||0,.3); return; }
   releaseAimSlot(ch);
   ch.walk=null;
@@ -2693,7 +2693,7 @@ function loadWave(wave, opts) {
     const firstKind=Math.floor(Math.random()*3);
     S.impactCovers.push(...(scene.userData.windowRooms||[]));
     for(const ch of S.chars){
-      if(!ch.surveyedRoof||ch.suiteGuest)continue;
+      if(!ch.surveyedRoof||ch.suiteGuest||wave.riverEvent&&ch.rim)continue;
       const post=ch.roofPost=roofPost(ch,wave.vantage.cam);
       if(ch.opening){
         losBoxes.push({x:ch.x,y:ch.y,z:ch.z,rot:post.yaw,hw:post.width/2,hd:.04,h:post.height});continue;
@@ -3111,8 +3111,9 @@ function isAmbientCivilian(c) {
   return (c.role==='civilian'||c.role==='contract')&&!c.escaping&&!c.escaped&&!c.contractRun&&!(c.panicT>0)&&!c.down;
 }
 function stepCivilianLoiter(c,dt) {
+  if(c.officeGuest)return;
   if(c.contractShelter)return;
-  if(c.galleryTask&&isAmbientCivilian(c)&&!S.waveShot){glasshouse.officeRoutine(c,S.waveT);return}
+  if(c.galleryTask&&isAmbientCivilian(c)){glasshouse.officeRoutine(c,S.waveT);return}
   if(c.meeting&&isAmbientCivilian(c)&&!S.waveShot){
     stepMeeting(c,S.waveT);return;
   }
@@ -4317,6 +4318,10 @@ function stepScheduledFlee(){
 }
 function startCivilianFlee(c, gx, gz, minT, now=false) {
   if (c.role !== 'civilian' || c.down || c.escaped || c.escaping) return false;
+  if(c.officeGuest){
+    const b=c.opening;c.escaping=true;c.escapeSpeed=2.8;
+    c.escapeX=c.x-b.nz*1.45;c.escapeZ=c.z+b.nx*1.45;return true;
+  }
   if(S.road&&c.arcadeScene!=null&&(c.arcadeScene!==S.road.idx||S.road.moving))return false;
   if(c.shopEscape){
     now=true;c.activity=null;c.loiterGoal=null;
@@ -4343,6 +4348,7 @@ function startCivilianFlee(c, gx, gz, minT, now=false) {
 }
 
 function panicCiviliansAt(x, z, radius, floorY) {
+  if(S.wave?.mode==="sniper")return 0;
   if (!S.wave) return 0;
   const rad = radius || 9.5;
   let n = 0;
@@ -4361,7 +4367,7 @@ function startCombatPanic() {
   const panicSection = S.road ? S.road.idx : 0;
   if (S.combatPanicSection === panicSection && S.combatPanic) return;
   if(S.road?.moving)return;
-  if(S.wave.mode==='sniper'&&S.wave.location!=='glasshouse')return;
+  if(S.wave.mode==='sniper')return;
   S.combatPanic = true; S.combatPanicSection = panicSection;
   for (const c of S.chars) {
     if (S.road && c.arcadeScene != null && c.arcadeScene !== panicSection) continue;
@@ -6289,7 +6295,7 @@ function aimLineHitsPerson(ch) {
 function updateContractMarkDwell(dt) {
   if(S.rail||S.road?.moving)return;
   for(const ch of S.chars){
-    if(ch.pendingRoof||ch.role!=='contract'||ch.down||ch.escaped||ch.markRevealed)continue;
+    if(ch.officeGuest||ch.pendingRoof||ch.role!=='contract'||ch.down||ch.escaped||ch.markRevealed)continue;
     const on=S.phase==='playing'&&(markProximity(CAM_V,S.dir,ch,.34)||aimLineHitsPerson(ch));
     ch.markT=on?(ch.markT||0)+dt:0;
     if(ch.markT>=.65)ch.markRevealed=true;
@@ -6570,12 +6576,12 @@ function alertNearMiss(shot, exclude, maxT = Infinity) {
   const alerted = [];
   const prox = 3.0;
   const origin=shot.cam||CAM_V;
-  const limit=Math.min(maxT,95);
+  const sniper=S.wave.mode==="sniper",limit=sniper?maxT:Math.min(maxT,95);
   for(const c of S.chars){
-    if(c.role!=='civilian'||c.down||c.escaped||c.escaping||c.panicKind)continue;
+    if(c.role!=='civilian'||c.down||c.escaped||c.escaping||c.panicKind||c.pendingRoof||!Number.isFinite(limit))continue;
     const cy=(c.y||0)+(c.height||1.8)*.55;
     const t=clamp((c.x-origin.x)*shot.dir.x+(cy-origin.y)*shot.dir.y+(c.z-origin.z)*shot.dir.z,0,limit);
-    const p=bulletAt(origin,shot.dir,shot.right,t,S.wind);
+    const p=bulletAt(origin,shot.dir,shot.right,sniper?limit:t,S.wind);
     if(Math.hypot(c.x-p.x,cy-p.y,c.z-p.z)<=3)startCivilianFlee(c,p.x,p.z,4);
   }
   for (const ch of S.chars) {
@@ -7717,8 +7723,11 @@ function renderTargets() {
     return;
   }
   if(S.reliefTitle&&!S.relief.street){
-    if(wave.riverEvent&&S.relief.index>0){
-      ui.contractLine.textContent=S.reliefTitle+' · '+(S.relief.index===1?'Contract · unarmed contact':S.waveRescued?'Hostage safe':'Hostage · captor headshot only');
+    if(wave.riverEvent&&S.relief.index!==1){
+      const mark=S.chars.find(c=>c.officeGuest&&c.isTarget);
+      ui.contractLine.textContent=S.reliefTitle+' · '+(S.relief.index===0?
+       (mark.down?'Contact eliminated':'Find '+describeAppearance(mark.rig?.fittedCast||mark.cast).label):
+       S.waveRescued?'Hostage safe':'Hostage · captor headshot only');
       return;
     }
     ui.contractLine.textContent=S.reliefTitle+' · '+(S.relief.stages[S.relief.index]?.lanes?'SUV reinforcements':'Rooftop reinforcements');
@@ -8691,7 +8700,7 @@ function update(dt) {
       const crouchK = p.carGunner ? 0 : (p.hasCover && p.popCycle && p.coverState === 'cover' && !isPillarCover(p))
         ? clamp(p.coverK || 0, 0, 1) : 0;
       applyCoverCrouch(p,Math.max(crouchK,p.contractShelter?.crouch||0,p.holderId&&!p.escaping?p.hostageCrouch||0:0));
-      if(p.galleryTask?.desk&&p.pose==='sit'&&!S.waveShot){
+      if(p.galleryTask?.desk&&p.pose==='sit'&&!p.panicKind){
         const bones=p.rig.bones,t=S.waveT*p.galleryTask.rate+p.galleryTask.offset;
         for(const side of ['l','r']){
           const sign=side==='l'?1:-1;
@@ -8917,7 +8926,7 @@ function update(dt) {
           }
         }
       }
-      if(shotFired&&(ch.carPost||ch.roofPost))duckIntoCover(ch,.8+Math.random()*.5);
+      if(shotFired&&ch.hasCover&&(ch.carPost||ch.roofPost))duckIntoCover(ch,.8+Math.random()*.5);
       else if(shotFired)firedRound(ch);
       if(ch.shotgunner&&shotFired&&!ch.returning){ch.warningSpan=ch.aimT;continue;}
       releaseAimSlot(ch);

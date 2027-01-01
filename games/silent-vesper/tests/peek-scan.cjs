@@ -11,12 +11,12 @@ async function run(browser,key){
  await page.goto(base+'scan.html?section=bay&route='+key);
  const result=await page.evaluate(async()=>{
   const T=await import('three');
-  const {bayLayout}=await import('./orchard/bay.js?v=sv203'),L=bayLayout(1);
-  const {buildDistrict}=await import('./orchard/street-scene.js?v=sv203');
+  const {bayLayout}=await import('./orchard/bay.js?v=sv204'),L=bayLayout(1);
+  const {buildDistrict}=await import('./orchard/street-scene.js?v=sv204');
   const {rushViews}=await import('./src/engagement.js');
-  const {scanScene,visibleSample,encounterFov}=await import('./src/peek-scan.js?v=sv203');
+  const {scanScene,visibleSample,encounterFov}=await import('./src/peek-scan.js?v=sv204');
   const scene=new T.Scene();
-  const build=L.street?buildDistrict:(await import('./orchard/bay-view.js?v=sv203')).buildBay;
+  const build=L.street?buildDistrict:(await import('./orchard/bay-view.js?v=sv204')).buildBay;
   for(const _ of build(scene,L)){}
   const columns=[],drops=new Set();
   const camera=new T.PerspectiveCamera(50,16/9,.05,800),fail=[],report=[];
@@ -29,6 +29,7 @@ async function run(browser,key){
    }
    const test=scanScene(scene,camera.position);
    if(s.upper?.roof){
+    if(s.drop)fail.push("simultaneous drop and roof "+i);
     const u=s.upper,ray=new T.Raycaster(vec(u).add(new T.Vector3(0,3,0)),new T.Vector3(0,-1,0),0,20);
     const meshes=[];scene.userData.streetShell.traverseVisible(o=>{if(o.geometry?.attributes.aDim)meshes.push(o)});
     const ground=ray.intersectObjects(meshes,false)[0]?.point.y;
@@ -86,12 +87,13 @@ async function run(browser,key){
     for(const p of posts){
      if(p.shared&&stop!==s)continue;
      const options=p.group==='vc-pillar'?[-1,1,-.82,.82]:[0];
-     const ok=options.some(k=>[1.61,1.36].every(y=>{
-      const q=vec(p).addScaledVector(right,k);q.y+=y;
+     const heights=p.roof?[1.31,1.44,1.58,1.68]:[1.61,1.36];
+     const ok=options.some(k=>(p.roof?[-.12,0,.12]:[0]).every(off=>heights.every(y=>{
+      const q=vec(p).addScaledVector(right,k+off);q.y+=y;
       if(!visibleSample(test,camera,q))return false;
       const dir=q.clone().sub(camera.position),distance=dir.length();
       return test.shellDistance(camera.position,dir.normalize())>=distance-.025;
-     }));
+     })));
      report.push(ok);
      if(!ok)fail.push(p.id+(stop===s?'':' push')+' '+side+' '+aspect.toFixed(1)+' '+[1.61,1.36].map(y=>test(camera.position,vec(p).add(new T.Vector3(0,y,0)))||'frame').join('/'));
     }

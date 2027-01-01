@@ -127,10 +127,14 @@ export function reliefPlan(wave){
  if(stages===gallery||stages===road)promote(actors.at(-1));
  // Keep assignments identical between rig warm-up and mission activation.
  if(wave.riverEvent){
-  const {guest,client,contract,holder,low}=wave.riverEvent;
-  const mark=actors[3+contract],guard=actors[6+holder];
-  Object.assign(mark,{role:'contract',cast:client.cast,height:client.height,name:'Terrace contact',
-   weapon:null,sniper:false,armourClass:null,terraceMark:true});
+  const {guest,people,origin,holder,low}=wave.riverEvent;
+  const guard=actors[6+holder];
+  people.forEach(({bay,person},i)=>{
+   const x=bay.z-origin[2],y=bay.y-origin[1],z=origin[0]-bay.x;
+   actors.push({...actors[0],id:'office-'+i,tag:11020+i,opening:bay,x,y,z,homeX:x,homeZ:z,
+    officeGuest:true,isTarget:i===0,role:i?'civilian':'contract',cast:person.cast,height:person.height,
+    name:i?'Office worker':'Office contact',phase:i*1.37,weapon:null,sniper:false,armourClass:null});
+  });
   Object.assign(guard,{captor:true,holdingHostage:true,shieldId:'suite-guest'});
   actors.push({...guard,id:guard.shieldId,tag:11000,name:'Office hostage',cast:guest.cast,height:guest.height,
    holderId:guard.id,holdingHostage:false,shieldId:null,captor:false,role:'hostage',suiteGuest:true,
@@ -153,6 +157,7 @@ export function updateRelief(S,dt,spawnHeli,lead,fleetVehicle){
    r.alert=(r.alert||0)+dt;
    if(r.alert+1e-8<3)return;
   }else if(S.chars.some(c=>c.isTarget&&!c.down&&!c.escaped&&!c.pendingRoof))return;
+  for(const c of r.crew||[])if(c.officeGuest&&!c.isTarget){c.escaped=true;c.rig.root.visible=false;}
   r.index++;r.running=true;r.t=0;
   r.look={...S.baseLook};
   r.crew=S.chars.filter(c=>c.relief===r.index);
@@ -160,8 +165,8 @@ export function updateRelief(S,dt,spawnHeli,lead,fleetVehicle){
   S.reliefTitle=stage.title;
   if(S.wave?.riverEvent&&r.index===2){S.wave.hostageCount=1;S.hostageT=45;}
   S.roundCallout={text:stage.lanes?'BACKUP':'ROOFTOP',kicker:r.street?'INCOMING':S.wave?.sweep&&r.index===0?'FIRST CONTACT':'SECTOR CLEAR',sub:stage.title+(r.index===r.stages.length-1&&(r.roofs||r.street)?' · SNIPER COMMANDER':''),t:0,life:1.65};
-  if(S.wave?.riverEvent&&r.index>0)Object.assign(S.roundCallout,r.index===1?
-   {text:'CONTRACT',sub:'Identify the unarmed terrace contact'}:
+  if(S.wave?.riverEvent&&r.index!==1)Object.assign(S.roundCallout,r.index===0?
+   {text:'CONTRACT',sub:'Match the office contact to the description'}:
    {text:'HOSTAGE',sub:'Spare the hostage · captor headshot only'});
   S.timeLeft=Math.min(S.timeMax*2,S.timeLeft+18);
   if(stage.lanes){
@@ -203,10 +208,10 @@ export function updateRelief(S,dt,spawnHeli,lead,fleetVehicle){
    c.aimSlot=false;c.aimWait=1;c.aimT=c.aimAgain=lead;
    if(r.roofs){
     const post=c.roofPost||roofPost(c,S.baseCam);
-    if(c.captor||c.suiteGuest||c.terraceMark){
+    if(c.captor||c.suiteGuest||c.officeGuest||S.wave?.riverEvent&&c.rim){
      const gap=c.captor?.32:0;
      const px=post.x-gap*(c.opening?.nz||0),pz=post.z+gap*(c.opening?.nx||0);
-     Object.assign(c,{x:px,y,z:pz,coverX:px,coverY:y,coverZ:pz,homeX:px,homeZ:pz,
+     Object.assign(c,{x:px,y:c.officeGuest?c.y:y,z:pz,coverX:px,coverY:c.officeGuest?c.y:y,coverZ:pz,homeX:px,homeZ:pz,
       peekX:px,peekZ:pz,roofPost:post,roofEntering:false,deployed:true,hidden:false,
       popCycle:false,popUp:true,hasCover:false,coverState:'exposed',coverK:0,aimWait:1.8});
      continue;

@@ -1,11 +1,11 @@
-import {street} from './districts.js?v=sv203';
-import {buildDistrict} from './street-scene.js?v=sv203';
+import {street} from './districts.js?v=sv204';
+import {buildDistrict} from './street-scene.js?v=sv204';
 import {columns} from './station-kit.js?v=sv185';
 import {finishCabins} from './cabin-detail.js?v=sv185';
 import {contacts,architecture,floorMaterial,fixture,dressTrain} from './finishes.js?v=stone1';
 import {cabin} from './sky.js?v=sv177';
 import {buildVcopStageSteps as standard,buildTemporaryBarrier} from '../src/vcop-stage.js?v=sv186';
-const bayView=!street&&new URLSearchParams(location.search).get('section')==='bay'?await import('./bay-view.js?v=sv203'):null;
+const bayView=!street&&new URLSearchParams(location.search).get('section')==='bay'?await import('./bay-view.js?v=sv204'):null;
 const mall=['ion','station'].includes(new URLSearchParams(location.search).get('section'))?await import('./ion-gallery.js?v=sv186'):null;
 import * as T from 'three';
 export function* buildVcopStageSteps(scene,loc,layout){

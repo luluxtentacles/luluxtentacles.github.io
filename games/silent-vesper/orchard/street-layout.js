@@ -1,4 +1,4 @@
-import {architecturePosts,streetAnchors} from './architecture-posts.js?v=sv203';
+import {architecturePosts,streetAnchors} from './architecture-posts.js?v=sv204';
 import {blocks,frames} from './blocks.js?v=sv200';
 import {samples} from './storefronts.js?v=sv200';
 
