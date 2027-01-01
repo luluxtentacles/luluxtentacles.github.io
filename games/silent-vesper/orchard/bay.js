@@ -1,5 +1,5 @@
 import {fillStreet} from './street-layout.js?v=sv201';
-import {street} from './districts.js?v=sv201';
+import {street} from './districts.js?v=sv202';
 // SGWorld edge 2428, northbound.
 const names=['South approach','First cordon','Checkpoint A','Central approach','Median','Checkpoint B','North approach','Convoy lane','Final cordon'];
 export function bayLayout(seed){

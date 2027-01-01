@@ -1,4 +1,4 @@
-import {street} from './districts.js?v=sv201';
+import {street} from './districts.js?v=sv202';
 import {buildDistrict} from './street-scene.js?v=sv201';
 import {columns} from './station-kit.js?v=sv185';
 import {finishCabins} from './cabin-detail.js?v=sv185';

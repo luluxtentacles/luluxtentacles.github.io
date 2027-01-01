@@ -62,3 +62,23 @@ for(const key of ['river','point'])test(key+' shows only the current roof and en
   crew.forEach(c=>c.down=true);
  }
 });
+
+import {grids,wallDistance} from '../orchard/sweep-walls.js';
+test('Every upper facade has recessed bays and solid spandrels independent of enemy slots',()=>{
+ for(const [key,count] of Object.entries({canal:546,corner:672,gallery:1265})){
+  const faces=grids[key];
+  assert.equal(faces.flatMap(f=>f.bays).length,count);
+  for(const f of faces){
+   assert.ok(f.bays.length>0);
+   for(const b of f.bays){
+    assert.ok(b.sill>=f.low&&b.lintel<=f.high&&b.depth>0);
+    assert.ok(b.along-b.w/2>=-1e-5&&b.along+b.w/2<=f.len+1e-5);
+    const eye={x:b.z+2*b.nz,z:-b.x-2*b.nx,y:b.sill+.3};
+    const dir={x:-b.nz,z:b.nx,y:0};
+    assert.equal(wallDistance([f],[0,0,0],eye,dir),Infinity);
+    eye.y=b.sill-.01;
+    assert.ok(Math.abs(wallDistance([f],[0,0,0],eye,dir)-2)<1e-6);
+   }
+  }
+ }
+});

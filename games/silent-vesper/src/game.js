@@ -6,7 +6,7 @@ import {ammoCover} from './ammo-cover.js?v=sv186';
 import {alertDefender,reverseConnector,entryDepth,approaches,rearFirst,assignRearPosts} from './entry-path.js?v=sv191';
 import {fleetVehicle} from './sg-cars.js?v=sv198';
 import {dress} from './fabric.js?v=sv182';
-import {ensureSniperBoss,roofPost,reliefPlan,updateRelief,meetBroker,stepMeeting,nextMeeting} from './sniper-relief.js?v=sv201';
+import {ensureSniperBoss,roofPost,reliefPlan,updateRelief,meetBroker,stepMeeting,nextMeeting} from './sniper-relief.js?v=sv202';
 import {assignPedestrians,fadePedestrian,stepPedestrian,pavementEscape} from './pedestrians.js?v=sv200';
 import {stageOpeningCover,stepOpeningHold} from './opening-cover.js?v=sv133';
 import {rivals,rivalAction,warningRGB} from './battle.js?v=sv112';
@@ -1110,7 +1110,7 @@ function worldToScreen(v) {
 function syncScopeCamera() {
   if (!scopeCam) return;
   const spanFrac = (2 * S.lensR) / S.cssH;
-  const tanHalf = Math.tan(THREE.MathUtils.degToRad(FOV_WIDE / 2)) * spanFrac / S.zoom;
+  const tanHalf = Math.tan(THREE.MathUtils.degToRad(wideCam.getEffectiveFOV() / 2)) * spanFrac / S.zoom;
   scopeCam.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.max(0.01, tanHalf)));
   scopeCam.aspect = 1;
   scopeCam.position.copy(CAM_V);
@@ -2132,6 +2132,7 @@ function setupPlayerCover(wave, areaMode) {
   if (areaMode === 'chase') S.peekSide = 1;
   S.peekKind = cfg.cameraKind || 'barricade';
   S.playerCoverLabel = (wave.ionSweep||wave.watch==='gallery')?'roof parapet':cfg.label;
+  if(wave.sweepPeekSide)S.peekSide=wave.sweepPeekSide;
   S.playerCover = (wave.ionSweep||wave.watch==='gallery')?glasshouse.parapet():buildPlayerCoverGroup(cfg,!!wave.forwardChase);
   prepareCoverFade(S.playerCover);
   S.playerCover.visible = false;
@@ -2695,7 +2696,7 @@ function loadWave(wave, opts) {
       if(!ch.surveyedRoof)continue;
       const post=ch.roofPost=roofPost(ch,wave.vantage.cam);
       if(ch.opening){
-        losBoxes.push({x:ch.x,y:ch.y,z:ch.z,rot:post.yaw,hw:post.width/2,hd:.09,h:1.16});continue;
+        losBoxes.push({x:ch.x,y:ch.y,z:ch.z,rot:post.yaw,hw:post.width/2,hd:.04,h:post.height});continue;
       }
       if(glasshouse?.roofTrim){
         const trim=glasshouse.roofTrim(post);trim.rotation.y=post.yaw;trim.position.set(ch.x,ch.y,ch.z);
@@ -6634,6 +6635,7 @@ function traceShot(shot) {
     if(blockHit)blockT=blockHit.t;
   }
   const scan=streetScan();
+  if(scene.userData.windowBlock)blockT=Math.min(blockT,scene.userData.windowBlock(shotCam,shot.dir));
   if(scan)blockT=Math.min(blockT,scan.shellDistance(shotCam,shot.dir));
   if(S.wave.sgFlight==='TROOF'&&S.accessWalls?.length){
     const wall=rayCastBoxes(S.accessWalls,shotCam,shot.dir,800);

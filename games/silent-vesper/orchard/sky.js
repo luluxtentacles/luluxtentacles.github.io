@@ -1,6 +1,6 @@
-import {openFront,interior,roofTrim} from './facade.js?v=sv201';
+import {openFront,roofTrim} from './facade.js?v=sv201';
 export {roofTrim};
-import {sweep,street} from './districts.js?v=sv201';
+import {sweep,street} from './districts.js?v=sv202';
 import {cutAccess} from './roof-cut.js?v=sv190';
 import {frontage,cutPlaza} from './plaza.js?v=sv178';
 import {watch,buildWatch} from './watch.js?v=sv178';
@@ -82,20 +82,7 @@ export function skyline(scene){
  scene.add(new T.HemisphereLight(0xfff6df,0x8a9fbe,1.85));
  const sun=new T.DirectionalLight(0xffefd3,2.1);sun.position.set(-40,85,34);scene.add(sun);
  if(sweep){
-  const panes=[],glass=new T.MeshBasicMaterial({color:0x9ccbdd,opacity:.09,transparent:true,depthWrite:false,side:T.DoubleSide});
-  for(const stage of sweep.stages)stage.openings.forEach((h,i)=>{
-   if(!h)return;
-   const [x,y,z]=stage.spots[i];const room=interior(scene,{x,y,z,yaw:Math.atan2(h.nz,-h.nx)},h.w,false,i,h.h);
-   (scene.userData.windowRooms??=[]).push(room);
-   const pane=new T.Mesh(new T.PlaneGeometry(h.w-.1,h.h-1.2),glass);
-   pane.position.set(0,(h.h+1.14)/2,.012);room.add(pane);panes.push(pane);
-  });
-  const ray=new T.Raycaster();
-  scene.userData.windowHit=(origin,dir,limit)=>{
-   ray.set(origin,dir);ray.far=limit;
-   const hit=ray.intersectObjects(panes,false).find(h=>h.object.visible);
-   if(hit)hit.object.visible=false;
-  };
+  suitesForSweep.buildSuites(scene,sweep);
   return {decor:[],updaters:[]};
  }
  if(watch)return buildWatch(scene);
@@ -236,6 +223,7 @@ export function cabin(scene,x,y,z,dir){
 }
 // Match the lift roof to SGWorld's ION roof datum. Replace both overlapping
 // shells through the chunk workers' landmark exclusion list for this mission.
+const suitesForSweep=sweep?await import("./sweep-rooms.js?v=sv202"):null;
 const params=new URLSearchParams(location.search);
 let roofView,nativeView,streetParent;
 export function streetView(x,z){return nativeView(new T.Vector3(x,0,z),new T.Quaternion())}
@@ -375,8 +363,9 @@ if(params.get('section')==='ion'||street){
    for(const child of world.children)if(!seen.has(child)){
     seen.add(child);
     if(insertion)child.traverse(cutAccess);
-    else if(sweep||street){
-     const holes=scene.userData.fronts||sweep?.stages.flatMap(s=>s.openings.filter(Boolean))||[];
+    else if(sweep)child.traverse(scene.userData.fitWindows);
+    else if(street){
+     const holes=scene.userData.fronts||[];
      child.traverse(o=>openFront(o,holes));
      if(street)scene.userData.shellRevision=(scene.userData.shellRevision||0)+1;
     }

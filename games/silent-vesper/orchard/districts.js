@@ -1,8 +1,9 @@
+import {windowStage} from './sweep-walls.js?v=sv202';
 import {blocks} from './blocks.js?v=sv200';
 export const streets=blocks;
 const q=new URLSearchParams(globalThis.location?.search);
 export const street=q.get('section')==='bay'?streets[q.get('route')]:null;
-const origin=q.get('sweep')==='point'?[-891.2,178,731.8]:[-918,178,720];
+const origin=q.get('sweep')==='point'?[-891.2,178,731.8]:[-917.48,178,719.96];
 // Endpoints are edges of the streamed SGWorld triangles, in metres.
 // Offset into the same face along its tangent. Never orient trim to the camera.
 function edge(a,b){
@@ -17,23 +18,20 @@ function sector(title,rows,roof=false){
  const rims=rows.map(([,,,nx,nz])=>roof?{nx:nz,nz:-nx,width:title==='West terrace'?1.68:3.55}:null);
  return {title,spots,look,openings,rims};
 }
-const canal=edge([-912.6,598.59],[-822.41,648.36]);
-const corner=edge([-944.76,654.2],[-886.27,687.24]);
 const pickering=edge([-748.5,771.14],[-732.39,742]);
-const gallery=edge([-799.01,849.85],[-789.67,834.79]);
 const point=edge([-793.57,869.04],[-786.73,857.53]);
 const north=[
- sector('Canal offices',[canal(56,30.9),canal(62,27.5),canal(68,30.9)]),
+ windowStage('canal','Canal offices',3,[[[17,18],[4,5]],[[20,21],[4,5]],[[23,24],[4,5]]],origin),
  sector('West terrace',[
   edge([-837.11,691.83],[-836.63,693.98])(1,62.2,.32),
   edge([-838.2,695.52],[-838.13,697.57])(1,62.2,.32),
   edge([-833.69,699.45],[-833.69,701.17])(.87,62.2,.32)],true),
- sector('Corner suites',[corner(45,33.8),corner(51,33.8),corner(57,33.8)])
+ windowStage('corner','Corner suites',4,[[[13,14],[6,7]],[[16],[6,7]],[[18,19],[6,7]]],origin)
 ];
 const south=[
  sector('Upper Pickering',[9,12.52,16.04].map(d=>pickering(d,89,.39)),true),
- sector('Window gallery',[gallery(3,100),gallery(8.9,103.4),gallery(14.8,96.6)]),
+ windowStage('gallery','Window gallery',0,[[[0,1],[18,19,20]],[[2,3],[19,20,21]],[[4,5],[18,19,20]]],origin),
  sector('Chinatown Point',[3,6.52,10.04].map(d=>point(d,123.6,.36)),true)
 ];
 export const sweep=q.get('section')==='ion'&&q.get('roof')==='1'?
- ({river:{name:'River Watch',origin,stages:north},point:{name:'Chinatown Heights',origin,stages:south}}[q.get('sweep')]||null):null;
+ ({river:{peekSide:1,name:'River Watch',origin,stages:north},point:{name:'Chinatown Heights',origin,stages:south}}[q.get('sweep')]||null):null;

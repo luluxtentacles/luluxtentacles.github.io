@@ -87,8 +87,8 @@ export function roofPost(c,cam){
  }
  if(c.opening){
   const {nx,nz,w}=c.opening;
-  const x=c.x-.12*nz,z=c.z+.12*nx;
-  return {x,z,tall:false,side:1,width:w,height:1.16,peekX:x,peekZ:z,yaw:Math.atan2(nz,-nx)};
+  const x=c.x-.16*nz,z=c.z+.16*nx;
+  return {x,z,tall:false,side:1,width:w,height:1.02,peekX:x,peekZ:z,yaw:Math.atan2(nz,-nx)};
  }
  const dx=cam.x-c.x,dz=cam.z-c.z,d=Math.hypot(dx,dz)||1;
  const nx=dx/d,nz=dz/d,side=c.y<0?1:c.slot%2?-1:1;
