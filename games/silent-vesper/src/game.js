@@ -1,4 +1,4 @@
-import {scanScene,visibleSample,encounterFov} from './peek-scan.js?v=sv204';
+import {scanScene,visibleSample,encounterFov} from './peek-scan.js?v=sv205';
 import {stageCommander,fitVcopProtection,strikeVcop} from './ion-command.js?v=sv193';
 import {driveTraffic} from './road-traffic.js?v=sv194';
 import {shotLimit,countShot,commanderHit,breakBossPlate,fitHelmet} from './fire-cycle.js?v=sv193';
@@ -6,7 +6,7 @@ import {ammoCover} from './ammo-cover.js?v=sv186';
 import {alertDefender,reverseConnector,entryDepth,approaches,rearFirst,assignRearPosts} from './entry-path.js?v=sv191';
 import {fleetVehicle} from './sg-cars.js?v=sv198';
 import {dress} from './fabric.js?v=sv182';
-import {ensureSniperBoss,roofPost,reliefPlan,updateRelief,meetBroker,stepMeeting,nextMeeting} from './sniper-relief.js?v=sv204';
+import {ensureSniperBoss,roofPost,reliefPlan,updateRelief,meetBroker,stepMeeting,nextMeeting} from './sniper-relief.js?v=sv205';
 import {assignPedestrians,fadePedestrian,stepPedestrian,pavementEscape} from './pedestrians.js?v=sv200';
 import {stageOpeningCover,stepOpeningHold} from './opening-cover.js?v=sv133';
 import {rivals,rivalAction,warningRGB} from './battle.js?v=sv112';
@@ -428,7 +428,7 @@ export function chooseCoverPeek(ch) {
   const add = (side, style, bias, wider=false) => {
     // Edge peeks move the hips only a little; the spine bends around the
     // remaining distance. Feet and most of the legs stay behind the prop.
-    const off = style === 'lean' ? (tall ? (wider ? (S.wave?.arcadeLayout?.street ? .66 : .43) : .33) : Math.min(wider?.68:.43,coverPeekSide(ch)*(wider?.52:.31))) : 0;
+    const off = style === 'lean' ? (tall ? (wider ? (S.wave?.arcadeLayout?.street ? .81 : .43) : .33) : Math.min(wider?.68:.43,coverPeekSide(ch)*(wider?.52:.31))) : 0;
     const x = cx + rx * side * off, z = cz + rz * side * off;
     const layout = S.wave && (S.wave.arcadeLayout||S.wave.missionLayout);
     if (layout && side) {
@@ -438,12 +438,12 @@ export function chooseCoverPeek(ch) {
     // Gentle distributed lean (applyPeekPose bends the spine); the sightline
     // follows the head while the hips stay inside the pillar silhouette.
     const lean = style === 'lean' ? side * (tall ? (wider?.53:.47) : .23) : 0;
-    const k = tall ? 0 : style === 'lean' ? 0.37 : style === 'high' ? 0.10 : 0.42;
+    const k = tall ? 0 : layout?.street ? .09 : style === 'lean' ? 0.37 : style === 'high' ? 0.10 : 0.42;
     const reach=tall?Math.sin(lean)*(ch.height||1.8)*.43:lean*.35;
     const cost=peekScreenCost(ch,x+rx*reach,z+rz*reach)+bias;
     const eye={x:x+rx*reach,y:(ch.coverY||ch.y||0)+(ch.height||1.8)*(.91-.24*k),z:z+rz*reach};
     const view=combatView(),scan=streetScan();
-    const clear=scan?visibleSample(scan,view,eye)&&visibleSample(scan,view,{...eye,y:eye.y-.18}):seesPlayerFrom(eye,view?.position);
+    const clear=scan?visibleSample(scan,view,eye)&&visibleSample(scan,view,{...eye,y:eye.y-.28}):seesPlayerFrom(eye,view?.position);
     candidates.push({side,x,z,cost,style,k,lean,clear});
   };
   const side = ch.peekSide ? -ch.peekSide : Math.random()<0.5 ? -1:1;
@@ -839,6 +839,12 @@ const S = {
 
 // ---------- runtime objects ----------
 let stageEl, canvasEl, lensEl, fx;
+// Include late Three.js model dependencies in the startup gate.
+const loadingManager=THREE.DefaultLoadingManager;
+let pendingResources=0;
+const startResource=loadingManager.itemStart,endResource=loadingManager.itemEnd;
+loadingManager.itemStart=url=>{pendingResources++;startResource.call(loadingManager,url)};
+loadingManager.itemEnd=url=>{pendingResources=Math.max(0,pendingResources-1);endResource.call(loadingManager,url)};
 let rendererW, rendererL, scene = null, wideCam, scopeCam, worldRef;
 let composerW = null, composerL = null, renderPassW = null, renderPassL = null, bloomW = null, bloomL = null;
 let WORLD_SCENES = {};
@@ -1585,7 +1591,7 @@ function* streamWave(contract, index, job = null) {
   prog.scene = 1; bump();
   const rigs = [];
   ensureSniperBoss(wave);
-  const castToWarm=(wave.chars||[]).concat((wave.ionSweep||wave.watch==='gallery')?reliefPlan(wave)?.actors||[]:[]);
+  const castToWarm=(wave.chars||[]).concat((wave.hotelStages||wave.ionSweep||wave.watch==='gallery')?reliefPlan(wave)?.actors||[]:[]);
   const charTotal = castToWarm.length;
   for (const ch of castToWarm) {
     yield;
@@ -2674,7 +2680,7 @@ function loadWave(wave, opts) {
         S.impactCovers.push(barrier);
         losBoxes.push(sniperCoverBox(ch, wave.vantage.cam, variant));
       }
-      if (!ch.walk) {
+      if (!ch.walk && wave.mode!=='sniper') {
         // Some gunmen open the area already crouched behind their cover.
         ch.coverState = 'cover';
         ch.popUp = false;
@@ -2693,7 +2699,7 @@ function loadWave(wave, opts) {
     const firstKind=Math.floor(Math.random()*3);
     S.impactCovers.push(...(scene.userData.windowRooms||[]));
     for(const ch of S.chars){
-      if(!ch.surveyedRoof||ch.suiteGuest||wave.riverEvent&&ch.rim)continue;
+      if(wave.hotelStages||!ch.surveyedRoof||ch.suiteGuest||wave.riverEvent&&ch.rim)continue;
       const post=ch.roofPost=roofPost(ch,wave.vantage.cam);
       if(ch.opening){
         losBoxes.push({x:ch.x,y:ch.y,z:ch.z,rot:post.yaw,hw:post.width/2,hd:.04,h:post.height});continue;
@@ -3111,7 +3117,13 @@ function isAmbientCivilian(c) {
   return (c.role==='civilian'||c.role==='contract')&&!c.escaping&&!c.escaped&&!c.contractRun&&!(c.panicT>0)&&!c.down;
 }
 function stepCivilianLoiter(c,dt) {
-  if(c.officeGuest)return;
+  if(c.officeGuest){
+    if(!c.pendingRoof&&isAmbientCivilian(c)){
+      const time=S.waveT+c.phase*4;
+      c.activity=['look','phone','pause','talk'][Math.floor(time/(4+c.tag%4))%4];
+    }
+    return;
+  }
   if(c.contractShelter)return;
   if(c.galleryTask&&isAmbientCivilian(c)){glasshouse.officeRoutine(c,S.waveT);return}
   if(c.meeting&&isAmbientCivilian(c)&&!S.waveShot){
@@ -4873,6 +4885,13 @@ function beginRoadMove(r, next, opts) {
       r.obstructed=false;break;
     }
   }
+  // A lateral step changes position without turning the camera into the wall.
+  r.streetAim=null;
+  if(S.wave?.arcadeLayout?.bay||tr?.straight&&tr.kind==='walk'&&Math.abs(from.y-to.y)<.1){
+    const end=r.looks[next],a=Math.atan2(r.fromLook.z-actualFrom.z,r.fromLook.x-actualFrom.x);
+    const d=Math.atan2(end.z-to.z,end.x-to.x)-a;
+    r.streetAim={a,d:Math.atan2(Math.sin(d),Math.cos(d))};
+  }
   if(S.wave?.arcadeLayout?.ion)r.dur=Math.max(.22,r.pathLen/(13.5*.75));
   return true;
 }
@@ -4900,7 +4919,7 @@ function advanceOrchard(r,L,dt){
   // Swing around the existing seats and settle behind the second barrier.
   const east=(L.bay?L.scenes[i].east:L.folded&&i===(L.ascent?5:2)),distance=Math.hypot(b.x-a.x,b.z-a.z);
   const clearance=Math.min(1,k*distance/1.55,(1-k)*distance/.52);
-  const arc=p.side*(2.25-1.35*k)*clearance*clearance*(3-2*clearance);
+  const arc=p.side*(L.street&&distance>5?.42:2.25-1.35*k)*clearance*clearance*(3-2*clearance);
   const cam={x:a.x+(b.x-a.x)*k+(east?0:arc),y:a.y,z:a.z+(b.z-a.z)*k+(east?arc:0)};
   if(L.street){cam.x=a.x+(b.x-a.x)*k-L.scenes[i].dz*arc;cam.z=a.z+(b.z-a.z)*k+L.scenes[i].dx*arc}
   if(L.nsLine){
@@ -4981,7 +5000,7 @@ function stepRoadCamera(dt) {
         // Footfall phase follows distance, independent of navigation segmentation.
         if(!REDUCED)cam.y+=.018*Math.sin(target*TAU/1.48)*Math.sin(k*Math.PI);
       }
-      const {yaw:ang,pitch}=sampleHeading(r.heading,e);
+      const {yaw:ang,pitch}=movementHeading(r,e);
       const ridePitch=tr?.kind==='escalator'&&!REDUCED?Math.min(0,pitch)*.42:0;
       const vaultPitch=vault!=null&&!REDUCED?pitch*.35-.24*Math.sin(Math.PI*vault):pitch+ridePitch;
       const cp = Math.cos(vaultPitch);
@@ -4992,7 +5011,7 @@ function stepRoadCamera(dt) {
       );
       // Glance toward the upper approach, returning to the authored aim on arrival.
       const landing=scene.userData.upperPosts?.[r.toIdx];
-      if(landing&&!REDUCED&&e>.64){
+      if(landing&&!r.streetAim&&!REDUCED&&e>.64){
         const targetPost=landing.lanes[0];
         const v=new THREE.Vector3(targetPost.x,targetPost.y+1.3,targetPost.z).sub(cam);
         if(v.dot(look.clone().sub(cam))>0){
@@ -5000,7 +5019,7 @@ function stepRoadCamera(dt) {
           look.lerp(v.setLength(12).add(cam),.32*lead*lead);
         }
       }
-      const turn=sampleHeading(r.heading,Math.min(1,e+.055)).yaw-sampleHeading(r.heading,Math.max(0,e-.055)).yaw;
+      const turn=movementHeading(r,Math.min(1,e+.055)).yaw-movementHeading(r,Math.max(0,e-.055)).yaw;
       roll=REDUCED?0:clamp(-turn*.037,-.038,.038)*Math.sin(k*Math.PI);
       if(vault!=null&&!REDUCED){
         const plant=a.plant;
@@ -5015,7 +5034,7 @@ function stepRoadCamera(dt) {
       );
       cam.y += Math.sin(k * Math.PI * 3) * 0.045 * (1 - e) + Math.sin(k * Math.PI) * 0.03;
       const toL = r.looks[r.toIdx] || r.fromLook;
-      const {yaw,pitch}=sampleHeading(r.heading,e),cp=Math.cos(pitch);
+      const {yaw,pitch}=movementHeading(r,e),cp=Math.cos(pitch);
       look=_roadLook.set(cam.x+12*Math.cos(yaw)*cp,cam.y+12*Math.sin(pitch),cam.z+12*Math.sin(yaw)*cp);
       roll = Math.sin(k * Math.PI) * 0.032;
     }
@@ -7722,18 +7741,17 @@ function renderTargets() {
     ui.contractLine.textContent=wave.arcadeLayout.areas[S.road?.idx||0].name;
     return;
   }
-  if(S.reliefTitle&&!S.relief.street){
-    if(wave.riverEvent&&S.relief.index!==1){
-      const mark=S.chars.find(c=>c.officeGuest&&c.isTarget);
-      ui.contractLine.textContent=S.reliefTitle+' · '+(S.relief.index===0?
-       (mark.down?'Contact eliminated':'Find '+describeAppearance(mark.rig?.fittedCast||mark.cast).label):
+  const office=wave.riverEvent&&S.relief?.index===0&&S.chars.find(c=>c.officeGuest&&c.isTarget);
+  if(!office&&S.reliefTitle&&!S.relief.street){
+    if(wave.riverEvent&&S.relief.index===2){
+      ui.contractLine.textContent=S.reliefTitle+' · '+(
        S.waveRescued?'Hostage safe':'Hostage · captor headshot only');
       return;
     }
-    ui.contractLine.textContent=S.reliefTitle+' · '+(S.relief.stages[S.relief.index]?.lanes?'SUV reinforcements':'Rooftop reinforcements');
+    ui.contractLine.textContent=S.reliefTitle+' · '+(S.relief.stages[S.relief.index]?.lanes?'SUV reinforcements':wave.hotelStages?'Suite reinforcements':'Rooftop reinforcements');
     return;
   }
-  const targets=(wave.targetsInfo||[]).filter(t=>t.contract);
+  const targets=office?[office]:(wave.targetsInfo||[]).filter(t=>t.contract);
   if(!targets.length){ui.contractLine.innerHTML='<span class="ttext dim">no contract this area &mdash; clear the zone</span>';return;}
   ui.contractLine.innerHTML=targets.map(t=>{
     const ch=S.chars.find(c=>c.tag===t.tag);
@@ -9844,7 +9862,23 @@ function frame(ts) {
         render();
         const meter=document.getElementById('boot-progress');
         if(meter)meter.value=99;
-        if(++warm.frames>=3){
+        const open=window.__open,stream=(scene.userData.renderOrchard||scene.userData.renderBay)&&open?.stream;
+        if(stream){
+          warm.eager??=stream.eager;
+          stream.eager=true;
+          const {px,pz}=open.g,{queue,inflight,landmarks}=stream.stats;
+          if(!stream.ready(px,pz)||queue||inflight||landmarks!==warm.landmarks){
+            warm.frames=0;warm.landmarks=landmarks;
+            warm.started??=performance.now();
+            if(performance.now()-warm.started>120000){stream.eager=warm.eager;throw Error('SGWorld district load timeout');}
+          }
+        }
+        if(pendingResources||document.fonts?.status==='loading'){
+          warm.frames=0;warm.started??=performance.now();
+          if(performance.now()-warm.started>120000){if(stream)stream.eager=warm.eager;throw Error('Scene resources timed out');}
+        }
+        if(++warm.frames>=5){
+          if(stream)stream.eager=warm.eager;
           rendererW.getContext().finish();
           if(meter)meter.value=100;
           S.warmup=null;lastTs=0;setPhase(warm.resume);
@@ -10153,7 +10187,7 @@ async function init() {
       ui.startBtn.textContent='begin the watch';bootStatus('');
     }
     // The modular pursuit car requires no additional download.
-    void loadChaseModel();
+    await loadChaseModel().catch(err=>console.warn(err));
     requestAnimationFrame(frame);
     if (instant) startSelectedStage(startAt,true);
   } catch (err) {
@@ -10221,4 +10255,10 @@ export function debugStep(dt = 1 / 30, n = 1, renderEach = false) {
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined' && !globalThis.__SV_TEST__) {
   init().catch(err => showBootFailure('Game startup failed.', err));
+}
+
+function movementHeading(r,t){
+ if(!r.streetAim)return sampleHeading(r.heading,t);
+ const {a,d}=r.streetAim,u=clamp((t-(Math.abs(d)>.75?.53:0))/(Math.abs(d)>.75?.47:1),0,1),k=u*u*(3-2*u);
+ return {yaw:a+d*k,pitch:sampleHeading(r.heading,0).pitch*(1-k)+sampleHeading(r.heading,1).pitch*k};
 }

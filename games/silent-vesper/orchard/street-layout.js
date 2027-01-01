@@ -1,4 +1,4 @@
-import {architecturePosts,streetAnchors} from './architecture-posts.js?v=sv204';
+import {architecturePosts,streetAnchors} from './architecture-posts.js?v=sv205';
 import {blocks,frames} from './blocks.js?v=sv200';
 import {samples} from './storefronts.js?v=sv200';
 
@@ -11,7 +11,7 @@ export function fillStreet(L,b){
   const {at,dx,dz,span,width,yaw}=f,side=i%2?1:-1,edge=width/2;
   const name=b.stages[Math.floor(i/3)]+' · '+['Approach','Advance','Exit'][i%3];
   const sc={cam:at(0,0,1.62),look:at(0,14,1.45),dx,dz,span,width,
-   advance:i%3===1?{cam:at(side*1.35,4.4,1.62),look:at(0,16,1.45)}:null,
+   advance:i%3===1||key==='haji'&&i!==6&&span>23?{cam:at(side*1.35,4.4,1.62),look:at(0,16,1.45)}:null,
    entries:[at(-edge,span-.8),at(edge,span-.8),at(0,span)]};
   L.scenes.push(sc);L.areas.push({name,scene:i,floorY:0,theme:'plaza'});
   const column=architecturePosts(key,i,f,L,sc);
@@ -31,28 +31,34 @@ export function fillStreet(L,b){
    if(!sc.upper&&top>7.4&&t*span>17){
     const roof=key!=="chinatown"&&top<10.4&&top/(span*t)<.36&&i%3!==2;
     const y=roof?top:3.47;
-    if(!roof)L.fronts.push({...h,p:{...p,y},y,h:3.65});
+    if(!roof)L.fronts.push({...h,p:{...p,y},y,h:3.65,balcony:key==='chinatown'&&i>=3&&i<=5});
     const inset=roof?.75:key==='quay'?-.175:-.04;
     sc.upper={x:p.x-inset*nx,z:p.z-inset*nz,y,roof,side:s,yaw:p.yaw};
     sc.look.y=roof?2.95:2.05;if(sc.advance)sc.advance.look.y=sc.look.y;
    }
   }
+  // Keep a clear shoulder on the road side of each arcade.
   const depth=Math.min(span-1.8,23),w=Math.min(edge-.42,4.7,span<16?2.6:5);
   const posts=[[side*1.35,6.55],[-side*w,Math.max(9.05,depth*.55)],[side*w*.86,depth*.79],[-side*w*.45,depth]];
-  if(sc.advance)posts.push([-side*(w+.75),depth*.87],[side*(w+.78),depth]);
+  if(i%3===1)posts.push([-side*(w+.75),depth*.87],[side*(w+.78),depth]);
   posts.forEach(([u,d],j)=>{
-   const occludedShop=key==='haji'&&i<2||key==='chinatown'&&[1,6].includes(i);
+   const occludedShop=key==='haji'||key==='chinatown'||key==='purvis';
    const door=!occludedShop&&j===3&&span>16&&doors.at(-1);
    const natural=!!column&&j===1;
    if(natural){u=column.u;d=column.d;const k=u<0?0:1;sc.clearance[k]=Math.max(sc.clearance[k],Math.abs(u)+.85)}
    const stack=natural||(!door&&!column&&j===1&&span>22&&!doors.length),shared=j===0,group=stack?'vc-pillar':'vc-barrier';
    const c=door?{...door.p,x:door.p.x+door.nx*.65,z:door.p.z+door.nz*.65}:at(u,d);
-   const p=natural?at(u+u*.75/d,d+.83):door?{x:door.p.x+door.nx*.155,z:door.p.z+door.nz*.155,y:0}:at(u,d+(stack?.93:.65));
+   const p=natural?at(u+u*.36/d,d+.69):door?{x:door.p.x+door.nx*.155,z:door.p.z+door.nz*.155,y:0}:at(u,d+(stack?.93:.65));
    const peek=stack?at(u-Math.sign(u)*1.1,d+.93):p;
    L.covers.push({...c,natural,hw:natural?column.w/2:undefined,scene:i,slot:j,shop:!!door,rot:door?door.p.yaw:yaw,stack,shared,kind:stack?'pillar':'barrier',group});
    L.enemySpots.push({...p,natural,scene:i,shop:!!door,id:'street-'+i+'-'+j,faceY:Math.atan2(sc.cam.x-p.x,sc.cam.z-p.z),peekSide:-Math.sign(u),peekX:peek.x,peekZ:peek.z,shared,group,place:name});
   });
   streetAnchors(key,i,f,sc);
+  if((i===3||i===6)&&!sc.column){
+   const prev=L.scenes[i-1],bend=Math.sign(prev.dx*dz-prev.dz*dx)||1;
+   sc.cam=at((key==='quay'||key==='haji'&&i===6?0:bend*Math.min(edge-1,2.8)),.6,1.62);
+   sc.look=at(bend*.55,15,sc.look.y);
+  }
   if(i<8)L.transitions.push({from:i,to:i+1,kind:'walk',label:b.stages[Math.floor((i+1)/3)],straight:i%3!==2,exit:at(0,span*.68),corner:at(0,span),entry:at(0,span),y0:0,y1:0,route:[at(0,span*.68,1.62),at(0,span-.6,1.62)]});
  }
  L.spots=L.enemySpots.concat(L.civSpots);L.railCtrl=L.transitions.map(t=>t.corner);

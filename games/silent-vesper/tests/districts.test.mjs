@@ -9,6 +9,7 @@ for(const [key,b] of Object.entries(streets))test(key+' street turns, cover and 
  const f=frames(b);
  const L=fillStreet({scenes:[],areas:[],transitions:[],enemySpots:[],covers:[],civSpots:[]},b);
  assert.equal(L.scenes.length,9);
+ if(key==='haji'){assert.ok(L.scenes.filter(s=>s.advance).length>3);assert.ok(!L.covers.some(c=>c.shop))}
  if(key==='haji')assert.ok(L.covers.filter(c=>c.natural).length>=6);
  if(key==='purvis'){
   assert.equal(L.scenes.filter(s=>s.upper?.balcony).length,5);
@@ -99,6 +100,7 @@ test('River contract and hostage variants stay on their own floors until activat
   for(let j=0;j<3;j++){
    for(let i=0;i<70;i++)updateRelief(state,.05,null,1);
    const active=chars.filter(c=>!c.pendingRoof&&!c.down);
+   if(j===0){assert.ok(!state.waveShot);assert.equal(state.sniperAwake,false);state.waveShot=true;}
    assert.equal(active.length,j===0?10:j===2?4:3);
    assert.ok(active.every(c=>c.y===(c.officeGuest?c.opening.y-sweep.origin[1]:sweep.stages[j].spots[c.slot][1])));
    assert.equal(active.filter(c=>c.role==='contract'&&c.opening).length,j===0?1:0);

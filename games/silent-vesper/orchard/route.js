@@ -1,4 +1,4 @@
-import {street,sweep} from './districts.js?v=sv204';
+import {street,sweep} from './districts.js?v=sv205';
 import * as cross from './watch.js?v=sv190&crossway=1';
 import {crossScene} from './sky.js?v=sv179';
 export {bindCrossway} from './sky.js?v=sv179';
@@ -6,7 +6,7 @@ export const buildCrossway=scene=>crossScene(scene,cross.buildWatch);
 export const crossShelter=cross.watchShelter,crossEscape=cross.escapePath;
 import {watch,prepare,escapePath,name,goal} from './watch.js?v=sv178';
 import {skyline,cabin} from './sky.js?v=sv179';export {roofTrim} from './sky.js?v=sv179';export {cabin};export {mountFlight} from './sky.js?v=sv179';
-import {selectLeg} from './layout.js?v=sv204';
+import {selectLeg} from './layout.js?v=sv205';
 import {makeTestContract} from '../src/contracts.js?v=sv176';
 const section=new URLSearchParams(location.search).get('section'),bay=section==='bay',mrtOnly=bay||section==='station',ion=section==='ion'||mrtOnly;
 const helix=bay&&new URLSearchParams(location.search).get('route')==='helix';
@@ -32,7 +32,24 @@ if(ion){
  document.querySelector('.start-blurb').textContent=objective;
 }
 export function contract(difficulty){
- if(!ion)return other.contract(difficulty);
+ if(!ion){
+  const hotel=other.contract(difficulty);
+  for(const w of hotel.waves){
+   w.hotelStages=[0,5].map((start,j)=>{
+    const spots=[];
+    for(const row of [start+1,start+3,start+2]){
+     const y=(row<5?22:58)+row%5*3.5+.655;
+     for(const col of [[2,3,1],[6,7,5],[4,3,5]][spots.length]){
+      const x=(col-4)*3.5+.69;
+      if(w.chars.some(c=>Math.abs(c.y-y)<1&&Math.abs(c.x-x)<2))continue;
+      spots.push([x,y,-12.05]);break;
+     }
+    }
+    return {title:j?'Sky suites':'Garden suites',look:spots[0],spots};
+   }).filter(s=>s.spots.length);
+  }
+  return hotel;
+ }
  if(sweep){
   const c=other.contract(difficulty),w=c.waves[2];
   const cast=w.chars.filter(a=>a.isTarget&&!a.captor&&!a.rocketTrooper&&['sniper','enemy'].includes(a.role));

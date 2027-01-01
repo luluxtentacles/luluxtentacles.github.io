@@ -223,7 +223,7 @@ export function cabin(scene,x,y,z,dir){
 }
 // Match the lift roof to SGWorld's ION roof datum. Replace both overlapping
 // shells through the chunk workers' landmark exclusion list for this mission.
-const suitesForSweep=sweep?await import("./sweep-rooms.js?v=sv203"):null;
+const suitesForSweep=sweep?await import("./sweep-rooms.js?v=sv205"):null;
 const params=new URLSearchParams(location.search);
 let roofView,nativeView,streetParent;
 export function streetView(x,z){return nativeView(new T.Vector3(x,0,z),new T.Quaternion())}

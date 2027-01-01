@@ -121,3 +121,9 @@ Continue from sv162 (baaf158). That revision focused on the platform and arrivin
 ## Verification status
 
 Run node transition-checks.mjs from the game directory. It samples floor contact and head clearance on 14 signed climbs and checks both train seat choices. Run TTRANS for the combined route, then test individual seeds above. Geometry tests do not verify rendered frames, frame pacing, weapon aim or fallback transitions. Short internal room stairs and legacy fallback routes still use separate builders. Record any failures before merging.
+
+### SGWorld mission checks · sv205
+
+Use the game root as the SGWorld test selector. Keep the shared simulation, cast and rig modules available to Orchard. New street stops must pass tests/peek-scan.cjs for both available lean directions, all three aspect ratios and every captured cover. Prefer the nearest inside corner with a clear view. Keep aim down the lane on diagonal moves, turn only into the new street, and avoid wall-side shop counters that leave only a sliver of a defender exposed.
+
+Run tests/scope-scan.cjs after facade changes. Keep the original aperture grid and connect adjacent bays behind it. Vary furnishings independently of the cast. Match the hotel clothing and hair swatches to the fitted rig. A sector change must never count as a player shot. Wait for the active SGWorld district, dependent resources and rendered warm-up frames before releasing the loading screen.

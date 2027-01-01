@@ -1,7 +1,7 @@
 // SGWorld shell survey. Columns are measured from the start of each leg,
 // in metres along and across the street. Do not draw a second pillar.
 const columns={
- haji:{0:[16.5,4.29],1:[49.3,-4.13],2:[76.2,4.2],6:[18.2,-5.2],7:[47.2,-5.4],8:[78.4,-5.3]},
+ haji:{0:[15.72,-4.11],1:[49.3,-4.13],2:[76.2,4.2],6:[18.2,-5.2],7:[47.2,-5.4],8:[78.4,-5.3]},
  chinatown:{0:[16.6,-6.1],1:[45.3,-5.6],2:[78.84,5.6],7:[44.44,-5.4],8:[71.48,5.3]},
  purvis:{7:[51.4,-5.8,.8]}
 };

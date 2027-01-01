@@ -103,7 +103,7 @@ export function reliefPlan(wave){
  if(wave.mode!=='sniper'||wave.airborne||wave.mechanicalEncounter||wave.sgFlight)return null;
  const guards=wave.sweepCast||wave.chars.filter(c=>c.isTarget&&['sniper','enemy'].includes(c.role)&&!c.captor&&!c.rocketTrooper);
  if(!guards.length)return null;
- let stages=wave.ionSweep?(wave.sweep||ionRoofs):wave.watch==='street'?road:wave.watch==='gallery'?gallery:null;
+ let stages=wave.hotelStages|| (wave.ionSweep?(wave.sweep||ionRoofs):wave.watch==='street'?road:wave.watch==='gallery'?gallery:null);
  if(!stages&&['avenue','rooftop','bridge','docks','skyline'].includes(wave.location)){
   const spots=guards.filter(c=>!c.walk&&c.z<wave.vantage.cam.z-6).slice(0,2).map(c=>[c.x,c.y||0,c.z]);
   if(spots.length)stages=[{title:'Air support',spots}];
@@ -112,7 +112,7 @@ export function reliefPlan(wave){
  const actors=[];
  for(const [j,stage] of stages.entries())stage.spots.forEach(([x,y,z],i)=>{
   const base=guards[(i+j)%guards.length],tag=10000+actors.length;
-  if(!stage.lanes&&(wave.ionSweep||stages===gallery)){
+  if(!stage.lanes&&(wave.ionSweep||wave.hotelStages||stages===gallery)){
    actors.push({...base,id:'roof-'+tag,surveyedRoof:true,opening:stage.openings?.[i],rim:stage.rims?.[i],tag,x,y,z,homeX:x,homeZ:z,peekX:x,peekZ:z,walk:null,pose:'stand',
     name:'Rooftop sniper',role:'sniper',sniper:true,weapon:'sniper_marksman',bossBattle:false,
     hp:1,armor:0,relief:j,slot:i,faceY:Math.atan2((wave.vantage?.cam.x??0)-x,(wave.vantage?.cam.z??44)-z)});
@@ -140,7 +140,7 @@ export function reliefPlan(wave){
    holderId:guard.id,holdingHostage:false,shieldId:null,captor:false,role:'hostage',suiteGuest:true,
    isTarget:false,weapon:null,sniper:false,armourClass:null,hostageCrouch:low?.52:.29});
  }
- return {actors,stages,index:-1,t:0,street:stages===road,roofs:!!wave.ionSweep||stages===gallery};
+ return {actors,stages,index:-1,t:0,street:stages===road,roofs:!!wave.ionSweep||wave.hotelStages||stages===gallery};
 }
 const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
 function slide(out,from,to,k){
@@ -164,7 +164,7 @@ export function updateRelief(S,dt,spawnHeli,lead,fleetVehicle){
   const stage=r.stages[r.index];
   S.reliefTitle=stage.title;
   if(S.wave?.riverEvent&&r.index===2){S.wave.hostageCount=1;S.hostageT=45;}
-  S.roundCallout={text:stage.lanes?'BACKUP':'ROOFTOP',kicker:r.street?'INCOMING':S.wave?.sweep&&r.index===0?'FIRST CONTACT':'SECTOR CLEAR',sub:stage.title+(r.index===r.stages.length-1&&(r.roofs||r.street)?' · SNIPER COMMANDER':''),t:0,life:1.65};
+  S.roundCallout={text:S.wave?.hotelStages?'SUITES':stage.lanes?'BACKUP':'ROOFTOP',kicker:r.street?'INCOMING':S.wave?.sweep&&r.index===0?'FIRST CONTACT':'SECTOR CLEAR',sub:stage.title+(r.index===r.stages.length-1&&(r.roofs||r.street)?' · SNIPER COMMANDER':''),t:0,life:1.65};
   if(S.wave?.riverEvent&&r.index!==1)Object.assign(S.roundCallout,r.index===0?
    {text:'CONTRACT',sub:'Match the office contact to the description'}:
    {text:'HOSTAGE',sub:'Spare the hostage · captor headshot only'});
@@ -192,7 +192,7 @@ export function updateRelief(S,dt,spawnHeli,lead,fleetVehicle){
   S.baseLook.x=cam.x+(cam.z-S.baseLook.z)*Math.tan(from+(to-from)*k);
  }
  if(stage.lanes){
-  if(drive(S,r,stage,duration)){r.running=false;S.sniperAwake=true;}
+  if(drive(S,r,stage,duration)){r.running=false;S.sniperAwake=!!S.waveShot;}
   return;
  }
  if(r.t<duration)return;
@@ -207,8 +207,8 @@ export function updateRelief(S,dt,spawnHeli,lead,fleetVehicle){
    c.faceY=c.rigYaw=Math.atan2(S.baseCam.x-x,S.baseCam.z-z);
    c.aimSlot=false;c.aimWait=1;c.aimT=c.aimAgain=lead;
    if(r.roofs){
-    const post=c.roofPost||roofPost(c,S.baseCam);
-    if(c.captor||c.suiteGuest||c.officeGuest||S.wave?.riverEvent&&c.rim){
+    const post=S.wave?.hotelStages?{x,z}:c.roofPost||roofPost(c,S.baseCam);
+    if(S.wave?.hotelStages||c.captor||c.suiteGuest||c.officeGuest||S.wave?.riverEvent&&c.rim){
      const gap=c.captor?.32:0;
      const px=post.x-gap*(c.opening?.nz||0),pz=post.z+gap*(c.opening?.nx||0);
      Object.assign(c,{x:px,y:c.officeGuest?c.y:y,z:pz,coverX:px,coverY:c.officeGuest?c.y:y,coverZ:pz,homeX:px,homeZ:pz,
@@ -220,6 +220,7 @@ export function updateRelief(S,dt,spawnHeli,lead,fleetVehicle){
      peekX:post.peekX,peekZ:post.peekZ,roofPost:post,coverStyle:'barrier',coverTop:post.height,hasCover:true,
      popCycle:true,coverState:'cover',coverK:1,popUp:false,hidden:true,reactT:0,
      popT:.35+c.slot*.37,roofEntering:false,deployed:true,aimWait:.9+c.slot*.24});
+    if(S.wave?.sweep&&!S.waveShot)Object.assign(c,{popUp:true,hidden:false,coverK:0,coverState:"exposed",popT:3});
     continue;
    }
    if(!r.street){
@@ -234,7 +235,7 @@ export function updateRelief(S,dt,spawnHeli,lead,fleetVehicle){
   c.rappel=null;c.roofEntering=false;c.deployed=true;c.aimWait=.65+c.slot*.24;
   c.rig.root.rotation.z=0;
  }
- if(complete){if(S.wave?.sweep)S.waveShot=true;r.running=false;S.sniperAwake=true;}
+ if(complete){r.running=false;S.sniperAwake=!!S.waveShot;}
 }
 // Keep the pair between the two pavement streams. Both share one clock,
 // so pausing and resuming cannot desynchronise the conversation.

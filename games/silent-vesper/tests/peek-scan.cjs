@@ -11,7 +11,7 @@ async function run(browser,key){
  await page.goto(base+'scan.html?section=bay&route='+key);
  const result=await page.evaluate(async()=>{
   const T=await import('three');
-  const {bayLayout}=await import('./orchard/bay.js?v=sv204'),L=bayLayout(1);
+  const {bayLayout}=await import('./orchard/bay.js?v=sv205'),L=bayLayout(1);
   const {buildDistrict}=await import('./orchard/street-scene.js?v=sv204');
   const {rushViews}=await import('./src/engagement.js');
   const {scanScene,visibleSample,encounterFov}=await import('./src/peek-scan.js?v=sv204');

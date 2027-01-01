@@ -11,7 +11,7 @@ async function run(browser,key){
  await page.goto(base+'scan.html?section=ion&roof=1&sweep='+key);
  const result=await page.evaluate(async key=>{
   const T=await import('three'),{sweep}=await import('./orchard/districts.js?v=sv203');
-  const {skyline}=await import('./orchard/sky.js?v=sv203');
+  const {skyline}=await import('./orchard/sky.js?v=sv205');
   const {grids}=await import('./orchard/sweep-walls.js?v=sv202');
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(30,16/9,.5,1200);
   skyline(scene);camera.position.set(0,1.75,0);camera.lookAt(...sweep.stages[0].look);
