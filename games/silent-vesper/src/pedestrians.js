@@ -22,7 +22,7 @@ export function assignPedestrians(wave,chars){
    c.x=side*.69;
    a=point(c);b={...a,z:Math.min(room.center.z+8.1,c.z+2.7)};
   }else if(L?.ion&&c.shopEscape?.length){
-   if(L.bay&&!L.helix){
+   if(L.bay&&!L.helix&&!L.street){
     c.x=side*6.62;c.y=.14;
     const z=L.scenes[c.arcadeScene].cam.z;
     c.shopEscape=[{x:c.x,y:c.y,z:z+4}];a=point(c);

@@ -1,4 +1,3 @@
-import {street} from './districts.js?v=sv199';
 import {architecture,floorMaterial} from './finishes.js?v=stone1';
 import {fieldCover} from './field.js?v=flight1';
 import * as T from 'three';
@@ -23,11 +22,6 @@ renderer.setPixelRatio(1);
 const rot=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),-Math.atan2(13.2,349.01));
 const origin=new T.Vector3(974.5,world.groundY(974.5,818,0),818);
 const helix=new URLSearchParams(location.search).get('route')==='helix';
-if(street){
- const [x,z]=street.start,[dx,dz]=street.vector;
- rot.setFromAxisAngle(new T.Vector3(0,1,0),Math.atan2(-dx,-dz));
- origin.set(x,world.groundY(x,z,0),z);
-}
 if(helix){
  rot.setFromAxisAngle(new T.Vector3(0,1,0),Math.atan2(30,-68));
  origin.set(925,.25,730).sub(new T.Vector3(0,0,-66).applyQuaternion(rot));
@@ -69,11 +63,11 @@ export function* buildBay(scene,L){
   cfg.cameraKind=type==='column'?'pillar':'barricade';
   return root;
  };
- const variant=street?Math.floor(Math.random()*3):0;
+ const variant=0;
  for(const c of L.covers){
   const narrow=L.helix&&c.scene<3;
   const type=c.kind==='pillar'&&!c.stack?'column':(narrow?['cases','bags']:['cases','hesco','bags'])[(variant+c.slot+c.scene)%(narrow?2:3)];
-  const g=fieldCover(type,c.stack?1.06:street?1.46:narrow?1.42:2.04,c.scene===4?6.5:11.9);
+  const g=fieldCover(type,c.stack?1.06:narrow?1.42:2.04,c.scene===4?6.5:11.9);
   if(c.stack){
    const tier=g.clone();tier.position.y=.95;g.add(tier);g.scale.y=1.1;
   }

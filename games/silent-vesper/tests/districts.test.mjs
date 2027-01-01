@@ -1,29 +1,40 @@
+import {vcopFloorAt} from '../src/vcop-nav.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {reliefPlan,updateRelief} from '../src/sniper-relief.js';
 import {streets} from '../orchard/districts.js';
-import {readFileSync} from 'node:fs';
-import {gunzipSync} from 'node:zlib';
-const city=JSON.parse(gunzipSync(readFileSync(new URL('../orchard/sg/world/city.bin',import.meta.url))));
-for(const [key,r] of Object.entries(streets))test(key+' route stays on the mapped road',()=>{
- const e=city.edges[r.edge];
- assert.equal(city.names[e[7]],r.street);
- const pts=e.at(-1);
- let [x,z]=pts,error=Infinity;
- for(let i=3;i<pts.length;i+=3){
-  if(Math.hypot(pts[i]/100-r.vector[0],pts[i+1]/100-r.vector[1])<.01)error=Math.min(error,Math.hypot(x/100-r.start[0],z/100-r.start[1]));
-  x+=pts[i];z+=pts[i+1];
+import {frames} from '../orchard/blocks.js?v=sv200';
+import {fillStreet} from '../orchard/street-layout.js';
+for(const [key,b] of Object.entries(streets))test(key+' street turns, cover and exits',()=>{
+ const f=frames(b);
+ const L=fillStreet({scenes:[],areas:[],transitions:[],enemySpots:[],covers:[],civSpots:[]},b);
+ assert.equal(L.scenes.length,9);
+ assert.equal(L.transitions.filter(t=>!t.straight).length,2);
+ assert.equal(L.civSpots.length,18);
+ for(const [i,s] of f.entries()){
+  const end=s.at(0,s.span);
+  if(i<8){
+   const p=f[i+1].at(0,0);
+   assert.ok(Math.hypot(p.x-end.x,p.z-end.z)<.001);
+   if(i%3===2)assert.ok(Math.abs(s.dx*f[i+1].dx+s.dz*f[i+1].dz)<.96);
+  }
+  const covers=L.covers.filter(c=>c.scene===i);
+  assert.ok(covers.some(c=>c.stack)&&covers.some(c=>c.shared));
+  for(const c of L.civSpots.filter(c=>c.scene===i)){
+   const a=c.escape.at(-1),o=s.at(0,0);
+   assert.ok((a.x-o.x)*s.dx+(a.z-o.z)*s.dz<0);
+  }
  }
- assert.ok(error<1);
- assert.equal(r.sides.length,9);
- assert.equal(r.stages.length,3);
- assert.ok(r.sides.every(x=>Math.abs(x)+1.35<e[5]/200));
+ assert.ok(L.fronts.length);
+ for(const e of L.scenes.flatMap(s=>s.entries))if(e.kind==="shop")assert.ok(vcopFloorAt(L,e.x,e.z,.2));
 });
 for(const key of ['river','point'])test(key+' shows only the current roof and ends with one commander',async()=>{
  globalThis.location={search:'?section=ion&roof=1&sweep='+key};
  const {sweep}=await import('../orchard/districts.js?test='+key);
  delete globalThis.location;
  const cam={x:0,y:1.75,z:0};
+ assert.ok(sweep.stages.some(s=>s.openings.some(Boolean)));
+ for(const [x,y,z] of sweep.stages.flatMap(s=>s.spots))assert.ok(Math.hypot(x,y-cam.y,z)<=200);
  const wave={mode:'sniper',ionSweep:true,vantage:{cam},chars:[],sweep:sweep.stages,sweepCast:[{isTarget:true,role:'enemy'}]};
  const relief=reliefPlan(wave);
  assert.equal(relief.actors.filter(a=>a.sniperChief).length,1);

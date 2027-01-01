@@ -1,4 +1,6 @@
-import {sweep} from './districts.js?v=sv199';
+import {openFront,interior,roofTrim} from './facade.js?v=sv200';
+export {roofTrim};
+import {sweep,street} from './districts.js?v=sv200';
 import {cutAccess} from './roof-cut.js?v=sv190';
 import {frontage,cutPlaza} from './plaza.js?v=sv178';
 import {watch,buildWatch} from './watch.js?v=sv178';
@@ -79,7 +81,13 @@ export function skyline(scene){
  const rooms=watch||sweep?null:suites(scene);if(rooms){rooms.rotation.y=Math.PI;rooms.position.set(-120.25,0,340);}
  scene.add(new T.HemisphereLight(0xfff6df,0x8a9fbe,1.85));
  const sun=new T.DirectionalLight(0xffefd3,2.1);sun.position.set(-40,85,34);scene.add(sun);
- if(sweep)return {decor:[],updaters:[]};
+ if(sweep){
+  for(const stage of sweep.stages)stage.openings.forEach((h,i)=>{
+   if(!h)return;
+   const [x,y,z]=stage.spots[i];interior(scene,{x,y,z,yaw:Math.atan2(h.nz,-h.nx)},h.w,false,i);
+  });
+  return {decor:[],updaters:[]};
+ }
  if(watch)return buildWatch(scene);
  const b=new T.Object3D(),parts=[],geo=new T.BoxGeometry();
  function box(x,y,z,w,h,d,color){
@@ -220,7 +228,8 @@ export function cabin(scene,x,y,z,dir){
 // shells through the chunk workers' landmark exclusion list for this mission.
 const params=new URLSearchParams(location.search);
 let roofView,nativeView,streetParent;
-if(params.get('section')==='ion'){
+export function streetView(x,z){return nativeView(new T.Vector3(x,0,z),new T.Quaternion())}
+if(params.get('section')==='ion'||street){
  // Frame the road from its directed SGWorld centreline, in metres.
 
  const yaw=Math.atan2(172,59)+Math.atan2(16,166);
@@ -312,7 +321,7 @@ if(params.get('section')==='ion'){
    // Thin obstructing crowns in the shared instance buffer, including the
    // depth-only pass. Repeat when SGWorld streams or re-sorts a batch.
    const a=o.geometry?.attributes.iA;
-   if(!insertion&&a?.isInterleavedBufferAttribute&&o.geometry.attributes.iB&&versions.get(a)!==a.data.version){
+   if(!street&&!sweep&&!insertion&&a?.isInterleavedBufferAttribute&&o.geometry.attributes.iB&&versions.get(a)!==a.data.version){
     for(let i=0;i<o.geometry.instanceCount;i++){
      tree.set(a.getX(i),a.getY(i),a.getZ(i)).sub(anchor).applyQuaternion(frameRoot.quaternion);
      const x=Math.abs(tree.x),z=tree.z;
@@ -355,6 +364,10 @@ if(params.get('section')==='ion'){
    for(const child of world.children)if(!seen.has(child)){
     seen.add(child);
     if(insertion)child.traverse(cutAccess);
+    else if(sweep||street){
+     const holes=scene.userData.fronts||sweep?.stages.flatMap(s=>s.openings.filter(Boolean))||[];
+     child.traverse(o=>openFront(o,holes));
+    }
     else if(watch==='gallery')cutPlaza(child);
    }
   };

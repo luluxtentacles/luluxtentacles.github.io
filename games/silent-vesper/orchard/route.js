@@ -1,12 +1,12 @@
-import {street,sweep} from './districts.js?v=sv199';
+import {street,sweep} from './districts.js?v=sv200';
 import * as cross from './watch.js?v=sv190&crossway=1';
 import {crossScene} from './sky.js?v=sv179';
 export {bindCrossway} from './sky.js?v=sv179';
 export const buildCrossway=scene=>crossScene(scene,cross.buildWatch);
 export const crossShelter=cross.watchShelter,crossEscape=cross.escapePath;
 import {watch,prepare,escapePath,name,goal} from './watch.js?v=sv178';
-import {skyline,cabin} from './sky.js?v=sv179';export {cabin};export {mountFlight} from './sky.js?v=sv179';
-import {selectLeg} from './layout.js?v=sv199';
+import {skyline,cabin} from './sky.js?v=sv179';export {roofTrim} from './sky.js?v=sv179';export {cabin};export {mountFlight} from './sky.js?v=sv179';
+import {selectLeg} from './layout.js?v=sv200';
 import {makeTestContract} from '../src/contracts.js?v=sv176';
 const section=new URLSearchParams(location.search).get('section'),bay=section==='bay',mrtOnly=bay||section==='station',ion=section==='ion'||mrtOnly;
 const helix=bay&&new URLSearchParams(location.search).get('route')==='helix';
@@ -19,11 +19,11 @@ const flightCode=section==='ion'&&new URLSearchParams(location.search).get('camp
 const insertion=section==='ion'&&paramsFlight()==='insert'&&new URLSearchParams(location.search).get('campaign')!=='1';
 function paramsFlight(){return new URLSearchParams(location.search).get('flight')}
 const driving=section==='ion'&&new URLSearchParams(location.search).get('flight')==='drive';
-export const clearStory=sweep?'All three rooftops are clear.':watch?'The Orchard watch is complete.':driving?'Orchard corridor secure.':helix?'The Shoppes are secure.':bay?'The evacuation convoy can pass.':mrtOnly?'Orchard MRT is clear.':ion?'Orchard 333 secured. Extraction complete.':null;
+export const clearStory=sweep?'All three sectors are clear.':watch?'The Orchard watch is complete.':driving?'Orchard corridor secure.':helix?'The Shoppes are secure.':bay?'The evacuation convoy can pass.':mrtOnly?'Orchard MRT is clear.':ion?'Orchard 333 secured. Extraction complete.':null;
 const mallTest=section==='ion'&&paramsFlight()==='mall';
 const preview=ion&&!mrtOnly&&new URLSearchParams(location.search).get('roof')==='1';
 const title=sweep?sweep.name:street?street.name+' · '+street.street:mallTest?'Orchard MRT → ION Art':flightCode==='TAIRROAD'?'Orchard · Convoy intercept':flightCode==='THELICHASE'?'Orchard · Air battle':trainTest?'NS21 Newton → NS22 Orchard':insertion?'Orchard 333 · Helicopter insertion':watch?name:driving?'Orchard · City pursuit':helix?'Helix Bridge → The Shoppes':bay?'Marina Bay · Roadblock':preview?'ION Sky · Meridian Tower':mrtOnly?'Orchard MRT':'Silent Vesper · Singapore';
-const objective=sweep?'Clear three rooftop teams. Watch for the commander on the last roof.':street?'Advance through '+street.stages.join(' → ')+'. Protect pedestrians and take captured cover.':mallTest?'Ascend from the platform through Food Opera to Level 4.':flightCode==='TAIRROAD'?'Intercept the convoy from the helicopter.':flightCode==='THELICHASE'?'Defend the helicopter and destroy the pursuing gunship.':trainTest?'Secure all three MRT cars.':insertion?'Clear the roof from the helicopter, land and fight down through the tower.':watch?goal:driving?'Engage the convoy on Route 106. Watch for a pursuit from behind.':helix?'Cross the Helix, turn through the plaza and clear the atrium. Watch the shop entrances and protect civilians.':bay?'Push north along Bayfront Avenue and clear three roadblocks for the convoy. Protect the bystanders.':preview?'Identify the contract and protect the guests at Meridian Tower.':mrtOnly?'Descend from Orchard Xchange to the island platform.':'Board at Newton, clear three carriages and exit at Orchard. Fight through Food Opera to ION Art on Level 4 and choose the rooftop or car park.';
+const objective=sweep?'Scan windows and rooflines. Watch for the commander in the final sector.':street?'Advance through '+street.stages.join(' → ')+'. Protect pedestrians and take captured cover.':mallTest?'Ascend from the platform through Food Opera to Level 4.':flightCode==='TAIRROAD'?'Intercept the convoy from the helicopter.':flightCode==='THELICHASE'?'Defend the helicopter and destroy the pursuing gunship.':trainTest?'Secure all three MRT cars.':insertion?'Clear the roof from the helicopter, land and fight down through the tower.':watch?goal:driving?'Engage the convoy on Route 106. Watch for a pursuit from behind.':helix?'Cross the Helix, turn through the plaza and clear the atrium. Watch the shop entrances and protect civilians.':bay?'Push north along Bayfront Avenue and clear three roadblocks for the convoy. Protect the bystanders.':preview?'Identify the contract and protect the guests at Meridian Tower.':mrtOnly?'Descend from Orchard Xchange to the island platform.':'Board at Newton, clear three carriages and exit at Orchard. Fight through Food Opera to ION Art on Level 4 and choose the rooftop or car park.';
 if(ion){
  document.querySelector('.hud-contract-k').textContent='location';
  document.title='Silent Vesper · '+title;
@@ -41,7 +41,7 @@ export function contract(difficulty){
    locationTitle:title,stageAreaLabel:title,time:145,objective,objectiveShort:objective,objectives:[objective],note:objective,
    targets:sweep.stages.flatMap(s=>s.spots).map((_,i)=>i),targetsInfo:[],hostageCount:0,bomb:null,medkit:null,
    vantage:{...w.vantage,name:title,cam:{x:0,y:1.75,z:0},look:{x,y,z}}});
-  Object.assign(c,{title,place:title,waves:[w],location:w.location,storyIn:objective,storyOut:'Rooftops clear.'});
+  Object.assign(c,{title,place:title,waves:[w],location:w.location,storyIn:objective,storyOut:'Sectors clear.'});
   indexWaves(c);c.routeVantageOrder=[2];return c;
  }
  if(watch)return prepare(other.contract(difficulty));
