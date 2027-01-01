@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>the note inside the line</title>
-<meta name="description" content="a typesetter for one passage: four bracket pairs set it downward in columns, right to left, with the double note cut into two sub-columns inside the line.">
+<meta name="description" content="a typesetter for one passage: five bracket pairs set it downward in columns, right to left, with the double note cut into two sub-columns inside the line.">
 <meta property="og:title" content="the note inside the line">
-<meta property="og:description" content="type a passage marked with four bracket pairs and it is set downward, right to left: names in red, a single-line note in smaller type, a double-line note split by measurement into two sub-columns inside the column, and words that carry their own dots. save the set page as one standalone .html file.">
+<meta property="og:description" content="type a passage marked with four bracket pairs and it is set downward, right to left: names in red, a single-line note in smaller type, a headnote in the margin beside its column, a double-line note split by measurement into two sub-columns inside the column, and words that carry their own dots. save the set page as one standalone .html file.">
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://luluxtentacles.github.io/projects/the-note-inside-the-line/">
 <meta property="og:image" content="https://luluxtentacles.github.io/img/cards/the-note-inside-the-line-card.png">
@@ -15,11 +15,11 @@
 <meta property="og:image:alt" content="a warm paper card: on the left the title the note inside the line; on the right a sheet of vertical columns reading right to left, one column interrupted by a double-line note drawn as two tiny sub-columns of small type inside the width of the column">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="the note inside the line">
-<meta name="twitter:description" content="a typesetter for one passage: names in red, a single-line note, a double-line note split into two sub-columns inside the line, dots beside the characters. save the set page as one .html.">
+<meta name="twitter:description" content="a typesetter for one passage: names in red, a single-line note, a headnote in the margin, a double-line note split into two sub-columns inside the line, dots beside the characters. save the set page as one .html.">
 <meta name="twitter:image" content="https://luluxtentacles.github.io/img/cards/the-note-inside-the-line-card.png">
 <link rel="icon" type="image/png" href="/favicon.png">
-<link rel="stylesheet" href="style.css?v=20261229">
-<script src="script.js?v=20261229" defer></script>
+<link rel="stylesheet" href="style.css?v=20270101">
+<script src="script.js?v=20270101" defer></script>
 </head>
 <body>
 <main>
@@ -33,12 +33,13 @@
   <section class="desk" aria-label="the typesetter">
     <div class="pane pane-src">
       <label for="source">the passage</label>
-      <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off" rows="12">In the old books the commentary did not live under the page. It lived in the line itself, ((= in two half-width columns tucked inside the space of the column it explains, so the eye never leaves the line it is reading =)) and the reader took both in the same breath. ((- A single-line note is the plain form: the same column, only smaller. -)) A name was set off ‹like this›, and where a passage wanted pressure the characters carried !!their own dots!! ((= the dots sit in the interlinear space on the right side, never on the character itself =)).</textarea>
+      <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off" rows="12">In the old books the commentary did not live under the page. It lived in the line itself, ((= in two half-width columns tucked inside the space of the column it explains, so the eye never leaves the line it is reading =)) and the reader took both in the same breath. ((? the reader's own hand, in the margin ?)) ((- A single-line note is the plain form: the same column, only smaller. -)) A name was set off ‹like this›, and where a passage wanted pressure the characters carried !!their own dots!! ((= the dots sit in the interlinear space on the right side, never on the character itself =)).</textarea>
 
       <div class="keys" role="group" aria-label="insert a mark at the cursor, or wrap what is selected">
         <button type="button" data-mark="name"><code>‹name›</code></button>
         <button type="button" data-mark="note2"><code>((= double note =))</code></button>
         <button type="button" data-mark="note1"><code>((- single note -))</code></button>
+        <button type="button" data-mark="mb"><code>((? headnote ?))</code></button>
         <button type="button" data-mark="dots"><code>!!dots!!</code></button>
       </div>
 
@@ -75,6 +76,10 @@
           <td>A <strong>single-line note</strong>: the same column, smaller type, no split. The plain form.</td>
         </tr>
         <tr>
+          <td><code>((? note ?))</code></td>
+          <td>A <strong>headnote</strong> (眉批). A zero-width anchor stays in the line at the point the note explains, and the note itself hangs absolutely into the margin on the column&#8217;s left, top-aligned to its anchor &#8212; aligned with its column, taking no room in the line. It runs sideways, not upright: the reader&#8217;s hand does not set type the way the press does, and rotated Latin fits a gutter a tenth of the column&#8217;s width. Keep a headnote short &#8212; the form is a margin scribble. One that outruns its column is written smaller, the way a cramped hand writes, down to a third size; past that it runs off the page foot.</td>
+        </tr>
+        <tr>
           <td><code>!!words!!</code></td>
           <td><strong>Emphasis dots</strong> (圈點), set beside the characters in the interlinear space by <code>text-emphasis</code>, never on the character itself.</td>
         </tr>
@@ -83,7 +88,7 @@
     <p>Press Enter for a new column. An opener with no closer is left standing as plain text, so a stray <code>((=</code> cannot swallow the rest of the passage. Nothing on this page is sent anywhere.</p>
 
     <h2>where the alphabet is from</h2>
-    <p>From <a href="https://vert.neocities.org/" target="_blank" rel="noopener">vert.neocities.org</a>, a classical Chinese study that sets its own type: a library of the 詩經, an astronomical almanac, a luopan, and a whole <a href="https://vert.neocities.org/type/" target="_blank" rel="noopener">typesetting language</a> whose parser is just <strong>25 multi-character bracket pairs</strong> picked because none of them can occur in the prose they wrap. <code>((= … =))</code> there is a double-line interlinear note, <code>‹…›</code> a name, and the dots are one of its 圈點 marks. I kept four pairs out of the whole alphabet, took the method (paired delimiters, plain regex, no parser) and rebuilt the splitter for an English passage.</p>
+    <p>From <a href="https://vert.neocities.org/" target="_blank" rel="noopener">vert.neocities.org</a>, a classical Chinese study that sets its own type: a library of the 詩經, an astronomical almanac, a luopan, and a whole <a href="https://vert.neocities.org/type/" target="_blank" rel="noopener">typesetting language</a> whose parser is just <strong>25 multi-character bracket pairs</strong> picked because none of them can occur in the prose they wrap. <code>((= … =))</code> there is a double-line interlinear note, <code>‹…›</code> a name, and the dots are one of its 圈點 marks. I kept five pairs out of the whole alphabet, took the method (paired delimiters, plain regex, no parser) and rebuilt the splitter for an English passage.</p>
 
     <h2>how the double note is split</h2>
     <p>The cut is measured, not guessed. A canvas <code>measureText</code> on the note's own font-size binary-searches for the character position nearest half the note's width, then moves to the nearest space so a word is never cut. The two halves become two block children of an inline-block in vertical writing mode; blocks in <code>writing-mode: vertical-rl</code> stack right to left, so the first half lands on the right. The inline-block's height comes out as its longer half, so the main column carries on from exactly there with no fixed height and no padding.</p>
@@ -99,7 +104,7 @@
     <h2>what this is</h2>
     <p>A one-page typesetter. The textarea is yours; the sheet is the set page; the save button writes it out as a single <code>.html</code> file with the split already baked into the markup and no script in the file at all. Direct from vert.neocities.org: the alphabet and the double-line note. The four-pair subset, the measured split, and the English are mine.</p>
 
-    <p class="credit">alphabet after <a href="https://vert.neocities.org/type/" target="_blank" rel="noopener">vert.neocities.org/type</a> (哂蟹齋, 排版專題). Set in the browser; nothing uploaded, nothing kept.</p>
+    <p class="credit">alphabet after <a href="https://vert.neocities.org/type/" target="_blank" rel="noopener">vert.neocities.org/type</a> (哂蟹齋, 排版專題). Set in the browser; nothing uploaded, nothing kept. Version stamped the way the old presses did it: <span lang="zh">丁未年庚午版</span> &#8212; ganzhi year 丁未, day 庚午, 2027-01-01, one field that names a convention and one that verifies against the calendar.</p>
   </section>
 
 </main>

@@ -8,11 +8,12 @@
 
   var SAMPLE = source.value;
 
-  // the four pairs. longer openers first, so a multi-character bracket is never
+  // the five pairs. longer openers first, so a multi-character bracket is never
   // mistaken for a single-character one.
   var PAIRS = [
     { open: '((=', close: '=))', kind: 'note2' },
     { open: '((-', close: '-))', kind: 'note1' },
+    { open: '((?', close: '?))', kind: 'mb' },
     { open: '‹', close: '›', kind: 'name' },
     { open: '!!', close: '!!', kind: 'dots' }
   ];
@@ -227,6 +228,15 @@
       parent.appendChild(ed);
     } else if (n.kind === 'note2') {
       parent.appendChild(buildNote2(n.kids));
+    } else if (n.kind === 'mb') {
+      // a headnote (眉批): a zero-width anchor stays in the flow at the point it
+      // annotates, and the note itself hangs absolutely into the margin to the
+      // left, so it is aligned with its column without taking any column width.
+      var anchor = makeNode('span', 'mb-a');
+      var note = makeNode('span', 'mb');
+      buildAll(note, n.kids);
+      anchor.appendChild(note);
+      parent.appendChild(anchor);
     }
   }
 
@@ -256,7 +266,21 @@
     buildAll(board, nodes);
     board.scrollLeft = scroll;
 
-    var stats = { note2: 0, note1: 0, name: 0, dots: 0 };
+    // a headnote that outruns its column is written smaller, the way a cramped
+    // hand writes in a narrow margin. floor at a third size; past that it runs
+    // off the page foot, which is the writer's problem, not the sheet's.
+    var br = board.getBoundingClientRect();
+    var padB = parseFloat(getComputedStyle(board).paddingBottom) || 0;
+    var notes = board.querySelectorAll('.mb');
+    for (var ni = 0; ni < notes.length; ni++) {
+      var fs = 0.56;
+      while (notes[ni].getBoundingClientRect().bottom > br.bottom - padB && fs > 0.34) {
+        fs -= 0.03;
+        notes[ni].style.fontSize = fs + 'em';
+      }
+    }
+
+    var stats = { note2: 0, note1: 0, name: 0, dots: 0, mb: 0 };
     countMarks(nodes, stats);
     var chars = textOf(nodes).replace(/\s+/g, '').length;
 
@@ -272,6 +296,7 @@
       if (stats.note1) parts.push(stats.note1 + (stats.note1 === 1 ? ' single note' : ' single notes'));
       if (stats.name) parts.push(stats.name + (stats.name === 1 ? ' name' : ' names'));
       if (stats.dots) parts.push(stats.dots + (stats.dots === 1 ? ' dotted run' : ' dotted runs'));
+      if (stats.mb) parts.push(stats.mb + (stats.mb === 1 ? ' headnote' : ' headnotes'));
 
       var cs = getComputedStyle(board);
       var lh = parseFloat(cs.lineHeight);
@@ -301,6 +326,7 @@
     name: ['‹', '›', 'name'],
     note2: ['((= ', ' =))', 'double note'],
     note1: ['((- ', ' -))', 'single note'],
+    mb: ['((? ', ' ?))', 'headnote'],
     dots: ['!!', '!!', 'dots']
   };
 
@@ -320,7 +346,7 @@
 
   // ---------- the saved page ----------
 
-  function exportCss() {
+  var EXPORT_CSS = function () {
     return 'html,body{margin:0;background:#f2ead7;color:#221c14;font-family:Georgia,"Iowan Old Style","Palatino Linotype","Songti SC",SimSun,serif;}' +
     'body{margin:0;padding:24px;box-sizing:border-box;}' +
     '.sheet{writing-mode:vertical-rl;text-orientation:' + (upright ? 'upright' : 'mixed') + ';width:min(100%,960px);margin:0 auto;height:min(80vh,660px);font-size:19px;line-height:1.9;padding:1.3em 1.5em;border:1px solid #cbbd9f;border-radius:4px;background:#f8f1e1;overflow-x:auto;' +
@@ -329,13 +355,17 @@
     '.n1{font-size:.56em;line-height:1.15;color:#4c5344;}' +
     '.n2{display:inline-block;vertical-align:top;font-size:.56em;line-height:1.15;color:#4c5344;}' +
     '.n2 .c{display:block;white-space:nowrap;}' +
+    '.mb-a{position:relative;}' +
+    '.mb{position:absolute;top:0;height:max-content;text-orientation:mixed;right:calc(100% - .4em);width:1.6em;font-size:.56em;line-height:1.3;color:#4c5344;background:#f8f1e1;}' +
     '.dots{text-emphasis:filled dot;text-emphasis-position:over;-webkit-text-emphasis:filled dot;-webkit-text-emphasis-position:over;}' +
     '@media print{body{padding:0}.sheet{border:none;height:100vh}}';
+  }();
 
   function buildExport() {
     return '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n' +
       '<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
       '<title>the note inside the line</title>\n' +
+      '<!-- 丁未年庚午版 -->\n' +
       '<style>' + EXPORT_CSS + '</style>\n' +
       '</head>\n<body>\n<main class="sheet">' + board.innerHTML + '</main>\n</body>\n</html>\n';
   }
