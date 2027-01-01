@@ -81,9 +81,13 @@ export const ionRoofs=[
 // Anchor the wall on the surveyed spot, with the crouched rig just inland.
 // Shift sideways for a clear shot even from below a tall roofline.
 export function roofPost(c,cam){
+ if(c.rim){
+  const {nx,nz,width}=c.rim,x=c.x-nx*.5,z=c.z-nz*.5;
+  return {x,z,width,height:1.12,tall:false,side:1,peekX:x,peekZ:z,yaw:Math.atan2(nx,nz)};
+ }
  if(c.opening){
   const {nx,nz,w}=c.opening;
-  const x=c.x-.32*nz,z=c.z+.32*nx;
+  const x=c.x-.12*nz,z=c.z+.12*nx;
   return {x,z,tall:false,side:1,width:w,height:1.16,peekX:x,peekZ:z,yaw:Math.atan2(nz,-nx)};
  }
  const dx=cam.x-c.x,dz=cam.z-c.z,d=Math.hypot(dx,dz)||1;
@@ -109,7 +113,7 @@ export function reliefPlan(wave){
  for(const [j,stage] of stages.entries())stage.spots.forEach(([x,y,z],i)=>{
   const base=guards[(i+j)%guards.length],tag=10000+actors.length;
   if(!stage.lanes&&(wave.ionSweep||stages===gallery)){
-   actors.push({...base,id:'roof-'+tag,surveyedRoof:true,opening:stage.openings?.[i],tag,x,y,z,homeX:x,homeZ:z,peekX:x,peekZ:z,walk:null,pose:'stand',
+   actors.push({...base,id:'roof-'+tag,surveyedRoof:true,opening:stage.openings?.[i],rim:stage.rims?.[i],tag,x,y,z,homeX:x,homeZ:z,peekX:x,peekZ:z,walk:null,pose:'stand',
     name:'Rooftop sniper',role:'sniper',sniper:true,weapon:'sniper_marksman',bossBattle:false,
     hp:1,armor:0,relief:j,slot:i,faceY:Math.atan2((wave.vantage?.cam.x??0)-x,(wave.vantage?.cam.z??44)-z)});
    return;

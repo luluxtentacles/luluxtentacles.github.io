@@ -63,12 +63,12 @@ function box(g,k,c,x,y,z,w,h,d){
  if(!mats.has(key))mats.set(key,k==='lamp'?new T.MeshBasicMaterial({color:c}):fixture(c,k));
  const mesh=new T.Mesh(cube,mats.get(key));mesh.position.set(x,y,z);mesh.scale.set(w,h,d);g.add(mesh);return mesh;
 }
-export function interior(scene,p,w,shop=false,variant=0){
- const g=new T.Group();g.position.set(p.x,p.y,p.z);g.rotation.y=p.yaw;scene.add(g);
- const h=shop?3.05:3.65,trim=0x43494a,wood=variant%2?0x825434:0x72533d;
+export function interior(scene,p,w,shop=false,variant=0,height,balcony=false){
+ const g=new T.Group();g.position.set(p.x,p.y,p.z);g.rotation.y=p.yaw;g.name="room-"+variant+"-"+p.y;scene.add(g);
+ const h=height??(shop?3.05:3.65),trim=0x43494a,wood=variant%2?0x825434:0x72533d;
  const wall=[0xab9883,0x93a39b,0x92969e][variant%3];
  box(g,'wall',wall,0,h/2,-3.3,w+.18,h,.14);
- box(g,'wood',wood,0,-.05,-1.55,w+.12,.1,3.5);
+ box(g,'wood',wood,0,-.05,-1.62,w+.12,.1,3.32);
  box(g,'ceiling',0xadaba3,0,h+.05,-1.56,w+.1,.1,3.4);
  box(g,'lamp',0xffebbe,0,h-.04,-1.55,w*.68,.04,.38);
  for(const s of [-1,1]){
@@ -77,8 +77,19 @@ export function interior(scene,p,w,shop=false,variant=0){
  }
  box(g,'steel',trim,0,h,0,w+.12,.13,.23);
  if(!shop){
+  if(balcony){
+   box(g,'wall',wall,0,-.1,.62,w+.18,.2,1.55);
+   box(g,'wall',wall,0,.33,1.31,w,.66,.14);
+   box(g,'steel',trim,0,.85,1.31,w,.075,.1);
+   for(let i=-5;i<=5;i++)box(g,'steel',trim,i*w/10,.74,1.31,.045,.21,.05);
+   for(const s of [-1,1]){
+    box(g,'steel',trim,s*w/2,.85,.66,.07,.07,1.32);
+    box(g,'steel',trim,s*w/2,.45,1.31,.08,.91,.08);
+   }
+  }else{
   box(g,'wall',0x878983,0,.56,0,w,1.12,.16);
   box(g,'steel',trim,0,1.12,0,w,.08,.26);
+  }
   box(g,'wood',wood,0,.76,-2.59,w*.87,.08,.7);
   box(g,'steel',trim,.32,1.1,-2.67,.72,.49,.11);
   box(g,'lamp',0x80acbd,.32,1.1,-2.6,.65,.4,.02);

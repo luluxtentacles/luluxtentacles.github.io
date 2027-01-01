@@ -1,3 +1,4 @@
+import {scanScene,visibleSample,encounterFov} from './peek-scan.js?v=sv201';
 import {stageCommander,fitVcopProtection,strikeVcop} from './ion-command.js?v=sv193';
 import {driveTraffic} from './road-traffic.js?v=sv194';
 import {shotLimit,countShot,commanderHit,breakBossPlate,fitHelmet} from './fire-cycle.js?v=sv193';
@@ -5,7 +6,7 @@ import {ammoCover} from './ammo-cover.js?v=sv186';
 import {alertDefender,reverseConnector,entryDepth,approaches,rearFirst,assignRearPosts} from './entry-path.js?v=sv191';
 import {fleetVehicle} from './sg-cars.js?v=sv198';
 import {dress} from './fabric.js?v=sv182';
-import {ensureSniperBoss,roofPost,reliefPlan,updateRelief,meetBroker,stepMeeting,nextMeeting} from './sniper-relief.js?v=sv200';
+import {ensureSniperBoss,roofPost,reliefPlan,updateRelief,meetBroker,stepMeeting,nextMeeting} from './sniper-relief.js?v=sv201';
 import {assignPedestrians,fadePedestrian,stepPedestrian,pavementEscape} from './pedestrians.js?v=sv200';
 import {stageOpeningCover,stepOpeningHold} from './opening-cover.js?v=sv133';
 import {rivals,rivalAction,warningRGB} from './battle.js?v=sv112';
@@ -364,27 +365,7 @@ function combatView(){
   const frame=rushViews(cam,look,side,pillar?PEEK_PILLAR_SHIFT:PEEK_BARRICADE_SHIFT,pillar?.22:.32,VCOP_FOV,wideCam.aspect);
   const L=S.wave.arcadeLayout;
   const base=fitWideFov(VCOP_FOV,wideCam.aspect);
-  let tan=Math.tan(base*Math.PI/360);
-  // Fit the encounter once per landing so ducking or killing a guard never
-  // changes zoom under the crosshair. Include shoulders and balcony height.
-  if(L?.ion||L?.train){
-    const fit=p=>{
-      if(!p)return;
-      for(const eye of frame.views){
-        const x=(p.peekX??p.x)-eye.x,z=(p.peekZ??p.z)-eye.z;
-        for(const y of [p.y+.65-eye.y,p.y+2-eye.y]){
-          const depth=x*frame.f.x+y*frame.f.y+z*frame.f.z;
-          if(depth<2)continue;
-          const width=Math.abs(x*frame.r.x+z*frame.r.z)+.57;
-          const height=Math.abs(x*frame.u.x+y*frame.u.y+z*frame.u.z);
-          tan=Math.max(tan,width/(depth*frame.aspect*.9),height/(depth*.88));
-        }
-      }
-    };
-    for(const p of L.enemySpots)if(p.scene===i&&!(p.shared&&r.advancedAt===i))fit(p);
-    if(r.advancedAt===i)fit(L.scenes[i].balcony?.lane);
-  }
-  const fov=Math.max(base,Math.min(360/Math.PI*Math.atan(tan),360/Math.PI*Math.atan(1.28/wideCam.aspect),132));
+  const fov=encounterFov(frame,base,L,i,r.advancedAt===i);
   peekCamera.copy(wideCam,false);
   peekCamera.fov=fov;peekCamera.updateProjectionMatrix();
   peekCamera.position.copy(frame.views[2]);
@@ -414,6 +395,17 @@ function peekScreenCost(ch, x, z) {
   return worst;
 }
 
+function streetScan(){
+  const L=S.wave?.arcadeLayout;
+  if(!L?.street||!scene?.userData.streetShell)return null;
+  const data=scene.userData,key=[S.road?.idx,S.road?.advancedAt,data.shellRevision].join('/');
+  if(key!==data.scanKey){
+    data.scanKey=key;
+    data.scan=scanScene(scene,combatView().position);
+  }
+  return data.scan;
+}
+
 export function chooseCoverPeek(ch) {
   if(S.wave?.linkedRoof&&ch.coverGroup==='vc-barrier'){
     ch.peekX=ch.coverX;ch.peekZ=ch.coverZ;ch.peekK=0;ch.peekLeanTarget=0;ch.peekStyle='high';return;
@@ -436,7 +428,7 @@ export function chooseCoverPeek(ch) {
   const add = (side, style, bias, wider=false) => {
     // Edge peeks move the hips only a little; the spine bends around the
     // remaining distance. Feet and most of the legs stay behind the prop.
-    const off = style === 'lean' ? (tall ? (wider ? .43 : .33) : Math.min(wider?.68:.43,coverPeekSide(ch)*(wider?.52:.31))) : 0;
+    const off = style === 'lean' ? (tall ? (wider ? (S.wave?.arcadeLayout?.street ? .66 : .43) : .33) : Math.min(wider?.68:.43,coverPeekSide(ch)*(wider?.52:.31))) : 0;
     const x = cx + rx * side * off, z = cz + rz * side * off;
     const layout = S.wave && (S.wave.arcadeLayout||S.wave.missionLayout);
     if (layout && side) {
@@ -450,7 +442,8 @@ export function chooseCoverPeek(ch) {
     const reach=tall?Math.sin(lean)*(ch.height||1.8)*.43:lean*.35;
     const cost=peekScreenCost(ch,x+rx*reach,z+rz*reach)+bias;
     const eye={x:x+rx*reach,y:(ch.coverY||ch.y||0)+(ch.height||1.8)*(.91-.24*k),z:z+rz*reach};
-    const clear=seesPlayerFrom(eye,combatView()?.position);
+    const view=combatView(),scan=streetScan();
+    const clear=scan?visibleSample(scan,view,eye)&&visibleSample(scan,view,{...eye,y:eye.y-.18}):seesPlayerFrom(eye,view?.position);
     candidates.push({side,x,z,cost,style,k,lean,clear});
   };
   const side = ch.peekSide ? -ch.peekSide : Math.random()<0.5 ? -1:1;
@@ -468,6 +461,10 @@ export function chooseCoverPeek(ch) {
     add(side,'lean',.13,true);add(-side,'lean',.15,true);
   }
   let best=candidates[0] || {side:0,x:cx,z:cz,cost:99,style:'low',k:0.15,lean:0};
+  if(S.wave?.arcadeLayout?.street&&tall){
+    // Require shoulder clearance before preferring the shallower lean.
+    for(const c of candidates)if(Math.hypot(c.x-cx,c.z-cz)<.45)c.cost+=.32;
+  }
   const viable=candidates.filter(c=>c.clear&&c.cost<=1);
   if(viable.length)best=viable.sort((a,b)=>(a.cost+(a.side===ch.peekSide&&a.style===ch.peekStyle? .08:0))-(b.cost+(b.side===ch.peekSide&&b.style===ch.peekStyle? .08:0)))[0];
   else best=candidates.sort((a,b)=>(a.cost+(a.clear?0:2))-(b.cost+(b.clear?0:2)))[0]||best;
@@ -1397,7 +1394,7 @@ function* buildVcopEntrySteps(locId, lay, wave, waveIndex, key) {
   const vsc = new THREE.Scene();
   const vref = yield* buildVcopStageSteps(vsc, locId, lay);
   yield;
-  if(!wave?.mechanicalEncounter)buildUpperPosts(vsc,lay);
+  if(!lay.street&&!wave?.mechanicalEncounter)buildUpperPosts(vsc,lay);
   yield;
   vsc.userData.sightGeometry=yield* sightGeometrySteps(vsc);
   // The player's cover is real stage furniture at every rail stop: baked into
@@ -2595,7 +2592,22 @@ function loadWave(wave, opts) {
         const connected=!!wave.arcadeLayout.transitions?.[groupIndex]?.entry&&!landing;
         if(connected&&!stagedMrt(wave.arcadeLayout,groupIndex))startAt=Math.min(startAt,Math.max(1,crew.length-2));
         if(wave.arcadeLayout.street&&scene.userData.upperPosts?.[groupIndex]&&crew.length>=2)startAt=Math.max(2,startAt);
-        stageTeam(crew,scene.userData.upperPosts?.[crew[0].roadGroup],startAt,view);
+        const column=wave.arcadeLayout.street&&wave.arcadeLayout.enemySpots.find(p=>p.scene===groupIndex&&p.natural);
+        if(column&&!shortHold&&crew.length>3)startAt=Math.max(3,startAt);
+        stageTeam(crew,scene.userData.upperPosts?.[groupIndex],startAt,view);
+        if(column){
+          // Keep the shared advance post occupied. A short hold can open
+          // directly with the colonnade defender instead.
+          const active=crew.slice(0,startAt).filter(c=>!c.upperPost);
+          const guard=active.find(c=>Math.hypot(c.x-column.x,c.z-column.z)<.3)
+            ||active.find(c=>shortHold||Math.hypot(c.x-shared.x,c.z-shared.z)>.3);
+          if(guard){
+            Object.assign(guard,{x:column.x,z:column.z,coverX:column.x,coverZ:column.z,
+              peekX:column.peekX,peekZ:column.peekZ,peekSide:column.peekSide,
+              coverGroup:column.group,coverStyle:null,spotGroup:column.group});
+            setCoverMeta(guard);guard.rig?.root.position.set(column.x,0,column.z);
+          }
+        }
         if(connected&&wave.arcadeLayout.nsLine){
           // Keep posts that cannot be reached from the gangway occupied from the start.
           const L=wave.arcadeLayout,stop=L.scenes[groupIndex].advance;
@@ -2678,6 +2690,7 @@ function loadWave(wave, opts) {
     // Barricades stay in the world while the camera turns. Future crews
     // remain hidden until their own turn has finished.
     const firstKind=Math.floor(Math.random()*3);
+    S.impactCovers.push(...(scene.userData.windowRooms||[]));
     for(const ch of S.chars){
       if(!ch.surveyedRoof)continue;
       const post=ch.roofPost=roofPost(ch,wave.vantage.cam);
@@ -2774,6 +2787,7 @@ function loadWave(wave, opts) {
   if ((wave.arcadeLayout || wave.missionLayout) && Array.isArray((wave.arcadeLayout || wave.missionLayout).covers)) {
     for (const c of (wave.arcadeLayout || wave.missionLayout).covers) {
       if (!Number.isFinite(c.x) || !Number.isFinite(c.z)) continue;
+      if(c.natural){losBoxes.push({x:c.x,y:c.y,z:c.z,rot:c.rot,hw:c.hw,hd:c.hw,h:3.3});continue;}
       const wing=wingBox(c);if(wing)losBoxes.push(wing);
       losBoxes.push({ x: c.x, y: c.y || 0, z: c.z, rot: c.rot || 0, ...(c.insertionWall?{hw:1.1,hd:.31,h:c.wallHeight}:VCOP_COVER_BOX[c.kind] || VCOP_COVER_BOX.crates) });
     }
@@ -3253,7 +3267,13 @@ export function enemySeesPlayer(ch) {
   if(ch.pendingRoof||ch.roofEntering||ch.roofSheltered||ch.vcopEntering)return false;
   if(S.wave?.missionLayout?.rooftop&&S.wave.airborne&&!outsideAccess(S.wave.missionLayout,ch))return false;
   if(ch._sightFrame===S.clock)return ch._sight;
-  ch._sightFrame=S.clock;return ch._sight=seesPlayerFrom(enemyEyePoint(ch));
+  ch._sightFrame=S.clock;
+  const scan=streetScan();
+  if(scan){
+    const view=combatView(),head=enemyEyePoint(ch);
+    return ch._sight=visibleSample(scan,view,head);
+  }
+  return ch._sight=seesPlayerFrom(enemyEyePoint(ch));
 }
 function aimContext() {
   return {
@@ -3600,7 +3620,10 @@ function releaseVcopReserve(ch) {
     const side=ch.entryKind==='side'||ch.entryKind==='shop';
     
     const extras=vcopNavExtras();
-    const visible=p=>postInFrame(p)&&seesPlayerFrom({x:p.peekX??p.x,y:p.y+1.45,z:p.peekZ??p.z},combatView()?.position);
+    const visible=p=>{
+      const q={x:p.peekX??p.x,y:p.y+1.5,z:p.peekZ??p.z},scan=streetScan();
+      return postInFrame(p)&&(scan?visibleSample(scan,combatView(),q):seesPlayerFrom(q,combatView()?.position));
+    };
     const rank=new Map(options.map(p=>[p,visible(p)?0:postInFrame(p)?1:2]));
     const closest=()=>options.sort((a,b)=>rank.get(a)-rank.get(b)||rearFirst(ch,depth,a,b)||distance(a)-distance(b)).find(p=>
       rank.get(p)<2&&depth(p)<=depth(origin)+.08&&(!side||lateral(layout,ch.roadGroup,p)*lateral(layout,ch.roadGroup,origin)>0)&&planVcopVaultPath(layout,origin,p,extras)?.length>1);
@@ -6610,6 +6633,8 @@ function traceShot(shot) {
     const blockHit=rayCastBoxes(S.losBoxes||[],shotCam,shot.dir,800);
     if(blockHit)blockT=blockHit.t;
   }
+  const scan=streetScan();
+  if(scan)blockT=Math.min(blockT,scan.shellDistance(shotCam,shot.dir));
   if(S.wave.sgFlight==='TROOF'&&S.accessWalls?.length){
     const wall=rayCastBoxes(S.accessWalls,shotCam,shot.dir,800);
     if(wall)blockT=Math.min(blockT,wall.t);

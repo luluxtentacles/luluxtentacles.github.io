@@ -1,7 +1,7 @@
 import {vcopFloorAt} from '../src/vcop-nav.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {reliefPlan,updateRelief} from '../src/sniper-relief.js';
+import {reliefPlan,updateRelief,roofPost} from '../src/sniper-relief.js';
 import {streets} from '../orchard/districts.js';
 import {frames} from '../orchard/blocks.js?v=sv200';
 import {fillStreet} from '../orchard/street-layout.js';
@@ -9,6 +9,11 @@ for(const [key,b] of Object.entries(streets))test(key+' street turns, cover and 
  const f=frames(b);
  const L=fillStreet({scenes:[],areas:[],transitions:[],enemySpots:[],covers:[],civSpots:[]},b);
  assert.equal(L.scenes.length,9);
+ if(key==='haji')assert.ok(L.covers.filter(c=>c.natural).length>=6);
+ if(key==='purvis'){
+  assert.equal(L.scenes.filter(s=>s.upper?.balcony).length,4);
+  assert.ok(L.scenes.filter(s=>s.upper?.y>7).length>=7);
+ }
  assert.equal(L.transitions.filter(t=>!t.straight).length,2);
  assert.equal(L.civSpots.length,18);
  for(const [i,s] of f.entries()){
@@ -19,7 +24,8 @@ for(const [key,b] of Object.entries(streets))test(key+' street turns, cover and 
    if(i%3===2)assert.ok(Math.abs(s.dx*f[i+1].dx+s.dz*f[i+1].dz)<.96);
   }
   const covers=L.covers.filter(c=>c.scene===i);
-  assert.ok(covers.some(c=>c.stack)&&covers.some(c=>c.shared));
+  assert.ok(covers.some(c=>c.shared));
+  assert.ok(covers.every(c=>!c.natural||c.stack));
   for(const c of L.civSpots.filter(c=>c.scene===i)){
    const a=c.escape.at(-1),o=s.at(0,0);
    assert.ok((a.x-o.x)*s.dx+(a.z-o.z)*s.dz<0);
@@ -37,6 +43,13 @@ for(const key of ['river','point'])test(key+' shows only the current roof and en
  for(const [x,y,z] of sweep.stages.flatMap(s=>s.spots))assert.ok(Math.hypot(x,y-cam.y,z)<=200);
  const wave={mode:'sniper',ionSweep:true,vantage:{cam},chars:[],sweep:sweep.stages,sweepCast:[{isTarget:true,role:'enemy'}]};
  const relief=reliefPlan(wave);
+ for(const c of relief.actors){
+  if(c.opening)continue;
+  assert.ok(c.rim);
+  const fixed=roofPost(c,cam),moved=roofPost(c,{x:12,y:3,z:4});
+  assert.deepEqual(fixed,moved);
+  assert.ok(Math.abs(Math.hypot(c.rim.nx,c.rim.nz)-1)<.001);
+ }
  assert.equal(relief.actors.filter(a=>a.sniperChief).length,1);
  const S={phase:'playing',wave,relief,baseCam:cam,baseLook:{x:0,y:0,z:-100},timeLeft:100,timeMax:145,chars:relief.actors.map(a=>({...a,pendingRoof:true,rig:{root:{visible:false}}}))};
  for(let j=0;j<3;j++){

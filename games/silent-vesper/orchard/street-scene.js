@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {streetView} from './sky.js?v=sv177';
-import {interior,roofTrim,displayCounter} from './facade.js?v=sv200';
+import {interior,roofTrim,displayCounter} from './facade.js?v=sv201';
 import {fieldCover} from './field.js?v=flight1';
 
 export function* buildDistrict(scene,L){
@@ -16,7 +16,7 @@ export function* buildDistrict(scene,L){
   const g=new T.Group(),m=fieldCover(kinds[i%3],1.72,11.9);
   m.position.z=2.15;g.add(m);cfg.label=['sandbags','supply cases','HESCO'][i%3];cfg.cameraKind='barricade';return g;
  };
- data.impactCovers=L.fronts.map(h=>interior(scene,h.p,h.w,!h.y,h.scene));
+ data.impactCovers=L.fronts.map(h=>interior(scene,h.p,h.w,!h.y,h.scene,h.h,h.balcony));
  for(const [i,sc] of L.scenes.entries()){
   const u=sc.upper;if(!u)continue;
   data.upperPosts[i]={lanes:[new T.Vector3(u.x,u.y,u.z)],boxes:[],style:0,side:u.side};
@@ -27,9 +27,11 @@ export function* buildDistrict(scene,L){
  }
  const shadow=new T.MeshBasicMaterial({color:0x172120,transparent:true,opacity:.21,depthWrite:false});
  for(const c of L.covers){
+  if(c.natural)continue;
   const w=c.shop?2.2:c.stack?1.06:1.46;
   const m=c.shop?displayCounter(w,c.scene):fieldCover(kinds[(c.slot+c.scene)%3],w,11.9);
   if(c.stack){const tier=m.clone();tier.position.y=.95;m.add(tier);m.scale.y=1.1}
+  m.name="cover-"+c.scene+"-"+c.slot;
   m.position.set(c.x,c.y,c.z);m.rotation.y=c.rot;scene.add(m);data.impactCovers.push(m);
   const base=new T.Mesh(new T.PlaneGeometry(w+.17,1),shadow);
   base.rotation.x=-Math.PI/2;base.position.y=.035;m.add(base);
