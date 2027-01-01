@@ -46,7 +46,24 @@ function paint(w,h,fn){
 
 export function* buildBay(scene,L){
  scene.fog=new T.FogExp2(0xbcd7df,.0035);
- scene.background=null;scene.userData.renderBay=renderBay;
+ scene.background=null;
+ // This route renders SGWorld in a second canvas. Share the streamed geometry
+ // in rail coordinates for visibility tests without drawing a second city.
+ const shell=scene.userData.streetShell=new T.Group(),copies=new Map();
+ const inverse=new T.Matrix4().makeRotationFromQuaternion(rot.clone().invert()).multiply(new T.Matrix4().makeTranslation(-origin.x,-origin.y,-origin.z));
+ scene.userData.renderBay=cam=>{
+  renderBay(cam);
+  const present=new Set();
+  window.__open.stream.group.traverseVisible(o=>{
+   if(!o.isMesh||!o.geometry.attributes.aDim&&!o.geometry.attributes.aX)return;
+   present.add(o);
+   if(copies.has(o))return;
+   const m=new T.Mesh(o.geometry,o.material);m.matrixAutoUpdate=false;m.matrix.multiplyMatrices(inverse,o.matrixWorld);
+   copies.set(o,m);shell.add(m);scene.userData.shellRevision=(scene.userData.shellRevision||0)+1;
+  });
+  for(const [o,m] of copies)if(!present.has(o)){shell.remove(m);copies.delete(o);scene.userData.shellRevision++}
+ };
+ scene.userData.impactCovers=[];
  scene.add(new T.HemisphereLight(0xfff9ee,0xc2dae9,1.7));
  const sun=new T.DirectionalLight(0xffe6be,1.9);sun.position.set(-70,90,35);scene.add(sun);
  const o=new T.Object3D();
@@ -77,6 +94,7 @@ export function* buildBay(scene,L){
    beam.position.x=c.x;beam.position.z+=c.z;
   }
   g.position.set(c.x,c.y,c.z);g.rotation.y=c.rot;scene.add(g);
+  scene.userData.impactCovers.push(g);
   if(c.shared){g.userData.sharedCounter=true;scene.userData.sharedCounters[c.scene]=g}
   shade(c.x,c.z,3.7,2.4);
  }

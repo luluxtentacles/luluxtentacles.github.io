@@ -1,4 +1,4 @@
-import {scanScene,visibleSample,encounterFov} from './peek-scan.js?v=sv201';
+import {scanScene,visibleSample,encounterFov} from './peek-scan.js?v=sv203';
 import {stageCommander,fitVcopProtection,strikeVcop} from './ion-command.js?v=sv193';
 import {driveTraffic} from './road-traffic.js?v=sv194';
 import {shotLimit,countShot,commanderHit,breakBossPlate,fitHelmet} from './fire-cycle.js?v=sv193';
@@ -6,7 +6,7 @@ import {ammoCover} from './ammo-cover.js?v=sv186';
 import {alertDefender,reverseConnector,entryDepth,approaches,rearFirst,assignRearPosts} from './entry-path.js?v=sv191';
 import {fleetVehicle} from './sg-cars.js?v=sv198';
 import {dress} from './fabric.js?v=sv182';
-import {ensureSniperBoss,roofPost,reliefPlan,updateRelief,meetBroker,stepMeeting,nextMeeting} from './sniper-relief.js?v=sv202';
+import {ensureSniperBoss,roofPost,reliefPlan,updateRelief,meetBroker,stepMeeting,nextMeeting} from './sniper-relief.js?v=sv203';
 import {assignPedestrians,fadePedestrian,stepPedestrian,pavementEscape} from './pedestrians.js?v=sv200';
 import {stageOpeningCover,stepOpeningHold} from './opening-cover.js?v=sv133';
 import {rivals,rivalAction,warningRGB} from './battle.js?v=sv112';
@@ -397,7 +397,7 @@ function peekScreenCost(ch, x, z) {
 
 function streetScan(){
   const L=S.wave?.arcadeLayout;
-  if(!L?.street||!scene?.userData.streetShell)return null;
+  if(!L?.bay||!scene?.userData.streetShell)return null;
   const data=scene.userData,key=[S.road?.idx,S.road?.advancedAt,data.shellRevision].join('/');
   if(key!==data.scanKey){
     data.scanKey=key;
@@ -1448,7 +1448,7 @@ function* buildVcopEntrySteps(locId, lay, wave, waveIndex, key) {
       }
       const fx = sc.look.x - sc.cam.x, fz = sc.look.z - sc.cam.z;
       const fl = Math.hypot(fx, fz) || 1;
-      navObstacles.push({
+      if(!sc.column)navObstacles.push({
         x: sc.cam.x + (fx / fl) * 2.15,
         z: sc.cam.z + (fz / fl) * 2.15,
         rot: Math.atan2(fx / fl, fz / fl), hw: hb[0], hd: hb[1], y:sc.cam.y-1.62, vaultTop:cfg.kind==='lowbarricade'?.98:undefined,
@@ -2131,7 +2131,7 @@ function setupPlayerCover(wave, areaMode) {
   if (areaMode === 'vcop' && !wave.mechanicalEncounter && bindVcopPlayerCover(S.road ? S.road.idx : 0)) return;
   if (areaMode === 'chase') S.peekSide = 1;
   S.peekKind = cfg.cameraKind || 'barricade';
-  S.playerCoverLabel = (wave.ionSweep||wave.watch==='gallery')?'roof parapet':cfg.label;
+  S.playerCoverLabel = wave.riverEvent?'terrace rail':(wave.ionSweep||wave.watch==='gallery')?'roof parapet':cfg.label;
   if(wave.sweepPeekSide)S.peekSide=wave.sweepPeekSide;
   S.playerCover = (wave.ionSweep||wave.watch==='gallery')?glasshouse.parapet():buildPlayerCoverGroup(cfg,!!wave.forwardChase);
   prepareCoverFade(S.playerCover);
@@ -2693,7 +2693,7 @@ function loadWave(wave, opts) {
     const firstKind=Math.floor(Math.random()*3);
     S.impactCovers.push(...(scene.userData.windowRooms||[]));
     for(const ch of S.chars){
-      if(!ch.surveyedRoof)continue;
+      if(!ch.surveyedRoof||ch.suiteGuest)continue;
       const post=ch.roofPost=roofPost(ch,wave.vantage.cam);
       if(ch.opening){
         losBoxes.push({x:ch.x,y:ch.y,z:ch.z,rot:post.yaw,hw:post.width/2,hd:.04,h:post.height});continue;
@@ -2869,6 +2869,7 @@ function loadWave(wave, opts) {
   S.waveRescued = false;
   S.waveRescues = 0;
   S.waveBombs = 0;
+  if(wave.riverEvent)wave.hostageCount=0;
   S.hostageT = wave.hostageCount ? (wave.hostageTime || 32) : 0;
   S.hostageWarned = false;
   // the stage clock is continuous across waves: only a fresh stage resets it
@@ -3607,7 +3608,16 @@ function releaseVcopReserve(ch) {
   const layout=S.wave.arcadeLayout;
   const depth=entryDepth(S.baseCam,S.baseLook);
   if(ch.entryKind==='balcony'&&depth(layout.scenes[ch.roadGroup].balcony.lane)>depth({x:ch.entryX,z:ch.entryZ})+.08)ch.entryKind='back';
-  if(ch.entryKind==='balcony'){
+  const drop=layout.street&&layout.scenes[ch.roadGroup].drop;
+  const scanner=drop&&streetScan();
+  const freeDrop=drop&&!ch.vest&&!ch.shotgunner&&!ch.rocketTrooper&&scanner&&
+    !S.chars.some(c=>c.roadGroup===ch.roadGroup&&c.fromLedge)&&
+    [1.36,1.61].every(y=>visibleSample(scanner,combatView(),{x:drop.x,y,z:drop.z}))&&
+    !scanner(new THREE.Vector3(drop.x,drop.top,drop.z),new THREE.Vector3(drop.x,.2,drop.z));
+  if(freeDrop){
+    Object.assign(ch,{entryKind:'rappel',fromLedge:drop,entryX:drop.x,entryZ:drop.z,entryY:drop.top,
+     coverX:drop.x,coverZ:drop.z,coverY:0,peekX:drop.x,peekZ:drop.z,hasCover:true,coverGroup:'vc-barrier'});
+  }else if(ch.entryKind==='balcony'){
     const {lane}=layout.scenes[ch.roadGroup].balcony;
     Object.assign(ch,{upperPost:{lanes:[lane]},laneIndex:0,coverX:lane.x,coverY:lane.y,coverZ:lane.z,
       peekX:lane.x,peekZ:lane.z,coverStyle:'vc-barrier',coverGroup:'vc-barrier',tactic:'sentry'});
@@ -3743,7 +3753,13 @@ function releaseVcopReserve(ch) {
     ch.rappel={x:ch.coverX+Math.sin(yaw)*offset,z:ch.coverZ+Math.cos(yaw)*offset,
       yaw,floor:ch.coverY||0,start:ch.entryY,elapsed:0,duration:ch.runDur,progress:0,landing:0};
     ch.x=ch.coverX;ch.z=ch.coverZ;
-    spawnVcopHeli(ch);
+    if(ch.fromLedge){
+      // Anchor the return segment to the eave and the free end to the street.
+      const a=ch.fromLedge.edge,b=ch.rappel;
+      const points=[new THREE.Vector3(a.x,a.y,a.z),new THREE.Vector3(b.x,b.start+.2,b.z),new THREE.Vector3(b.x,b.floor,b.z)];
+      const rope=new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({color:0x373025}));
+      S.crowdGroup.add(rope);ch.line=rope;
+    }else spawnVcopHeli(ch);
   }
   return true;
 }
@@ -3949,7 +3965,10 @@ function stepAreaMode(dt) {
         if(ch.runT<=0){
           ch.rappel=null;ch.vcopEntering=false;ch.sceneReady=true;
           ch.x=ch.coverX;ch.z=ch.coverZ;ch.y=r.floor;ch.coverK=.5;
-          if(ch.shotgunner){ch.hasCover=false;ch.coverK=0;ch.coverState='exposed';ch.rushWait=0;}
+          if(ch.fromLedge){
+            ch.hasCover=false;ch.popCycle=false;ch.coverK=0;ch.coverState='exposed';ch.popUp=true;
+            ch.hidden=false;ch.aimWait=.55;ch.relocateT=1.5;
+          }else if(ch.shotgunner){ch.hasCover=false;ch.coverK=0;ch.coverState='exposed';ch.rushWait=0;}
           else duckIntoCover(ch,.22+Math.random()*.18);
         }
         continue;
@@ -4447,7 +4466,7 @@ function beginWaveGunfire() {
   if (!S.wave || S.wave.mode !== 'sniper') return;
   S.sniperAwake = true;
   S.sniperRetaliateAt=S.clock+3+Math.random()*2;
-  if(S.chars.some(c=>c.role==='contract'&&!c.down&&!c.escaped)){S.contractLeaveT=CONTRACT_LEAVE_TIME;for(const c of S.chars)if(c.role==='contract'&&!c.down&&!c.escaped)shelterContract(c);}
+  if(!S.wave?.riverEvent&&S.chars.some(c=>c.role==='contract'&&!c.down&&!c.escaped)){S.contractLeaveT=CONTRACT_LEAVE_TIME;for(const c of S.chars)if(c.role==='contract'&&!c.down&&!c.escaped)shelterContract(c);}
   for (const ch of S.chars) {
     if (!ch.isTarget || ch.down || ch.escaped || ch.role === 'contract' || ch.role === 'boss') continue;
     const habit=sniperHabit(ch);
@@ -6270,7 +6289,7 @@ function aimLineHitsPerson(ch) {
 function updateContractMarkDwell(dt) {
   if(S.rail||S.road?.moving)return;
   for(const ch of S.chars){
-    if(ch.role!=='contract'||ch.down||ch.escaped||ch.markRevealed)continue;
+    if(ch.pendingRoof||ch.role!=='contract'||ch.down||ch.escaped||ch.markRevealed)continue;
     const on=S.phase==='playing'&&(markProximity(CAM_V,S.dir,ch,.34)||aimLineHitsPerson(ch));
     ch.markT=on?(ch.markT||0)+dt:0;
     if(ch.markT>=.65)ch.markRevealed=true;
@@ -6440,7 +6459,9 @@ function finishWaveIfClear() {
 }
 
 const pendingHostageEscapes=new Set();
-function freeLinkedHostage(h){if(h.down||h.escaped||h.escaping||pendingHostageEscapes.has(h))return;h.holderId=null;h.hostageCrouch=0;h.pose='run';h.escaping=false;pendingHostageEscapes.add(h);}
+function freeLinkedHostage(h){
+ if(h.suiteGuest){h.holderId=null;h.hostageCrouch=1;h.pose='stand';return;}
+ if(h.down||h.escaped||h.escaping||pendingHostageEscapes.has(h))return;h.holderId=null;h.hostageCrouch=0;h.pose='run';h.escaping=false;pendingHostageEscapes.add(h);}
 function pumpHostageEscapes(){const h=pendingHostageEscapes.values().next().value;if(!h)return;pendingHostageEscapes.delete(h);if(h.down||h.escaped)return;
  const plan=civilianEscapePlan(h,CAM_V.x,CAM_V.z);if(plan.path&&plan.path.length>=2&&plan.mode!=='platform'){h.escaping=true;h.escapeSpeed=4.1;h.escapePath=pathMove(plan.path,1);h.escapePath.dur=h.escapePath.len/h.escapeSpeed;const last=plan.path.at(-1);h.escapeX=last.x;h.escapeZ=last.z;}
  else{h.pose='stand';h.activity='look';h.escaping=false;}
@@ -7696,6 +7717,10 @@ function renderTargets() {
     return;
   }
   if(S.reliefTitle&&!S.relief.street){
+    if(wave.riverEvent&&S.relief.index>0){
+      ui.contractLine.textContent=S.reliefTitle+' · '+(S.relief.index===1?'Contract · unarmed contact':S.waveRescued?'Hostage safe':'Hostage · captor headshot only');
+      return;
+    }
     ui.contractLine.textContent=S.reliefTitle+' · '+(S.relief.stages[S.relief.index]?.lanes?'SUV reinforcements':'Rooftop reinforcements');
     return;
   }
@@ -8701,6 +8726,7 @@ function update(dt) {
 
   for(const h of S.chars.filter(c=>c.holderId&&!c.down&&!c.escaped&&!c.escaping)){
     const holder=S.chars.find(c=>c.id===h.holderId);
+    if(h.pendingRoof)continue;
     if(holder&&!holder.down&&!holder.escaped){poseHostageGrip(holder.rig,h.rig);}
     else if(holder){freeLinkedHostage(h);}
   }
@@ -9513,7 +9539,7 @@ function drawFx() {
 
     }
     for (const ch of S.chars) {
-      if (ch.role !== 'contract' || ch.down || ch.escaped) continue;
+      if (ch.pendingRoof || ch.role !== 'contract' || ch.down || ch.escaped) continue;
       if (!ch.markRevealed) continue;
       const hy = (ch.y || 0) + ch.height + 0.04;
       const rp = charHitXZ(ch);
@@ -9538,7 +9564,7 @@ function drawFx() {
       }
     }
     for (const ch of S.chars) {
-      if (ch.role !== 'hostage' || ch.down || ch.escaped) continue;
+      if (ch.pendingRoof || ch.role !== 'hostage' || ch.down || ch.escaped) continue;
       const hy = (ch.y || 0) + ch.height + 0.18;
       const rp = charHitXZ(ch);
       let shown = false;

@@ -13,6 +13,9 @@ export function* buildDistrict(scene,L){
  const sun=new T.DirectionalLight(0xffe6be,1.9);sun.position.set(-70,90,35);scene.add(sun);
  const kinds=['bags','cases','hesco'];
  data.fieldStart=(i,cfg)=>{
+  if(L.scenes[i].column){
+   cfg.label='arcade column';cfg.cameraKind='pillar';return new T.Group();
+  }
   const g=new T.Group(),m=fieldCover(kinds[i%3],1.72,11.9);
   m.position.z=2.15;g.add(m);cfg.label=['sandbags','supply cases','HESCO'][i%3];cfg.cameraKind='barricade';return g;
  };
@@ -21,8 +24,8 @@ export function* buildDistrict(scene,L){
   const u=sc.upper;if(!u)continue;
   data.upperPosts[i]={lanes:[new T.Vector3(u.x,u.y,u.z)],boxes:[],style:0,side:u.side};
   if(u.roof){
-   const m=roofTrim({width:3.8,height:.93});
-   m.rotation.y=u.yaw;m.position.set(u.x+.43*Math.sin(u.yaw),u.y,u.z+.43*Math.cos(u.yaw));scene.add(m);data.impactCovers.push(m);
+   const m=roofTrim({width:1.8,height:.85});
+   m.rotation.y=u.yaw;m.position.set(u.x+.43*Math.sin(u.yaw),u.y-.23,u.z+.43*Math.cos(u.yaw));scene.add(m);data.impactCovers.push(m);
   }
  }
  const shadow=new T.MeshBasicMaterial({color:0x172120,transparent:true,opacity:.21,depthWrite:false});

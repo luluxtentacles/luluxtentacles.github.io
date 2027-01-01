@@ -3,7 +3,7 @@ import {blocks} from './blocks.js?v=sv200';
 export const streets=blocks;
 const q=new URLSearchParams(globalThis.location?.search);
 export const street=q.get('section')==='bay'?streets[q.get('route')]:null;
-const origin=q.get('sweep')==='point'?[-891.2,178,731.8]:[-917.48,178,719.96];
+const origin=q.get('sweep')==='point'?[-891.2,178,731.8]:[-918,85,718.5];
 // Endpoints are edges of the streamed SGWorld triangles, in metres.
 // Offset into the same face along its tangent. Never orient trim to the camera.
 function edge(a,b){
@@ -34,4 +34,4 @@ const south=[
  sector('Chinatown Point',[3,6.52,10.04].map(d=>point(d,123.6,.36)),true)
 ];
 export const sweep=q.get('section')==='ion'&&q.get('roof')==='1'?
- ({river:{peekSide:1,name:'River Watch',origin,stages:north},point:{name:'Chinatown Heights',origin,stages:south}}[q.get('sweep')]||null):null;
+ ({river:{riverEvent:true,peekSide:1,name:'River Watch',origin,stages:north},point:{name:'Chinatown Heights',origin,stages:south}}[q.get('sweep')]||null):null;

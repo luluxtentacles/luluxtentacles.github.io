@@ -87,7 +87,7 @@ export function roofPost(c,cam){
  }
  if(c.opening){
   const {nx,nz,w}=c.opening;
-  const x=c.x-.16*nz,z=c.z+.16*nx;
+  const x=c.x-.42*nz,z=c.z+.42*nx;
   return {x,z,tall:false,side:1,width:w,height:1.02,peekX:x,peekZ:z,yaw:Math.atan2(nz,-nx)};
  }
  const dx=cam.x-c.x,dz=cam.z-c.z,d=Math.hypot(dx,dz)||1;
@@ -125,6 +125,17 @@ export function reliefPlan(wave){
  if(wave.sweep)promote(actors.at(-1));
  else if(wave.ionSweep)for(const [j,s] of stages.entries())promote(actors.filter(c=>c.relief===j).at(-1));
  if(stages===gallery||stages===road)promote(actors.at(-1));
+ // Keep assignments identical between rig warm-up and mission activation.
+ if(wave.riverEvent){
+  const {guest,client,contract,holder,low}=wave.riverEvent;
+  const mark=actors[3+contract],guard=actors[6+holder];
+  Object.assign(mark,{role:'contract',cast:client.cast,height:client.height,name:'Terrace contact',
+   weapon:null,sniper:false,armourClass:null,terraceMark:true});
+  Object.assign(guard,{captor:true,holdingHostage:true,shieldId:'suite-guest'});
+  actors.push({...guard,id:guard.shieldId,tag:11000,name:'Office hostage',cast:guest.cast,height:guest.height,
+   holderId:guard.id,holdingHostage:false,shieldId:null,captor:false,role:'hostage',suiteGuest:true,
+   isTarget:false,weapon:null,sniper:false,armourClass:null,hostageCrouch:low?.52:.29});
+ }
  return {actors,stages,index:-1,t:0,street:stages===road,roofs:!!wave.ionSweep||stages===gallery};
 }
 const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
@@ -147,7 +158,11 @@ export function updateRelief(S,dt,spawnHeli,lead,fleetVehicle){
   r.crew=S.chars.filter(c=>c.relief===r.index);
   const stage=r.stages[r.index];
   S.reliefTitle=stage.title;
+  if(S.wave?.riverEvent&&r.index===2){S.wave.hostageCount=1;S.hostageT=45;}
   S.roundCallout={text:stage.lanes?'BACKUP':'ROOFTOP',kicker:r.street?'INCOMING':S.wave?.sweep&&r.index===0?'FIRST CONTACT':'SECTOR CLEAR',sub:stage.title+(r.index===r.stages.length-1&&(r.roofs||r.street)?' · SNIPER COMMANDER':''),t:0,life:1.65};
+  if(S.wave?.riverEvent&&r.index>0)Object.assign(S.roundCallout,r.index===1?
+   {text:'CONTRACT',sub:'Identify the unarmed terrace contact'}:
+   {text:'HOSTAGE',sub:'Spare the hostage · captor headshot only'});
   S.timeLeft=Math.min(S.timeMax*2,S.timeLeft+18);
   if(stage.lanes){
    r.alert=0;
@@ -188,6 +203,14 @@ export function updateRelief(S,dt,spawnHeli,lead,fleetVehicle){
    c.aimSlot=false;c.aimWait=1;c.aimT=c.aimAgain=lead;
    if(r.roofs){
     const post=c.roofPost||roofPost(c,S.baseCam);
+    if(c.captor||c.suiteGuest||c.terraceMark){
+     const gap=c.captor?.32:0;
+     const px=post.x-gap*(c.opening?.nz||0),pz=post.z+gap*(c.opening?.nx||0);
+     Object.assign(c,{x:px,y,z:pz,coverX:px,coverY:y,coverZ:pz,homeX:px,homeZ:pz,
+      peekX:px,peekZ:pz,roofPost:post,roofEntering:false,deployed:true,hidden:false,
+      popCycle:false,popUp:true,hasCover:false,coverState:'exposed',coverK:0,aimWait:1.8});
+     continue;
+    }
     Object.assign(c,{x:post.x,y,z:post.z,coverX:post.x,coverY:y,coverZ:post.z,
      peekX:post.peekX,peekZ:post.peekZ,roofPost:post,coverStyle:'barrier',coverTop:post.height,hasCover:true,
      popCycle:true,coverState:'cover',coverK:1,popUp:false,hidden:true,reactT:0,

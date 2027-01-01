@@ -1,10 +1,10 @@
-import {architecturePosts} from './architecture-posts.js?v=sv201';
+import {architecturePosts,streetAnchors} from './architecture-posts.js?v=sv203';
 import {blocks,frames} from './blocks.js?v=sv200';
 import {samples} from './storefronts.js?v=sv200';
 
 export function fillStreet(L,b){
  const [x0,z0]=b.points[0],xs=b.points.map(p=>p[0]-x0),zs=b.points.map(p=>p[1]-z0);
- const key=Object.keys(blocks).find(k=>blocks[k]===b),survey=samples[key];
+ const key=Object.keys(blocks).find(k=>blocks[k]===b||blocks[k].name===b.name),survey=samples[key];
  Object.assign(L,{street:b,name:b.name,fronts:[],bounds:{xMin:Math.min(...xs)-15,xMax:Math.max(...xs)+15,zMin:Math.min(...zs)-15,zMax:Math.max(...zs)+15}});
  L.zNear=L.bounds.zMax;L.zFar=L.bounds.zMin;
  for(const [i,f] of frames(b).entries()){
@@ -41,7 +41,8 @@ export function fillStreet(L,b){
   const posts=[[side*1.35,6.55],[-side*w,Math.max(9.05,depth*.55)],[side*w*.86,depth*.79],[-side*w*.45,depth]];
   if(sc.advance)posts.push([-side*(w+.75),depth*.87],[side*(w+.78),depth]);
   posts.forEach(([u,d],j)=>{
-   const door=j===3&&span>16&&doors.at(-1);
+   const occludedShop=key==='haji'&&i<2||key==='chinatown'&&[1,6].includes(i);
+   const door=!occludedShop&&j===3&&span>16&&doors.at(-1);
    const natural=!!column&&j===1;
    if(natural){u=column.u;d=column.d;const k=u<0?0:1;sc.clearance[k]=Math.max(sc.clearance[k],Math.abs(u)+.85)}
    const stack=natural||(!door&&!column&&j===1&&span>22&&!doors.length),shared=j===0,group=stack?'vc-pillar':'vc-barrier';
@@ -51,6 +52,7 @@ export function fillStreet(L,b){
    L.covers.push({...c,natural,hw:natural?column.w/2:undefined,scene:i,slot:j,shop:!!door,rot:door?door.p.yaw:yaw,stack,shared,kind:stack?'pillar':'barrier',group});
    L.enemySpots.push({...p,natural,scene:i,shop:!!door,id:'street-'+i+'-'+j,faceY:Math.atan2(sc.cam.x-p.x,sc.cam.z-p.z),peekSide:-Math.sign(u),peekX:peek.x,peekZ:peek.z,shared,group,place:name});
   });
+  streetAnchors(key,i,f,sc);
   if(i<8)L.transitions.push({from:i,to:i+1,kind:'walk',label:b.stages[Math.floor((i+1)/3)],straight:i%3!==2,exit:at(0,span*.68),corner:at(0,span),entry:at(0,span),y0:0,y1:0,route:[at(0,span*.68,1.62),at(0,span-.6,1.62)]});
  }
  L.spots=L.enemySpots.concat(L.civSpots);L.railCtrl=L.transitions.map(t=>t.corner);

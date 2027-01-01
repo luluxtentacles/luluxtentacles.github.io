@@ -11,7 +11,7 @@ for(const [key,b] of Object.entries(streets))test(key+' street turns, cover and 
  assert.equal(L.scenes.length,9);
  if(key==='haji')assert.ok(L.covers.filter(c=>c.natural).length>=6);
  if(key==='purvis'){
-  assert.equal(L.scenes.filter(s=>s.upper?.balcony).length,4);
+  assert.equal(L.scenes.filter(s=>s.upper?.balcony).length,5);
   assert.ok(L.scenes.filter(s=>s.upper?.y>7).length>=7);
  }
  assert.equal(L.transitions.filter(t=>!t.straight).length,2);
@@ -79,6 +79,36 @@ test('Every upper facade has recessed bays and solid spandrels independent of en
     eye.y=b.sill-.01;
     assert.ok(Math.abs(wallDistance([f],[0,0,0],eye,dir)-2)<1e-6);
    }
+  }
+ }
+});
+
+test('River contract and hostage variants stay on their own floors until activated',async()=>{
+ globalThis.location={search:'?section=ion&roof=1&sweep=river'};
+ const {sweep}=await import('../orchard/districts.js?test=river');
+ assert.equal(sweep.origin[1],85);
+ const cam={x:0,y:1.75,z:0},guest={height:1.72,cast:{id:1}};
+ for(const contract of [0,1,2])for(const holder of [0,1])for(const low of [true,false]){
+  const wave={mode:'sniper',ionSweep:true,vantage:{cam},chars:[],sweep:sweep.stages,
+    sweepCast:[{isTarget:true,role:'enemy'}],riverEvent:{contract,holder,low,guest,client:guest}};
+  const relief=reliefPlan(wave);
+  const chars=relief.actors.map(a=>({...a,pendingRoof:true,rig:{root:{visible:false}}}));
+  const state={chars,wave,relief,baseCam:cam,baseLook:{x:0,y:0,z:-80},phase:'playing',timeLeft:120,timeMax:145};
+  for(let j=0;j<3;j++){
+   for(let i=0;i<70;i++)updateRelief(state,.05,null,1);
+   const active=chars.filter(c=>!c.pendingRoof&&!c.down);
+   assert.equal(active.length,j===2?4:3);
+   assert.ok(active.every(c=>c.y===sweep.stages[j].spots[c.slot][1]));
+   assert.equal(active.some(c=>c.terraceMark&&c.slot===contract),j===1);
+   if(j===2){
+    const captive=active.find(c=>c.suiteGuest),guard=active.find(c=>c.captor);
+    assert.equal(guard.slot,holder);
+    assert.equal(captive.holderId,guard.id);
+    assert.equal(guard.shieldId,captive.id);
+    assert.equal(captive.isTarget,false);
+    assert.ok(Math.hypot(captive.x-guard.x,captive.z-guard.z)>.3);
+   }
+   active.forEach(c=>c.down=true);
   }
  }
 });

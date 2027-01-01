@@ -52,6 +52,15 @@ export function buildSuites(scene,sweep){
    for(let i=0;i<3;i++)box('metal',0x313c40,-side*w*.3,.5+i*.44,-depth+.55,.46,.035,.025);
   }
  }
+ // The River terrace slab meets the tower face along the measured
+ // (-917.29,719.98) to (-940.32,700.98) edge. Keep it below the camera.
+ if(sweep.riverEvent){
+  const deck=new T.Mesh(cube,fixture(0x898984,'wall'));
+  deck.rotation.y=Math.atan2(-23.03,-19);
+  deck.scale.set(4.2,.22,2.32);
+  deck.position.set(.18,-.11,-.19);
+  scene.add(deck);
+ }
  const solids=[];
  function batch(material,items){
   const mesh=new T.InstancedMesh(cube,material,items.length);

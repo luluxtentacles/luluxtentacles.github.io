@@ -11,19 +11,30 @@ function shell(o,cam){
  const id=key.join(',');
  if(map.has(id))return map.get(id);
  const centre=new T.Vector3(key[0]*16,cam.y,key[1]*16).applyMatrix4(o.matrixWorld.clone().invert());
- const indices=[],src=g.index.array;
+ const bins=new Map(),src=g.index.array;
  for(let i=0;i<src.length;i+=3){
   const u=src[i],v=src[i+1],w=src[i+2];
   if(Math.min(a.getY(u),a.getY(v),a.getY(w))>14)continue;
   const x=a.getX(u),z=a.getZ(u);
   if(Math.min(x,a.getX(v),a.getX(w))>centre.x+55||Math.max(x,a.getX(v),a.getX(w))<centre.x-55||
      Math.min(z,a.getZ(v),a.getZ(w))>centre.z+55||Math.max(z,a.getZ(v),a.getZ(w))<centre.z-55)continue;
-  indices.push(u,v,w);
+  const bin=Math.floor((x+a.getX(v)+a.getX(w))/18)*65536+Math.floor((z+a.getZ(v)+a.getZ(w))/18);
+  if(!bins.has(bin))bins.set(bin,[]);
+  bins.get(bin).push(u,v,w);
  }
- const cut=new T.BufferGeometry();cut.setAttribute('position',a);cut.setIndex(indices);
- const mesh=new T.Mesh(cut,new T.MeshBasicMaterial({side:T.DoubleSide}));
- mesh.matrixWorld.copy(o.matrixWorld);mesh.name='SGWorld shell';
- map.set(id,mesh);return mesh;
+ // Native vertex buffers span whole blocks. Use the bounds of each
+ // indexed subset, and retain the parent transform on detached test meshes.
+ const pieces=[],material=new T.MeshBasicMaterial({side:T.DoubleSide}),pt=new T.Vector3();
+ for(const indices of bins.values()){
+  const cut=new T.BufferGeometry();cut.setAttribute('position',a);cut.setIndex(indices);
+  const bounds=cut.boundingBox=new T.Box3();
+  for(const i of indices)bounds.expandByPoint(pt.fromBufferAttribute(a,i));
+  cut.boundingSphere=bounds.getBoundingSphere(new T.Sphere());
+  const m=new T.Mesh(cut,material);
+  m.matrixAutoUpdate=false;m.matrix.copy(o.matrixWorld);m.matrixWorld.copy(o.matrixWorld);
+  m.name='SGWorld shell';pieces.push(m);
+ }
+ map.set(id,pieces);return pieces;
 }
 export function scanScene(scene,cam){
  const ray=new T.Raycaster(),list=[];
@@ -39,7 +50,7 @@ export function scanScene(scene,cam){
  if(native){
   native.updateWorldMatrix(true,true);
   native.traverseVisible(o=>{
-   if(o.isMesh&&o.geometry?.attributes.aDim&&o.geometry.index)add(shell(o,cam));
+   if(o.isMesh&&(o.geometry?.attributes.aDim||o.geometry?.attributes.aX)&&o.geometry.index)shell(o,cam).forEach(add);
   });
  }
  const cast=(origin,point)=>{
