@@ -146,3 +146,16 @@ export function ammoCover(length=2.2,kind=Math.floor(Math.random()*3)){
  });
  return group;
 }
+
+export function fieldBarrier(post,kind){
+      const tier=ammoCover(post.width,kind);
+      const wall=new T.Group();wall.add(tier);
+      if(post.tall){
+        const upper=tier.clone(),box=new T.Box3().setFromObject(tier);
+        upper.position.y=box.max.y-box.min.y-.018;wall.add(upper);
+      }
+      const bounds=new T.Box3().setFromObject(wall);
+      wall.scale.y=post.height/(bounds.max.y-bounds.min.y);
+      wall.position.y=-bounds.min.y*wall.scale.y;
+      return wall;
+}

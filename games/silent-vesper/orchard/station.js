@@ -6,7 +6,7 @@ import {contacts,architecture,floorMaterial,fixture,dressTrain} from './finishes
 import {cabin} from './sky.js?v=sv177';
 import {buildVcopStageSteps as standard,buildTemporaryBarrier} from '../src/vcop-stage.js?v=sv186';
 const bayView=!street&&new URLSearchParams(location.search).get('section')==='bay'?await import('./bay-view.js?v=sv204'):null;
-const mall=street?.name==='Chinatown'||['ion','station'].includes(new URLSearchParams(location.search).get('section'))?await import('./ion-gallery.js?v=sv186'):null;
+const mall=street?.name==='Chinatown'||['ion','station'].includes(new URLSearchParams(location.search).get('section'))?await import('./ion-gallery.js?v=sv213'):null;
 import * as T from 'three';
 export function* buildVcopStageSteps(scene,loc,layout){
  if(layout.street)return yield* buildDistrict(scene,layout);

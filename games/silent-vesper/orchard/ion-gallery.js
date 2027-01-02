@@ -142,7 +142,7 @@ export function gallery(root,box,sign,level,ascent){
    }
   }
   for(let i=0;i<34;i++){
-   const x=1+i*.66,y=4.84+Math.sin(i*.28)*.5;
+   const x=1+i*.66,y=6.2+Math.sin(i*.28)*.5;
    box(x,y,0,.61,.12,9.6,i%4===0?light:0x875546);
    for(const s of [-1,1])box(x,(y+7.3)/2,4.25*s,.02,7.3-y,.02,trim);
   }
@@ -158,13 +158,27 @@ export function gallery(root,box,sign,level,ascent){
 function art(root,box,sign){
  const white=0xeae9e3,black=0x242323;
  for(const s of [-1,1]){
-  box(10,3,s*7,28,6,.24,white);
+  // Open the upper exhibition bays onto the main hall.
+  box(10,1.86,s*7,28,3.72,.24,white);
+  box(10,5.65,s*12.1,28,3.9,.24,black);
+  box(10,3.86,s*8.92,28,.23,6.16,white);
+  box(10,3.87,s*5.85,28,.22,.07,black);
+  box(10,4.91,s*5.85,28,.055,.065,0xc39a60);
+  for(let j=0;j<=56;j++)box(-4+j*.5,4.44,s*5.85,.035,.94,.04,black);
+  for(let j=0;j<5;j++){
+   const u=-1.2+j*5.5;
+   box(u,5.68,s*11.6,5.3,3.38,.16,white);
+   box(u,7.12,s*10.8,4.8,.06,.3,0xfff1d7);
+   box(u,5.72,s*11.45,3.1,1.93,.12,[0x24556b,0xcc9141,0x934333][j%3]);
+   box(u+.66,5.62,s*11.36,.7,1.29,.055,0xf6dfae);
+   box(u-2.68,5.64,s*10.1,.18,3.32,3.5,black);
+  }
   box(24,2,s*6,.2,4,2.45,white);
   for(let i=0;i<5;i++){
    const x=.6+i*5;
    box(x,2,s*6.82,.08,4,.08,black);
-   box(x,3.9,0,.11,.12,14,black);
-   box(x,3.8,s*3,.28,.21,5.8,0xfff8e9);
+   box(x,7.1,0,.11,.12,14,black);
+   box(x,7,s*3,.28,.21,5.8,0xfff8e9);
    const canvas=document.createElement('canvas');canvas.width=512;canvas.height=384;
    const ctx=canvas.getContext('2d'),inks=['#122d40','#fcdd8e','#db5842','#347f80','#f6f1de'];
    for(let j=0;j<7;j++){
@@ -181,7 +195,7 @@ function art(root,box,sign){
    work.rotation.set(.4,x*.31,.9);work.position.set(x,1.92,s*4.95);root.add(work);
   }
  }
- box(10,4.21,0,28,.3,14,white);box(24,3.63,0,.3,1.4,14,white);
+ box(10,7.51,0,28,.14,14,white);box(24,3.63,0,.3,1.4,14,white);
  sign(23.8,3.62,0,8.7,1.22,'I O N   A R T     /     L 4','#163443');
  sign(22,2.91,0,4.7,.48,'↓  Level 3   •   Design','#252629');
 }

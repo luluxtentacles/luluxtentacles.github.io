@@ -11,7 +11,11 @@ test('DMR drop, damage and section rules',()=>{
  assert.equal(ammoDrop(()=>.45,false,false).weapon,'smg');
  assert.ok(canSwitchWeapon('vcop','dmr',{dmr:1}));
  assert.ok(!canSwitchWeapon('vcop','dmr',{dmr:0}));
- assert.equal(weaponForArea('chase','dmr',{dmr:1}),'pistol');
+ assert.equal(weaponForArea('chase','dmr',{dmr:1}),'dmr');
+ for(const mode of ['vcop','chase'])for(const weapon of ['pistol','smg','shotgun','dmr']){
+  assert.ok(canSwitchWeapon(mode,weapon,{smg:2,shotgun:1,dmr:2}));
+  assert.ok(!canSwitchWeapon('sniper',weapon,{smg:2,shotgun:1,dmr:2}));
+ }
  assert.equal(weaponForArea('sniper','dmr',{dmr:1}),'rifle');
 });
 test('Chinatown starts in Mosque Street and crosses below two bridge teams to Exit A',()=>{

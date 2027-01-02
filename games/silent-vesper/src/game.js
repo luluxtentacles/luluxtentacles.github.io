@@ -2,14 +2,14 @@ import {poseGuard,guardPose,plateHit,breakPlate,stepPlates} from './guard.js?v=s
 const practice=testing||new URLSearchParams(location.search).get('test')==='1';
 import {testing,sectorFor,decision,checkpoint,destination,restore,readSave,saveKey,pace} from './operation.js?v=sv209';
 import {scanScene,visibleSample,encounterFov} from './peek-scan.js?v=sv212';
-import {stageCommander,prepareEscorts,fitVcopProtection,strikeVcop} from './ion-command.js?v=sv212';
+import {stageCommander,prepareMezzanines,prepareEscorts,fitVcopProtection,strikeVcop} from './ion-command.js?v=sv213';
 import {driveTraffic} from './road-traffic.js?v=sv194';
 import {shotLimit,countShot,commanderHit,breakBossPlate,fitHelmet} from './fire-cycle.js?v=sv193';
-import {ammoCover} from './ammo-cover.js?v=sv186';
+import {ammoCover,fieldBarrier} from './ammo-cover.js?v=sv213';
 import {alertDefender,reverseConnector,entryDepth,approaches,rearFirst,assignRearPosts} from './entry-path.js?v=sv191';
 import {fleetVehicle} from './sg-cars.js?v=sv198';
 import {dress} from './fabric.js?v=sv182';
-import {ensureSniperBoss,roofPost,reliefPlan,updateRelief,meetBroker,stepMeeting,nextMeeting} from './sniper-relief.js?v=sv212';
+import {ensureSniperBoss,roofPost,reliefPlan,updateRelief,meetBroker,stepMeeting,nextMeeting} from './sniper-relief.js?v=sv213';
 import {assignPedestrians,fadePedestrian,stepPedestrian,pavementEscape} from './pedestrians.js?v=sv200';
 import {stageOpeningCover,stepOpeningHold} from './opening-cover.js?v=sv133';
 import {rivals,rivalAction,warningRGB} from './battle.js?v=sv112';
@@ -51,7 +51,7 @@ import { buildDestinationArrival, buildDeparture, arrivalPose, buildInsertionHel
 import { aerialPose } from './aerial-flight.js?v=sv108';
 import { avenueWalkable, avenueStairPath, bridgeEscape, onAvenueBridge, sniperNavPath, sniperExitPortals, sniperExitPath } from './sniper-nav.js?v=sv107';
 import {railHeading,sampleHeading,railProgress,railTravelDuration,carStopProgress,pullAway} from './rail-motion.js?v=sv108';
-import { PLAYER_WEAPONS, ammoDrop, pelletPattern, weaponForArea, canSwitchWeapon, ammoRewardKey, projectileDamage } from './player-weapons.js?v=sv209';
+import { PLAYER_WEAPONS, ammoDrop, pelletPattern, weaponForArea, canSwitchWeapon, ammoRewardKey, projectileDamage } from './player-weapons.js?v=sv213';
 import { reportSamples, reportWav } from './player-report.js?v=sv107';
 import { touchAimPoint, touchPress, touchRelease, touchOffset, TOUCH_OFFSET_DEFAULT } from './touch-controls.js?v=sv107';
 import { solveArm, poseRappelGrip, poseHostageGrip } from './weapons.js?v=sv108';
@@ -1040,6 +1040,7 @@ function switchAtEdge(x,width){
   S.flank=S.flank===side?0:side;
   return true;
 }
+function standardLoadout(){return !!S.wave&&S.wave.mode!=='sniper'&&!S.wave.airSniper&&!S.wave.mountedGun;}
 function syncWeaponMenu(){
   const menu=document.getElementById('weapon-select');
   if(!menu)return;
@@ -1048,7 +1049,7 @@ function syncWeaponMenu(){
   if(menu.dataset.signature===signature)return;menu.dataset.signature=signature;
   for(const b of menu.querySelectorAll('[data-weapon]')){
     const k=b.dataset.weapon, special=specialWeapon(k);
-    b.hidden=k==='rifle'||k==='dmr'&&S.wave?.mode!=='vcop';
+    b.hidden=k==='rifle';
     b.disabled=special&&!S.reserves[k];
     b.setAttribute('aria-pressed',String(S.weapon===k));
     b.textContent=PLAYER_WEAPONS[k].label+(special?' · '+(practice||S.contract?.testMode?'∞':S.reserves[k]):'');
@@ -1072,7 +1073,7 @@ function awardAmmo(ch){
   const key=ammoRewardKey(S.contractIdx,S.waveIdx,ch.id);
   if(S.ammoAwarded.has(key))return;
   S.ammoAwarded.add(key);
-  const drop=ammoDrop(Math.random,ch.role==='boss'||ch.role==='subboss'||ch.bossVehicle||ch.mountedGunner,S.wave?.mode==='vcop');if(!drop)return;S.reserves[drop.weapon]+=drop.count;
+  const drop=ammoDrop(Math.random,ch.role==='boss'||ch.role==='subboss'||ch.bossVehicle||ch.mountedGunner,standardLoadout());if(!drop)return;S.reserves[drop.weapon]+=drop.count;
   if(S.weapon===drop.weapon)S.mag=S.reserves[drop.weapon];
   const sc=worldToScreen(new THREE.Vector3(ch.x,(ch.y||0)+(ch.height||1.7),ch.z));
   addPopup(sc.x,sc.y+15,'+'+drop.count+' '+(drop.weapon==='dmr'?'DMR AMMO':drop.weapon==='smg'?'SMG AMMO':'SHELL'),'good',1.2);
@@ -1117,7 +1118,7 @@ function worldToScreen(v) {
 }
 
 function dmrScope(){
-  return S.weapon==='dmr'&&S.wave?.mode==='vcop'&&S.phase==='playing'&&!S.rail&&!S.road?.moving&&!S.road?.push;
+  return S.weapon==='dmr'&&standardLoadout()&&S.phase==='playing'&&!S.rail&&!S.road?.moving&&!S.road?.push;
 }
 function syncScopeCamera(previewDMR=false) {
   if (!scopeCam) return;
@@ -2581,6 +2582,11 @@ function loadWave(wave, opts) {
       // active per section; hold the rest off-stage as backup reinforcements.
       const crewByGroup = new Map();
       for (const ch of S.chars) {
+        if(ch.upperEntry){
+          ch.vcopReserveOrder=ch.tag%2?2.5:.5;
+          stageVcopReserve(ch,wave.arcadeLayout);
+          continue;
+        }
         if (!ch.isTarget || !['enemy','sniper'].includes(ch.role) || ch.captor || (ch.shotgunner&&!(wave.roofLanding&&ch.roadGroup===0)) || ch.walk || !ch.popCycle) continue;
         const g = ch.roadGroup;
         if (!crewByGroup.has(g)) crewByGroup.set(g, []);
@@ -2601,7 +2607,7 @@ function loadWave(wave, opts) {
         }
         if(wave.arcadeLayout.nsLine)crew.sort((a,b)=>b.z-a.z);
         else if(crew.length>2)crew.splice(1,0,crew.pop());
-        const fixed=aimTargets.filter(c=>c.roadGroup===crew[0].roadGroup&&!crew.includes(c)&&!c.vest).length;
+        const fixed=aimTargets.filter(c=>c.roadGroup===crew[0].roadGroup&&!crew.includes(c)&&!c.upperEntry&&!c.vest).length;
         const shortHold=wave.arcadeLayout.bay&&!wave.arcadeLayout.scenes[crew[0].roadGroup].advance;
         const landing=wave.roofLanding&&crew[0].roadGroup===0;
         let startAt = wave.arcadeLayout.nsLine?crew.filter(c=>c.z>wave.arcadeLayout.rooms[groupIndex].center.z-3).length:landing?0:shortHold ? Math.max(0,Math.min(3-fixed,crew.length-1)) : wave.arcadeLayout.ion ? Math.max(0,Math.min(4-fixed,crew.length-3)) : Math.min(crew.length,Math.max(0,4-fixed-(wave.bossBattle&&!crew.some(c=>c.role==='boss')&&crew[0].roadGroup>0?1:0)),2+Math.floor(Math.random()*3));
@@ -2714,21 +2720,14 @@ function loadWave(wave, opts) {
       if(ch.opening){
         losBoxes.push({x:ch.x,y:ch.y,z:ch.z,rot:post.yaw,hw:post.width/2,hd:.04,h:post.height});continue;
       }
-      if(glasshouse?.roofTrim){
+      if(!ch.temporary&&glasshouse?.roofTrim){
         const trim=glasshouse.roofTrim(post);trim.rotation.y=post.yaw;trim.position.set(ch.x,ch.y,ch.z);
         S.crowdGroup.add(trim);S.impactCovers.push(trim);
         losBoxes.push({x:ch.x,y:ch.y,z:ch.z,rot:post.yaw,hw:post.width/2,hd:.13,h:post.height});continue;
       }
-      const tier=ammoCover(post.width,(firstKind+ch.slot+ch.relief)%3);
-      const wall=new THREE.Group();wall.add(tier);
-      if(post.tall){
-        const upper=tier.clone(),box=new THREE.Box3().setFromObject(tier);
-        upper.position.y=box.max.y-box.min.y-.018;wall.add(upper);
-      }
-      const bounds=new THREE.Box3().setFromObject(wall);
-      wall.scale.y=post.height/(bounds.max.y-bounds.min.y);
+      const wall=fieldBarrier(post,(firstKind+ch.slot+ch.relief)%3);
       wall.rotation.y=post.yaw;
-      wall.position.set(ch.x,ch.y-bounds.min.y*wall.scale.y,ch.z);
+      wall.position.set(ch.x,ch.y+wall.position.y,ch.z);
       S.crowdGroup.add(wall);
       S.impactCovers.push(wall);
       losBoxes.push({x:ch.x,y:ch.y,z:ch.z,rot:post.yaw,hw:post.width/2,hd:.31,h:post.height});
@@ -3442,7 +3441,8 @@ function vcopBackupEntry(ch, lay, sceneIdx) {
   }
   if(lay.ion){
     const stage=sceneIdx+(lay.mrtOnly?3:0), cam=lay.scenes[sceneIdx].cam;
-    const balcony=lay.scenes[sceneIdx].balcony;
+    if(ch.upperEntry)return {...ch.upperEntry.origin,kind:'balcony'};
+    const balcony=!lay.ascent&&lay.scenes[sceneIdx].balcony;
     if(balcony&&ch.vcopReserveOrder===(stage%2?2:1))return {...balcony.origin,kind:'balcony'};
     if(lay.ascent){
       const s=ch.vcopReserveOrder%2?-1:1;
@@ -3638,7 +3638,7 @@ function releaseVcopReserve(ch) {
   if (!ch || !ch.vcopReserve || ch.vcopReleased || ch.down || ch.escaped || S.clock<(ch.entryRetry||0)) return false;
   const layout=S.wave.arcadeLayout;
   const depth=entryDepth(S.baseCam,S.baseLook);
-  if(ch.entryKind==='balcony'&&depth(layout.scenes[ch.roadGroup].balcony.lane)>depth({x:ch.entryX,z:ch.entryZ})+.08)ch.entryKind='back';
+  if(!ch.upperEntry&&ch.entryKind==='balcony'&&depth(layout.scenes[ch.roadGroup].balcony.lane)>depth({x:ch.entryX,z:ch.entryZ})+.08)ch.entryKind='back';
   const drop=layout.street&&layout.scenes[ch.roadGroup].drop;
   const scanner=drop&&streetScan();
   const freeDrop=drop&&!ch.vest&&!ch.shotgunner&&!ch.rocketTrooper&&scanner&&
@@ -3649,7 +3649,7 @@ function releaseVcopReserve(ch) {
     Object.assign(ch,{entryKind:'rappel',fromLedge:drop,entryX:drop.x,entryZ:drop.z,entryY:drop.top,
      coverX:drop.x,coverZ:drop.z,coverY:0,peekX:drop.x,peekZ:drop.z,hasCover:true,coverGroup:'vc-barrier'});
   }else if(ch.entryKind==='balcony'){
-    const {lane}=layout.scenes[ch.roadGroup].balcony;
+    const {lane}=ch.upperEntry||layout.scenes[ch.roadGroup].balcony;
     Object.assign(ch,{upperPost:{lanes:[lane]},laneIndex:0,coverX:lane.x,coverY:lane.y,coverZ:lane.z,
       peekX:lane.x,peekZ:lane.z,coverStyle:'vc-barrier',coverGroup:'vc-barrier',tactic:'sentry'});
   }else if(layout.ion&&!ch.vest){
@@ -10004,7 +10004,7 @@ function render() {
   }
   // The lens has a separate GL context, targets and postprocessing passes.
   // Draw it offscreen after streaming settles, before dismissing the loader.
-  const warmLens=S.wave?.mode==='vcop'&&(S.warmup?.frames>=3||S.rail&&S.rail.t>=S.rail.dur*.92&&!S.rail.lensReady);
+  const warmLens=standardLoadout()&&(S.warmup?.frames>=3||S.rail&&S.rail.t>=S.rail.dur*.92&&!S.rail.lensReady);
   if(warmLens){
     syncScopeCamera(true);
     // The entry animation has not updated S.dir yet. Prime the whole visible
@@ -10065,7 +10065,7 @@ function frame(ts) {
         if(++warm.frames>=5){
           if(stream)stream.eager=warm.eager;
           rendererW.getContext().finish();
-          if(S.wave?.mode==='vcop')rendererL?.getContext().finish();
+          if(standardLoadout())rendererL?.getContext().finish();
           if(meter)meter.value=100;
           S.warmup=null;lastTs=0;setPhase(warm.resume);
           ui.startBtn.disabled=false;ui.startBtn.textContent='begin the watch';bootStatus('');
@@ -10080,11 +10080,23 @@ function frame(ts) {
     return;
   }
   const frameStarted=performance.now();
+  const incoming=S.rail?.nextIdx??(S.phase==='resolved'&&S.transitionAction==='wave'?S.waveIdx+1:-1);
+  const handoff=S.contract?.waves[incoming]?.cinematic==='insertion'&&S.contract.waves[incoming-1]?.airConvoy;
   try {
     if (S.phase !== 'paused') update(dt);
     render();
     pumpAreaStream(frameStarted);
   } catch (err) {
+    // A failed cut or fly-in must not discard a completed convoy.
+    if(handoff&&S.contract.recoveredInsertion!==incoming){
+      S.contract.recoveredInsertion=incoming;
+      console.warn('Skipping failed convoy transition',err);
+      try{
+        releasePeekInputs();cancelRailPrep();S.rail=null;S.transitionAction=null;
+        commitSafeRailFallback(incoming,{keepClock:false});
+        requestAnimationFrame(frame);return;
+      }catch(retry){console.error('Direct insertion failed',retry);}
+    }
     showBootFailure('The game stopped while rendering. Reload to try again.', err);
     return;
   }
@@ -10137,7 +10149,7 @@ function startSelectedStage(index,initial=false) {
     ? makeTestContract(S.seedStr, 'a', S.difficulty)
     : makeStageContract(S.seed, stageIndex, 'a', S.difficulty);
   if(resume&&saved.bonus===15)contract.waves[0].time+=15;
-  for(const w of contract.waves){stageCommander(w);prepareEscorts(w);}
+  for(const w of contract.waves){stageCommander(w);prepareEscorts(w);prepareMezzanines(w);}
   if (contract.gallery) {
     try {
       beginRun(S.seedStr, stageIndex, contract);

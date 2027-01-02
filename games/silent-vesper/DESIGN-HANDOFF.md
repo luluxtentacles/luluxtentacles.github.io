@@ -161,3 +161,9 @@ Prioritise additional ION balcony enemies. Check the authored upper-shop entranc
 Whenever a VCOP boss retreats, send two covering enemies through the next area's connector at the same time. Keep them separate from ordinary reserves and out of play before the retreat. The player must clear them before advancing. Preserve the aim cap. No retreat wave on the final defeat.
 
 For every rooftop, derive vent, screen and parapet orientation from the host roof edges. Never turn architecture toward the camera. Position the hidden actor behind the actual cover and check that the exposed pose clears its side or top. Keep the actor and full cover footprint supported near the roof boundary. At the Southeast tower the measured edge in Vesper coordinates runs from (200, 90) to (195.6, 108) at height -54.96. Use tests/ionprobe.cjs to test the skyline and both peeks against the native shell, foreground roof and trim.
+
+### sv213 • ION, convoy and loadouts
+
+Standard VCOP and chase areas share pistol, SMG, shotgun and DMR selection, drops and scope warm-up. Keep sniper and mounted-weapon encounters locked. Test convoy with a DMR selected, carry the run into insertion and restore the sniper loadout. If the convoy cinematic fails, attempt direct insertion once.
+
+ION Sky turns from the hotel to two separate roofs with a street-level plaza encounter between them. Use temporary textured cover. Run tests/ionprobe.cjs for each barrier variant. For ION VCOP use the upper retail units on L1 and L2 and the exhibition mezzanine on L4. Check both holds and both peek sides with tests/mezzanine.cjs. Outdoor upper encounters can use real windows, balconies or low rooflines according to the scene geometry.

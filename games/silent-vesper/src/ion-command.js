@@ -48,3 +48,26 @@ export function prepareEscorts(w){
   }
  }
 }
+
+// The three retail wings share the open upper shop at local x=7.125.
+// Convert the folded gallery coordinates once, before warming character rigs.
+export function prepareMezzanines(w){
+ const L=w.arcadeLayout;
+ if(!L?.ascent||w.chars.some(c=>c.upperEntry))return;
+ const bases=w.chars.filter(c=>c.role==='enemy'&&c.isTarget&&!c.vest&&!c.captor&&!c.walk&&!c.shotgunner&&!c.rocketTrooper&&c.escortFor==null);
+ if(!bases.length)return;
+ for(const i of [4,5,7]){
+  if(!L.scenes[i])continue;
+  const width=i===7?1.3:1.15,y=L.floors[i]+3.975;
+  for(const side of [-1,1]){
+   const point=u=>i===5?{x:29.625,y,z:152.5+side*u*width}:
+    {x:(i===4?65.5:0)+side*u*width,y,z:i===4?135.375:200.875};
+   const origin=point(11.55),lane=point(6.16);
+   if(i===4&&side<0)lane.z-=1.45;
+   if(i===5)lane.x+=1.8;
+   const tag=43000+i*2+(side>0?1:0);
+   w.chars.push({...bases[tag%bases.length],...origin,arcadeScene:i,upperEntry:{origin,lane},id:'mezz-'+tag,tag,
+    weapon:side>0?'rifle_field':'pistol_service',name:'Gallery guard',spotGroup:'vc-barrier'});
+  }
+ }
+}

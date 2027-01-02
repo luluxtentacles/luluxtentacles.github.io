@@ -78,7 +78,11 @@ export function ensureSniperBoss(w){
 export const ionRoofs=[
  // West fascia sampled from the streamed shell at z=90..108.
  {title:'Southeast tower',look:[198,-53.6,99],edge:[-1,-.245],
-  spots:[91,94,97,100,103,106].map(z=>[200.37-.245*(z-90),-54.96,z])}
+  temporary:true,spots:[93,104].map(z=>[200.37-.245*(z-90),-54.96,z])},
+ {title:'Orchard plaza',streetPost:true,temporary:true,edge:[-1,0],
+  look:[116,-150.4,88],spots:[[112,-151.9,84],[120,-151.9,92]]},
+ {title:'North terrace',temporary:true,edge:[-1,0],
+  look:[148,-69.6,28],spots:[[144,-71,36],[152,-71,20]]}
 ];
 // Anchor the wall on the surveyed spot, with the crouched rig just inland.
 // Shift sideways for a clear shot even from below a tall roofline.
@@ -95,8 +99,8 @@ export function roofPost(c,cam){
  // The mesh stays in the building frame. Only the actor uses the eye ray.
  const [ax,az]=c.edge||[0,1],len=Math.hypot(ax,az),nx=ax/len,nz=az/len;
  const dx=cam.x-c.x,dz=cam.z-c.z,d=Math.hypot(dx,dz)||1;
- const yaw=Math.atan2(nx,nz),tall=(c.slot+c.relief)%2===1;
- const width=tall?1.08:1.98,height=tall?2.1:1.41;
+ const yaw=Math.atan2(nx,nz),tall=c.streetPost||(c.slot+c.relief)%2===1;
+ const width=tall?1.08:1.98,height=c.streetPost?2.55:tall?2.1:1.41;
  const incidence=Math.abs(dx*nx+dz*nz)/d;
  const back=.53/Math.max(.52,incidence);
  const x=c.x-dx/d*back,z=c.z-dz/d*back;
@@ -120,7 +124,7 @@ export function reliefPlan(wave){
  for(const [j,stage] of stages.entries())stage.spots.forEach(([x,y,z],i)=>{
   const base=guards[(i+j)%guards.length],tag=10000+actors.length;
   if(!stage.lanes&&(wave.ionSweep||wave.hotelStages||stages===gallery)){
-   actors.push({...base,id:'roof-'+tag,surveyedRoof:true,edge:stage.edge,opening:stage.openings?.[i],rim:stage.rims?.[i],tag,x,y,z,homeX:x,homeZ:z,peekX:x,peekZ:z,walk:null,pose:'stand',
+   actors.push({...base,id:'roof-'+tag,surveyedRoof:true,temporary:stage.temporary,streetPost:stage.streetPost,edge:stage.edge,opening:stage.openings?.[i],rim:stage.rims?.[i],tag,x,y,z,homeX:x,homeZ:z,peekX:x,peekZ:z,walk:null,pose:'stand',
     name:'Rooftop sniper',role:'sniper',sniper:true,weapon:'sniper_marksman',bossBattle:false,
     hp:1,armor:0,relief:j,slot:i,faceY:Math.atan2((wave.vantage?.cam.x??0)-x,(wave.vantage?.cam.z??44)-z)});
    return;
@@ -171,7 +175,7 @@ export function updateRelief(S,dt,spawnHeli,lead,fleetVehicle){
   const stage=r.stages[r.index];
   S.reliefTitle=stage.title;
   if(S.wave?.riverEvent&&r.index===2){S.wave.hostageCount=1;S.hostageT=45;}
-  S.roundCallout={text:S.wave?.hotelStages?'SUITES':stage.lanes?'BACKUP':'ROOFTOP',kicker:r.street?'INCOMING':S.wave?.sweep&&r.index===0?'FIRST CONTACT':'SECTOR CLEAR',sub:stage.title+(r.index===r.stages.length-1&&(r.roofs||r.street)?' · SNIPER COMMANDER':''),t:0,life:1.65};
+  S.roundCallout={text:S.wave?.hotelStages?'SUITES':stage.lanes?'BACKUP':stage.streetPost?'STREET':'ROOFTOP',kicker:r.street?'INCOMING':S.wave?.sweep&&r.index===0?'FIRST CONTACT':'SECTOR CLEAR',sub:stage.title+(r.index===r.stages.length-1&&(r.roofs||r.street)?' · SNIPER COMMANDER':''),t:0,life:1.65};
   if(S.wave?.riverEvent&&r.index!==1)Object.assign(S.roundCallout,r.index===0?
    {text:'CONTRACT',sub:'Match the office contact to the description'}:
    {text:'HOSTAGE',sub:'Spare the hostage · captor headshot only'});

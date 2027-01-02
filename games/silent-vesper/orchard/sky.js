@@ -452,8 +452,9 @@ export function mountFlight(scene,wave){
  }
  const map=new T.CanvasTexture(renderer.domElement);
  map.colorSpace=T.SRGBColorSpace;map.generateMipmaps=false;map.minFilter=T.LinearFilter;
- let last=performance.now();
+ let last=performance.now(),wideTime=0;
  function draw(sc,cam,t,lens=false){
+  if(!lens)wideTime=t;
 
   const f=frame?.(t);
   rotation.setFromAxisAngle(axis,insert?1.07:f?.angle||0);
@@ -468,6 +469,7 @@ export function mountFlight(scene,wave){
   sc.background=map;map.needsUpdate=true;
  }
  scene.userData.renderOrchard=draw;
+ if(convoy)scene.userData.renderInsertionScope=cam=>draw(scene,cam,wideTime,true);
 
 
 }

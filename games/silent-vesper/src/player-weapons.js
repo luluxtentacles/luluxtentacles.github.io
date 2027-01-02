@@ -8,19 +8,17 @@ export const PLAYER_WEAPONS = {
   rifle: {label:'Rifle', interval:0, damage:1},
   machinegun:{label:'Door gun',interval:.105,damage:1,recoil:.19,mounted:true}
 };
-export function ammoDrop(rng=Math.random, guaranteed=false,vcop=false){
+export function ammoDrop(rng=Math.random, guaranteed=false,allowDMR=false){
   if(!guaranteed&&rng()>=.5)return null;
   const roll=rng();
-  if(vcop&&roll>=.4&&roll<.6)return {weapon:'dmr',count:2};
+  if(allowDMR&&roll>=.4&&roll<.6)return {weapon:'dmr',count:2};
   return roll<.5 ? {weapon:'smg',count:2+Math.min(2,Math.floor(rng()*3))} : {weapon:'shotgun',count:1};
 }
 export function weaponForArea(mode,preferred,reserves){
-  if(preferred==='dmr'&&mode!=='vcop')preferred='pistol';
   if(mode==='sniper')return 'rifle';
   return PLAYER_WEAPONS[preferred]?.special&&reserves[preferred]>0?preferred:'pistol';
 }
 export function canSwitchWeapon(mode,kind,reserves){
-  if(kind==='dmr'&&mode!=='vcop')return false;
   return mode!=='sniper'&&kind!=='rifle'&&kind!=='machinegun'&&!!PLAYER_WEAPONS[kind]&&(!PLAYER_WEAPONS[kind].special||reserves[kind]>0);
 }
 export function ammoRewardKey(stage,wave,actorId){return stage+':'+wave+':'+actorId;}
