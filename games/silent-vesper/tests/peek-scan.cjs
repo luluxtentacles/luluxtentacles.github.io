@@ -11,10 +11,10 @@ async function run(browser,key){
  await page.goto(base+'scan.html?section=bay&route='+key);
  const result=await page.evaluate(async()=>{
   const T=await import('three');
-  const {bayLayout}=await import('./orchard/bay.js?v=sv211'),L=bayLayout(1);
-  const {buildDistrict}=await import('./orchard/street-scene.js?v=sv211');
+  const {bayLayout}=await import('./orchard/bay.js?v=sv212'),L=bayLayout(1);
+  const {buildDistrict}=await import('./orchard/street-scene.js?v=sv212');
   const {rushViews}=await import('./src/engagement.js');
-  const {scanScene,visibleSample,encounterFov}=await import('./src/peek-scan.js?v=sv204');
+  const {scanScene,visibleSample,encounterFov}=await import('./src/peek-scan.js?v=sv212');
   const scene=new T.Scene();
   const build=L.street?buildDistrict:(await import('./orchard/bay-view.js?v=sv204')).buildBay;
   for(const _ of build(scene,L)){}
@@ -70,8 +70,9 @@ async function run(browser,key){
     if(!test(behind,through.lerp(behind,-.5)))fail.push('missing player column '+i);
    }
    const posts=L.enemySpots.filter(p=>p.scene===i);
+   const decks=[];
    if(s.upper?.overpass){
-    const decks=[],mat=new T.Matrix4();
+    const mat=new T.Matrix4();
     scene.userData.streetShell.traverseVisible(o=>{
      if(o.name!=='props:bridge'||!o.isInstancedMesh)return;
      for(let n=0;n<o.count;n++){
@@ -80,11 +81,12 @@ async function run(browser,key){
       decks.push(mat.clone().premultiply(o.matrixWorld).invert());
      }
     });
-    if(!decks.some(m=>{
-     const q=vec(s.upper).applyMatrix4(m);
+    for(const post of [s.upper,s.partner])if(!decks.some(m=>{
+     const q=vec(post).applyMatrix4(m);
      return Math.abs(q.x)<=1.35&&Math.abs(q.z)<=2.01;
     }))fail.push('unsupported bridge post '+i);
    }
+   if(s.partner)posts.push({...s.partner,id:"partner-"+i});
    if(s.upper)posts.push({...s.upper,id:'upper-'+i});
    const right=new T.Vector3(-dz,0,dx);
    for(const stop of [s,s.advance].filter(Boolean))for(const side of (s.seatSide?[s.seatSide]:[-1,1]))for(const aspect of [16/9,844/390,390/844]){
@@ -106,6 +108,15 @@ async function run(browser,key){
      const ok=options.some(k=>(p.roof?[-.12,0,.12]:[0]).every(off=>heights.every(y=>{
       const q=vec(p).addScaledVector(right,k+off);q.y+=y;
       if(!visibleSample(test,camera,q))return false;
+      // Transformed SGWorld deck and planter volumes between the lens and
+      // the animated defender. A supported post can still be under a span.
+      if(p.overpass&&decks.some(m=>{
+       const a=camera.position.clone().applyMatrix4(m),b=q.clone().applyMatrix4(m);
+       const ray=new T.Ray(a,b.clone().sub(a).normalize());
+       const slab=new T.Box3(new T.Vector3(-1.5,5.18,-2),new T.Vector3(1.5,5.72,2));
+       const hit=ray.intersectBox(slab,new T.Vector3());
+       return hit&&hit.distanceTo(a)<b.distanceTo(a);
+      }))return false;
       const dir=q.clone().sub(camera.position),distance=dir.length();
       return test.shellDistance(camera.position,dir.normalize())>=distance-.025;
      })));

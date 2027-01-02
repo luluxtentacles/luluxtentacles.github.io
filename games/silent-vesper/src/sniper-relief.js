@@ -76,7 +76,9 @@ export function ensureSniperBoss(w){
 }
 // SGWorld roof heights relative to the 152 m Meridian origin.
 export const ionRoofs=[
- {title:'Southeast tower',look:[205,-53.96,101],spots:[[202,-54.96,92],[205,-54.96,95],[203,-54.96,99],[206,-54.96,102],[204,-54.96,106],[209,-54.96,109]]}
+ // West fascia sampled from the streamed shell at z=90..108.
+ {title:'Southeast tower',look:[198,-53.6,99],edge:[-1,-.245],
+  spots:[91,94,97,100,103,106].map(z=>[200.37-.245*(z-90),-54.96,z])}
 ];
 // Anchor the wall on the surveyed spot, with the crouched rig just inland.
 // Shift sideways for a clear shot even from below a tall roofline.
@@ -90,14 +92,19 @@ export function roofPost(c,cam){
   const x=c.x-.42*nz,z=c.z+.42*nx;
   return {x,z,tall:false,side:1,width:w,height:1.02,peekX:x,peekZ:z,yaw:Math.atan2(nz,-nx)};
  }
+ // The mesh stays in the building frame. Only the actor uses the eye ray.
+ const [ax,az]=c.edge||[0,1],len=Math.hypot(ax,az),nx=ax/len,nz=az/len;
  const dx=cam.x-c.x,dz=cam.z-c.z,d=Math.hypot(dx,dz)||1;
- const nx=dx/d,nz=dz/d,side=c.y<0?1:c.slot%2?-1:1;
- const x=c.x-nx*.64,z=c.z-nz*.64;
- // Match the edge nearest the eye ray, including shots up from the gallery.
- const slope=(cam.y-c.y-1.4)/d,tall=(c.slot+c.relief)%2===1;
- const rise=slope*(slope>0?.38:.94),step=tall?side*.41:0;
- return {x,z,tall,side,width:tall?1.04:1.84,peekX:x+nz*step,peekZ:z-nx*step,
-  yaw:Math.atan2(nx,nz),height:tall?2.06+Math.max(0,rise):1.36+rise};
+ const yaw=Math.atan2(nx,nz),tall=(c.slot+c.relief)%2===1;
+ const width=tall?1.08:1.98,height=tall?2.1:1.41;
+ const incidence=Math.abs(dx*nx+dz*nz)/d;
+ const back=.53/Math.max(.52,incidence);
+ const x=c.x-dx/d*back,z=c.z-dz/d*back;
+ // Allow room for the panel thickness and shoulders at an oblique angle.
+ const tangent=(dx*nz-dz*nx)/d;
+ const side=tangent<0?-1:1;
+ const shift=tall?side*(width/2+.33+.19*Math.abs(tangent)/Math.max(.35,incidence)):0;
+ return {x,z,tall,side,width,height,yaw,peekX:x+nz*shift,peekZ:z-nx*shift};
 }
 export function reliefPlan(wave){
  if(wave.mode!=='sniper'||wave.airborne||wave.mechanicalEncounter||wave.sgFlight)return null;
@@ -113,7 +120,7 @@ export function reliefPlan(wave){
  for(const [j,stage] of stages.entries())stage.spots.forEach(([x,y,z],i)=>{
   const base=guards[(i+j)%guards.length],tag=10000+actors.length;
   if(!stage.lanes&&(wave.ionSweep||wave.hotelStages||stages===gallery)){
-   actors.push({...base,id:'roof-'+tag,surveyedRoof:true,opening:stage.openings?.[i],rim:stage.rims?.[i],tag,x,y,z,homeX:x,homeZ:z,peekX:x,peekZ:z,walk:null,pose:'stand',
+   actors.push({...base,id:'roof-'+tag,surveyedRoof:true,edge:stage.edge,opening:stage.openings?.[i],rim:stage.rims?.[i],tag,x,y,z,homeX:x,homeZ:z,peekX:x,peekZ:z,walk:null,pose:'stand',
     name:'Rooftop sniper',role:'sniper',sniper:true,weapon:'sniper_marksman',bossBattle:false,
     hp:1,armor:0,relief:j,slot:i,faceY:Math.atan2((wave.vantage?.cam.x??0)-x,(wave.vantage?.cam.z??44)-z)});
    return;

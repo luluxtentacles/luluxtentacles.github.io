@@ -96,7 +96,7 @@ export function encounterFov(frame,base,L,i,advanced){
       }
     };
     for(const p of L.enemySpots)if(p.scene===i&&!(p.shared&&advanced))fit(p);
-    if(L.street)fit(L.scenes[i].upper);
+    if(L.street){fit(L.scenes[i].upper);fit(L.scenes[i].partner);}
     if(advanced)fit(L.scenes[i].balcony?.lane);
   }
   return Math.max(base,Math.min(360/Math.PI*Math.atan(tan),360/Math.PI*Math.atan(1.28/frame.aspect),132));

@@ -35,3 +35,14 @@ test('Shield takes weapon damage and emits one short burst on break or guard dea
   assert.equal(scene.children.length,0);
  }
 });
+import {fitVcopProtection,strikeVcop} from '../src/ion-command.js';
+import {SHOTGUN_RUSHER_HP} from '../src/engagement.js';
+test('Shield guards have four health, no body armour and an independent plate',()=>{
+ const guard={shotgunner:true,shieldHP:10};
+ fitVcopProtection(guard,SHOTGUN_RUSHER_HP);
+ assert.deepEqual([guard.hp,guard.maxHp,guard.armor,guard.armorMax],[4,4,0,0]);
+ assert.equal(strikeVcop(guard,2,false),'hit');
+ assert.equal(guard.hp,2);
+ assert.equal(guard.shieldHP,10);
+ assert.equal(strikeVcop(guard,2,false),'kill');
+});

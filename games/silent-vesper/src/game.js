@@ -1,15 +1,15 @@
 import {poseGuard,guardPose,plateHit,breakPlate,stepPlates} from './guard.js?v=sv211';
 const practice=testing||new URLSearchParams(location.search).get('test')==='1';
 import {testing,sectorFor,decision,checkpoint,destination,restore,readSave,saveKey,pace} from './operation.js?v=sv209';
-import {scanScene,visibleSample,encounterFov} from './peek-scan.js?v=sv205';
-import {stageCommander,fitVcopProtection,strikeVcop} from './ion-command.js?v=sv193';
+import {scanScene,visibleSample,encounterFov} from './peek-scan.js?v=sv212';
+import {stageCommander,prepareEscorts,fitVcopProtection,strikeVcop} from './ion-command.js?v=sv212';
 import {driveTraffic} from './road-traffic.js?v=sv194';
 import {shotLimit,countShot,commanderHit,breakBossPlate,fitHelmet} from './fire-cycle.js?v=sv193';
 import {ammoCover} from './ammo-cover.js?v=sv186';
 import {alertDefender,reverseConnector,entryDepth,approaches,rearFirst,assignRearPosts} from './entry-path.js?v=sv191';
 import {fleetVehicle} from './sg-cars.js?v=sv198';
 import {dress} from './fabric.js?v=sv182';
-import {ensureSniperBoss,roofPost,reliefPlan,updateRelief,meetBroker,stepMeeting,nextMeeting} from './sniper-relief.js?v=sv205';
+import {ensureSniperBoss,roofPost,reliefPlan,updateRelief,meetBroker,stepMeeting,nextMeeting} from './sniper-relief.js?v=sv212';
 import {assignPedestrians,fadePedestrian,stepPedestrian,pavementEscape} from './pedestrians.js?v=sv200';
 import {stageOpeningCover,stepOpeningHold} from './opening-cover.js?v=sv133';
 import {rivals,rivalAction,warningRGB} from './battle.js?v=sv112';
@@ -26,11 +26,11 @@ import {loadVehicleArt} from './asset-models.js?v=sv124';
 import {barragePattern,makeRocket,stepRocket,rocketHit,damageRocket,launcherDamage,machineAttackPlan} from './rocket-projectiles.js?v=sv108';
 import {buildMachine,updateMachine,buildMachineArena,buildDoorGun} from './machine-art.js?v=sv124';
 import {rocketCanEnter,shelterRoute,hostageHeadOnly} from './npc-behaviour.js?v=sv107';
-import {ROCKET_TROOPER_HP} from './enemy-armour.js?v=sv107';
+import {ROCKET_TROOPER_HP} from './enemy-armour.js?v=sv212';
 // ---------- game state, audio, aiming, loop and entry point ----------
 import * as THREE from 'three';
 import {sightGeometrySteps,sightClear} from './vcop-visibility.js?v=sv149';
-import {buildUpperPosts,stageTeam,postPeek,coverBias,signalEntry,stepSignal} from './upper-posts.js?v=sv124';
+import {buildUpperPosts,stageTeam,postPeek,coverBias,signalEntry,stepSignal} from './upper-posts.js?v=sv212';
 import {
   WAVES_PER_STAGE, MAX_HP, MAG_SIZE, SNIPER_MAG_SIZE, magSizeForMode, RELOAD_TIME,
   BOSS_HP, BOSS_SHOOT_TIME, BOSS_POST_PEEK_AIM, BOSS_VCOP_POST_PEEK_AIM, BOSS_HEADSHOT_DAMAGE, BOSS_RUN_SPEED, VCOP_INITIAL_CREW,
@@ -45,7 +45,7 @@ import { difficultyRules, normalizeDifficulty, routeChoices } from './difficulty
 import { aimPriority, eligibleAim, selectAimSlots, releaseAimSlot, chaseAimSeconds, aimHandoffDelay, stepAimHandoff, recordAimHandoff, arcadeThreatVisual } from './aim-budget.js?v=sv206';
 import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv176';
 import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=deck2';
-import { rushViews, rushInFrame, rushDestinations, rushArrived, addHitStagger, markProximity, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv187';
+import { rushViews, rushInFrame, rushDestinations, rushArrived, addHitStagger, markProximity, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv212';
 import { rocketCommander, isRocketActor, rocketLockSeconds, chasePeekFuse } from './aim-budget.js?v=sv206';
 import { buildDestinationArrival, buildDeparture, arrivalPose, buildInsertionHelicopter } from './destination-arrival.js?v=sv171';
 import { aerialPose } from './aerial-flight.js?v=sv108';
@@ -415,7 +415,7 @@ export function chooseCoverPeek(ch) {
   }
   if(ch.roofPost){
     ch.peekK=0;ch.peekStyle=ch.roofPost.tall?'lean':'high';
-    ch.peekLeanTarget=ch.roofPost.tall?ch.roofPost.side*.5:0;
+    ch.peekLeanTarget=ch.roofPost.tall?ch.roofPost.side*.18:0;
     return;
   }
   if(ch.carPost){ch.peekK=0;ch.peekLeanTarget=0;ch.peekStyle='low';return;}
@@ -2417,6 +2417,9 @@ function loadWave(wave, opts) {
     if (ch.chaseReserve) {mapped.pendingChase=true;mapped.hidden=true;if(mapped.rig)mapped.rig.root.visible=false;if(mapped.carMesh)mapped.carMesh.visible=false;}
     return mapped;
   });
+  S.escorts=S.chars.filter(c=>c.escortFor!=null);
+  for(const c of S.escorts)c.rig.root.visible=false;
+  S.chars=S.chars.filter(c=>c.escortFor==null);
   for (const ch of S.chars) {
     if (ch.role === 'contract') ch.aimT = 1e9;
   }
@@ -2607,7 +2610,7 @@ function loadWave(wave, opts) {
         if(wave.arcadeLayout.street&&scene.userData.upperPosts?.[groupIndex]&&crew.length>=2)startAt=Math.max(2,startAt);
         const column=wave.arcadeLayout.street&&wave.arcadeLayout.enemySpots.find(p=>p.scene===groupIndex&&p.natural);
         if(column&&!shortHold&&crew.length>3)startAt=Math.max(3,startAt);
-        if(wave.arcadeLayout.scenes[groupIndex].floor>0&&wave.arcadeLayout.crossing)startAt=crew.length;
+        if(wave.arcadeLayout.scenes[groupIndex].upper?.overpass)startAt=Math.min(3,crew.length);
         stageTeam(crew,scene.userData.upperPosts?.[groupIndex],startAt,view);
         if(column){
           // Keep the shared advance post occupied. A short hold can open
@@ -3848,9 +3851,14 @@ function stepShotgunRusher(ch,dt){
   if(ch.rushPump>0)ch.rushPump=Math.max(0,ch.rushPump-dt);
   const look=S.road?.looks?.[S.road.idx]||S.baseLook;
   const frame=rushViews(cam,look,S.peekSide||1,S.peekKind==='pillar'?PEEK_PILLAR_SHIFT:PEEK_BARRICADE_SHIFT,S.peekKind==='pillar'?.22:.32,wideCam?.fov||VCOP_FOV,wideCam?.aspect||16/9);
-  const visible=(p)=>rushInFrame(frame,p)&&frame.views.every(v=>!boxesBlockSegment(S.losBoxes||[],{x:p.x,y:(p.y||0)+1.5,z:p.z},v));
+  // A hidden camera can sit behind a pillar. Only the actual peek must be clear.
+  const eye=frame.views[2],scanner=streetScan();
+  const visible=p=>rushInFrame(frame,p)&&[1.15,1.53].every(y=>{
+    const q={x:p.x,y:(p.y||0)+y,z:p.z};
+    return !boxesBlockSegment(S.losBoxes||[],q,eye)&&!scanner?.(eye,q);
+  });
   const ready=()=>!ch.vest&&rushArrived(ch,ch.rushGoal)&&visible(ch);
-  ch.rushClose=!ch.vest&&ch.vaultPhase==null&&rushInFrame(frame,ch);
+  ch.rushClose=!ch.vest&&ch.vaultPhase==null&&visible(ch);
   ch.faceY=facePlayerY(ch);
   if(ready()){ch.rushPath=null;return;}
   if(!ch.rushPath){
@@ -3859,7 +3867,7 @@ function stepShotgunRusher(ch,dt){
     const boxes=layout?vcopObstacleBoxes(layout,vcopNavExtras()):[];
     for(const p of rushDestinations(cam,frame)){
       const f=layout&&vcopFloorAt(layout,p.x,p.z,.35);
-      if(layout&&(!f||(S.road&&f.zone!==S.road.idx)||vcopPointBlocked(layout,p.x,p.z,boxes,.26)))continue;
+      if(layout&&(!f||(S.road&&!layout.bay&&f.zone!==S.road.idx)||vcopPointBlocked(layout,p.x,p.z,boxes,.26)))continue;
       const goal={...p,y:f?f.y:ch.y||0,height:ch.height};
       if(ch.vest?Math.hypot(goal.x-cam.x,goal.z-cam.z)>3.4:!visible(goal)||Math.abs(goal.y-(cam.y-1.62))>1.4)continue;
       pts=layout?planVcopPath(layout,{x:ch.x,y:ch.y||0,z:ch.z},goal,vcopNavExtras()):[{x:ch.x,y:ch.y||0,z:ch.z},goal];
@@ -3876,10 +3884,21 @@ function stepShotgunRusher(ch,dt){
         if(ch.vest){
           // Retreat when the whole approach is disconnected, never hit from afar.
           if(ch.failedRush>=6){ch.escaped=true;ch.rig.root.visible=false;releaseAimSlot(ch);queueVcopReserveRelease(ch.roadGroup);}
-        }else{ch.rushReplan=1;}
+        }else{
+          // Try a low obstacle only after the walking planner failed.
+          const target=rushDestinations(cam,frame).find(p=>visible({...p,y:ch.y,height:ch.height})&&!vcopPointBlocked(layout,p.x,p.z,boxes,.32));
+          const path=target&&planVcopVaultPath(layout,ch,{...target,y:ch.y||0},vcopNavExtras());
+          if(path?.length>1){
+            ch.rushGoal={...target,y:ch.y||0};ch.rushPath=pathMove(path,1);ch.rushPath.dur=ch.rushPath.len/1.85;return;
+          }
+          if(ch.failedRush>=5&&!visible(ch)){
+            ch.escaped=true;ch.rig.root.visible=false;releaseAimSlot(ch);queueVcopReserveRelease(ch.roadGroup);
+          }
+          ch.rushReplan=1;
+        }
       }
       return;}
-    const m=pathMove(pts,1);m.dur=Math.max(.08,m.len/(ch.vest?5.2:1.85));ch.rushPath=m;
+    ch.failedRush=0;const m=pathMove(pts,1);m.dur=Math.max(.08,m.len/(ch.vest?5.2:1.85));ch.rushPath=m;
   }
   const m=ch.rushPath;m.t+=dt;const k=clamp(m.t/m.dur,0,1);stepAlongPath(ch,m,k);
   if(k>=1){
@@ -4018,6 +4037,9 @@ function stepAreaMode(dt) {
         ch.vcopEntering = false;
         ch.sceneReady = true;
         ch.x = ch.coverX; ch.z = ch.coverZ; ch.y = ch.coverY || 0; ch.runPath = null;
+        if(ch.escortLanding){
+          ch.hasCover=false;ch.popCycle=false;ch.coverState='exposed';ch.coverK=0;ch.hidden=false;ch.popUp=true;continue;
+        }
         setCoverMeta(ch);
         if(ch.shotgunner){
           ch.coverMotion=null;ch.hasCover=false;ch.coverState='exposed';ch.hidden=false;ch.coverK=0;ch.popUp=true;ch.rushWait=0;continue;
@@ -4658,6 +4680,33 @@ function insertionSteps(t){
   const corner=t.corner,cut=t.halfW+.18;
   return [{...t.exit,y:t.y0},{x:corner.x,z:corner.z+cut,y:t.y1},{...corner,y:t.y1},{...t.entry,y:t.y1}];
 }
+function coverRetreat(i){
+ const L=S.wave.arcadeLayout,t=L.transitions[i],depth=entryDepth(S.baseCam,S.baseLook);
+ const path=S.wave.roofLanding&&i===0?insertionSteps(t).reverse():reverseConnector(L,i,1);
+ if(!path?.length)return;
+ const gate=path.at(-1),dir=path.at(-2),dx=gate.x-dir.x,dz=gate.z-dir.z,len=Math.hypot(dx,dz)||1;
+ const posts=L.enemySpots.filter(p=>p.scene===i&&!p.shared&&depth(p)>4&&depth(p)<=depth(gate)+.1)
+  .sort((a,b)=>depth(b)-depth(a));
+ for(const [j,ch] of S.escorts.filter(c=>c.escortFor===i&&!c.dispatched).entries()){
+  const offset=(j?1:-1)*Math.min(.48,(t.halfW||1)*.38);
+  const route=path.map(p=>({...p,x:p.x-offset*dz/len,z:p.z+offset*dx/len}));
+  let post;
+  for(const p of posts){
+   if(S.chars.some(c=>c.isTarget&&!c.down&&!c.escaped&&!c.bossRetreating&&c.roadGroup===i&&(!c.vcopReserve||c.vcopReleased)&&Math.hypot(c.coverX-p.x,c.coverZ-p.z)<.9))continue;
+   const trail=planVcopPath(L,route.at(-1),p,vcopNavExtras());
+   if(!approaches(trail,depth))continue;
+   post=p;route.push(...trail.slice(1));break;
+  }
+  const a=route[0],end=post||route.at(-1),runPath=pathMove(route,1);
+  Object.assign(ch,{dispatched:true,roadGroup:i,hasCover:true,sceneReady:false,vcopEntering:true,
+   entryKind:'connector',runPath,runT:Math.max(.6,runPath.len/5.6),coverState:'run',coverK:0,hidden:false,popUp:true,
+   x:a.x,y:a.y,z:a.z,coverX:end.x,coverY:end.y,coverZ:end.z,peekX:end.peekX??end.x,peekZ:end.peekZ??end.z,
+   coverGroup:post?.group,escortLanding:!post,aimT:VCOP_SHOOT_TIME,aimAgain:VCOP_SHOOT_TIME,aimWait:.45+j*.28});
+  ch.runDur=ch.runT;fitVcopProtection(ch,4);
+  ch.rig.root.position.set(a.x,a.y,a.z);ch.rig.root.visible=true;
+  setAnim(ch.rig,'Run');S.chars.push(ch);S.targetsTotal++;
+ }
+}
 function withdrawCommander(ch){
   const L=S.wave.arcadeLayout,t=L.transitions[ch.roadGroup];
   const start={x:ch.x,y:ch.y||0,z:ch.z};
@@ -4668,6 +4717,7 @@ function withdrawCommander(ch){
   if(Math.hypot(route[0].x-start.x,route[0].z-start.z)>.01)route.unshift(start);
   ch.bossRetreatMove=pathMove(route,1);
   ch.bossRetreatMove.dur=ch.bossRetreatMove.len/6;
+  coverRetreat(ch.roadGroup);
   releaseAimSlot(ch);
   Object.assign(ch,{bossRetreating:true,bossMove:null,coverMotion:null,hidden:false,popUp:true,
     coverK:0,coverState:'run',inDanger:false,aimWait:1e6,reactT:0,runT:0});
@@ -4711,6 +4761,7 @@ function startVcopBossRetreat(ch) {
   const tx = Number.isFinite(cv.peekX) ? cv.peekX : cv.x;
   const tz = Number.isFinite(cv.peekZ) ? cv.peekZ : cv.z;
   const ty = Number.isFinite(cv.y) ? cv.y : (ch.y || 0);
+  coverRetreat(r.idx);
   ch.bossPhaseIndex = next;
   ch.bossRetreating = true;
   ch.bossWaitingClear = false;
@@ -4911,7 +4962,8 @@ function beginRoadMove(r, next, opts) {
     const d=Math.atan2(end.z-to.z,end.x-to.x)-a;
     r.streetAim={a,d:Math.atan2(Math.sin(d),Math.cos(d))};
   }
-  if(tr?.streetPath)r.dur=r.pathLen/6.8;
+  if(S.wave?.arcadeLayout?.crossing&&r.idx<3)r.dur=r.pathLen/6.8;
+  else if(tr?.streetPath)r.dur=r.pathLen/6.8;
   else if(S.wave?.arcadeLayout?.ion)r.dur=Math.max(.22,r.pathLen/(13.5*.75));
   
   return true;
@@ -4935,7 +4987,7 @@ function advanceOrchard(r,L,dt){
   }
   const p=r.push;
   p.time+=dt*.75;
-  const t=Math.min(1,p.time/.83),k=t*t*(3-2*t);
+  const t=Math.min(1,p.time/(L.crossing?1.18:.83)),k=t*t*(3-2*t);
   const a=sc.cam,b=sc.advance.cam;
   // Swing around the existing seats and settle behind the second barrier.
   const east=(L.bay?L.scenes[i].east:L.folded&&i===(L.ascent?5:2)),distance=Math.hypot(b.x-a.x,b.z-a.z);
@@ -5405,7 +5457,7 @@ function advanceAfterResolve() {
     // Never rebuild the entire rail synchronously in the click handler. A
     // failed/unsupported prebuild takes a short fade into the already-streamed
     // destination instead of freezing the main thread.
-    if(S.contract.waves[nextIdx]?.cinematic||S.contract.waves[nextIdx]?.sgPickup||S.contract.waves[nextIdx]?.skyLift)startRail(nextIdx,{});
+    if(S.contract.waves[nextIdx]?.arcadeLayout?.chinatown||S.contract.waves[nextIdx]?.cinematic||S.contract.waves[nextIdx]?.sgPickup||S.contract.waves[nextIdx]?.skyLift)startRail(nextIdx,{});
     else commitSafeRailFallback(nextIdx);
     return;
   }
@@ -5453,6 +5505,7 @@ function* buildRailSteps(nextIdx, opts) {
   if (!nextWave) return null;
   const toCam = new THREE.Vector3(nextWave.vantage.cam.x, nextWave.vantage.cam.y, nextWave.vantage.cam.z);
   const toLook = new THREE.Vector3(nextWave.vantage.look.x, nextWave.vantage.look.y, nextWave.vantage.look.z);
+  if(nextWave.arcadeLayout?.chinatown&&!opts.intro)return {cinematic:'pagoda',nextIdx,toCam,toLook};
   if(nextWave.cinematic&&!opts.intro)return {cinematic:nextWave.cinematic,nextIdx,toCam,toLook};
   if(nextWave.sgPickup&&!opts.intro)return {sgPickup:true,crossPickup:nextWave.crossPickup,nextIdx,toCam,toLook};
   if(nextWave.garageExit&&!opts.intro)return {garageExit:true,nextIdx,toCam,toLook};
@@ -5491,7 +5544,7 @@ function* buildRailSteps(nextIdx, opts) {
 function commitRailDescriptor(d) {
   if(d.cinematic){
     releasePeekInputs();clearEnemyTracers();
-    S.rail={...d,t:0,dur:3.6,mode:'cut',start:CAM_V.clone(),dir:LOOK_V.clone().sub(CAM_V).normalize(),fade:0};
+    S.rail={...d,t:0,dur:d.cinematic==='pagoda'?4.6:3.6,mode:'cut',start:CAM_V.clone(),dir:LOOK_V.clone().sub(CAM_V).normalize(),fade:0};
     S.transition=0;setPhase('playing');sfxRail();return;
   }
   if(d.sgPickup){
@@ -8134,6 +8187,20 @@ function update(dt) {
       }
       camPos=(r.switched?r.toCam:r.start).clone();
       yawDir=r.switched?r.toLook.clone().sub(r.toCam):r.dir;
+      if(r.cinematic==='pagoda'){
+        // Walk to the native stairwell, cut below the pavement, descend to B1.
+        if(!r.switched){
+          const u=THREE.MathUtils.smoothstep(k,0,.48);
+          camPos.addScaledVector(r.dir,7*u);
+          camPos.y=r.start.y+.45*THREE.MathUtils.smoothstep(u,.58,.75);
+          yawDir=r.dir.clone();yawDir.y-=.48*u;
+        }else{
+          const u=THREE.MathUtils.smoothstep(k,.5,1);
+          camPos.z+=8.5*(1-u);camPos.y+=Math.max(0,7.5-8.5*u)*.48;
+          yawDir.normalize();yawDir.y-=.35*(1-u);
+        }
+        r.fade=THREE.MathUtils.smoothstep(k,.385,.48)*(1-THREE.MathUtils.smoothstep(k,.52,.61));
+      }
       if(street&&r.switched)camPos.y-=1.3*(1-THREE.MathUtils.smoothstep(k,.5,1));
     }else if(r.mode==='pickup'){
       const ease=(a,b)=>THREE.MathUtils.smoothstep(k,a,b);
@@ -8325,6 +8392,12 @@ function update(dt) {
     const sniper=S.wave.mode==='sniper';
     const lat = S.peekSide * amp * (sniper ? .5*.68*S.peekVis : S.peekVis-.32);
     const rise = (S.peekKind === 'pillar' ? 0.22 : 0.32) * (sniper ? .5*.8*S.peekVis : S.peekVis-.2);
+    // Lean over the fixed north lip before turning down the right-hand side.
+    // The roof slab begins at z=140.8. A purely lateral lean crosses it.
+    if(S.wave.ionSweep&&!S.wave.sweep){
+      const over=.94*S.peekVis;
+      CAM_V.z-=over;LOOK_V.z-=over;
+    }
     CAM_V.x += rx * lat; CAM_V.z += rz * lat; CAM_V.y += rise;
     LOOK_V.x += rx * lat; LOOK_V.z += rz * lat; LOOK_V.y += rise;
     if (wideCam) {
@@ -9910,7 +9983,10 @@ function drawFx() {
 // ---------- render loop ----------
 function render() {
   const showScope = dmrScope() || S.phase === 'playing' && !S.rail && !S.arcadeView;
-  if (lensEl) lensEl.style.display = showScope ? 'block' : 'none';
+  if(lensEl){
+    lensEl.style.display=showScope||S.wave?.mode==='vcop'?'block':'none';
+    lensEl.style.opacity=showScope?'1':'0';
+  }
   if (rendererW && scene) {
     scene.userData.renderBay?.(wideCam);
     scene.userData.renderOrchard?.(scene,wideCam,S.chaseElapsed||0);
@@ -9928,8 +10004,20 @@ function render() {
   }
   // The lens has a separate GL context, targets and postprocessing passes.
   // Draw it offscreen after streaming settles, before dismissing the loader.
-  const warmLens=S.warmup?.frames>=3&&S.wave?.mode==='vcop';
-  if(warmLens)syncScopeCamera(true);
+  const warmLens=S.wave?.mode==='vcop'&&(S.warmup?.frames>=3||S.rail&&S.rail.t>=S.rail.dur*.92&&!S.rail.lensReady);
+  if(warmLens){
+    syncScopeCamera(true);
+    // The entry animation has not updated S.dir yet. Prime the whole visible
+    // district first, then the actual magnified pass in the lens GL context.
+    scopeCam.position.copy(wideCam.position);
+    scopeCam.quaternion.copy(wideCam.quaternion);
+    if(S.warmup?.frames===3||S.rail&&!S.warmup){
+      scopeCam.fov=wideCam.fov;scopeCam.aspect=wideCam.aspect;
+      scopeCam.updateProjectionMatrix();
+    }
+    scopeCam.updateMatrixWorld(true);
+    if(S.rail&&!S.warmup)S.rail.lensReady=true;
+  }
   if ((showScope||warmLens) && rendererL && scene) {
     // Exclude the near-camera laser endpoint from the magnified view.
     for(const l of sniperLasers.values())l.mesh.visible=l.dot.visible=false;
@@ -10049,7 +10137,7 @@ function startSelectedStage(index,initial=false) {
     ? makeTestContract(S.seedStr, 'a', S.difficulty)
     : makeStageContract(S.seed, stageIndex, 'a', S.difficulty);
   if(resume&&saved.bonus===15)contract.waves[0].time+=15;
-  for(const w of contract.waves)stageCommander(w);
+  for(const w of contract.waves){stageCommander(w);prepareEscorts(w);}
   if (contract.gallery) {
     try {
       beginRun(S.seedStr, stageIndex, contract);

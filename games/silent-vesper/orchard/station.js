@@ -1,5 +1,5 @@
 import {street} from './districts.js?v=sv204';
-import {buildDistrict} from './street-scene.js?v=sv211';
+import {buildDistrict} from './street-scene.js?v=sv212';
 import {columns} from './station-kit.js?v=sv185';
 import {finishCabins} from './cabin-detail.js?v=sv185';
 import {contacts,architecture,floorMaterial,fixture,dressTrain} from './finishes.js?v=stone1';
@@ -61,6 +61,21 @@ export function* buildVcopStageSteps(scene,loc,layout){
    mall.gallery(group,(x,y,z,w,h,d,...args)=>box(x+dx,y+dy,z*width,w,h,d*width,...args),(x,y,z,...args)=>sign(x+dx,y+dy,z*width,...args),level,layout.ascent);
    yield;
   }
+  }
+  if(layout.chinatown){
+   // Pagoda Street access. Local +X meets the concourse at x=9.
+   for(let j=0;j<24;j++){
+    const x=1.5+(j+.5)*.3125,y=(23-j)*.15;
+    box(x,y-.09,0,.313,.18,5.6,0x929994);
+    box(x+.135,y+.004,0,.038,.009,5.6,0xe6c34d);
+    if(j%4===0)box(x,y+3.12,0,.16,.045,3.8,light);
+    for(const s of [-1,1]){
+     box(x,y+1.38,s*2.86,.3125,3.85,.16,0xcbd4d0);
+     box(x,y+.43,s*2.77,.3125,.24,.035,0x692681);
+    }
+   }
+   box(5.25,5.09,0,8.45,.18,5.8,0x555957,-Math.atan(.48));
+   for(const s of [-1,1])box(5.25,2.69,s*2.6,8.31,.065,.065,steel,-Math.atan(.48));
   }
   floor(9,24,0,7.2);mall.xchange(root,box,sign);
   if(layout.newton){

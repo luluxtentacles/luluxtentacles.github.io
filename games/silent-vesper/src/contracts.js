@@ -7,14 +7,14 @@ import {
   GROUP_LABELS, LOCATIONS, STAGES, STAGE_COUNT, WAVES_PER_STAGE, AIM_FIRST, AIM_AGAIN, AIM_TIME_MULT, SNIPER_LOOK_DROP, SCENARIO_INFO, WEATHER_INFO, VCOP_LAYOUT,
   clamp, mulberry32, round1, shuffle, runStageOrder, stageRoute, targetLabel, hashSeed,
 } from './config.js?v=sv176';
-import {assignEnemyArmour,rocketTrooperHp} from './enemy-armour.js?v=sv107';
+import {assignEnemyArmour,rocketTrooperHp} from './enemy-armour.js?v=sv212';
 import {hostagePairPose} from './npc-behaviour.js?v=sv107';
 import {EXPANSION_SPECS} from './expansion-layouts.js?v=sv107';
 import { rooftopFlight, aerialPose } from './aerial-flight.js?v=sv108';
 import {metroLine} from './metro-line.js?v=sv176';
 import { generateVcopLayout } from './vcop-gen.js?v=sv131';
 import { CHASE_CAM, CHASE_LOOK } from './chase-stage.js?v=sv107';
-import { SHOTGUN_RUSHER_HP, SNIPER_HABITS, splitSniperPatrols } from './engagement.js?v=sv107';
+import { SHOTGUN_RUSHER_HP, SNIPER_HABITS, splitSniperPatrols } from './engagement.js?v=sv212';
 import {avenuePedestrianSpot} from './sniper-nav.js?v=sv107';
 import { vcopFloorAt } from './vcop-nav.js?v=sv107';
 
@@ -617,7 +617,13 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
   if(isVcop&&!bossBattle){
     const groups=new Map();
     for(const c of regular){if(!c.walk&&Number.isFinite(c.arcadeScene)){const a=groups.get(c.arcadeScene)||[];a.push(c);groups.set(c.arcadeScene,a);}}
-    for(const [g,a] of groups)if(a.length>=2){const c=a[(castSeed+g)%a.length];c.shotgunner=true;c.shieldHP=10;c.weapon='pistol_service';c.name='shield guard';c.hp=SHOTGUN_RUSHER_HP;c.maxHp=SHOTGUN_RUSHER_HP;}
+    for(const [g,a] of groups)if(a.length>=2){// Choose an interior lane instead of a shop, corner pillar or shared post.
+      const L=vp.arcadeLayout,s=L.scenes[g],cam=s.cam,dx=s.look.x-cam.x,dz=s.look.z-cam.z;
+      const score=c=>{
+        const p=L.enemySpots.find(v=>v.scene===g&&Math.hypot(v.x-c.x,v.z-c.z)<.15);
+        return (p?.shared||p?.shop||p?.natural||p?.group==='vc-pillar'?100:0)+Math.abs((c.x-cam.x)*dz-(c.z-cam.z)*dx)/(Math.hypot(dx,dz)||1);
+      };
+      const c=a.slice().sort((u,v)=>score(u)-score(v))[0];c.shotgunner=true;c.shieldHP=10;c.weapon='pistol_service';c.name='shield guard';c.hp=SHOTGUN_RUSHER_HP;c.maxHp=SHOTGUN_RUSHER_HP;}
   }
   // A sniper is a weapon/AI role, independent of the mission camera mode.
   // Keep the original total and avoid converting a shield guard or captor.

@@ -129,6 +129,7 @@ export function stageTeam(crew,post,count,view){
     crew.splice(crew.indexOf(watch),1);
     crew.splice(1,0,watch);
     postDefender(watch,post);
+    if(post.partner&&count>=3&&crew[2])postDefender(crew[2],post.partner);
   }
   const anchor=crew[0],dx=anchor.x-view.x,dz=anchor.z-view.z;
   const flank=c=>dx*(c.z-view.z)-dz*(c.x-view.x);

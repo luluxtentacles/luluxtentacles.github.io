@@ -14,10 +14,17 @@ test('DMR drop, damage and section rules',()=>{
  assert.equal(weaponForArea('chase','dmr',{dmr:1}),'pistol');
  assert.equal(weaponForArea('sniper','dmr',{dmr:1}),'rifle');
 });
-test('Chinatown starts in Mosque Street and crosses below two bridge posts to Exit A',()=>{
+test('Chinatown starts in Mosque Street and crosses below two bridge teams to Exit A',()=>{
  const L=crossing(fillStreet({scenes:[],areas:[],transitions:[],civSpots:[],enemySpots:[],covers:[]},blocks.chinatown));
  assert.match(L.areas[0].name,/Mosque Street/);
  assert.equal(L.scenes.length,7);
+ for(let i=0;i<3;i++){
+  const sc=L.scenes[i],spots=L.enemySpots.filter(p=>p.scene===i);
+  assert.equal(spots.length,6);
+  const hold=L.covers.find(c=>c.scene===i&&c.shared);
+  assert.ok(Math.abs(Math.hypot(hold.x-sc.advance.cam.x,hold.z-sc.advance.cam.z)-2.15)<.01);
+ }
+ assert.equal(L.scenes.filter(s=>s.partner?.overpass).length,2);
  assert.equal(L.transitions.length,6);
  for(const t of L.transitions){
   assert.equal(t.kind,'walk');

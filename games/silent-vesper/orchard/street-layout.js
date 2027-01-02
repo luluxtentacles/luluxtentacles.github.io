@@ -8,10 +8,10 @@ export function fillStreet(L,b){
  Object.assign(L,{street:b,name:b.name,fronts:[],bounds:{xMin:Math.min(...xs)-15,xMax:Math.max(...xs)+15,zMin:Math.min(...zs)-15,zMax:Math.max(...zs)+15}});
  L.zNear=L.bounds.zMax;L.zFar=L.bounds.zMin;
  for(const [i,f] of frames(b).entries()){
-  const {at,dx,dz,span,width,yaw}=f,side=i%2?1:-1,edge=width/2;
+  const {at,dx,dz,span,width,yaw}=f,side=key==='chinatown'&&i<3?1:i%2?1:-1,edge=width/2;
   const name=b.stages[Math.floor(i/3)]+' · '+['Approach','Advance','Exit'][i%3];
   const sc={cam:at(side*.85,0,1.62),look:at(0,14,1.45),dx,dz,span,width,
-   advance:i%3===1||key==='haji'&&i!==6&&span>23?{cam:at(side*1.35,4.4,1.62),look:at(0,16,1.45)}:null,
+   advance:i%3===1||key==='chinatown'&&i<3||key==='haji'&&i!==6&&span>23?{cam:at(side*1.35,4.4,1.62),look:at(0,16,1.45)}:null,
    entries:[at(-edge,span-.8),at(edge,span-.8),at(0,span)]};
   L.scenes.push(sc);L.areas.push({name,scene:i,floorY:0,theme:'plaza'});
   const column=architecturePosts(key,i,f,L,sc);
@@ -40,7 +40,7 @@ export function fillStreet(L,b){
   // Keep a clear shoulder on the road side of each arcade.
   const depth=Math.min(span-1.8,23),w=Math.min(edge-.42,4.7,span<16?2.6:5);
   const posts=[[side*1.35,6.55],[-side*w,Math.max(9.05,depth*.55)],[side*w*.86,depth*.79],[-side*w*.45,depth]];
-  if(i%3===1)posts.push([-side*(w+.75),depth*.87],[side*(w+.78),depth]);
+  if(i%3===1||key==='chinatown'&&i<3)posts.push([-side*(w+.75),depth*.87],[side*(w+.78),depth]);
   posts.forEach(([u,d],j)=>{
    const occludedShop=key==='haji'||key==='chinatown'||key==='purvis';
    const door=!occludedShop&&j===3&&span>16&&doors.at(-1);

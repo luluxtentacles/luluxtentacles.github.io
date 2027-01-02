@@ -285,6 +285,7 @@ if(params.get('section')==='ion'||street){
   frameRoot.position.copy(anchor).negate().applyQuaternion(frameRoot.quaternion);
   frameRoot.add(world);frameRoot.userData.sightIgnore=true;
   const seen=new WeakSet(),adapted=new WeakSet();
+  const bridge=street?.name==="Chinatown"?chinatownBridge():null;
   const versions=new WeakMap(),tree=new T.Vector3();
   const paving={walk:'slab',plaza:'granite',kerb:'concrete',road:'asphalt',lanes:'asphalt',grass:'grass'};
   const surfaces=new Map(),surfaced=new WeakSet();
@@ -361,6 +362,7 @@ if(params.get('section')==='ion'||street){
    g.px=camera.position.x;g.pz=camera.position.z;
    stream.update(.016,g,g.px,g.pz,Math.atan2(dir.x,dir.z));
    world.traverse(adapt);
+   bridge?.(world);
    for(const child of world.children)if(!seen.has(child)){
     seen.add(child);
     if(insertion)child.traverse(cutAccess);
@@ -538,3 +540,59 @@ export function crossScene(scene,build){
  return build(scene);
 }
 
+
+// Block 6_9. Keep all sections of the crossing in the same native detail
+// batch. The stream normally culls individual four-metre railing sections.
+function chinatownBridge(){
+ const spans=[[-983.90,980.14,.86,21.01],[-976.78,987.97,-.716,2.59],[-968.57,996.75,.86,23.93],
+  [-958.97,1007.55,.173,6.08],[-969.48,979.23,2.448,20.19],[-963.21,968.90,-3.07,5.15],
+  [-975.91,980.04,-.707,27.37],[-974.53,999.11,.87,26.89],[-957.93,1000.39,2.435,19.45],
+  [-957.53,988.01,-2.272,15.47],[-954.68,972.78,2.434,26.96]];
+ const panels=[],key=(x,z)=>Math.round(x*10)*100000+Math.round(z*10);
+ for(const [x,z,a,len] of spans){
+  const n=Math.round(len/4),step=len/n;
+  for(let i=0;i<n;i++){
+   const t=(i+.5)*step-len/2,px=x+t*Math.sin(a),pz=z+t*Math.cos(a);
+   const mat=new T.Matrix4().makeRotationY(a).scale(new T.Vector3(1,1,(step+.012)/4)).setPosition(px,0,pz);
+   panels.push({mat,id:key(px,pz)});
+  }
+ }
+ const native=new Set(),m=new T.Matrix4();
+ let fill;
+ return world=>{
+  native.clear();
+  world.traverse(o=>{
+   if(!o.isInstancedMesh||o===fill)return;
+   if(o.name==='props:stairs'){
+    for(let i=0;i<o.count;i++){
+     o.getMatrixAt(i,m);
+     const x=m.elements[12],z=m.elements[14];
+     if(Math.hypot(x+957.39,z-1009.04)<.08){
+      // Retain the top landing and run the flight along the pavement.
+      o.setMatrixAt(i,m.makeRotationY(-.706).setPosition(x,0,z));
+      o.instanceMatrix.needsUpdate=true;
+     }
+    }
+   }
+   if(o.name!=='props:bridge')return;
+   const attr=o.geometry.attributes.iP;
+   for(let i=0;i<o.count;i++){
+    if(attr.getZ(i)!==0)continue;
+    o.getMatrixAt(i,m);native.add(key(m.elements[12],m.elements[14]));
+   }
+   if(fill)return;
+   const geo=o.geometry.clone(),n=panels.length;
+   const vals=new Float32Array(4*n);
+   for(let i=0;i<n;i++)vals[i*4]=(i*.618)%1;
+   geo.setAttribute('iP',new T.InstancedBufferAttribute(vals,4));
+   geo.setAttribute('iS',new T.InstancedBufferAttribute(new Float32Array(n*4).fill(-1),4));
+   fill=new T.InstancedMesh(geo,o.material,n);
+   fill.name='props:bridge';fill.frustumCulled=false;
+  });
+  if(!fill)return;
+  if(!fill.parent)world.add(fill);
+  fill.count=0;
+  for(const p of panels)if(!native.has(p.id))fill.setMatrixAt(fill.count++,p.mat);
+  fill.instanceMatrix.needsUpdate=true;
+ };
+}

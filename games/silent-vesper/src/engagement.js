@@ -28,7 +28,7 @@ export function rushDestinations(cam, frame) {
   return points;
 }
 
-export const SHOTGUN_RUSHER_HP=5;
+export const SHOTGUN_RUSHER_HP=4;
 export const SHOTGUN_COOLDOWN=3.0;
 // Encounter logic uses a selected, visible approach point, not a premature
 // range check. An arrival is immediately ready unless the pump is cycling.

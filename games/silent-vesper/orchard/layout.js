@@ -1,4 +1,4 @@
-import {bayLayout} from './bay.js?v=sv211';
+import {bayLayout} from './bay.js?v=sv212';
 let leg;export function selectLeg(v){leg=v}
 import {generateVcopLayout as standard} from '../src/vcop-gen.js?v=sv131-original';
 export function generateVcopLayout(opts){

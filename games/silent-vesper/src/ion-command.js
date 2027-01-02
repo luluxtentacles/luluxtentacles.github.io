@@ -1,3 +1,4 @@
+import {SHOTGUN_RUSHER_HP} from './engagement.js?v=sv212';
 // Use one cast member and fighting style for all appearances on this climb.
 // Each appearance owns a regular floor slot so the next floor stays dormant.
 export function stageCommander(w,rng=Math.random){
@@ -17,6 +18,7 @@ export function stageCommander(w,rng=Math.random){
  }
 }
 export function fitVcopProtection(ch,hp){
+ if(ch.shotgunner&&!ch.vest){ch.hp=ch.maxHp=SHOTGUN_RUSHER_HP;ch.armor=ch.armorMax=0;return}
  const armor=ch.ionBoss?10:2;
  ch.hp=ch.maxHp=ch.ionBoss?20:Math.max(1,hp-1);
  ch.armor=ch.armorMax=armor;
@@ -28,4 +30,21 @@ export function strikeVcop(ch,damage,head){
  ch.hp=Math.max(0,ch.hp-damage+absorbed);
  if(ch.ionBoss&&!ch.final&&(ch.armor<=0||ch.hp<=0))return 'withdraw';
  return ch.hp<=0?'kill':absorbed?'armor':'hit';
+}
+
+// Keep the escort off the active roster until its commander actually leaves.
+// Separate preloaded rigs keep ordinary reserves available for the floor fight.
+export function prepareEscorts(w){
+ const L=w.arcadeLayout;
+ if(w.mode!=='vcop'||!L?.transitions||w.chars.some(c=>c.escortFor!=null))return;
+ const bases=w.chars.filter(c=>c.role==='enemy'&&c.isTarget&&!c.rocketTrooper&&!c.captor&&!c.shotgunner&&!c.walk);
+ if(!bases.length)return;
+ for(const [i,t] of L.transitions.entries()){
+  if(!t?.entry||!t.exit||!L.scenes[i+1])continue;
+  if(!w.chars.some(c=>c.ionBoss&&c.arcadeScene===i&&!c.final||c.bossBattle&&c.role==='boss'&&!c.mechanicalBoss&&i<(c.bossPhaseTotal??L.scenes.length)-1))continue;
+  for(let k=0;k<2;k++){
+   const base=bases[(2*i+k)%bases.length],tag=41000+i*2+k;
+   w.chars.push({...base,escortFor:i,arcadeScene:i,tag,id:'escort-'+tag,weapon:k?'rifle_field':'pistol_service',name:'Rear guard'});
+  }
+ }
 }

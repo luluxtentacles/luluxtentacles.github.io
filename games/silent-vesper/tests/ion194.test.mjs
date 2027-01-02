@@ -26,7 +26,7 @@ test('ION roof turns keep the Meridian eye and activate one team at a time',()=>
   for(const c of team){
    assert.ok(c.hasCover&&c.hidden&&c.coverK===1&&!c.popUp);
    const step=Math.hypot(c.peekX-c.coverX,c.peekZ-c.coverZ);
-   if(c.roofPost.tall)assert.ok(c.coverTop>2&&step>.39&&step<.45);
+   if(c.roofPost.tall)assert.ok(c.coverTop>2&&step>c.roofPost.width/2+.25&&step<1.4);
    else assert.ok(c.coverTop<1.65&&step===0);
   }
   assert.equal(team.filter(c=>c.sniperChief).length,1);
@@ -42,4 +42,24 @@ test('traffic fade keeps original vehicle shader and glass opacity',()=>{
  assert.equal(S.traffic[0].paint.get(glass),.24);
  assert.equal(body.alphaHash,true);
  assert.equal(glass.alphaHash,undefined);
+});
+import {roofPost,ionRoofs} from '../src/sniper-relief.js';
+import {prepareEscorts} from '../src/ion-command.js';
+test('ION vents follow the roof edge while cover follows the sightline',()=>{
+ const stage=ionRoofs[0];
+ for(const [slot,[x,y,z]] of stage.spots.entries()){
+  const c={slot,x,y,z,relief:0,edge:stage.edge};
+  const a=roofPost(c,{x:-16,y:67.75,z:141}),b=roofPost(c,{x:-16,y:67.75,z:60});
+  assert.equal(a.yaw,b.yaw);
+  assert.notEqual(a.z,b.z);
+  assert.ok(Math.abs((a.x-x)*(141-z)-(a.z-z)*(-16-x))<1e-9);
+ }
+});
+test('Two dedicated VCOP escorts per retreat, none for final, idempotent preparation',()=>{
+ const w={mode:'vcop',arcadeLayout:{scenes:[{},{},{}],transitions:[0,1].map(i=>({exit:{x:i},entry:{x:i+1}}))},
+ chars:[{role:'enemy',isTarget:true},...[0,1,2].map(i=>({ionBoss:true,role:'boss',final:i===2,arcadeScene:i}))]};
+ prepareEscorts(w);prepareEscorts(w);
+ const guards=w.chars.filter(c=>c.escortFor!=null);
+ assert.deepEqual(guards.map(c=>c.escortFor),[0,0,1,1]);
+ assert.equal(new Set(guards.map(c=>c.id)).size,4);
 });

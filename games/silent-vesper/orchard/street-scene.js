@@ -26,6 +26,10 @@ export function* buildDistrict(scene,L){
  for(const [i,sc] of L.scenes.entries()){
   const u=sc.upper;if(!u)continue;
   data.upperPosts[i]={lanes:[new T.Vector3(u.x,u.y,u.z)],boxes:[],style:0,side:u.side};
+  if(sc.partner){
+   const p=sc.partner;
+   data.upperPosts[i].partner={lanes:[new T.Vector3(p.x,p.y,p.z)],boxes:[],style:0,side:p.side};
+  }
   if(u.roof){
    const m=roofTrim({width:1.8,height:.85});
    m.rotation.y=u.yaw;m.position.set(u.x+.43*Math.sin(u.yaw),u.y-.23,u.z+.43*Math.cos(u.yaw));scene.add(m);data.impactCovers.push(m);

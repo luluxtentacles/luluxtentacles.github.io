@@ -15,9 +15,12 @@ export function crossing(L){
   const s={dx,dz,width:14,span,floor:0,clearance:[10,10],cam:at(-1.6,0,1.62),look:at(0,15,3.1),
    entries:[-2,2,0].map(u=>({...at(u,span-.3),kind:'back'}))};
   if(j){
-   const [cx,cz,angle]=j===1?[-964.317,973.020,2.448]:[-968.57,996.75,.86];
+   const [cx,cz,angle]=j===1?[-963.21,968.90,-3.07]:[-973.104,992.847,.86];
    const sign=Math.sign((x-cx)*Math.cos(angle)-(z-cz)*Math.sin(angle));
    s.upper={...local(cx+sign*1.05*Math.cos(angle),cz-sign*1.05*Math.sin(angle),5.61),side:sign,overpass:true};
+   const [bx,bz,rot]=j===1?[-964.317,973.020,2.448]:[-970.081,995.449,.86];
+   const side=Math.sign((x-bx)*Math.cos(rot)-(z-bz)*Math.sin(rot));
+   s.partner={...local(bx+side*Math.cos(rot),bz-side*Math.sin(rot),5.61),side,overpass:true};
   }
   L.scenes.push(s);L.areas.push({scene:i,name,floorY:0,theme:'plaza'});
   [[-1.6,7],[2.8,10],[-3,13],[.6,16]].forEach(([u,d],slot)=>{

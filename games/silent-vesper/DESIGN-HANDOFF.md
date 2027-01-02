@@ -145,3 +145,19 @@ On all outdoor rails, prefer walking paths, skip redundant centreline waypoints 
 Shields have 10 durability. Charge pistol 1, SMG 2, DMR 4 and shotgun 0.5 per pellet landed. Shatter the plate once on depletion or guard death and clean up the fragments.
 
 Pistol magazines hold 15 rounds. In VCOP, 20% of successful drops award two DMR rounds. Keep semi-automatic fire, 250 ms cooldown, 4 body damage, 8 head damage, fixed 2× lens and rifle report. Standalone mission tests and story practice grant unlimited health and special ammunition. Standard magazines still require reloading. Warm the 2× lens in its own WebGL context before VCOP starts. Standard campaign runs retain normal limits.
+
+### Mosque Street and Exit A · sv212
+
+Each of the three Mosque Street holds has six roster positions. Keep a second engagement behind the captured barrier and wait for it before changing streets. Use a 6.8 m/s connection and give side approaches a diagonal push. On New Bridge Road reserve two independent occupied positions per bridge encounter. In SGWorld block 6_9 use the original bridge_span models, material and surveyed segment lengths to restore only missing instances. Turn bridge_stairs at (-957.39, 1009.04) away from the MRT entrance. The player crosses on foot. At the native MRT portal (-944.93, 1008.37) follow the stairs down into the adapted ticket concourse. The transition cuts below the street surface. Never select the generic lift for this connection.
+
+Shield guards have four HP, zero body armour and a separate ten-point breakable shield. Prefer a walkable inner lane, check the actual exposed camera and account for overlapping street zones. Keep a low-cover fallback and release the slot if a disconnected guard is unreachable. Warm the DMR lens context with the full view and then the 2× view before releasing the loading screen.
+
+### Next encounter pass requested after sv212
+
+Prioritise additional ION balcony enemies. Check the authored upper-shop entrances on each eligible floor, add separate firing positions with tested views from both holds, and stagger reinforcements without increasing simultaneous aiming limits. Review the other districts, station, insertion and multi-level fights for sparse waves. Use additional squads after pushes where possible. Verify from the gameplay camera that every upper defender appears and can be hit when exposed.
+
+### Boss withdrawals and rooftop visibility
+
+Whenever a VCOP boss retreats, send two covering enemies through the next area's connector at the same time. Keep them separate from ordinary reserves and out of play before the retreat. The player must clear them before advancing. Preserve the aim cap. No retreat wave on the final defeat.
+
+For every rooftop, derive vent, screen and parapet orientation from the host roof edges. Never turn architecture toward the camera. Position the hidden actor behind the actual cover and check that the exposed pose clears its side or top. Keep the actor and full cover footprint supported near the roof boundary. At the Southeast tower the measured edge in Vesper coordinates runs from (200, 90) to (195.6, 108) at height -54.96. Use tests/ionprobe.cjs to test the skyline and both peeks against the native shell, foreground roof and trim.
