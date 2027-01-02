@@ -30,3 +30,23 @@ test('New Bridge Road uses both stair flights and elevated encounters',()=>{
    assert.equal(vcopFloorAt(L,p.x,p.z,.1)?.y,s.floor);
  }
 });
+test('Bridge movement follows each flight, with room to pass deck cover',()=>{
+ const L=crossing({floors:[],street:{points:[[-844,992.7]]}});
+ for(const t of L.transitions.filter(t=>t.deckPath)){
+  const s=L.scenes[t.from],points=[s.cam,...t.route,L.scenes[t.to].cam];
+  for(let i=1;i<points.length;i++){
+   const a=points[i-1],b=points[i],dx=b.x-a.x,dz=b.z-a.z;
+   if(Math.abs(a.y-b.y)>1){
+    const bearing=t.from===2?2.431-Math.PI:-.706;
+    assert.ok(Math.abs(Math.hypot(dx,dz)-4.2)<.01);
+    assert.ok(dx*Math.sin(bearing)+dz*Math.cos(bearing)>4.19);
+   }
+   if(!s.floor)continue;
+   for(let n=0;n<=40;n++){
+    const x=a.x+dx*n/40-s.cam.x,z=a.z+dz*n/40-s.cam.z;
+    const d=x*s.dx+z*s.dz,u=z*s.dx-x*s.dz;
+    if([2.15,8].some(k=>Math.abs(d-k)<.65))assert.ok(Math.abs(u-.69)>.82);
+   }
+  }
+ }
+});

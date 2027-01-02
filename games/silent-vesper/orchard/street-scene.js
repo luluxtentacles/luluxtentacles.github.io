@@ -16,7 +16,9 @@ export function* buildDistrict(scene,L){
   if(L.scenes[i].column){
    cfg.label='arcade column';cfg.cameraKind='pillar';return new T.Group();
   }
-  const g=new T.Group(),m=fieldCover(kinds[i%4],1.72,11.9);
+  const deck=L.crossing&&L.scenes[i].floor>0;
+  const g=new T.Group(),m=fieldCover(kinds[i%4],deck?1:1.72,11.9);
+  if(deck)m.position.x=-.69;
   m.position.z=2.15;g.add(m);cfg.label=['sandbags','supply cases','HESCO','roadblock'][i%4];cfg.cameraKind='barricade';return g;
  };
  data.impactCovers=L.fronts.map(h=>interior(scene,h.p,h.w,!h.y,h.scene,h.h,h.balcony));
@@ -31,7 +33,7 @@ export function* buildDistrict(scene,L){
  const shadow=new T.MeshBasicMaterial({color:0x172120,transparent:true,opacity:.21,depthWrite:false});
  for(const c of L.covers){
   if(c.natural)continue;
-  const w=c.shop?2.2:c.stack?1.06:1.46;
+  const w=L.crossing&&c.y>5?1:c.shop?2.2:c.stack?1.06:1.46;
   const m=c.shop?displayCounter(w,c.scene):fieldCover(kinds[(c.slot+c.scene)%4],w,11.9);
   if(c.stack){const tier=m.clone();tier.position.y=.95;m.add(tier);m.scale.y=1.1}
   m.name="cover-"+c.scene+"-"+c.slot;

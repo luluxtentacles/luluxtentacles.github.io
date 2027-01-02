@@ -11,8 +11,8 @@ async function run(browser,key){
  await page.goto(base+'scan.html?section=bay&route='+key);
  const result=await page.evaluate(async()=>{
   const T=await import('three');
-  const {bayLayout}=await import('./orchard/bay.js?v=sv209'),L=bayLayout(1);
-  const {buildDistrict}=await import('./orchard/street-scene.js?v=sv204');
+  const {bayLayout}=await import('./orchard/bay.js?v=sv210'),L=bayLayout(1);
+  const {buildDistrict}=await import('./orchard/street-scene.js?v=sv210');
   const {rushViews}=await import('./src/engagement.js');
   const {scanScene,visibleSample,encounterFov}=await import('./src/peek-scan.js?v=sv204');
   const scene=new T.Scene();
@@ -71,8 +71,14 @@ async function run(browser,key){
    }
    const posts=L.enemySpots.filter(p=>p.scene===i);
    if(L.crossing&&s.floor>5){
-    const decks=[],mat=new T.Matrix4();
+    const decks=[],flights=[],mat=new T.Matrix4();
     scene.userData.streetShell.traverseVisible(o=>{
+     if(o.name==='props:stairs'&&o.isInstancedMesh){
+      for(let n=0;n<o.count;n++){
+       o.getMatrixAt(n,mat);
+       flights.push(mat.clone().premultiply(o.matrixWorld).invert());
+      }
+     }
      if(o.name!=='props:bridge'||!o.isInstancedMesh||!o.userData.walkable)return;
      for(let n=0;n<o.count;n++){
       if(o.geometry.attributes.iP.getZ(n)!==0)continue; // exclude support columns
@@ -80,6 +86,18 @@ async function run(browser,key){
       decks.push(mat.clone().premultiply(o.matrixWorld).invert());
      }
     });
+    // Check the two sloping runs in the actual streamed stair instance.
+    if(i===3||i===5){
+     const route=L.transitions[i===3?2:5].route;
+     for(let j=1;j<route.length;j++){
+      const a=route[j-1],b=route[j];
+      if(Math.abs(a.y-b.y)<1)continue;
+      if(!flights.some(m=>[a,b].every(p=>{
+       const q=vec(p).applyMatrix4(m);
+       return Math.abs(q.x)<.1&&q.z>1.4&&q.z<11.2;
+      })))fail.push('camera off stair '+i+' segment '+j);
+     }
+    }
     for(const p of [s.cam,...posts,...L.covers.filter(c=>c.scene===i)]){
      if(!decks.some(m=>{
       const q=vec(p).applyMatrix4(m);

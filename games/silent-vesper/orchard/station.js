@@ -1,5 +1,5 @@
 import {street} from './districts.js?v=sv204';
-import {buildDistrict} from './street-scene.js?v=sv204';
+import {buildDistrict} from './street-scene.js?v=sv210';
 import {columns} from './station-kit.js?v=sv185';
 import {finishCabins} from './cabin-detail.js?v=sv185';
 import {contacts,architecture,floorMaterial,fixture,dressTrain} from './finishes.js?v=stone1';

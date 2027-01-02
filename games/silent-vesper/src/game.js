@@ -1119,10 +1119,10 @@ function worldToScreen(v) {
 function dmrScope(){
   return S.weapon==='dmr'&&S.wave?.mode==='vcop'&&S.phase==='playing'&&!S.rail&&!S.road?.moving&&!S.road?.push;
 }
-function syncScopeCamera() {
+function syncScopeCamera(previewDMR=false) {
   if (!scopeCam) return;
   const spanFrac = (2 * S.lensR) / S.cssH;
-  const tanHalf = Math.tan(THREE.MathUtils.degToRad(wideCam.getEffectiveFOV() / 2)) * spanFrac / (dmrScope()?PLAYER_WEAPONS.dmr.zoom:S.zoom);
+  const tanHalf = Math.tan(THREE.MathUtils.degToRad(wideCam.getEffectiveFOV() / 2)) * spanFrac / (previewDMR||dmrScope()?PLAYER_WEAPONS.dmr.zoom:S.zoom);
   scopeCam.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.max(0.01, tanHalf)));
   scopeCam.aspect = 1;
   scopeCam.position.copy(CAM_V);
@@ -1620,7 +1620,7 @@ function* streamWave(contract, index, job = null) {
   const texTotal = textures.size;
   let texDone = 0;
   for (const tex of textures) {
-    for (const renderer of [rendererW, ...(wave.mode==='sniper' ? [rendererL] : [])]) {
+    for (const renderer of [rendererW, ...(['sniper','vcop'].includes(wave.mode) ? [rendererL] : [])]) {
       yield;
       try { renderer?.initTexture?.(tex); } catch (e) { console.warn('Texture warmup skipped',e); }
     }
@@ -1630,7 +1630,7 @@ function* streamWave(contract, index, job = null) {
   if (!texTotal) { prog.tex = 1; bump(); }
   // Shader compilation uses the real environment's lighting; the renderers
   // own independent WebGL contexts. Temporary rigs never touch the active scene.
-  const compJobs = [[rendererW,wideCam], ...(wave.mode==='sniper'?[[rendererL,scopeCam]]:[])]
+  const compJobs = [[rendererW,wideCam], ...(['sniper','vcop'].includes(wave.mode)?[[rendererL,scopeCam]]:[])]
     .filter(([renderer,cam]) => renderer?.compileAsync && cam && dest !== scene);
   let compDone = 0;
   for (const [renderer,cam] of compJobs) {
@@ -4785,6 +4785,7 @@ function arriveVcopBossPhase(sceneIdx) {
 function playerRailDistance(a,b,kind=''){
   const d=a.distanceTo(b);
   // Orchard uses mixed walking and escalator legs in one transition.
+  if(kind==='footbridge')return d*(Math.abs(a.y-b.y)>.4?1.45:1);
   if(S.wave?.arcadeLayout?.ion)return d;
   const vault=a.vault!=null&&b.vault!=null&&b.vault>a.vault&&b.vault-a.vault<=.11;
   if(vault)return d*1.85;
@@ -4850,7 +4851,7 @@ function beginRoadMove(r, next, opts) {
     }
     pts.push(new THREE.Vector3(to.x, to.y, to.z));
     // Bank into a bend only when the entire rounded path clears the wall.
-    if(pts.length>2&&!pts.some(p=>p.vault!=null)){
+    if(!tr.deckPath&&pts.length>2&&!pts.some(p=>p.vault!=null)){
       const curved=roundTransferPath(pts.map(p=>p.toArray()),1.25).map(p=>new THREE.Vector3(...p));
       if(!firstRailObstruction(scene,curved,[S.crowdGroup,S.playerCover]))pts.splice(0,pts.length,...curved);
     }
@@ -4903,12 +4904,13 @@ function beginRoadMove(r, next, opts) {
   }
   // A lateral step changes position without turning the camera into the wall.
   r.streetAim=null;
-  if(S.wave?.arcadeLayout?.bay||tr?.straight&&tr.kind==='walk'&&Math.abs(from.y-to.y)<.1){
+  if(!tr?.deckPath&&(S.wave?.arcadeLayout?.bay||tr?.straight&&tr.kind==='walk'&&Math.abs(from.y-to.y)<.1)){
     const end=r.looks[next],a=Math.atan2(r.fromLook.z-actualFrom.z,r.fromLook.x-actualFrom.x);
     const d=Math.atan2(end.z-to.z,end.x-to.x)-a;
     r.streetAim={a,d:Math.atan2(Math.sin(d),Math.cos(d))};
   }
-  if(S.wave?.arcadeLayout?.ion)r.dur=Math.max(.22,r.pathLen/(13.5*.75));
+  if(tr?.deckPath)r.dur=r.pathLen/(tr.stairs?4.7:5.7);
+  else if(S.wave?.arcadeLayout?.ion)r.dur=Math.max(.22,r.pathLen/(13.5*.75));
   
   return true;
 }
@@ -5036,7 +5038,7 @@ function stepRoadCamera(dt) {
           look.lerp(v.setLength(12).add(cam),.32*lead*lead);
         }
       }
-      const turn=movementHeading(r,Math.min(1,e+.055)).yaw-movementHeading(r,Math.max(0,e-.055)).yaw;
+      const turn=tr?.deckPath?0:movementHeading(r,Math.min(1,e+.055)).yaw-movementHeading(r,Math.max(0,e-.055)).yaw;
       roll=REDUCED?0:clamp(-turn*.037,-.038,.038)*Math.sin(k*Math.PI);
       if(vault!=null&&!REDUCED){
         const plant=a.plant;
@@ -6408,7 +6410,7 @@ function fire() {
   const snap = snapshotShotPoses();
   if(firstShot)beginWaveGunfire();
   startCombatPanic();
-  if(!practice&&!S.contract?.testMode)S.mag--;if(spec.special)S.reserves[weapon]=S.mag;else S.standardMags[weapon]=S.mag;
+  if(!spec.special||!(practice||S.contract?.testMode))S.mag--;if(spec.special)S.reserves[weapon]=S.mag;else S.standardMags[weapon]=S.mag;
   S.fireCooldown=(S.wave.airSniper ? .24 : spec.interval)+((weapon==='smg'||weapon==='machinegun')&&S.autoFire?Math.min(0,S.fireCooldown):0);
   S.shots++;S.sniperImpact=null;
   const dir = aimDir().clone();
@@ -7921,8 +7923,8 @@ function updateHud() {
   ui.score.textContent = String(S.score);
   if (ui.combo) ui.combo.textContent = S.streak > 1 ? `x${comboMult().toFixed(2)}` : '';
   syncWeaponMenu();
-  const numericRounds=practice||S.contract?.testMode||specialWeapon()||currentMagSize()>12;
-  let ammoHtml = numericRounds?(practice||S.contract?.testMode||S.mag===Infinity?'∞':String(S.mag)):'';
+  const numericRounds=specialWeapon()||currentMagSize()>12;
+  let ammoHtml = numericRounds?(S.mag===Infinity?'∞':String(S.mag)):'';
   for (let i = 0; i < (numericRounds?0:currentMagSize()); i++) ammoHtml += `<i class="mk round${i < S.mag ? '' : ' spent'}"></i>`;
   ui.ammo.innerHTML = ammoHtml;
   if (ui.ammo.classList) ui.ammo.classList.toggle('reloading', S.reloadT > 0);
@@ -9867,7 +9869,7 @@ function drawFx() {
   }
 
   const kickPx = Math.hypot(S.recoil.x, S.recoil.y);
-  const magLine = practice||S.contract?.testMode?'AMMO ∞ · HEALTH ∞':specialWeapon()?PLAYER_WEAPONS[S.weapon].label.toUpperCase()+' '+(S.mag===Infinity?'∞':S.mag) : S.reloadT > 0 ? 'MAG -- RELOADING IN COVER' : S.mag <= 0 ? 'MAG EMPTY - TAKE COVER' : `MAG ${S.mag}/${currentMagSize()}`;
+  const magLine = specialWeapon()?PLAYER_WEAPONS[S.weapon].label.toUpperCase()+' '+(S.mag===Infinity?'∞':S.mag) : S.reloadT > 0 ? 'MAG -- RELOADING IN COVER' : S.mag <= 0 ? 'MAG EMPTY - TAKE COVER' : `MAG ${S.mag}/${currentMagSize()}`;
   const lines = [
     `RNG ${S.rangeNow ? Math.round(S.rangeNow) + ' m' : '---'}`,
     dmrScope()?'DMR · 2×':S.arcadeView ? 'CROSSHAIR \u00b7 NO SCOPE' : `ZOOM ${S.zoom.toFixed(1)}x`,
@@ -9915,7 +9917,11 @@ function render() {
       rail.outgoing=canvas;
     }
   }
-  if (showScope && rendererL && scene) {
+  // The lens has a separate GL context, targets and postprocessing passes.
+  // Draw it offscreen after streaming settles, before dismissing the loader.
+  const warmLens=S.warmup?.frames>=3&&S.wave?.mode==='vcop';
+  if(warmLens)syncScopeCamera(true);
+  if ((showScope||warmLens) && rendererL && scene) {
     // Exclude the near-camera laser endpoint from the magnified view.
     for(const l of sniperLasers.values())l.mesh.visible=l.dot.visible=false;
     scene.userData.renderInsertionScope?.(scopeCam);
@@ -9962,6 +9968,7 @@ function frame(ts) {
         if(++warm.frames>=5){
           if(stream)stream.eager=warm.eager;
           rendererW.getContext().finish();
+          if(S.wave?.mode==='vcop')rendererL?.getContext().finish();
           if(meter)meter.value=100;
           S.warmup=null;lastTs=0;setPhase(warm.resume);
           ui.startBtn.disabled=false;ui.startBtn.textContent='begin the watch';bootStatus('');
