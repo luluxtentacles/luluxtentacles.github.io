@@ -1,12 +1,12 @@
 import {street} from './districts.js?v=sv204';
-import {buildDistrict} from './street-scene.js?v=sv210';
+import {buildDistrict} from './street-scene.js?v=sv211';
 import {columns} from './station-kit.js?v=sv185';
 import {finishCabins} from './cabin-detail.js?v=sv185';
 import {contacts,architecture,floorMaterial,fixture,dressTrain} from './finishes.js?v=stone1';
 import {cabin} from './sky.js?v=sv177';
 import {buildVcopStageSteps as standard,buildTemporaryBarrier} from '../src/vcop-stage.js?v=sv186';
 const bayView=!street&&new URLSearchParams(location.search).get('section')==='bay'?await import('./bay-view.js?v=sv204'):null;
-const mall=['ion','station'].includes(new URLSearchParams(location.search).get('section'))?await import('./ion-gallery.js?v=sv186'):null;
+const mall=street?.name==='Chinatown'||['ion','station'].includes(new URLSearchParams(location.search).get('section'))?await import('./ion-gallery.js?v=sv186'):null;
 import * as T from 'three';
 export function* buildVcopStageSteps(scene,loc,layout){
  if(layout.street)return yield* buildDistrict(scene,layout);
@@ -29,6 +29,10 @@ export function* buildVcopStageSteps(scene,loc,layout){
   pieces.push([dummy.matrix.clone(),c]);
  }
  function sign(x,y,z,w,h,title,bg='#102634',side=0){
+  if(layout.chinatown){
+   title=title.replace(/ORCHARD   •   22/g,'CHINATOWN   •   4').replace(/Orchard Xchange/g,'Exit A    Pagoda Street').replace(/NS22/g,'NE4').replace(/TE14/g,'DT19').replace(/Orchard/gi,'Chinatown').replace(/North South Line/g,'North East Line').replace(/Marina South Pier/g,'HarbourFront').replace(/Jurong East/g,'Punggol Coast').replace(/Somerset/g,'Outram Park').replace(/Newton/g,'Clarke Quay').replace(/Exit 7/g,'Exit A').replace(/ION\s*\/\s*ART/g,'NE4   Chinatown');
+   if(/^#(98|a6|b0|82|78|65)/i.test(bg))bg='#74268b';
+  }
   if(layout.newton)title=title.replace('Newton','Novena').replace('Orchard Xchange     /     B1','Entrance A  /  Newton').replace('Orchard','Newton').replace('Somerset','Orchard').replace('NS22','NS21').replace('TE14','DT11').replace('Exit 7','Exit A').replace('ION   /   ART','DT11   NEWTON').replace('ORCHARD   •   22','NEWTON   •   21');
   if(layout.ascent&&!side){x+=.46;if(title.startsWith('↓'))title='↑    '+(x>60?'B2   Ticket hall':x>30?'Orchard Xchange':x>15?'Food Opera':x>0?'ION Orchard   /   L1':x>-40?'L2   Retail':x>-85?'L3   Design':'L4   ION Art');
    if(title.includes('B4    /    Orchard MRT'))title='ION Orchard    /    L1   ↑';
@@ -45,7 +49,7 @@ export function* buildVcopStageSteps(scene,loc,layout){
   m.rotation.y=side?side>0?Math.PI:0:layout.ascent?Math.PI/2:-Math.PI/2;m.position.set(x,y,z);root.add(m);
  }
  function floor(a,b,y,r){
-  const finish=y<0||layout.newton?'terrazzo':'marble';
+  const finish=y<0||layout.newton||layout.chinatown?'terrazzo':'marble';
   const m=new T.Mesh(new T.PlaneGeometry(b-a,2*r),floorMaterial(finish,b-a,2*r));m.rotation.x=-Math.PI/2;m.position.set((a+b)/2,y,0);root.add(m);
  }
  if(layout.ion){

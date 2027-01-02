@@ -136,10 +136,12 @@ Stagger ordinary VCOP aim grants when a hold opens. Preserve active warnings, sh
 
 No grenadiers or forced cover changes. For the shield guard, keep the feet visibly exposed and hittable, let repeated damage break the shield, and test both options from each valid player peek.
 
-### Chinatown crossing and VCOP equipment · sv210
+### Chinatown crossing and VCOP equipment · sv211
 
-Keep Haji Lane on its original street loop. In SGWorld block 6_9 use the Eu Tong Sen Street approach, stairs at (-990.03, 973.16), both deck spans at heading 0.86 connected by the offset landing, then the original exit flight moved from (-957.39, 1009.04) to the southwest landing (-964.70, 1007.39) at yaw -0.706 down to New Bridge Road. Check all nine stops and both stair flights. Preserve native surfaces and rails.
+Keep Haji Lane on its original street loop. Start Chinatown on Mosque Street. Turn onto New Bridge Road, keep the camera on the ground and cross to Exit A. Reserve the two SGWorld overpass spans for elevated enemies. Preserve the original stairs, deck, rails, vegetation and materials. The level-clear card leads to a three-stop adaptation of the station kit for Chinatown. Descend inside the station.
+
+On all outdoor rails, prefer walking paths, skip redundant centreline waypoints on straight links, keep the camera looking ahead on lateral changes and ease into corners. Bow a short push toward its destination, never automatically alternate the arc by stop number. Run tests/peek-scan.cjs on every district and check both the camera path and the visible enemy poses during play.
+
+Shields have 10 durability. Charge pistol 1, SMG 2, DMR 4 and shotgun 0.5 per pellet landed. Shatter the plate once on depletion or guard death and clean up the fragments.
 
 Pistol magazines hold 15 rounds. In VCOP, 20% of successful drops award two DMR rounds. Keep semi-automatic fire, 250 ms cooldown, 4 body damage, 8 head damage, fixed 2× lens and rifle report. Standalone mission tests and story practice grant unlimited health and special ammunition. Standard magazines still require reloading. Warm the 2× lens in its own WebGL context before VCOP starts. Standard campaign runs retain normal limits.
-
-Follow the footbridge path tangent and slope on both stairs. Keep the walking lane clear of rails, planters and temporary cover. Check the moving camera between all three deck stops.

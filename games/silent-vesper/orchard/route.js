@@ -7,7 +7,7 @@ export const buildCrossway=scene=>crossScene(scene,cross.buildWatch);
 export const crossShelter=cross.watchShelter,crossEscape=cross.escapePath;
 import {watch,prepare,escapePath,name,goal} from './watch.js?v=sv178';
 import {skyline,cabin} from './sky.js?v=sv179';export {roofTrim} from './sky.js?v=sv179';export {cabin};export {mountFlight} from './sky.js?v=sv179';
-import {selectLeg} from './layout.js?v=sv210';
+import {selectLeg} from './layout.js?v=sv211';
 import {makeTestContract} from '../src/contracts.js?v=sv176';
 const section=new URLSearchParams(location.search).get('section'),bay=section==='bay',mrtOnly=bay||section==='station',ion=section==='ion'||mrtOnly;
 const helix=bay&&new URLSearchParams(location.search).get('route')==='helix';
@@ -24,7 +24,8 @@ export const clearStory=sweep?'All three sectors are clear.':watch?'The Orchard 
 const mallTest=section==='ion'&&paramsFlight()==='mall';
 const preview=ion&&!mrtOnly&&new URLSearchParams(location.search).get('roof')==='1';
 const title=sweep?sweep.name:street?street.name+' · '+street.street:mallTest?'Orchard MRT → ION Art':flightCode==='TAIRROAD'?'Orchard · Convoy intercept':flightCode==='THELICHASE'?'Orchard · Air battle':trainTest?'NS21 Newton → NS22 Orchard':insertion?'Orchard 333 · Helicopter insertion':watch?name:driving?'Orchard · City pursuit':helix?'Helix Bridge → The Shoppes':bay?'Marina Bay · Roadblock':preview?'ION Sky · Meridian Tower':mrtOnly?'Orchard MRT':'Silent Vesper · Singapore';
-const objective=sweep?.peekSide?'Identify the office contract. Clear the terrace. Rescue the hostage in the suites.':sweep?'Scan windows and rooflines. Watch for the commander in the final sector.':street?'Advance through '+street.stages.join(' → ')+'. Protect pedestrians and take captured cover.':mallTest?'Ascend from the platform through Food Opera to Level 4.':flightCode==='TAIRROAD'?'Intercept the convoy from the helicopter.':flightCode==='THELICHASE'?'Defend the helicopter and destroy the pursuing gunship.':trainTest?'Secure all three MRT cars.':insertion?'Clear the roof from the helicopter, land and fight down through the tower.':watch?goal:driving?'Engage the convoy on Route 106. Watch for a pursuit from behind.':helix?'Cross the Helix, turn through the plaza and clear the atrium. Watch the shop entrances and protect civilians.':bay?'Push north along Bayfront Avenue and clear three roadblocks for the convoy. Protect the bystanders.':preview?'Identify the contract and protect the guests at Meridian Tower.':mrtOnly?'Descend from Orchard Xchange to the island platform.':'Board at Newton, clear three carriages and exit at Orchard. Fight through Food Opera to ION Art on Level 4 and choose the rooftop or car park.';
+const chinatown=street?.name==='Chinatown'&&!new URLSearchParams(location.search).has('classic');
+const objective=chinatown?'Clear Mosque Street, cross New Bridge Road and enter Chinatown MRT.':sweep?.peekSide?'Identify the office contract. Clear the terrace. Rescue the hostage in the suites.':sweep?'Scan windows and rooflines. Watch for the commander in the final sector.':street?'Advance through '+street.stages.join(' → ')+'. Protect pedestrians and take captured cover.':mallTest?'Ascend from the platform through Food Opera to Level 4.':flightCode==='TAIRROAD'?'Intercept the convoy from the helicopter.':flightCode==='THELICHASE'?'Defend the helicopter and destroy the pursuing gunship.':trainTest?'Secure all three MRT cars.':insertion?'Clear the roof from the helicopter, land and fight down through the tower.':watch?goal:driving?'Engage the convoy on Route 106. Watch for a pursuit from behind.':helix?'Cross the Helix, turn through the plaza and clear the atrium. Watch the shop entrances and protect civilians.':bay?'Push north along Bayfront Avenue and clear three roadblocks for the convoy. Protect the bystanders.':preview?'Identify the contract and protect the guests at Meridian Tower.':mrtOnly?'Descend from Orchard Xchange to the island platform.':'Board at Newton, clear three carriages and exit at Orchard. Fight through Food Opera to ION Art on Level 4 and choose the rooftop or car park.';
 if(ion){
  document.querySelector('.hud-contract-k').textContent='location';
  document.title='Silent Vesper · '+title;
@@ -123,6 +124,15 @@ export function contract(difficulty){
  Object.assign(c,{testMode:false,title,place:title,storyIn:objective,storyOut:clearStory});
  const w=c.waves[0];
  Object.assign(w,{locationTitle:title,stageAreaLabel:bay?'Stage 1 / 3':mrtOnly?'MRT 1 / 3':'Newton 1 / 3',objective,objectiveShort:street?'Clear '+street.street:helix?'Reach the atrium':bay?'Clear Bayfront Avenue':mrtOnly?'Clear Orchard MRT':'Board at Newton',objectives:[objective],note:objective,time:bay?510:mrtOnly?155:960});
+ if(chinatown){
+  selectLeg('chinatown');
+  const underground=makeTestContract('TPLATFORM','a',difficulty).waves[0];
+  selectLeg(null);
+  const goal='Reach the North East Line platform';
+  Object.assign(underground,{locationTitle:'Chinatown MRT',stageAreaLabel:'Chinatown MRT',objective:goal,objectiveShort:goal,objectives:[goal],note:goal,time:180});
+  underground.vantage={...underground.vantage,name:'Exit A · Chinatown MRT'};
+  c.waves.push(underground);indexWaves(c);
+ }
  if(!mrtOnly){
   connect(c,difficulty);
   if(testing){

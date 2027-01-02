@@ -1,9 +1,9 @@
-import {bayLayout} from './bay.js?v=sv210';
+import {bayLayout} from './bay.js?v=sv211';
 let leg;export function selectLeg(v){leg=v}
 import {generateVcopLayout as standard} from '../src/vcop-gen.js?v=sv131-original';
 export function generateVcopLayout(opts){
- const section=new URLSearchParams(location.search).get('section'),mrtOnly=leg==='newton'||section==='station',ion=section==='ion'||mrtOnly;
- if(section==='bay'&&opts.locId==='metro')return bayLayout(opts.seed);
+ const section=new URLSearchParams(location.search).get('section'),mrtOnly=leg==='chinatown'||leg==='newton'||section==='station',ion=section==='ion'||mrtOnly;
+ if(section==='bay'&&leg!=='chinatown'&&opts.locId==='metro')return bayLayout(opts.seed);
  if(opts.locId!=='metro'||!ion&&section!=='station')return standard(opts);
  const offset=mrtOnly?3:0;
  const floors=[30,24,18,12,6,0].slice(offset);
@@ -168,6 +168,12 @@ export function generateVcopLayout(opts){
   }
  });
  const L={shops,folded:!mrtOnly,ion,mrtOnly,name:!mrtOnly?'ION Orchard':'Orchard MRT',id:!mrtOnly?'ion-concourse':'orchard-station',kind:'rooms',theme:'subway',seed:opts.seed,yaw:0,scenes,areas,covers,enemySpots,civSpots,spots:[...enemySpots,...civSpots],labels:{'vc-barrier':'station barrier'},pairs:[],routes:[],transitions,railCtrl:transitions.map(t=>t.corner),floors,floorBands,roomHalf:6.4,roadHalf:6,sidewalkEdge:6,zNear:mrtOnly?41:211,zFar:-94,bounds:{xMin:-12,xMax:mrtOnly?12:82,zMin:mrtOnly?-94:-65,zMax:mrtOnly?41:211}}
+ if(leg==='chinatown'){
+  Object.assign(L,{chinatown:true,id:'chinatown-station',name:'Chinatown MRT'});
+  areas.forEach((a,i)=>a.name=['Exit A · Pagoda Street','Chinatown · Ticket hall','NE4 · Island platform'][i]);
+  transitions.forEach((t,i)=>t.label=areas[i+1].name);
+  return reinforce(L);
+ }
  if(leg==='newton'){
   Object.assign(L,{newton:true,id:'newton',name:'Newton MRT'});
   areas.forEach((a,i)=>a.name=['Newton · Entrance A','B1 · Newton ticket hall','B2 · Platform B'][i]);

@@ -13,6 +13,7 @@ export function* buildDistrict(scene,L){
  const sun=new T.DirectionalLight(0xffe6be,1.9);sun.position.set(-70,90,35);scene.add(sun);
  const kinds=['bags','cases','hesco','roadblock'];
  data.fieldStart=(i,cfg)=>{
+  if(L.scenes[i].exitOnly)return new T.Group();
   if(L.scenes[i].column){
    cfg.label='arcade column';cfg.cameraKind='pillar';return new T.Group();
   }

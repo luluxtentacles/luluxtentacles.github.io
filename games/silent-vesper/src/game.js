@@ -1,4 +1,4 @@
-import {poseGuard,guardPose,plateHit,breakPlate} from './guard.js?v=sv209';
+import {poseGuard,guardPose,plateHit,breakPlate,stepPlates} from './guard.js?v=sv211';
 const practice=testing||new URLSearchParams(location.search).get('test')==='1';
 import {testing,sectorFor,decision,checkpoint,destination,restore,readSave,saveKey,pace} from './operation.js?v=sv209';
 import {scanScene,visibleSample,encounterFov} from './peek-scan.js?v=sv205';
@@ -3416,6 +3416,8 @@ function safePost(L,i,p){
  return forward>=4.5&&Math.hypot(p.x-eye.x,p.z-eye.z)>=5;
 }
 function orchardStage(L,i){
+ if(L.crossing)return L.areas[i].name;
+ if(L.chinatown)return L.areas[i].name;
  if(L.street)return L.street.stages[Math.floor(i/3)]+' · '+(i%3+1)+' / 3';
  if(L.helix)return ['Helix','Plaza','Shoppes'][Math.floor(i/3)]+' · '+(i%3+1)+' / 3';
  if(L.street)return L.areas[i].name;
@@ -4785,7 +4787,7 @@ function arriveVcopBossPhase(sceneIdx) {
 function playerRailDistance(a,b,kind=''){
   const d=a.distanceTo(b);
   // Orchard uses mixed walking and escalator legs in one transition.
-  if(kind==='footbridge')return d*(Math.abs(a.y-b.y)>.4?1.45:1);
+  
   if(S.wave?.arcadeLayout?.ion)return d;
   const vault=a.vault!=null&&b.vault!=null&&b.vault>a.vault&&b.vault-a.vault<=.11;
   if(vault)return d*1.85;
@@ -4825,7 +4827,7 @@ function beginRoadMove(r, next, opts) {
     const pts = [actualFrom];
     const layout = S.wave && S.wave.arcadeLayout;
     const nav = layout && planVcopRailPath(layout,
-      {x:from.x,y:tr.y0||0,z:from.z},{x:to.x,y:tr.y1||0,z:to.z},tr,vcopNavExtras(),true);
+      {x:from.x,y:tr.y0||0,z:from.z},{x:to.x,y:tr.y1||0,z:to.z},layout.bay&&tr.straight?null:tr,vcopNavExtras(),!layout.bay);
     if(S.wave.roofLanding&&r.idx===0&&tr.corner){
       const approach=planVcopRailPath(layout,{x:from.x,y:tr.y0,z:from.z},{x:0,y:tr.y0,z:-4.5},null,vcopNavExtras(),true);
       for(const p of [...(approach||[]).slice(1,-1),{x:0,y:tr.y0,z:-4.5},...insertionSteps(tr)])
@@ -4834,7 +4836,7 @@ function beginRoadMove(r, next, opts) {
       // Cross L2, ride exactly one flight, then face the L3 defenders.
       // Stay in the centre lane instead of routing back over a neighbouring belt.
       for(const p of [{x:19.5,y:25.62,z:152.5},{x:7.5,y:31.62,z:152.5}])pts.push(new THREE.Vector3(p.x,p.y,p.z));
-    }else if(tr.deckPath){
+    }else if(tr.streetPath){
       for(const p of tr.route)pts.push(new THREE.Vector3(p.x,p.y,p.z));
     }else if (nav && nav.length >= 2) {
       for (const wp of nav.slice(1,-1)) {const v=new THREE.Vector3(wp.x,wp.y+eye0,wp.z);v.vault=wp.vault;v.plant=wp.plant;pts.push(v);}
@@ -4851,7 +4853,7 @@ function beginRoadMove(r, next, opts) {
     }
     pts.push(new THREE.Vector3(to.x, to.y, to.z));
     // Bank into a bend only when the entire rounded path clears the wall.
-    if(!tr.deckPath&&pts.length>2&&!pts.some(p=>p.vault!=null)){
+    if(!tr.streetPath&&pts.length>2&&!pts.some(p=>p.vault!=null)){
       const curved=roundTransferPath(pts.map(p=>p.toArray()),1.25).map(p=>new THREE.Vector3(...p));
       if(!firstRailObstruction(scene,curved,[S.crowdGroup,S.playerCover]))pts.splice(0,pts.length,...curved);
     }
@@ -4904,12 +4906,12 @@ function beginRoadMove(r, next, opts) {
   }
   // A lateral step changes position without turning the camera into the wall.
   r.streetAim=null;
-  if(!tr?.deckPath&&(S.wave?.arcadeLayout?.bay||tr?.straight&&tr.kind==='walk'&&Math.abs(from.y-to.y)<.1)){
+  if(!tr?.streetPath&&(S.wave?.arcadeLayout?.bay||tr?.straight&&tr.kind==='walk'&&Math.abs(from.y-to.y)<.1)){
     const end=r.looks[next],a=Math.atan2(r.fromLook.z-actualFrom.z,r.fromLook.x-actualFrom.x);
     const d=Math.atan2(end.z-to.z,end.x-to.x)-a;
     r.streetAim={a,d:Math.atan2(Math.sin(d),Math.cos(d))};
   }
-  if(tr?.deckPath)r.dur=r.pathLen/(tr.stairs?4.7:5.7);
+  if(tr?.streetPath)r.dur=r.pathLen/6.8;
   else if(S.wave?.arcadeLayout?.ion)r.dur=Math.max(.22,r.pathLen/(13.5*.75));
   
   return true;
@@ -4938,7 +4940,10 @@ function advanceOrchard(r,L,dt){
   // Swing around the existing seats and settle behind the second barrier.
   const east=(L.bay?L.scenes[i].east:L.folded&&i===(L.ascent?5:2)),distance=Math.hypot(b.x-a.x,b.z-a.z);
   const clearance=Math.min(1,k*distance/1.55,(1-k)*distance/.52);
-  const arc=p.side*(L.street&&distance>5?.42:2.25-1.35*k)*clearance*clearance*(3-2*clearance);
+  // A diagonal push should clear the near prop on the way to the next hold.
+  const lateral=(b.z-a.z)*(sc.dx??(east?1:0))-(b.x-a.x)*(sc.dz??(east?0:-1));
+  const bow=L.bay?(Math.sign(lateral)||p.side)*Math.max(.12,1.32-Math.abs(lateral)*.31):p.side*(2.25-1.35*k);
+  const arc=bow*clearance*clearance*(3-2*clearance);
   const cam={x:a.x+(b.x-a.x)*k+(east?0:arc),y:a.y,z:a.z+(b.z-a.z)*k+(east?arc:0)};
   if(L.street){cam.x=a.x+(b.x-a.x)*k-L.scenes[i].dz*arc;cam.z=a.z+(b.z-a.z)*k+L.scenes[i].dx*arc}
   if(L.nsLine){
@@ -5038,7 +5043,7 @@ function stepRoadCamera(dt) {
           look.lerp(v.setLength(12).add(cam),.32*lead*lead);
         }
       }
-      const turn=tr?.deckPath?0:movementHeading(r,Math.min(1,e+.055)).yaw-movementHeading(r,Math.max(0,e-.055)).yaw;
+      const turn=tr?.streetPath?0:movementHeading(r,Math.min(1,e+.055)).yaw-movementHeading(r,Math.max(0,e-.055)).yaw;
       roll=REDUCED?0:clamp(-turn*.037,-.038,.038)*Math.sin(k*Math.PI);
       if(vault!=null&&!REDUCED){
         const plant=a.plant;
@@ -6463,6 +6468,7 @@ function fire() {
 function shotStillPlaying(first,reaction){return S.phase==='playing'&&(first||reaction);}
 
 function finishWaveIfClear() {
+  if(S.road&&S.wave?.arcadeLayout?.scenes?.[S.road.idx]?.exitOnly&&(S.road.readyT||0)<1.25)return false;
   if (!S.wave || S.phase !== 'playing') return false;
   if (S.rail) return false;
   if (S.contract?.gallery) {
@@ -6813,7 +6819,7 @@ function resolveShot(){
       if(b!=null&&near===b){bomb=true;continue;}
       if(bar&&near===bar.t){props.add(bar.b);continue;}
       if(!h||near!==h.s)continue;
-      const key=h.p.car||h.p.mechanicalBoss||h.p.role==='rappelHelicopter'?h.p.id+":"+h.zone+":"+(h.wheelIndex??h.partId??""):h.p;
+      const key=h.zone==="plate"?h.p.guardPlate:h.p.car||h.p.mechanicalBoss||h.p.role==='rappelHelicopter'?h.p.id+":"+h.zone+":"+(h.wheelIndex??h.partId??""):h.p;
       const previous=grouped.get(key);
       const damage=projectileDamage(shot.damage,h.head&&!h.p.car);
       if(previous){previous.damage+=damage;previous.head||=h.head;previous.projectiles++;}
@@ -6885,10 +6891,12 @@ function resolveShot(){
     const ch = hit.p;
     if(ch.chaseRetreating||ch.pendingChase)continue;
     if(hit.zone==='plate'){
-      const n=breakPlate(ch),sc=worldToScreen(hit.point);
+      const n=breakPlate(ch,hit.damage??1),sc=worldToScreen(hit.point);
       spawnImpactFx(hit.point,'miss');
       addPopup(sc.x,sc.y,n?'SHIELD '+n+'/10':'SHIELD BROKEN','good',.6);
-      S.hits++;hitAnyTarget=true;break;
+      S.hits++;hitAnyTarget=true;
+      if(shot.rays)continue; // Other pellets can land outside the plate.
+      break;
     }
     if(ch.role==='rocketProjectile'){
       if(ch.down)continue;
@@ -8081,6 +8089,7 @@ function trafficInView(p){
 }
 function update(dt) {
   S.clock += dt;
+  if(scene&&S.wave?.mode==="vcop")stepPlates(scene,S.chars,dt);
   S.fireCooldown=Math.max(-.1,S.fireCooldown-dt);
   syncWeaponMenu();
 
@@ -10360,6 +10369,6 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined' && !globalT
 
 function movementHeading(r,t){
  if(!r.streetAim)return sampleHeading(r.heading,t);
- const {a,d}=r.streetAim,u=clamp((t-(Math.abs(d)>.75?.53:0))/(Math.abs(d)>.75?.47:1),0,1),k=u*u*(3-2*u);
+ const {a,d}=r.streetAim,u=clamp((t-(Math.abs(d)>.75?.32:0))/(Math.abs(d)>.75?.68:1),0,1),k=u*u*(3-2*u);
  return {yaw:a+d*k,pitch:sampleHeading(r.heading,0).pitch*(1-k)+sampleHeading(r.heading,1).pitch*k};
 }

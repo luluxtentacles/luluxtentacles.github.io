@@ -44,8 +44,45 @@ export function plateHit(matrix,origin,dir){
  const point=ray.intersectBox(bounds,new T.Vector3());
  if(point){point.applyMatrix4(matrix);return {point,s:origin.distanceTo(point),zone:'plate',head:false}}
 }
-export function breakPlate(p){
- p.shieldHP=Math.max(0,p.shieldHP-1);
+export function breakPlate(p,damage=1){
+ p.shieldHP=Math.max(0,p.shieldHP-damage);
  if(!p.shieldHP&&p.guardPlate)p.guardPlate.visible=false;
  return p.shieldHP;
+}
+
+// Emit once even when a death animation bypasses the normal pose update.
+const bursts=new WeakMap();
+const shardShape=new T.TetrahedronGeometry(1),steel=new T.MeshStandardMaterial({color:0x53636a,roughness:.68});
+export function stepPlates(scene,actors,dt){
+ let active=bursts.get(scene);
+ for(const p of actors||[]){
+  const m=p.guardPlate;
+  if(!m||p.fractured||!(p.down||p.dying||p.shieldHP<=0))continue;
+  p.fractured=true;p.shieldHP=0;m.visible=false;
+  m.updateWorldMatrix(true,false);
+  const pieces=new T.InstancedMesh(shardShape,steel,24),states=[];
+  pieces.frustumCulled=false;
+  for(let j=0;j<24;j++){
+   const pos=new T.Vector3((j%4-1.5)*.18,(Math.floor(j/4)-2.5)*.245,0).applyMatrix4(m.matrixWorld);
+   const v=new T.Vector3((Math.random()-.5)*3,Math.random()*2.1,(Math.random()-.5)*3);
+   states.push({pos,v});
+  }
+  scene.add(pieces);
+  if(!active)bursts.set(scene,active=[]);
+  active.push({pieces,states,t:0,floor:(p.y||0)+.04});
+ }
+ if(!active?.length)return;
+ const tmp=new T.Object3D();
+ for(let i=active.length-1;i>=0;i--){
+  const a=active[i];a.t+=dt;
+  if(a.t>=1.1){a.pieces.removeFromParent();a.pieces.dispose();active.splice(i,1);continue}
+  a.states.forEach(({pos,v},j)=>{
+   v.y-=dt*10;pos.addScaledVector(v,dt);
+   if(pos.y<a.floor){pos.y=a.floor;v.y*=-.24;v.x*=.65;v.z*=.65}
+   tmp.position.copy(pos);tmp.rotation.set(j+a.t*6,j*3+a.t*5,2*j);
+   tmp.scale.set(.14,.19,.036).multiplyScalar(Math.min(1,(1.1-a.t)*4));
+   tmp.updateMatrix();a.pieces.setMatrixAt(j,tmp.matrix);
+  });
+  a.pieces.instanceMatrix.needsUpdate=true;
+ }
 }

@@ -17,3 +17,21 @@ test('Pistol capacity and guard collision from both peek positions',()=>{
   assert.equal(breakPlate(guard),10-i);assert.equal(guard.guardPlate.visible,i<10);
  }
 });
+import {Scene,Object3D} from 'three';
+import {stepPlates} from '../src/guard.js';
+test('Shield takes weapon damage and emits one short burst on break or guard death',()=>{
+ for(const down of [false,true]){
+  const scene=new Scene(),p={shieldHP:10,guardPlate:new Object3D()};
+  assert.equal(breakPlate(p,2),8);
+  assert.equal(breakPlate(p,4),4);
+  if(down)p.down=true;
+  else breakPlate(p,5);
+  stepPlates(scene,[p],.016);
+  stepPlates(scene,[p],.016);
+  assert.equal(p.guardPlate.visible,false);
+  assert.equal(scene.children.length,1);
+  assert.equal(scene.children[0].count,24);
+  stepPlates(scene,[p],1.2);
+  assert.equal(scene.children.length,0);
+ }
+});

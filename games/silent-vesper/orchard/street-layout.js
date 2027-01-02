@@ -10,7 +10,7 @@ export function fillStreet(L,b){
  for(const [i,f] of frames(b).entries()){
   const {at,dx,dz,span,width,yaw}=f,side=i%2?1:-1,edge=width/2;
   const name=b.stages[Math.floor(i/3)]+' · '+['Approach','Advance','Exit'][i%3];
-  const sc={cam:at(0,0,1.62),look:at(0,14,1.45),dx,dz,span,width,
+  const sc={cam:at(side*.85,0,1.62),look:at(0,14,1.45),dx,dz,span,width,
    advance:i%3===1||key==='haji'&&i!==6&&span>23?{cam:at(side*1.35,4.4,1.62),look:at(0,16,1.45)}:null,
    entries:[at(-edge,span-.8),at(edge,span-.8),at(0,span)]};
   L.scenes.push(sc);L.areas.push({name,scene:i,floorY:0,theme:'plaza'});

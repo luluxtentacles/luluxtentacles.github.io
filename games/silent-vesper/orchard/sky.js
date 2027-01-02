@@ -1,4 +1,4 @@
-import {exitStair} from './crossing.js?v=sv210';
+
 import {openFront,roofTrim} from './facade.js?v=sv201';
 export {roofTrim};
 import {sweep,street} from './districts.js?v=sv203';
@@ -320,17 +320,6 @@ if(params.get('section')==='ion'||street){
    // Thin obstructing crowns in the shared instance buffer, including the
    // depth-only pass. Repeat when SGWorld streams or re-sorts a batch.
    const a=o.geometry?.attributes.iA;
-   // Two tree trunks intersect the new stair and its lower turn. Move
-   // these instances onto the adjacent planting strip in every LOD batch.
-   if(street?.name==='Chinatown'&&a?.isInterleavedBufferAttribute&&o.geometry.attributes.iB&&versions.get(a)!==a.data.version){
-    for(let i=0;i<o.geometry.instanceCount;i++){
-     const x=a.getX(i),z=a.getZ(i);
-     if(Math.hypot(x+965.66,z-1008.19)<.15||Math.hypot(x+973.86,z-1017.77)<.15){
-      a.setX(i,x+3.1);a.setZ(i,z+2.7);a.data.needsUpdate=true;
-     }
-    }
-    versions.set(a,a.data.version);
-   }
    if(!street&&!sweep&&!insertion&&a?.isInterleavedBufferAttribute&&o.geometry.attributes.iB&&versions.get(a)!==a.data.version){
     for(let i=0;i<o.geometry.instanceCount;i++){
      tree.set(a.getX(i),a.getY(i),a.getZ(i)).sub(anchor).applyQuaternion(frameRoot.quaternion);
@@ -338,46 +327,6 @@ if(params.get('section')==='ion'||street){
      if(watch==='gallery'?z>-10&&z<52&&(x<26-z*.28||tree.x<0&&z<44&&Math.abs(tree.x+1.86*(44-z))<12+.51*(44-z)):z>-66&&z<56&&x<16)a.setY(i,-100);
     }
     a.data.needsUpdate=true;versions.set(a,a.data.version);
-   }
-   // SGWorld fades overhead props for a bus chase camera. A pedestrian
-   // standing on this structure needs the native deck and stairs at all times.
-   // SGWorld recycles the instance buffer each frame. Pivot the mapped
-   // exit flight onto the southwest landing before uploading that buffer.
-   if(street?.name==='Chinatown'&&o.name==='props:stairs'&&o.isInstancedMesh){
-    const a=o.instanceMatrix.array;
-    for(let i=0;i<o.count;i++){
-     const j=i*16;
-     if(Math.abs(a[j+12]+957.39)>.03||Math.abs(a[j+14]-1009.04)>.03)continue;
-     const {x,z,yaw}=exitStair;
-     o.setMatrixAt(i,new T.Matrix4().makeRotationY(yaw).setPosition(x,0,z));
-     o.instanceMatrix.needsUpdate=true;
-    }
-   }
-   if(street?.name==='Chinatown'&&['props:bridge','props:stairs'].includes(o.name)&&!o.userData.walkable){
-    const source=o.material,m=source.clone(),deck=o.name==='props:bridge';
-    m.customProgramCacheKey=()=>source.customProgramCacheKey()+'-walk-'+deck;
-    m.onBeforeCompile=(shader,renderer)=>{
-     source.onBeforeCompile(shader,renderer);
-     if(shader.uniforms.uCut)shader.uniforms.uCut={value:0};
-     // The intersecting span and spur stair both carry their own rails.
-     // Open one continuous corridor in the original instance coordinates.
-     shader.vertexShader='varying vec3 deckPos;\n'+shader.vertexShader.replace('#include <project_vertex>',
-      '#include <project_vertex>\ndeckPos=(instanceMatrix*vec4(transformed,1.)).xyz;');
-     shader.fragmentShader=`varying vec3 deckPos;
-      float walkDist(vec2 a,vec2 b){
-       vec2 d=b-a;
-       return length(deckPos.xz-a-d*clamp(dot(deckPos.xz-a,d)/dot(d,d),0.,1.));
-      }
-     `+shader.fragmentShader.replace('void main() {',`void main() {
-      if(deckPos.y>5.61 && (
-       walkDist(vec2(-990.03,973.16),vec2(-990.57,974.40))<1.02 ||
-       walkDist(vec2(-990.57,974.40),vec2(-975.94,986.99))<1.05 ||
-       walkDist(vec2(-975.94,986.99),vec2(-977.63,988.95))<1.08 ||
-       walkDist(vec2(-977.63,988.95),vec2(-959.51,1004.55))<1.05 ||
-       walkDist(vec2(-959.51,1004.55),vec2(-963.9,1008.10))<1.05 ||
-       walkDist(vec2(-963.9,1008.10),vec2(-965.68,1008.53))<1.04)) discard;`);
-    };
-    o.material=m;o.userData.walkable=true;
    }
    const m=o.material;
    if(!m||Array.isArray(m)||adapted.has(m))return;
