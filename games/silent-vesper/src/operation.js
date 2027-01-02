@@ -1,5 +1,20 @@
 // Campaign destinations are fixed here. Never navigate to an arbitrary saved URL.
-export const saveKey='vesper-operation-1';
+export const testing=new URLSearchParams(globalThis.location?.search).get('storyTest')==='1';
+export const practiceKey='vesper-practice-1';
+export const saveKey=testing?practiceKey:'vesper-operation-1';
+export function cutToEntry(contract,start){
+ const waves=contract.waves;
+ const idx=start==='train'?1:start==='mall'?2:start==='roof'?3:
+   start==='convoy'?waves.findIndex(w=>w.sgFlight==='TAIRROAD'):
+   start==='insert'?waves.findIndex(w=>w.sgFlight==='TROOF'):
+   start==='street'?waves.findIndex(w=>w.crossway):
+   start==='drive'?waves.findIndex(w=>w.garageExit):0;
+ if(idx<=0||!waves[idx])return;
+ waves.splice(0,idx);
+ const first=waves[0];
+ Object.assign(first,{skyLift:false,garageExit:false,cinematic:null,sgPickup:false,crossPickup:false});
+ Object.assign(contract,{location:first.location,rangeMin:first.rangeMin,rangeMax:first.rangeMax});
+}
 export const sectors={
  ion:['Newton → ION','section=ion'],
  chinatown:['Chinatown','section=bay&route=chinatown'],
@@ -35,16 +50,16 @@ export function checkpoint(state,dest){
    stats:Object.fromEntries(counters.map(k=>[k,count(state[k])])),
    reserves:{smg:count(state.reserves.smg),shotgun:count(state.reserves.shotgun)}};
 }
-export function destination(save){
+export function destination(save,practice=testing){
  if(!save||!Object.hasOwn(sectors,save.dest)||!Array.isArray(save.history)||!save.stats||!save.reserves||
     !/^[A-Z0-9]{1,16}$/.test(save.seed)||!['easy','normal','hard','insane'].includes(save.difficulty))return null;
  const path=[...save.history,save.dest];
  if(path[0]!=='ion'||path.length<2||path.length>3||
     path.slice(1).some((id,i)=>!decision(path[i])?.options.some(o=>o[3]===id)))return null;
- return 'orchard/mission.html?'+sectors[save.dest][1]+'&campaign=1&seed='+save.seed;
+ return 'orchard/mission.html?'+sectors[save.dest][1]+'&campaign=1&seed='+save.seed+(practice?'&storyTest=1':'');
 }
-export function readSave(){
- try{const save=JSON.parse(localStorage.getItem(saveKey));return destination(save)?save:null}catch{return null}
+export function readSave(key=saveKey){
+ try{const save=JSON.parse(localStorage.getItem(key));return destination(save)?save:null}catch{return null}
 }
 export function restore(state,save){
  state.historyLegs=[];state.liftExit=null;state.civilianHit=false;

@@ -42,3 +42,23 @@ test('pressure ramps up, holds existing warnings and resets after a push',()=>{
  assert.ok(c[4].aimSlot);
  assert.ok(pace(d,0,true,.01,1).opening);
 });
+
+import {cutToEntry} from '../src/operation.js';
+test('practice joins the selected wave without replaying its inbound transition',()=>{
+ for(const [start,index] of Object.entries({train:1,mall:2,roof:3,convoy:4,insert:5,drive:3,street:4})){
+  const car=['drive','street'].includes(start);
+  const waves=[{},{},{ionExit:true},car?{garageExit:true}:{skyLift:true},car?{crossway:true,cinematic:'crossway'}:{sgFlight:'TAIRROAD',sgPickup:true},{sgFlight:'TROOF',cinematic:'insertion'},{sgFlight:'TROOF'}];
+  const expected=waves[index];
+  cutToEntry({waves},start);
+  assert.equal(waves[0],expected);
+  assert.equal(waves.length,7-index);
+  assert.ok(!expected.skyLift&&!expected.cinematic&&!expected.sgPickup&&!expected.garageExit);
+  if(index<5)assert.equal(waves.at(-2).cinematic,'insertion');
+  if(index<=2)assert.ok(waves.some(w=>w.ionExit));
+ }
+});
+test('practice checkpoints stay isolated when navigating into the next district',()=>{
+ const s={dest:'haji',history:['ion'],seed:'TEST',difficulty:'normal',stats:{},reserves:{}};
+ assert.match(destination(s,true),/storyTest=1/);
+ assert.doesNotMatch(destination(s,false),/storyTest/);
+});

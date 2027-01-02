@@ -1,3 +1,4 @@
+import {testing,cutToEntry} from '../src/operation.js?v=sv207';
 import {street,sweep} from './districts.js?v=sv205';
 import * as cross from './watch.js?v=sv190&crossway=1';
 import {crossScene} from './sky.js?v=sv179';
@@ -122,7 +123,21 @@ export function contract(difficulty){
  Object.assign(c,{testMode:false,title,place:title,storyIn:objective,storyOut:clearStory});
  const w=c.waves[0];
  Object.assign(w,{locationTitle:title,stageAreaLabel:bay?'Stage 1 / 3':mrtOnly?'MRT 1 / 3':'Newton 1 / 3',objective,objectiveShort:street?'Clear '+street.street:helix?'Reach the atrium':bay?'Clear Bayfront Avenue':mrtOnly?'Clear Orchard MRT':'Board at Newton',objectives:[objective],note:objective,time:bay?510:mrtOnly?155:960});
- if(!mrtOnly)connect(c,difficulty);
+ if(!mrtOnly){
+  connect(c,difficulty);
+  if(testing){
+   const start=new URLSearchParams(location.search).get('start');
+   if(start==='drive'||start==='street')chooseGarage(c,3,difficulty);
+   cutToEntry(c,start);
+   const first=c.waves[0];
+   if(start){
+    indexWaves(c);
+    c.routeVantageOrder=c.waves.map(w=>w.ionSweep?2:0);
+    c.title=first.locationTitle;
+    c.storyIn=first.objectiveShort||first.locationTitle;
+   }
+  }
+ }
  return c;
 }
 function connect(c,difficulty){

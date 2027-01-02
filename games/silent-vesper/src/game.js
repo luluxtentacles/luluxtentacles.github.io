@@ -1,4 +1,4 @@
-import {sectorFor,decision,checkpoint,destination,restore,readSave,saveKey,pace} from './operation.js?v=sv206';
+import {testing,sectorFor,decision,checkpoint,destination,restore,readSave,saveKey,pace} from './operation.js?v=sv207';
 import {scanScene,visibleSample,encounterFov} from './peek-scan.js?v=sv205';
 import {stageCommander,fitVcopProtection,strikeVcop} from './ion-command.js?v=sv193';
 import {driveTraffic} from './road-traffic.js?v=sv194';
@@ -5178,6 +5178,12 @@ function beginRun(seedStr, startAt, preparedContract = null) {
   try { const url=new URL(location.href);url.searchParams.set('seed',S.seedStr);history.replaceState(null,'',url); } catch (e) { /* ignore */ }
   S.branch=null;
   restore(S,readSave());
+  if(testing&&S.operation&&!S.historyLegs.length){
+    const start=new URLSearchParams(location.search).get('start');
+    if(S.operation!=='ion'){S.historyLegs=['ion'];S.cleared=1;}
+    if(['drive','street'].includes(start))S.liftExit='intercept';
+    if(['roof','convoy'].includes(start))S.liftExit='overwatch';
+  }
   startStage(clamp(startAt || 0, 0, STAGE_COUNT - 1), preparedContract);
 }
 
@@ -9983,7 +9989,7 @@ function startSelectedStage(index,initial=false) {
   }
   const resume=saved&&saved.dest===S.operation&&saved.seed===S.seedStr;
   if(resume){S.difficulty=saved.difficulty;for(const el of document.querySelectorAll('[data-difficulty]'))el.value=S.difficulty;}
-  if(S.operation&&S.operation!=='ion'&&!resume)S.operation=null;
+  if(S.operation&&S.operation!=='ion'&&!resume&&!testing)S.operation=null;
   const contract = glasshouse ? glasshouse.contract(S.difficulty) : testScenarioForSeed(S.seedStr)
     ? makeTestContract(S.seedStr, 'a', S.difficulty)
     : makeStageContract(S.seed, stageIndex, 'a', S.difficulty);
