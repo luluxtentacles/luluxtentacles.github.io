@@ -90,7 +90,7 @@ export function vcopFloorAt(layout, x, z, r = 0) {
     for(const [zone,s] of layout.scenes.entries()){
       const a=x-s.cam.x,b=z-s.cam.z,d=a*s.dx+b*s.dz;
       const u=b*s.dx-a*s.dz;
-      if(d>=-3&&d<=s.span+.5&&Math.abs(u)<=s.clearance[u<0?0:1]-r)return {y:0,zone,transition:false};
+      if(d>=-3&&d<=s.span+.5&&Math.abs(u)<=s.clearance[u<0?0:1]-r)return {y:s.floor||0,zone,transition:false};
     }
     for(const {p,y,scene,w} of layout.fronts){
       if(y)continue;

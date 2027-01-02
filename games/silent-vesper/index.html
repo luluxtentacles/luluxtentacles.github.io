@@ -3,7 +3,7 @@
 *{box-sizing:border-box}body{background:radial-gradient(ellipse at top right,#183943,transparent 62%),#081218;color:#eaf3ee;font:16px system-ui;margin:0 auto;max-width:1100px;padding:5vh 5vw 10vh}
 header,nav,a{display:flex;align-items:center;justify-content:space-between;gap:1rem}header,h2,small,nav{font:600 12px monospace;letter-spacing:.13em;color:#83dfca;text-transform:uppercase}h1{font-size:clamp(36px,7vw,80px);letter-spacing:-.06em;margin:20px 0}h2{margin:34px 0 13px}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:9px}a{padding:16px;border:1px solid #355052;background:#13232bd9;color:inherit;text-decoration:none;border-radius:6px;font-weight:600}a:after{content:'↗';color:#80dac8}a:hover,a:focus-visible{background:#21434c;border-color:#80dac8}nav a{background:#e6b774;color:#12202a;font-size:14px}nav a:hover,nav a:focus-visible{background:#ffd495}nav a:after{color:inherit}header a{padding:8px}small{color:#aac3c4}
 </style>
-<header>SGWorld / 207<a href="orchard/">City map</a></header><h1>Silent Vesper</h1>
+<header>SGWorld / 208<a href="orchard/">City map</a></header><h1>Silent Vesper</h1>
 <nav>Singapore · Mission tests<a href="orchard/mission.html?section=ion&amp;campaign=1">Story campaign</a></nav>
 <h2>Start mid-story</h2>
 <p>Pick a starting point and play through the remaining choices. Practice uses a separate save.</p>
@@ -11,7 +11,7 @@ header,nav,a{display:flex;align-items:center;justify-content:space-between;gap:1
 <h2>Standalone tests</h2>
 <main></main>
 <script type="module">
-import {readSave,destination,sectors,practiceKey} from "./src/operation.js?v=sv207";
+import {readSave,destination,sectors,practiceKey} from "./src/operation.js?v=sv208";
 for(const practice of [false,true]){
  const save=practice?readSave(practiceKey):readSave('vesper-operation-1');
  if(!save)continue;
@@ -31,7 +31,7 @@ for(const [name,start] of Object.entries({'Train':'train','Orchard MRT → ION':
  a.textContent=name;practice.append(a);
 }
 const groups={
- 'Street patrol / VCOP':{'Haji Lane':'bay&route=haji','Chinatown':'bay&route=chinatown','Purvis Street':'bay&route=purvis','Clarke Quay':'bay&route=quay','Esplanade':'bay&route=esplanade','Marina Bay':'bay','Helix Bridge → MBS':'bay&route=helix'},
+ 'Street patrol / VCOP':{'PARKROYAL → Bridge → Haji Lane':'bay&route=haji','Haji Lane · Original':'bay&route=haji&classic=1','Chinatown':'bay&route=chinatown','Purvis Street':'bay&route=purvis','Clarke Quay':'bay&route=quay','Esplanade':'bay&route=esplanade','Marina Bay':'bay','Helix Bridge → MBS':'bay&route=helix'},
  'Sniper':{'Hotel contracts':'hotel','River Watch':'ion&roof=1&sweep=river','Chinatown Heights':'ion&roof=1&sweep=point','ION rooftop':'ion&roof=1','Lucky Plaza Gallery':'ion&roof=1&flight=gallery','Orchard Crosswalk':'ion&roof=1&flight=street'},
  'Rail & mall / VCOP':{'Newton → ION':'ion','MRT station':'station','Train':'ion&flight=train','Orchard MRT → ION':'ion&flight=mall'},
  'Vehicles & insertion':{'Car chase':'ion&flight=drive','Convoy intercept':'ion&flight=convoy','Air battle':'ion&flight=duel','Helicopter insertion':'ion&flight=insert'}

@@ -1,3 +1,4 @@
+import {crossing} from './crossing.js?v=sv208';
 import {fillStreet} from './street-layout.js?v=sv205';
 import {street} from './districts.js?v=sv205';
 // SGWorld edge 2428, northbound.
@@ -9,7 +10,7 @@ export function bayLayout(seed){
   areas:[],scenes:[],covers:[],enemySpots:[],civSpots:[],shops:[],transitions:[],floors:Array(9).fill(0),
   labels:{'vc-barrier':'street cover','vc-pillar':'column'},routes:[],pairs:[],roomHalf:9,roadHalf:7,sidewalkEdge:9,
   zNear:9,zFar:-234,bounds:{xMin:-10,xMax:10,zMin:-234,zMax:9}};
- if(street)return fillStreet(L,street);
+ if(street){fillStreet(L,street);return street.street==='Haji Lane'&&!new URLSearchParams(location.search).has('classic')?crossing(L):L;}
  if(helix)Object.assign(L,{id:'helix',bounds:{xMin:-10,xMax:55,zMin:-157,zMax:9},zFar:-157});
  for(let i=0;i<9;i++){
   const bridge=helix&&i<3,east=helix&&(i===4||i===5);

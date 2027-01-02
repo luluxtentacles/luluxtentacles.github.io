@@ -135,3 +135,9 @@ The campaign uses the ION lift, the post-insertion investigation choice and the 
 Stagger ordinary VCOP aim grants when a hold opens. Preserve active warnings, shotgun priority, boss priority and difficulty caps. Delay new pressure briefly after damage. Release reinforcements when a hold is empty even during recovery.
 
 No grenadiers or forced cover changes. For the planned shield guard, keep the feet visibly exposed and hittable, let repeated damage break the shield, and test both options from each valid player peek.
+
+### Beach Road crossing and DMR · sv208
+
+Haji Lane uses block 11_5, PARKROYAL on Beach Road feature 47134224 and the native 30.47 m bridge_span at (946.90, -840.11), heading 0.607. Keep the original deck, rails and materials. No stairs are mapped for this span. Use short scene cuts at both transfers and preserve the original lane loop via classic=1. Verify all three elevated positions and both peeks. New Bridge Road in Chinatown is a separate crossing.
+
+In VCOP, allocate 20% of successful ammunition drops to three DMR rounds. Single trigger events only, 250 ms apart, 4 body damage, 8 head damage, fixed 2× lens, rifle report. Keep the DMR out of chase and sniper selection.

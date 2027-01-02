@@ -48,7 +48,7 @@ export function checkpoint(state,dest){
  return {dest,seed:state.seedStr,difficulty:state.difficulty,exit:state.liftExit,
    history:[...(state.historyLegs||[]),leg],bonus:leg!=='ion'&&!state.civilianHit?15:0,
    stats:Object.fromEntries(counters.map(k=>[k,count(state[k])])),
-   reserves:{smg:count(state.reserves.smg),shotgun:count(state.reserves.shotgun)}};
+   reserves:{dmr:count(state.reserves.dmr),smg:count(state.reserves.smg),shotgun:count(state.reserves.shotgun)}};
 }
 export function destination(save,practice=testing){
  if(!save||!Object.hasOwn(sectors,save.dest)||!Array.isArray(save.history)||!save.stats||!save.reserves||
@@ -65,7 +65,7 @@ export function restore(state,save){
  state.historyLegs=[];state.liftExit=null;state.civilianHit=false;
  if(!destination(save)||save.dest!==state.operation||state.seedStr!==save.seed)return;
  for(const key of counters)state[key]=count(save.stats[key]);
- state.reserves={smg:count(save.reserves.smg),shotgun:count(save.reserves.shotgun)};
+ state.reserves={dmr:count(save.reserves.dmr),smg:count(save.reserves.smg),shotgun:count(save.reserves.shotgun)};
  state.historyLegs=save.history.slice();state.liftExit=save.exit;
 }
 // Only throttle new aim grants. Never truncate a warning or slow an active salvo.
