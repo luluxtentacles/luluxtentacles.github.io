@@ -23,9 +23,10 @@
 <script type="importmap">
 {
   "imports": {
-    "./src/config.js?v=sv176": "./src/config.js?v=sv188",
+    "./src/config.js?v=sv176": "./src/config.js?v=sv209",
+    "./src/weapons.js?v=sv108": "./src/weapons.js?v=sv209",
     "./orchard/finishes.js?v=stone1": "./orchard/finishes.js?v=sv185",
-    "./orchard/sky.js?v=sv179": "./orchard/sky.js?v=sv205",
+    "./orchard/sky.js?v=sv179": "./orchard/sky.js?v=sv209",
     "./orchard/watch.js?v=sv178": "./orchard/watch.js?v=sv190",
     "./orchard/plaza.js?v=sv178": "./orchard/plaza.js?v=sv180",
     "./src/appearance.js?v=sv107": "./src/appearance.js?v=sv182",
@@ -35,16 +36,16 @@
     "./src/vehicle-art.js?v=sv162": "./src/vehicle-art.js?v=sv192",
     "./src/sg-cars.js?v=drive1": "./src/sg-cars.js?v=sv198",
     "./src/sg-cars.js?v=sv192": "./src/sg-cars.js?v=sv198",
-    "./src/game.js?v=sv176": "./src/game.js?v=sv208",
-    "./src/contracts.js?v=sv176": "./src/contracts.js?v=sv197",
-    "./src/vcop-nav.js?v=sv150": "./src/vcop-nav.js?v=sv208",
-    "./src/vcop-nav.js?v=sv107": "./src/vcop-nav.js?v=sv208",
+    "./src/game.js?v=sv176": "./src/game.js?v=sv209",
+    "./src/contracts.js?v=sv176": "./src/contracts.js?v=sv209",
+    "./src/vcop-nav.js?v=sv150": "./src/vcop-nav.js?v=sv209",
+    "./src/vcop-nav.js?v=sv107": "./src/vcop-nav.js?v=sv209",
     "./src/characters.js?v=sv120": "./src/characters.js?v=sv181",
-    "./src/glasshouse.js?v=2": "./orchard/route.js?v=sv208",
-    "./orchard/sky.js?v=sv177": "./orchard/sky.js?v=sv205",
+    "./src/glasshouse.js?v=2": "./orchard/route.js?v=sv209",
+    "./orchard/sky.js?v=sv177": "./orchard/sky.js?v=sv209",
     "./src/vcop-stage.js?v=sv186": "./src/vcop-stage.js?v=sv197",
     "./src/vcop-stage.js?v=sv176": "./orchard/station.js?v=sv205",
-    "./src/vcop-gen.js?v=sv131": "./orchard/layout.js?v=sv208",
+    "./src/vcop-gen.js?v=sv131": "./orchard/layout.js?v=sv209",
     "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
     "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
   }
@@ -211,13 +212,13 @@
     </div>
   </section>
 
-  <p class="version" id="game-version">silent vesper &middot; version sv208</p>
+  <p class="version" id="game-version">silent vesper &middot; version sv209</p>
 
   <section class="how">
     <h2>how to play</h2>
     <p><b>Aim</b> &mdash; move the mouse. Sniper areas use the scope: scroll the wheel or press <code>+</code> / <code>-</code> to zoom. Virtua Cop areas use a full-screen crosshair with no scope.</p>
     <p><b>Cover &amp; shoot</b> &mdash; hold <b>Space</b> (or the on-screen <b>peek</b> button) to lean out from the real cover object in front of you or the side window of your back-seat car; you can only fire while peeking. Click or press <b>Enter</b> / <b>F</b> to fire. The rifle holds 10 rounds in Virtua Cop / car chase areas and 5 in sniper areas. Reloading only happens when you duck back into cover &mdash; there is no reload button and no auto-reload. Enemy aim clocks keep counting down while you are tucked in; rounds into your cover chew the cover instead of hurting you, and enemies re-aim after a random delay. Near misses can send exposed enemies diving for cover, and a hit has a 25% chance to break a gunman into cover. Every shot kicks the reticle, so ease back onto the target.</p>
-    <p><b>Clear each area</b> &mdash; every stage runs four areas: an ordinary Virtua Cop gunfight, a sniper area, a car chase, and a boss finale (VCOP and sniper bosses alternate across stages). Sniper areas alternate between contract sweeps and hostage rescues; all armed enemies must be cleared. Only the sniper rifle is available in sniper areas. There are many civilians and no target marker: the contract strip lists each target’s description; keep your scope near a target to identify them. In the car chase you are in the back seat of your own car on a constantly moving neon road, looking back at pursuit cars or chasing an enemy convoy ahead. Hold Space to lean out; regular cars have 10 HP, drivers have 5 HP, and vehicles carry up to two shooters. The boss vehicle has 30 HP shared across the chassis, cab and tyres; the commander has 15 HP per phase. Commanders use either a mounted gun or rocket barrages in either direction. In cover against the BMP or plaza gunship, click or tap the left or right edge to move. Repeat on the same edge to return to centre. In Virtua Cop, special forces rappel down from a helicopter, raiders crouch behind cover and pop out with at least one second of aim tell, one explosive barrel per combat scene damages nearby enemies (VCOP only), and backup sprints in when raiders fall, and shotgun enemies advance while firing and return to cover after eight shots, but cover still blocks their shots. Don't shoot civilians or hostages. Shoot the green medkit to heal, shoot the glowing red charge beacon to defuse it. A three-phase Virtua Cop boss retreats down the rail after each phase break, and armoured sniper bosses rotate in on the other half of the stages.</p>
+    <p><b>Clear each area</b> &mdash; every stage runs four areas: an ordinary Virtua Cop gunfight, a sniper area, a car chase, and a boss finale (VCOP and sniper bosses alternate across stages). Sniper areas alternate between contract sweeps and hostage rescues; all armed enemies must be cleared. Only the sniper rifle is available in sniper areas. There are many civilians and no target marker: the contract strip lists each target’s description; keep your scope near a target to identify them. In the car chase you are in the back seat of your own car on a constantly moving neon road, looking back at pursuit cars or chasing an enemy convoy ahead. Hold Space to lean out; regular cars have 10 HP, drivers have 5 HP, and vehicles carry up to two shooters. The boss vehicle has 30 HP shared across the chassis, cab and tyres; the commander has 15 HP per phase. Commanders use either a mounted gun or rocket barrages in either direction. In cover against the BMP or plaza gunship, click or tap the left or right edge to move. Repeat on the same edge to return to centre. In Virtua Cop, special forces rappel down from a helicopter, raiders crouch behind cover and pop out with at least one second of aim tell, one explosive barrel per combat scene damages nearby enemies (VCOP only), and backup sprints in when raiders fall, and shield guards advance with pistols. Aim for their pistol hand or feet, or break the shield with ten shots. Don't shoot civilians or hostages. Shoot the green medkit to heal, shoot the glowing red charge beacon to defuse it. A three-phase Virtua Cop boss retreats down the rail after each phase break, and armoured sniper bosses rotate in on the other half of the stages.</p>
     <p><b>Difficulty &amp; routes</b> &mdash; select Easy, Normal, Hard or Insane in settings. At most 2, 3, 4 or 5 enemies respectively can aim at once (bosses take priority). Hard and Insane add reinforcements. Car chase aim windows are twice as long, with a 2–4 second break before new enemies aim after each shot (1–2 seconds in Virtua Cop). Choose the first encounter of the next stage after each finale without an enemy-count or score penalty.</p>
     <p><b>Touch and keys</b> &mdash; hold your first finger on the scene to peek and aim 5 em above your fingertip by default (adjust in Settings). Drag to follow a target, and tap anywhere on the scene with a second finger to shoot. Lift the aim finger to duck back into cover. <b>P</b> or <b>Esc</b> pauses and opens Settings, <b>M</b> mutes.</p>
   </section>

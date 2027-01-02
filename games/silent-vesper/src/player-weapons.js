@@ -11,7 +11,7 @@ export const PLAYER_WEAPONS = {
 export function ammoDrop(rng=Math.random, guaranteed=false,vcop=false){
   if(!guaranteed&&rng()>=.5)return null;
   const roll=rng();
-  if(vcop&&roll>=.4&&roll<.6)return {weapon:'dmr',count:3};
+  if(vcop&&roll>=.4&&roll<.6)return {weapon:'dmr',count:2};
   return roll<.5 ? {weapon:'smg',count:2+Math.min(2,Math.floor(rng()*3))} : {weapon:'shotgun',count:1};
 }
 export function weaponForArea(mode,preferred,reserves){

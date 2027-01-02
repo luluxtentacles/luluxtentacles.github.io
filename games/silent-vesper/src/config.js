@@ -18,7 +18,7 @@ import * as THREE from 'three';
 export const WAVES_PER_STAGE = 4;
 export const MAX_HP = 5;
 export const MAX_STRIKES = MAX_HP;
-export const MAG_SIZE = 10;
+export const MAG_SIZE = 15;
 export const SNIPER_MAG_SIZE = 5;
 export const VCOP_MAG_SIZE = MAG_SIZE;
 export function magSizeForMode(mode) { return mode === 'sniper' ? SNIPER_MAG_SIZE : VCOP_MAG_SIZE; }

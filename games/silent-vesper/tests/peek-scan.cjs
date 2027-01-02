@@ -11,7 +11,7 @@ async function run(browser,key){
  await page.goto(base+'scan.html?section=bay&route='+key);
  const result=await page.evaluate(async()=>{
   const T=await import('three');
-  const {bayLayout}=await import('./orchard/bay.js?v=sv208'),L=bayLayout(1);
+  const {bayLayout}=await import('./orchard/bay.js?v=sv209'),L=bayLayout(1);
   const {buildDistrict}=await import('./orchard/street-scene.js?v=sv204');
   const {rushViews}=await import('./src/engagement.js');
   const {scanScene,visibleSample,encounterFov}=await import('./src/peek-scan.js?v=sv204');
@@ -70,6 +70,23 @@ async function run(browser,key){
     if(!test(behind,through.lerp(behind,-.5)))fail.push('missing player column '+i);
    }
    const posts=L.enemySpots.filter(p=>p.scene===i);
+   if(L.crossing&&s.floor>5){
+    const decks=[],mat=new T.Matrix4();
+    scene.userData.streetShell.traverseVisible(o=>{
+     if(o.name!=='props:bridge'||!o.isInstancedMesh||!o.userData.walkable)return;
+     for(let n=0;n<o.count;n++){
+      if(o.geometry.attributes.iP.getZ(n)!==0)continue; // exclude support columns
+      o.getMatrixAt(n,mat);
+      decks.push(mat.clone().premultiply(o.matrixWorld).invert());
+     }
+    });
+    for(const p of [s.cam,...posts,...L.covers.filter(c=>c.scene===i)]){
+     if(!decks.some(m=>{
+      const q=vec(p).applyMatrix4(m);
+      return Math.abs(q.x)<=1.35&&Math.abs(q.z)<=2.01;
+     }))fail.push('unsupported bridge position '+i+' '+(p.id||p.kind||'camera'));
+    }
+   }
    if(s.upper)posts.push({...s.upper,id:'upper-'+i});
    const right=new T.Vector3(-dz,0,dx);
    for(const stop of [s,s.advance].filter(Boolean))for(const side of (s.seatSide?[s.seatSide]:[-1,1]))for(const aspect of [16/9,844/390,390/844]){

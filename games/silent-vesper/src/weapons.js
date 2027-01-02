@@ -339,7 +339,7 @@ export class WeaponRig {
       p0 = new THREE.Vector3(shR.x + 0.04 * s, shR.y - 0.34 * s, shR.z + 0.07 * s);
       d0 = dirFromYawPitch(0.04, -0.95);
       p1 = new THREE.Vector3(
-        eye.x,
+        this.guard ? -.46*s : eye.x,
         eye.y - aimL.y * s - 0.012 * s,
         shR.z + 0.43 * s,
       );

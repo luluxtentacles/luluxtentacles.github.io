@@ -109,7 +109,7 @@ assert.ok(pursuit.chars.some(c=>c.car&&c.chaseReserve));
 assert.ok(cars.filter(c=>c.chaseReserve).every(c=>c.chaseDelay>0));
 assert.ok(chase.chars.filter(c=>c.carGunner).every(c=>cars.some(car=>car.id===c.carOwner)));
 const rushers=mission.waves.find(w=>w.mode==='vcop').chars.filter(c=>c.shotgunner);
-assert.ok(rushers.length>=1&&rushers.every(c=>c.weapon==='shotgun_pump'&&c.role==='enemy'&&!c.captor));
+assert.ok(rushers.length>=1&&rushers.every(c=>c.weapon==='pistol_service'&&c.shieldHP===10&&c.role==='enemy'&&!c.captor));
 const car={car:true,x:0,y:0,z:10,faceY:0,wheels:[{x:1,y:.34,z:8.7,r:.37}],driverHit:{x:-.4,y:1.36,z:9.5,r:.25}};
 assert.equal(vehicleRayHit(car,{x:1,y:.34,z:0},{x:0,y:0,z:1}).zone,'wheel');
 assert.equal(vehicleRayHit(car,{x:-.4,y:1.36,z:0},{x:0,y:0,z:1}).zone,'driver');

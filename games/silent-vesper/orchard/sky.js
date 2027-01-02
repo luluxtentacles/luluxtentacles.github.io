@@ -327,6 +327,27 @@ if(params.get('section')==='ion'||street){
     }
     a.data.needsUpdate=true;versions.set(a,a.data.version);
    }
+   // SGWorld fades overhead props for a bus chase camera. A pedestrian
+   // standing on this structure needs the native deck and stairs at all times.
+   if(street?.name==='Chinatown'&&['props:bridge','props:stairs'].includes(o.name)&&!o.userData.walkable){
+    const source=o.material,m=source.clone(),deck=o.name==='props:bridge';
+    m.customProgramCacheKey=()=>source.customProgramCacheKey()+'-walk-'+deck;
+    m.onBeforeCompile=(shader,renderer)=>{
+     source.onBeforeCompile(shader,renderer);
+     if(shader.uniforms.uCut)shader.uniforms.uCut={value:0};
+     if(!deck)return;
+     // Trim only the raised rail/planter fragments across the four junctions.
+     shader.vertexShader='varying vec3 deckPos;\n'+shader.vertexShader.replace('#include <project_vertex>',
+      '#include <project_vertex>\ndeckPos=(instanceMatrix*vec4(transformed,1.)).xyz;');
+     shader.fragmentShader='varying vec3 deckPos;\n'+shader.fragmentShader.replace('void main() {',`void main() {
+      if(deckPos.y>5.61 && (
+       distance(deckPos.xz,vec2(-990.03,973.16))<1.38 ||
+       distance(deckPos.xz,vec2(-976.78,987.97))<1.82 ||
+       distance(deckPos.xz,vec2(-959.5,1004.55))<1.7 ||
+       distance(deckPos.xz,vec2(-957.39,1009.04))<1.42)) discard;`);
+    };
+    o.material=m;o.userData.walkable=true;
+   }
    const m=o.material;
    if(!m||Array.isArray(m)||adapted.has(m))return;
    adapted.add(m);

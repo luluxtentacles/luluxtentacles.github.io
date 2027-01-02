@@ -81,7 +81,7 @@ The sv201 browser scan covered 45 holds plus 15 pushes across the five district 
 
 ## Enemy firing and floor transitions
 
-- Give visible advancing shotgun users first claim on the shared aim limit, including during handoffs. Use a three-second shotgun aim cycle. Keep firing as they approach, with no lateral strafe loop. Only duck at a physical cover position. Return to a reachable post after eight rounds.
+- Advancing shield guards have first claim on aim slots. Keep the three-second warning and straight approach while firing a pistol. Protect the torso until ten shield impacts, counting one per trigger pull. Leave the weapon hand and feet exposed.
 - Count each fired warning, damaging or blocked round once. Pellets and cancelled aims do not add extra rounds. Take cover at 10 rounds for pistols, 30 for rifles and five for marksmen.
 - Require combat between successive escalators. Ride one flight from L2, turn into the L3 Design gallery and clear the landing and rear group before L4. Line both sides from tread to ceiling for the full length of every flight. Prevent penetration shots from clearing future floors. Show depth beyond the sides of mall promenades with actual fitted shops, lit side passages and balconies. Avoid new pillars directly in front of the camera.
 - Keep static art in the scoped browser cache. Change the asset revision in asset-cache.js or version the asset URL when replacing art. Never pin HTML, game logic or mutable manifests there.
@@ -132,12 +132,12 @@ Run tests/scope-scan.cjs after facade changes. Keep the original aperture grid a
 
 The campaign uses the ION lift, the post-insertion investigation choice and the post-district sniper assignment. The district and finale start from local checkpoints. Carry score, health, reserves, difficulty and statistics. Standalone tests must not load or overwrite campaign progress. Protect civilians in the street district for 15 extra seconds on the final assignment. Prepare shared sniper modules during the district. Changing SGWorld districts currently requires a new mission document and its loading screen.
 
-Stagger ordinary VCOP aim grants when a hold opens. Preserve active warnings, shotgun priority, boss priority and difficulty caps. Delay new pressure briefly after damage. Release reinforcements when a hold is empty even during recovery.
+Stagger ordinary VCOP aim grants when a hold opens. Preserve active warnings, shield guard priority, boss priority and difficulty caps. Delay new pressure briefly after damage. Release reinforcements when a hold is empty even during recovery.
 
-No grenadiers or forced cover changes. For the planned shield guard, keep the feet visibly exposed and hittable, let repeated damage break the shield, and test both options from each valid player peek.
+No grenadiers or forced cover changes. For the shield guard, keep the feet visibly exposed and hittable, let repeated damage break the shield, and test both options from each valid player peek.
 
-### Beach Road crossing and DMR · sv208
+### Chinatown crossing and VCOP equipment · sv209
 
-Haji Lane uses block 11_5, PARKROYAL on Beach Road feature 47134224 and the native 30.47 m bridge_span at (946.90, -840.11), heading 0.607. Keep the original deck, rails and materials. No stairs are mapped for this span. Use short scene cuts at both transfers and preserve the original lane loop via classic=1. Verify all three elevated positions and both peeks. New Bridge Road in Chinatown is a separate crossing.
+Keep Haji Lane on its original street loop. In SGWorld block 6_9 use the Eu Tong Sen Street approach, stairs at (-990.03, 973.16), both deck spans at heading 0.86 connected by the offset landing, then stairs at (-957.39, 1009.04) down to New Bridge Road. Check all nine stops and both stair flights. Preserve native surfaces and rails.
 
-In VCOP, allocate 20% of successful ammunition drops to three DMR rounds. Single trigger events only, 250 ms apart, 4 body damage, 8 head damage, fixed 2× lens, rifle report. Keep the DMR out of chase and sniper selection.
+Pistol magazines hold 15 rounds. In VCOP, 20% of successful drops award two DMR rounds. Keep semi-automatic fire, 250 ms cooldown, 4 body damage, 8 head damage, fixed 2× lens and rifle report. Standalone mission tests and story practice grant unlimited health and ammunition. Standard campaign runs retain normal limits.

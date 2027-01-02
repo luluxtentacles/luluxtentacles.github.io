@@ -617,10 +617,10 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
   if(isVcop&&!bossBattle){
     const groups=new Map();
     for(const c of regular){if(!c.walk&&Number.isFinite(c.arcadeScene)){const a=groups.get(c.arcadeScene)||[];a.push(c);groups.set(c.arcadeScene,a);}}
-    for(const [g,a] of groups)if(a.length>=2){const c=a[(castSeed+g)%a.length];c.shotgunner=true;c.weapon='shotgun_pump';c.name='shotgun rusher';c.hp=SHOTGUN_RUSHER_HP;c.maxHp=SHOTGUN_RUSHER_HP;}
+    for(const [g,a] of groups)if(a.length>=2){const c=a[(castSeed+g)%a.length];c.shotgunner=true;c.shieldHP=10;c.weapon='pistol_service';c.name='shield guard';c.hp=SHOTGUN_RUSHER_HP;c.maxHp=SHOTGUN_RUSHER_HP;}
   }
   // A sniper is a weapon/AI role, independent of the mission camera mode.
-  // Keep the original total and avoid converting a shotgun rusher or captor.
+  // Keep the original total and avoid converting a shield guard or captor.
   const candidates=regular.filter(c=>!c.shotgunner&&!c.mountedGunner);
   const byScene=new Map();
   for(const c of candidates){
@@ -637,7 +637,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
   for(const c of chars.filter(c=>c.role==='sniper'))c.weapon=['sniper_marksman','sniper_urban','sniper_heavy'][castSeed%3];
   if(areaMode==='sniper'){
     // Sniper sections field the full enemy mix - sidearm, assault, heavy and
-    // a marksman - and never a shotgun rusher.
+    // a marksman - and never a shield guard.
     const armed=chars.filter(c=>c.isTarget&&(c.role==='enemy'||c.role==='sniper'));
     const kinds=['pistol','assault','heavy'];
     const pistols=['pistol_compact','pistol_service','pistol_tactical'];
@@ -694,7 +694,7 @@ function makeWave(def, loc, locId, stageIndex, waveIdx, wcfg, r, vp, mode, diffi
       contract: x.ch.role === 'contract',
       label: targetLabel(x.ch.cast),
       place: labels[x.ch.spotGroup] || 'on the move',
-      short: x.ch.rocketTrooper ? 'rocket trooper' : x.ch.role === 'boss' ? 'boss' : x.ch.role === 'subboss' ? 'sub-boss' : x.ch.role === 'contract' ? 'contract' : x.ch.role === 'sniper' ? 'sniper' : x.ch.role === 'car' ? (x.ch.bossVehicle?'convoy boss':'pursuit car') : x.ch.carGunner ? 'window gunner' : x.ch.shotgunner ? 'shotgun rusher' : x.ch.captor ? 'captor' : 'gunman',
+      short: x.ch.rocketTrooper ? 'rocket trooper' : x.ch.role === 'boss' ? 'boss' : x.ch.role === 'subboss' ? 'sub-boss' : x.ch.role === 'contract' ? 'contract' : x.ch.role === 'sniper' ? 'sniper' : x.ch.role === 'car' ? (x.ch.bossVehicle?'convoy boss':'pursuit car') : x.ch.carGunner ? 'window gunner' : x.ch.shotgunner ? 'shield guard' : x.ch.captor ? 'captor' : 'gunman',
     };
   });
 

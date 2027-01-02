@@ -8,10 +8,10 @@ header,nav,a{display:flex;align-items:center;justify-content:space-between;gap:1
 <h2>Start mid-story</h2>
 <p>Pick a starting point and play through the remaining choices. Practice uses a separate save.</p>
 <section id="practice"></section>
-<h2>Standalone tests</h2>
+<h2>Standalone tests · Unlimited health and ammo</h2>
 <main></main>
 <script type="module">
-import {readSave,destination,sectors,practiceKey} from "./src/operation.js?v=sv208";
+import {readSave,destination,sectors,practiceKey} from "./src/operation.js?v=sv209";
 for(const practice of [false,true]){
  const save=practice?readSave(practiceKey):readSave('vesper-operation-1');
  if(!save)continue;
@@ -31,7 +31,7 @@ for(const [name,start] of Object.entries({'Train':'train','Orchard MRT → ION':
  a.textContent=name;practice.append(a);
 }
 const groups={
- 'Street patrol / VCOP':{'PARKROYAL → Bridge → Haji Lane':'bay&route=haji','Haji Lane · Original':'bay&route=haji&classic=1','Chinatown':'bay&route=chinatown','Purvis Street':'bay&route=purvis','Clarke Quay':'bay&route=quay','Esplanade':'bay&route=esplanade','Marina Bay':'bay','Helix Bridge → MBS':'bay&route=helix'},
+ 'Street patrol / VCOP':{'Haji Lane':'bay&route=haji','Chinatown · New Bridge Road crossing':'bay&route=chinatown','Purvis Street':'bay&route=purvis','Clarke Quay':'bay&route=quay','Esplanade':'bay&route=esplanade','Marina Bay':'bay','Helix Bridge → MBS':'bay&route=helix'},
  'Sniper':{'Hotel contracts':'hotel','River Watch':'ion&roof=1&sweep=river','Chinatown Heights':'ion&roof=1&sweep=point','ION rooftop':'ion&roof=1','Lucky Plaza Gallery':'ion&roof=1&flight=gallery','Orchard Crosswalk':'ion&roof=1&flight=street'},
  'Rail & mall / VCOP':{'Newton → ION':'ion','MRT station':'station','Train':'ion&flight=train','Orchard MRT → ION':'ion&flight=mall'},
  'Vehicles & insertion':{'Car chase':'ion&flight=drive','Convoy intercept':'ion&flight=convoy','Air battle':'ion&flight=duel','Helicopter insertion':'ion&flight=insert'}
@@ -40,7 +40,7 @@ for(const [label,links] of Object.entries(groups)){
  const h=document.createElement('h2'),s=document.createElement('section');
  h.textContent=label;document.querySelector('main').append(h,s);
  for(const [title,url] of Object.entries(links)){
-  const a=document.createElement('a');a.href='orchard/mission.html?section='+url;a.textContent=title;s.append(a);
+  const a=document.createElement('a');a.href='orchard/mission.html?test=1&section='+url;a.textContent=title;s.append(a);
  }
 }
 </script></html>
