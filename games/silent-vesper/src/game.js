@@ -1,3 +1,4 @@
+import {sectorFor,decision,checkpoint,destination,restore,readSave,saveKey,pace} from './operation.js?v=sv206';
 import {scanScene,visibleSample,encounterFov} from './peek-scan.js?v=sv205';
 import {stageCommander,fitVcopProtection,strikeVcop} from './ion-command.js?v=sv193';
 import {driveTraffic} from './road-traffic.js?v=sv194';
@@ -39,11 +40,11 @@ import {
   VCOP_LAYOUT, VCOP_AIM_MULT, VCOP_SHOOT_TIME, CONTRACT_LEAVE_TIME, enemyWeaponKind, enemyFireMode, clamp, hashSeed, randomSeed, rankForScore,
 } from './config.js?v=sv176';
 import { difficultyRules, normalizeDifficulty, routeChoices } from './difficulty.js?v=sv107';
-import { aimPriority, eligibleAim, selectAimSlots, releaseAimSlot, chaseAimSeconds, aimHandoffDelay, stepAimHandoff, recordAimHandoff, arcadeThreatVisual } from './aim-budget.js?v=sv186';
+import { aimPriority, eligibleAim, selectAimSlots, releaseAimSlot, chaseAimSeconds, aimHandoffDelay, stepAimHandoff, recordAimHandoff, arcadeThreatVisual } from './aim-budget.js?v=sv206';
 import { makeStageContract, makeTestContract, testScenarioForSeed, initialAimT, stepAims } from './contracts.js?v=sv176';
 import { bulletAt, groundImpactDistance, findAllHits, hitTestPerson, rayCastBoxes, boxesBlockSegment, posedPersonHit } from './ballistics.js?v=deck2';
 import { rushViews, rushInFrame, rushDestinations, rushArrived, addHitStagger, markProximity, SHOTGUN_RUSHER_HP, SHOTGUN_COOLDOWN, sniperHabit, habitTime, rappelProgress } from './engagement.js?v=sv187';
-import { rocketCommander, isRocketActor, rocketLockSeconds, chasePeekFuse } from './aim-budget.js?v=sv186';
+import { rocketCommander, isRocketActor, rocketLockSeconds, chasePeekFuse } from './aim-budget.js?v=sv206';
 import { buildDestinationArrival, buildDeparture, arrivalPose, buildInsertionHelicopter } from './destination-arrival.js?v=sv171';
 import { aerialPose } from './aerial-flight.js?v=sv108';
 import { avenueWalkable, avenueStairPath, bridgeEscape, onAvenueBridge, sniperNavPath, sniperExitPortals, sniperExitPath } from './sniper-nav.js?v=sv107';
@@ -2309,7 +2310,7 @@ function loadWave(wave, opts) {
   // The clock begins on the first free-play frames, not during the arrival rail.
   S.aimHandoff = 1.8;
   S.nextEntryAt=0;S.roofReleaseT=0;S.lastChaseArrival=0;S.chasePhase=0;S.chasePhaseT=0;S.convoyRetreat=null;S.traffic=null;S.dodge=null;S.driverGoal=S.driverLane=0;S.chaseElapsed=0;S.boardingTime=null;S.chaseLaunch=0;S.fleePlanAfter=0;S.navAfter=0;S.reserveCheckAfter=0;
-  S.waveShot = false;
+  S.director=null;S.waveShot = false;
   S.sniperAwake = false;S.roofReleaseT=0;
   S.roofLandingT = 0.9;
   S.contractMarkT = 0;
@@ -3316,7 +3317,13 @@ function aimDisplaySpan(ch) {
 }
 function assignAimSlots(dt) {
   const mode=S.wave?.mode;
-  return selectAimSlots(S.chars,aimContext(),dt,(c,holders)=>{
+  const context=aimContext();
+  if(mode==='vcop'&&S.wave.arcadeLayout&&!context.transition&&!S.road?.push){
+    const d=S.director=pace(S.director,context.section,S.road?.advancedAt===context.section,dt,S.strikes);
+    context.opening=d.opening;
+    if(d.rest)context.handoffWait=Math.max(context.handoffWait,.01);
+  }
+  return selectAimSlots(S.chars,context,dt,(c,holders)=>{
     const minTell=mode==='chase'?chaseAimSeconds(1):1;
     // Never let a waiting/replaced enemy restart with a nearly empty fuse.
     if(mode==='vcop'&&c.role==='boss'&&c.bossBattle&&!c.mechanicalBoss&&!c.rpgBoss)c.aimT=c.aimAgain=2+Math.random()*.5;
@@ -3786,6 +3793,7 @@ function tryReleaseVcopReserves(roadIdx){
  const casualties=S.chars.filter(c=>c.isTarget&&c.roadGroup===roadIdx&&(c.down||c.escaped)&&(!c.vcopReserve||c.vcopReleased)).length;
  const alreadyReleased=S.chars.filter(c=>c.isTarget&&c.roadGroup===roadIdx&&c.vcopReserve&&c.vcopReleased).length;
  const capacity=Math.min(4-active.length,Math.max(active.every(c=>c.bossWaitingClear)?1:0,casualties-alreadyReleased));
+ if(S.director?.section===roadIdx&&S.director.rest&&active.some(c=>!c.bossWaitingClear))return 0;
  if(capacity<=0||active.some(c=>c.openingHidden))return 0;
  const candidate=crew.filter(c=>c.vcopReserve&&!c.vcopReleased&&(c.entryRetry||0)<=S.clock).sort((a,b)=>a.vcopReserveOrder-b.vcopReserveOrder)[0];
  if(!candidate)return 0;
@@ -5168,6 +5176,8 @@ function beginRun(seedStr, startAt, preparedContract = null) {
   cancelRailPrep();
   for (const el of ui.seedShows) el.textContent = S.seedStr;
   try { const url=new URL(location.href);url.searchParams.set('seed',S.seedStr);history.replaceState(null,'',url); } catch (e) { /* ignore */ }
+  S.branch=null;
+  restore(S,readSave());
   startStage(clamp(startAt || 0, 0, STAGE_COUNT - 1), preparedContract);
 }
 
@@ -5207,7 +5217,7 @@ function queueRoutePreloads() {
   S.routeContracts = {};
 }
 function updateRouteLoadingStatus() {
-  if(S.wave?.ionExit)return;
+  if(S.branch||S.wave?.ionExit)return;
   if (S.phase !== 'route' || !ui.routeLine) return;
   const options = S.routeOptions || [];
   if (!options.length) return;
@@ -5232,7 +5242,7 @@ function updateRouteLoadingStatus() {
   }
 }
 function pumpRouteStream(frameStarted){
-  if(S.wave?.ionExit)return;
+  if(S.branch||S.wave?.ionExit)return;
   const stage=S.pendingStage, options=S.routeOptions||[];
   if (!Number.isInteger(stage) || stage < 0 || stage >= STAGE_COUNT || !options.length) return;
   S.routeContracts ??= {};
@@ -5270,7 +5280,21 @@ function chooseRoute(route) {
   if (S.phase !== 'route') return;
   ensureAudio();
   if(!S.routeOptions?.includes(route))return;
+  const option=S.branch?.options.find(o=>o[0]===route);
+  if(option?.[3]){
+    const save=checkpoint(S,option[3]);
+    const url=destination(save);
+    if(!url){ui.routeLine.textContent='Invalid campaign history. Resume from the mission selector.';return;}
+    try{localStorage.setItem(saveKey,JSON.stringify(save))}catch{
+      ui.routeLine.textContent='Storage unavailable. Allow site storage to save and continue.';return;
+    }
+    S.routeOptions=[];
+    ui.routeLine.textContent='Checkpoint saved · Travelling to '+option[1];
+    location.assign(new URL(url,document.baseURI));return;
+  }
+  S.branch=null;
   if(S.wave?.ionExit){
+    S.liftExit=route;
     const index=S.waveIdx+1;
     if(route==='intercept'){
       cancelRailPrep();streamJob=null;
@@ -5327,18 +5351,21 @@ function advanceAfterResolve() {
     sfxBolt();
     return;
   }
-  if(act==='wave'&&S.wave.ionExit){
-    ui.routeEyebrow.textContent='ION Orchard · Level 4 secured';
-    ui.routeTitle.textContent='Choose your exit';
-    ui.routeStory.textContent='The lift is ready.';
-    ui.routeLine.textContent='Select a destination';
-    S.routeOptions=['overwatch','intercept'];
+  const branch=decision(act==='wave'&&S.wave.ionExit?'lift':act==='stage'?S.operation:null);
+  if(branch){
+    S.branch=branch;
+    ui.routeEyebrow.textContent=branch.place+' · '+S.score+' pts';
+    ui.routeTitle.textContent=branch.title;
+    ui.routeStory.textContent=branch.story;
+    ui.routeLine.textContent=S.wave.ionExit?'Select a destination':S.operation==='ion'?'Your choice saves a checkpoint':S.civilianHit?'Civilian hit · no time bonus':'Civilians protected · +15s on next assignment';
+    S.routeOptions=branch.options.map(o=>o[0]);
     for(const b of document.querySelectorAll('[data-entry-route]')){
       const i=S.routeOptions.indexOf(b.dataset.entryRoute);
       b.hidden=i<0;b.style.order=i;
       if(i<0)continue;
-      b.querySelector('span').textContent=i?'↓ B3 · Car park':'↑ ION Sky · Roof';
-      b.querySelector('small').textContent=i?'Meet your driver and chase the convoy':'Take the rooftop sniper position';
+      const [,title,description]=branch.options[i];
+      b.querySelector('span').textContent=title;
+      b.querySelector('small').textContent=description;
     }
     setPhase('route');return;
   }
@@ -5806,6 +5833,11 @@ function endRun() {
   else if (glasshouse && S.cleared) { eyebrow='mission complete'; title=glasshouse.clearTitle||'Glasshouse secured'; }
   else if (S.cleared >= STAGE_COUNT) { eyebrow = 'watch complete'; title = 'the avenue is quiet until morning'; }
   else { eyebrow = 'the night got away'; title = 'dawn came early'; }
+  if(S.operation&&S.transitionAction!=='retry'&&S.strikes<MAX_HP&&!decision(S.operation)&&S.cleared>S.historyLegs.length){
+    const saved=readSave();
+    if(saved?.seed===S.seedStr&&saved.dest===S.operation)try{localStorage.removeItem(saveKey)}catch{}
+    eyebrow='Operation complete';
+  }
   ui.overEyebrow.textContent = eyebrow;
   ui.overTitle.textContent = title;
   if (ui.overStory) {
@@ -5815,11 +5847,11 @@ function endRun() {
       ? 'The gunmen got the upper hand tonight. The family is still out there, and the avenue is still waiting.'
       : (lastDef.storyOut || '');
   }
-  if(glasshouse && ui.overStory)ui.overStory.textContent=S.cleared?(glasshouse.clearStory||'The offices are secure.'):'Return to the watch and try again.';
+  if(glasshouse && ui.overStory)ui.overStory.textContent=S.cleared>(S.historyLegs?.length||0)?(glasshouse.clearStory||'The offices are secure.'):'Return to the watch and try again.';
   const rows = [
     ['rank', `${rank.rank} \u00b7 ${rank.comment}`],
     ['score', String(S.score)],
-    ['stages cleared', `${S.cleared} / ${glasshouse?1:STAGE_COUNT}`],
+    ['stages cleared', `${S.cleared} / ${S.operation?3:glasshouse?1:STAGE_COUNT}`],
     ['accuracy', `${acc}%  (${S.hits} / ${S.shots})`],
     ['accuracy bonus', `+${S.accBonus || 0}`],
     ['headshots', String(S.heads)],
@@ -5835,8 +5867,9 @@ function endRun() {
     const dd = document.createElement('dd'); dd.textContent = v;
     ui.report.append(dt, dd);
   }
-  S.copyText = `silent vesper - seed ${S.seedStr} - rank ${rank.rank} - score ${S.score} - ${S.cleared}/${STAGE_COUNT} stages - ${acc}% accuracy - ${S.heads} headshots - ${S.rescues} hostages rescued - ${S.bombs} charges defused - longest ${Math.round(S.bestShot || 0)} m - best ${S.best}`;
+  S.copyText = `silent vesper - seed ${S.seedStr} - rank ${rank.rank} - score ${S.score} - ${S.cleared}/${S.operation?3:STAGE_COUNT} stages - ${acc}% accuracy - ${S.heads} headshots - ${S.rescues} hostages rescued - ${S.bombs} charges defused - longest ${Math.round(S.bestShot || 0)} m - best ${S.best}`;
   ui.overLine.textContent = `seed ${S.seedStr} \u00b7 ${S.cleared === STAGE_COUNT && S.strikes < MAX_HP ? 'the avenue is quiet until morning' : 'the avenue keeps its secrets'}`;
+  if(S.operation)ui.overLine.textContent='Operation Nightfall · '+[S.liftExit==='intercept'?'B3':S.liftExit?'ION Sky':'Newton',...S.historyLegs.slice(1),S.operation].join(' → ');
   ui.copyBtn.textContent = 'copy report';
   setPhase('over');
 }
@@ -6881,7 +6914,7 @@ function resolveShot(){
       S.mark = 1; S.markKind = 'bad';
       S.flash = Math.max(S.flash, 0.4);
       sfxBad();
-      hitCivilian = true;
+      S.civilianHit=true;hitCivilian = true;
       panicCiviliansAt(ch.x, ch.z, 11,ch.y);
       if (S.strikes >= MAX_HP) {
         S.strikes = MAX_HP;
@@ -7840,6 +7873,7 @@ function updateHud() {
     : c
       ? `chapter ${S.contractIdx + 1} / ${STAGE_COUNT} \u00b7 level ${(S.rail ? S.rail.nextIdx : S.waveIdx) + 1} / ${waves}${modeTag}`
       : `chapter 1 / ${STAGE_COUNT}`;
+  if(S.operation)ui.contractNum.textContent='Nightfall · '+((S.historyLegs?.length||0)+1)+'/3 · '+(atIdx+1)+'/'+waves+modeTag;
   if (ui.scenarioLine) {
     ui.scenarioLine.hidden = !gallery;
     ui.scenarioLine.textContent = gallery ? galleryHudLine()
@@ -7871,7 +7905,7 @@ function updateHud() {
       h += `<i class="rail-node ${cls}"></i>`;
     }
     const nw = S.rail ? c.waves[S.rail.nextIdx] : (S.waveIdx + 1 < waves ? c.waves[S.waveIdx + 1] : null);
-    const nextName = S.rail?.mode==="garage"?"B3 · Car park":w?.ionExit&&!S.rail?"choose lift exit":nw ? nw.vantage.name : 'mission clear';
+    const nextName = S.rail?.mode==="garage"?"B3 · Car park":w?.ionExit&&!S.rail?"choose lift exit":nw ? nw.vantage.name : decision(S.operation)?'choose route':'mission clear';
     h += `<span class="rail-next">${S.rail ? '\u2192 ' + nextName : 'next ' + nextName}</span>`;
     ui.railStrip.innerHTML = h;
   }
@@ -7936,6 +7970,8 @@ function updateTimeBar() {
       ui.contractLine.textContent=S.wave.arcadeLayout.areas[i].name;
       obj=S.road?.push?'Moving up':S.road?.moving?S.wave.arcadeLayout.transitions[i]?.label:'Spare civilians · '+S.chars.filter(c=>c.isTarget&&!c.down&&!c.escaped&&c.roadGroup===i).length+' remaining';
     }
+    if((S.operation==='haji'||S.operation==='chinatown')&&!S.civilianHit&&!S.road?.moving&&!S.road?.push)
+      obj=obj.replace('Spare civilians','Protect civilians (+15s)');
     ui.objectiveLine.textContent = obj;
     if (ui.objectiveLine.classList) {
       ui.objectiveLine.classList.toggle('danger', !!(S.wave.bomb && !S.bombDone && S.bombT <= 12) || !!(S.wave.hostageCount && !S.waveRescued && (S.hostageT <= 10 || hostageLost)));
@@ -9329,6 +9365,7 @@ function drawResolveCard(g, w, h) {
           ? `${Math.round(loadPct * 100)}% · LOADING…`
           : `${Math.round(loadPct * 100)}% · NEXT AREA LOADING…`)
       : 'CLICK TO CONTINUE';
+  if(stageClear&&decision(S.operation))foot='CLICK / ENTER TO CHOOSE ROUTE';
   if (S.contract?.gallery) {
     const total = S.contract.waves?.length || 1;
     foot = stageClear ? 'GALLERY LOOPING…' : `AUTO ADVANCE \u00b7 AREA ${Math.min(total, S.waveIdx + 1)} / ${total}`;
@@ -9936,9 +9973,21 @@ function startSelectedStage(index,initial=false) {
   stagePreload = null;
   releasePreparedOutside(null);
   const stageIndex = clamp(index, 0, STAGE_COUNT - 1);
+  S.operation=glasshouse?sectorFor(new URLSearchParams(location.search)):null;
+  const saved=S.operation&&readSave();
+  if(decision(S.operation)?.options.some(o=>o[3]==='river')){
+    for(const file of ['mission.js?v=1','sweep-rooms.js?v=sv205','ion-gallery.js?v=sv186']){
+      const hint=document.createElement('link');hint.rel='prefetch';hint.as='script';
+      hint.href=new URL('orchard/'+file,document.baseURI);document.head.append(hint);
+    }
+  }
+  const resume=saved&&saved.dest===S.operation&&saved.seed===S.seedStr;
+  if(resume){S.difficulty=saved.difficulty;for(const el of document.querySelectorAll('[data-difficulty]'))el.value=S.difficulty;}
+  if(S.operation&&S.operation!=='ion'&&!resume)S.operation=null;
   const contract = glasshouse ? glasshouse.contract(S.difficulty) : testScenarioForSeed(S.seedStr)
     ? makeTestContract(S.seedStr, 'a', S.difficulty)
     : makeStageContract(S.seed, stageIndex, 'a', S.difficulty);
+  if(resume&&saved.bonus===15)contract.waves[0].time+=15;
   for(const w of contract.waves)stageCommander(w);
   if (contract.gallery) {
     try {

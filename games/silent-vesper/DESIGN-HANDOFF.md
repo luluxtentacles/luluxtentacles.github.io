@@ -127,3 +127,11 @@ Run node transition-checks.mjs from the game directory. It samples floor contact
 Use the game root as the SGWorld test selector. Keep the shared simulation, cast and rig modules available to Orchard. New street stops must pass tests/peek-scan.cjs for both available lean directions, all three aspect ratios and every captured cover. Prefer the nearest inside corner with a clear view. Keep aim down the lane on diagonal moves, turn only into the new street, and avoid wall-side shop counters that leave only a sliver of a defender exposed.
 
 Run tests/scope-scan.cjs after facade changes. Keep the original aperture grid and connect adjacent bays behind it. Vary furnishings independently of the cast. Match the hotel clothing and hair swatches to the fitted rig. A sector change must never count as a player shot. Wait for the active SGWorld district, dependent resources and rendered warm-up frames before releasing the loading screen.
+
+### Operation Nightfall · sv206
+
+The campaign uses the ION lift, the post-insertion investigation choice and the post-district sniper assignment. The district and finale start from local checkpoints. Carry score, health, reserves, difficulty and statistics. Standalone tests must not load or overwrite campaign progress. Protect civilians in the street district for 15 extra seconds on the final assignment. Prepare shared sniper modules during the district. Changing SGWorld districts currently requires a new mission document and its loading screen.
+
+Stagger ordinary VCOP aim grants when a hold opens. Preserve active warnings, shotgun priority, boss priority and difficulty caps. Delay new pressure briefly after damage. Release reinforcements when a hold is empty even during recovery.
+
+No grenadiers or forced cover changes. For the planned shield guard, keep the feet visibly exposed and hittable, let repeated damage break the shield, and test both options from each valid player peek.

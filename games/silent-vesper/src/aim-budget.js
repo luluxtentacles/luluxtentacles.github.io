@@ -65,7 +65,9 @@ export function selectAimSlots(chars, context, dt, onGrant = () => {}) {
   // Only advancing shotgun users can bypass the hand-off and start
   // aiming. Once it expires, boss priority immediately applies again.
   const pool = context.handoffWait > 0 ? ready.filter(c=>c.aimSlot||c.shotgunner&&!c.vest) : ready;
-  const chosen = pool.slice(0, context.mode==='sniper'&&normalizeDifficulty(context.difficulty)==='normal'?2:difficultyRules(context.difficulty).maxAim), selected = new Set(chosen);
+  const pressure=context.opening?pool.filter(c=>c.aimSlot||aimPriority(c)>0):pool;
+  if(context.opening&&!pressure.length&&pool.length)pressure.push(pool[0]);
+  const chosen = pressure.slice(0, context.mode==='sniper'&&normalizeDifficulty(context.difficulty)==='normal'?2:difficultyRules(context.difficulty).maxAim), selected = new Set(chosen);
   const newHolders = chosen.filter(c => !c.aimSlot);
   for (const c of chars) {
     c.aimSlot = selected.has(c);
